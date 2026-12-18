@@ -17,6 +17,7 @@ export function createMenuModel(ctx) {
         { type: 'sep' },
         { label: 'Open Project Folder…', shortcut: 'Ctrl+O', action: () => ctx.openProjectDialog() },
         { label: 'Open EPUB / PDF in Reader Tab…', action: () => ctx.openBookReaderDialog() },
+        { label: 'Open SQLite Database (.db / .sqlite)…', action: () => ctx.openSQLiteDialog() },
         { label: 'Open Repository Sample Book (e-book/)', action: () => ctx.openSample(), enabled: () => Boolean(ctx.getAppInfo()?.hasSample) },
         { type: 'sep' },
         { label: 'Save', shortcut: 'Ctrl+S', action: () => ctx.saveActive(), enabled: () => Boolean(ctx.getActiveTab()) },
@@ -81,6 +82,7 @@ export function createMenuModel(ctx) {
         { label: 'Search', shortcut: 'Ctrl+Shift+F', action: () => ctx.focusSearch() },
         { label: 'Metadata & Print', action: () => ctx.switchView('metadata') },
         { label: 'Build & Validate', action: () => ctx.switchView('build') },
+        { label: 'EPUB Library', action: () => ctx.openEPUBLibraryTab() },
         { label: 'Micropublisher CRM', action: () => ctx.switchView('crm') },
         { type: 'sep' },
         { label: 'Toggle Full Screen', shortcut: 'F11', action: () => ctx.toggleFullscreen() },
@@ -91,6 +93,7 @@ export function createMenuModel(ctx) {
       label: 'Book',
       items: [
         { label: 'Build EPUB & Validate', shortcut: 'Ctrl+Shift+B', action: () => ctx.buildEPUB(), enabled: () => Boolean(ctx.getProject()) },
+        { label: 'Open EPUB Library Tab (ADE Replacement)', action: () => ctx.openEPUBLibraryTab() },
         { label: 'Read Built EPUB in Reader Tab', action: () => ctx.readLastBuiltEPUB(), enabled: () => Boolean(ctx.getLastBuild()?.outputPath) },
         { label: 'Open EPUB / PDF in Reader Tab…', action: () => ctx.openBookReaderDialog() },
         { label: 'Validate Source XHTML Only', action: () => ctx.validate(), enabled: () => Boolean(ctx.getProject()) },
@@ -132,12 +135,18 @@ export function createMenuModel(ctx) {
         { label: 'CSS: Format Active Stylesheet', action: () => ctx.transformCSS('format'), enabled: () => ctx.isCSSActive() },
         { label: 'XHTML: Format (Motley Press Tab Style)', action: () => ctx.formatMotleyXHTML(), enabled: () => ctx.isXHTMLActive() },
         { type: 'sep' },
+        { label: 'Preview Font: Book CSS + Literata Serif', action: () => ctx.setPreviewFont('book-literata') },
         { label: 'Preview Font: Literata (Bundled)', action: () => ctx.setPreviewFont('serif-literata') },
-        { label: 'Preview Font: Book CSS Default', action: () => ctx.setPreviewFont('book-default') },
-        { label: 'Preview Font: Source Serif 4', action: () => ctx.setPreviewFont('serif-source') },
-        { label: 'Preview Font: Garamontio', action: () => ctx.setPreviewFont('serif-garamontio') },
+        { label: 'Preview Font: Goudy (Bundled)', action: () => ctx.setPreviewFont('serif-goudy') },
+        { label: 'Preview Font: Vollkorn (Bundled)', action: () => ctx.setPreviewFont('serif-vollkorn') },
+        { label: 'Preview Font: Merriweather (Bundled)', action: () => ctx.setPreviewFont('serif-merriweather') },
+        { label: 'Preview Font: Cascadia Mono (Bundled)', action: () => ctx.setPreviewFont('mono-cascadia') },
+        { label: 'Preview Font: Times New Roman', action: () => ctx.setPreviewFont('serif-times') },
+        { label: 'Preview Font: Georgia', action: () => ctx.setPreviewFont('serif-georgia') },
+        { label: 'Preview Font: Iowan Old Style (macOS)', action: () => ctx.setPreviewFont('serif-iowan') },
+        { label: 'Preview Font: Courier New', action: () => ctx.setPreviewFont('mono-courier') },
+        { label: 'Preview Font: Monaco (macOS)', action: () => ctx.setPreviewFont('mono-monaco') },
         { label: 'Preview Font: Sans-Serif', action: () => ctx.setPreviewFont('sans') },
-        { label: 'Preview Font: Monospace', action: () => ctx.setPreviewFont('mono') },
         { label: 'Preview Font: Math', action: () => ctx.setPreviewFont('math') },
       ],
     },
@@ -150,6 +159,7 @@ export function createMenuModel(ctx) {
         { label: 'Copyright & Public Domain Reference', action: () => ctx.openCRMTab('rights') },
         { label: 'Production Tasks', action: () => ctx.openCRMTab('tasks') },
         { type: 'sep' },
+        { label: 'Inspect Studio SQLite Database (studio.db)', action: () => ctx.openStudioDB() },
         { label: 'Studio Settings', action: () => ctx.switchView('settings') },
       ],
     },
@@ -283,6 +293,7 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
       <div class="tb-sep"></div>
       <div class="tb-group">
         <button class="tb-btn tb-btn-accent" data-act="build" title="Build EPUB &amp; Validate (Ctrl+Shift+B)">▶ Build EPUB</button>
+        <button class="tb-btn" data-act="open-library" title="Open Calibre / Play Books-style EPUB Library Tab">Library</button>
         <button class="tb-btn" data-act="read-book" title="Open EPUB or PDF in 1/2-Page Reader Tab">Read EPUB/PDF</button>
         <button class="tb-btn" data-act="validate" title="Validate Source XHTML">Validate</button>
       </div>
@@ -547,6 +558,7 @@ function bindCommandActions(root, ctx) {
     'save-all': () => ctx.saveAll(),
     'import': () => ctx.openImport(),
     'build': () => ctx.buildEPUB(),
+    'open-library': () => ctx.openEPUBLibraryTab(),
     'read-book': () => ctx.openBookReaderDialog(),
     'regex-lab': () => ctx.openRegexLabTab(),
     'validate': () => ctx.validate(),

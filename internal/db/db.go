@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -98,6 +99,34 @@ type DictionaryEntry struct {
 	PartOfSpeech string `json:"partOfSpeech"`
 	Definition   string `json:"definition"`
 	Source       string `json:"source"` // built-in or custom
+}
+
+// LibraryBook represents an EPUB cataloged in Ebookbuild Studio's built-in ADE-replacement Library.
+type LibraryBook struct {
+	ID           int64  `json:"id"`
+	FilePath     string `json:"filePath"`
+	FileName     string `json:"fileName"`
+	Title        string `json:"title"`
+	Author       string `json:"author"`
+	Publisher    string `json:"publisher"`
+	ISBN         string `json:"isbn"`
+	Language     string `json:"language"`
+	EpubVersion  string `json:"epubVersion"`
+	Description  string `json:"description"`
+	Shelf        string `json:"shelf"` // Studio Builds, Proofs / ARCs, Published, Reference
+	CoverDataURL string `json:"coverDataUrl"`
+	FileSize     int64  `json:"fileSize"`
+	ChapterCount int    `json:"chapterCount"`
+	CompiledAt   string `json:"compiledAt"`
+	MD5             string `json:"md5"`
+	SHA256          string `json:"sha256"`
+	SHA512          string `json:"sha512"`
+	ErrorsCount     int    `json:"errorsCount"`
+	WarningsCount   int    `json:"warningsCount"`
+	DiagnosticsJSON string `json:"diagnosticsJson"`
+	ValidatedAt     string `json:"validatedAt"`
+	AddedAt         string `json:"addedAt"`
+	LastReadAt      string `json:"lastReadAt"`
 }
 
 // DefaultDBPath returns the standard user-config location for Ebookbuild Studio's SQLite DB.
@@ -247,9 +276,46 @@ CREATE TABLE IF NOT EXISTS custom_dictionary (
 	definition TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS library_books (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	file_path TEXT NOT NULL UNIQUE,
+	file_name TEXT NOT NULL,
+	title TEXT NOT NULL,
+	author TEXT NOT NULL DEFAULT '',
+	publisher TEXT NOT NULL DEFAULT '',
+	isbn TEXT NOT NULL DEFAULT '',
+	language TEXT NOT NULL DEFAULT 'en',
+	epub_version TEXT NOT NULL DEFAULT '3.0',
+	description TEXT NOT NULL DEFAULT '',
+	shelf TEXT NOT NULL DEFAULT 'Studio Builds',
+	cover_data_url TEXT NOT NULL DEFAULT '',
+	file_size INTEGER NOT NULL DEFAULT 0,
+	chapter_count INTEGER NOT NULL DEFAULT 0,
+	compiled_at TEXT NOT NULL DEFAULT '',
+	md5 TEXT NOT NULL DEFAULT '',
+	sha256 TEXT NOT NULL DEFAULT '',
+	sha512 TEXT NOT NULL DEFAULT '',
+	errors_count INTEGER NOT NULL DEFAULT 0,
+	warnings_count INTEGER NOT NULL DEFAULT 0,
+	diagnostics_json TEXT NOT NULL DEFAULT '[]',
+	validated_at TEXT NOT NULL DEFAULT '',
+	added_at TEXT NOT NULL,
+	last_read_at TEXT NOT NULL DEFAULT ''
+);
 `
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
+	}
+
+	// Idempotent column upgrades for existing library_books tables
+	for _, alter := range []string{
+		`ALTER TABLE library_books ADD COLUMN errors_count INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE library_books ADD COLUMN warnings_count INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE library_books ADD COLUMN diagnostics_json TEXT NOT NULL DEFAULT '[]'`,
+		`ALTER TABLE library_books ADD COLUMN validated_at TEXT NOT NULL DEFAULT ''`,
+	} {
+		_, _ = s.db.Exec(alter)
 	}
 
 	// Seed default settings and serif fonts mentioned in WISHLIST.md if fresh DB.
@@ -710,5 +776,158 @@ func (s *Store) SaveCustomWord(word, pos, def string) error {
 		VALUES (LOWER(?), ?, ?, ?)
 		ON CONFLICT(word) DO UPDATE SET part_of_speech = excluded.part_of_speech, definition = excluded.definition, updated_at = excluded.updated_at
 	`, word, pos, def, now)
+	return err
+}
+
+// --- EPUB Library (ADE / Calibre / Play Books Replacement) ---
+
+func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if b.Shelf == "" {
+		b.Shelf = "Studio Builds"
+	}
+	if b.Title == "" {
+		b.Title = b.FileName
+	}
+	if b.AddedAt == "" {
+		b.AddedAt = now
+	}
+	if b.DiagnosticsJSON == "" {
+		b.DiagnosticsJSON = "[]"
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO library_books (
+			file_path, file_name, title, author, publisher, isbn, language, epub_version,
+			description, shelf, cover_data_url, file_size, chapter_count, compiled_at,
+			md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(file_path) DO UPDATE SET
+			file_name = excluded.file_name,
+			title = excluded.title,
+			author = excluded.author,
+			publisher = excluded.publisher,
+			isbn = excluded.isbn,
+			language = excluded.language,
+			epub_version = excluded.epub_version,
+			description = excluded.description,
+			cover_data_url = CASE WHEN excluded.cover_data_url != '' THEN excluded.cover_data_url ELSE library_books.cover_data_url END,
+			file_size = excluded.file_size,
+			chapter_count = excluded.chapter_count,
+			compiled_at = excluded.compiled_at,
+			md5 = excluded.md5,
+			sha256 = excluded.sha256,
+			sha512 = excluded.sha512,
+			errors_count = excluded.errors_count,
+			warnings_count = excluded.warnings_count,
+			diagnostics_json = excluded.diagnostics_json,
+			validated_at = excluded.validated_at
+	`, b.FilePath, b.FileName, b.Title, b.Author, b.Publisher, b.ISBN, b.Language, b.EpubVersion,
+		b.Description, b.Shelf, b.CoverDataURL, b.FileSize, b.ChapterCount, b.CompiledAt,
+		b.MD5, b.SHA256, b.SHA512, b.ErrorsCount, b.WarningsCount, b.DiagnosticsJSON, b.ValidatedAt, b.AddedAt, b.LastReadAt)
+	if err != nil {
+		return b, err
+	}
+	return s.GetLibraryBookByPath(b.FilePath)
+}
+
+func (s *Store) GetLibraryBookByPath(filePath string) (LibraryBook, error) {
+	var b LibraryBook
+	err := s.db.QueryRow(`
+		SELECT id, file_path, file_name, title, author, publisher, isbn, language, epub_version,
+		       description, shelf, cover_data_url, file_size, chapter_count, compiled_at,
+		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
+		FROM library_books WHERE file_path = ?
+	`, filePath).Scan(
+		&b.ID, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.EpubVersion,
+		&b.Description, &b.Shelf, &b.CoverDataURL, &b.FileSize, &b.ChapterCount, &b.CompiledAt,
+		&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
+	)
+	return b, err
+}
+
+func (s *Store) ListLibraryBooks(sortBy, shelf, query string) ([]LibraryBook, error) {
+	orderClause := "added_at DESC, id DESC"
+	switch sortBy {
+	case "title_asc":
+		orderClause = "LOWER(title) ASC"
+	case "title_desc":
+		orderClause = "LOWER(title) DESC"
+	case "author_asc":
+		orderClause = "LOWER(author) ASC, LOWER(title) ASC"
+	case "compiled_desc":
+		orderClause = "compiled_at DESC, id DESC"
+	case "size_desc":
+		orderClause = "file_size DESC"
+	case "recent_read":
+		orderClause = "last_read_at DESC, added_at DESC"
+	}
+
+	whereParts := make([]string, 0, 2)
+	args := make([]any, 0, 8)
+	if shelf != "" && shelf != "All Books" {
+		whereParts = append(whereParts, "shelf = ?")
+		args = append(args, shelf)
+	}
+	if query != "" {
+		q := "%" + query + "%"
+		whereParts = append(whereParts, `(LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(publisher) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(file_name) LIKE LOWER(?) OR LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?))`)
+		args = append(args, q, q, q, q, q, q, q)
+	}
+	whereSQL := ""
+	if len(whereParts) > 0 {
+		whereSQL = " WHERE " + strings.Join(whereParts, " AND ")
+	}
+
+	rows, err := s.db.Query(`
+		SELECT id, file_path, file_name, title, author, publisher, isbn, language, epub_version,
+		       description, shelf, cover_data_url, file_size, chapter_count, compiled_at,
+		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
+		FROM library_books`+whereSQL+` ORDER BY `+orderClause, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]LibraryBook, 0)
+	for rows.Next() {
+		var b LibraryBook
+		if err := rows.Scan(
+			&b.ID, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.EpubVersion,
+			&b.Description, &b.Shelf, &b.CoverDataURL, &b.FileSize, &b.ChapterCount, &b.CompiledAt,
+			&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateLibraryBookValidation(filePath string, errorsCount, warningsCount int, diagnosticsJSON string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if diagnosticsJSON == "" {
+		diagnosticsJSON = "[]"
+	}
+	_, err := s.db.Exec(`
+		UPDATE library_books
+		SET errors_count = ?, warnings_count = ?, diagnostics_json = ?, validated_at = ?
+		WHERE file_path = ?
+	`, errorsCount, warningsCount, diagnosticsJSON, now, filePath)
+	return err
+}
+
+func (s *Store) UpdateLibraryBookShelf(id int64, shelf string) error {
+	_, err := s.db.Exec(`UPDATE library_books SET shelf = ? WHERE id = ?`, shelf, id)
+	return err
+}
+
+func (s *Store) TouchLibraryBookRead(filePath string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := s.db.Exec(`UPDATE library_books SET last_read_at = ? WHERE file_path = ?`, now, filePath)
+	return err
+}
+
+func (s *Store) DeleteLibraryBook(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM library_books WHERE id = ?`, id)
 	return err
 }

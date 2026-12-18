@@ -1,0 +1,250 @@
+package epub
+
+import (
+	"archive/zip"
+	"crypto/md5"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/inferno986return/ebookbuild/internal/db"
+)
+
+type opfLibraryDoc struct {
+	Version  string `xml:"version,attr"`
+	Metadata struct {
+		Title       []string `xml:"title"`
+		Creator     []string `xml:"creator"`
+		Publisher   []string `xml:"publisher"`
+		Identifier  []string `xml:"identifier"`
+		Language    []string `xml:"language"`
+		Description []string `xml:"description"`
+		Date        []string `xml:"date"`
+		Metas       []struct {
+			Name     string `xml:"name,attr"`
+			Content  string `xml:"content,attr"`
+			Property string `xml:"property,attr"`
+			Value    string `xml:",chardata"`
+		} `xml:"meta"`
+	} `xml:"metadata"`
+	Manifest struct {
+		Items []struct {
+			ID         string `xml:"id,attr"`
+			Href       string `xml:"href,attr"`
+			MediaType  string `xml:"media-type,attr"`
+			Properties string `xml:"properties,attr"`
+		} `xml:"item"`
+	} `xml:"manifest"`
+	Spine struct {
+		Items []struct {
+			IDRef string `xml:"idref,attr"`
+		} `xml:"itemref"`
+	} `xml:"spine"`
+}
+
+// ExtractLibraryBook inspects an .epub file on disk and returns a populated LibraryBook
+// including Dublin Core metadata, cover image data URL, compile date, and MD5/SHA-256/SHA-512 checksums.
+func ExtractLibraryBook(epubPath, shelf string) (db.LibraryBook, error) {
+	absPath, err := filepath.Abs(epubPath)
+	if err != nil {
+		return db.LibraryBook{}, err
+	}
+	stat, err := os.Stat(absPath)
+	if err != nil {
+		return db.LibraryBook{}, err
+	}
+
+	rawBytes, err := os.ReadFile(absPath)
+	if err != nil {
+		return db.LibraryBook{}, err
+	}
+
+	md5Sum := md5.Sum(rawBytes)
+	sha256Sum := sha256.Sum256(rawBytes)
+	sha512Sum := sha512.Sum512(rawBytes)
+
+	book := db.LibraryBook{
+		FilePath:    absPath,
+		FileName:    filepath.Base(absPath),
+		Title:       strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath)),
+		Shelf:       shelf,
+		FileSize:    stat.Size(),
+		CompiledAt:  stat.ModTime().UTC().Format(time.RFC3339),
+		MD5:         hex.EncodeToString(md5Sum[:]),
+		SHA256:      hex.EncodeToString(sha256Sum[:]),
+		SHA512:      hex.EncodeToString(sha512Sum[:]),
+		EpubVersion: "3.0",
+		Language:    "en",
+	}
+
+	zr, err := zip.OpenReader(absPath)
+	if err != nil {
+		return book, fmt.Errorf("open epub zip: %w", err)
+	}
+	defer zr.Close()
+
+	filesByPath := make(map[string]*zip.File, len(zr.File))
+	for _, f := range zr.File {
+		filesByPath[path.Clean(filepath.ToSlash(f.Name))] = f
+	}
+
+	cf, ok := filesByPath["META-INF/container.xml"]
+	if !ok {
+		return book, fmt.Errorf("missing META-INF/container.xml")
+	}
+	cData, err := readZipEntry(cf)
+	if err != nil {
+		return book, err
+	}
+	var cdoc containerDoc
+	if err := xml.Unmarshal(cData, &cdoc); err != nil || len(cdoc.Rootfiles) == 0 {
+		return book, fmt.Errorf("invalid container.xml")
+	}
+
+	opfPath := path.Clean(cdoc.Rootfiles[0].FullPath)
+	opfFile, ok := filesByPath[opfPath]
+	if !ok {
+		return book, fmt.Errorf("OPF %q not found", opfPath)
+	}
+	opfData, err := readZipEntry(opfFile)
+	if err != nil {
+		return book, err
+	}
+
+	var opf opfLibraryDoc
+	if err := xml.Unmarshal(opfData, &opf); err != nil {
+		return book, err
+	}
+
+	if v := strings.TrimSpace(opf.Version); v != "" {
+		book.EpubVersion = v
+	}
+	if t := firstOr(opf.Metadata.Title, ""); t != "" {
+		book.Title = t
+	}
+	book.Author = firstOr(opf.Metadata.Creator, "")
+	book.Publisher = firstOr(opf.Metadata.Publisher, "")
+	book.ISBN = firstOr(opf.Metadata.Identifier, "")
+	book.Language = firstOr(opf.Metadata.Language, "en")
+	book.Description = firstOr(opf.Metadata.Description, "")
+	book.ChapterCount = len(opf.Spine.Items)
+
+	var coverMetaID string
+	for _, m := range opf.Metadata.Metas {
+		if strings.EqualFold(m.Property, "dcterms:modified") && strings.TrimSpace(m.Value) != "" {
+			book.CompiledAt = strings.TrimSpace(m.Value)
+		}
+		if strings.EqualFold(m.Name, "cover") && strings.TrimSpace(m.Content) != "" {
+			coverMetaID = strings.TrimSpace(m.Content)
+		}
+	}
+
+	// Resolve cover image (EPUB 3 properties="cover-image" -> EPUB 2 meta cover -> filename heuristic)
+	opfDir := path.Dir(opfPath)
+	if opfDir == "." {
+		opfDir = ""
+	}
+	var coverHref, coverMime string
+	for _, it := range opf.Manifest.Items {
+		if strings.HasPrefix(it.MediaType, "image/") {
+			for _, p := range strings.Fields(it.Properties) {
+				if p == "cover-image" {
+					coverHref = joinArchivePath(opfDir, it.Href)
+					coverMime = it.MediaType
+				}
+			}
+			if coverHref == "" && coverMetaID != "" && it.ID == coverMetaID {
+				coverHref = joinArchivePath(opfDir, it.Href)
+				coverMime = it.MediaType
+			}
+		}
+	}
+	if coverHref == "" {
+		for _, it := range opf.Manifest.Items {
+			if strings.HasPrefix(it.MediaType, "image/") && strings.Contains(strings.ToLower(path.Base(it.Href)), "cover") {
+				coverHref = joinArchivePath(opfDir, it.Href)
+				coverMime = it.MediaType
+				break
+			}
+		}
+	}
+	if coverHref != "" {
+		if covFile, exists := filesByPath[coverHref]; exists {
+			if imgBytes, err := readZipEntry(covFile); err == nil && len(imgBytes) > 0 && len(imgBytes) <= 4*1024*1024 {
+				if coverMime == "" {
+					coverMime = MimeForArchivePath(coverHref)
+				}
+				book.CoverDataURL = fmt.Sprintf("data:%s;base64,%s", coverMime, base64.StdEncoding.EncodeToString(imgBytes))
+			}
+		}
+	}
+
+	// Run native Go EPUB validation so warnings/errors (or clean pass) show immediately in the Library metadata column.
+	diags := ValidateEPUB(absPath)
+	book.ErrorsCount, book.WarningsCount, book.DiagnosticsJSON = SummarizeDiagnostics(diags)
+	book.ValidatedAt = time.Now().UTC().Format(time.RFC3339)
+
+	return book, nil
+}
+
+// SummarizeDiagnostics counts errors and warnings and serializes the diagnostics slice to JSON.
+func SummarizeDiagnostics(diags []Diagnostic) (errorsCount int, warningsCount int, diagnosticsJSON string) {
+	if diags == nil {
+		diags = []Diagnostic{}
+	}
+	for _, d := range diags {
+		switch d.Severity {
+		case "error":
+			errorsCount++
+		case "warning":
+			warningsCount++
+		}
+	}
+	b, err := json.Marshal(diags)
+	if err != nil {
+		return errorsCount, warningsCount, "[]"
+	}
+	return errorsCount, warningsCount, string(b)
+}
+
+// ScanFolderForEPUBs recursively finds all .epub files under dir.
+func ScanFolderForEPUBs(dir string) ([]string, error) {
+	out := make([]string, 0)
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if strings.HasPrefix(name, ".") || name == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.EqualFold(filepath.Ext(p), ".epub") {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out, err
+}
+
+func readZipEntry(f *zip.File) ([]byte, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
+}

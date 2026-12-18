@@ -3,6 +3,8 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -20,6 +22,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("locate studio database: %v", err)
 	}
+
+	// Write startup diagnostics to studio.log alongside studio.db so GUI launches never fail silently
+	logPath := filepath.Join(filepath.Dir(dbPath), "studio.log")
+	if lf, lerr := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); lerr == nil {
+		log.SetOutput(lf)
+		defer lf.Close()
+	}
+
 	store, err := db.Open(dbPath)
 	if err != nil {
 		log.Fatalf("open studio database (%s): %v", dbPath, err)
@@ -37,7 +47,7 @@ func main() {
 		BackgroundColour: &options.RGBA{R: 30, G: 30, B: 30, A: 1},
 		AssetServer: &assetserver.Options{
 			Assets:  assets,
-			Handler: app.ProjectMediaHandler(),
+			Handler: app.projectMediaHandler(),
 		},
 		OnStartup:  app.startup,
 		OnShutdown: app.shutdown,

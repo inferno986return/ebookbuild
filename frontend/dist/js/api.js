@@ -50,6 +50,21 @@ export const api = {
   openPDFReader: (relOrAbsPath) => backend().OpenPDFReader(relOrAbsPath),
   openBookFileDialog: () => backend().OpenBookFileDialog(),
 
+  openSQLiteDB: (relOrAbsPath) => backend().OpenSQLiteDB(relOrAbsPath),
+  openStudioSQLiteDB: () => backend().OpenStudioSQLiteDB(),
+  openSQLiteFileDialog: () => backend().OpenSQLiteFileDialog(),
+  querySQLiteTable: (dbPath, tableName, limit, offset, sortCol = '', sortDir = '', filter = '') =>
+    backend().QuerySQLiteTable(dbPath, tableName, limit, offset, sortCol, sortDir, filter),
+  runSQLiteQuery: (dbPath, query) => backend().RunSQLiteQuery(dbPath, query),
+
+  listLibraryBooks: (sortBy, shelf, query) => backend().ListLibraryBooks(sortBy || 'added_desc', shelf || 'All Books', query || ''),
+  addEPUBToLibrary: (epubPath, shelf) => backend().AddEPUBToLibrary(epubPath, shelf || 'Proofs / ARCs'),
+  addEPUBFilesDialog: (shelf) => backend().AddEPUBFilesDialog(shelf || 'Proofs / ARCs'),
+  scanFolderToLibraryDialog: (shelf) => backend().ScanFolderToLibraryDialog(shelf || 'Reference'),
+  updateLibraryBookShelf: (id, shelf) => backend().UpdateLibraryBookShelf(id, shelf),
+  removeLibraryBook: (id) => backend().RemoveLibraryBook(id),
+  validateEPUBFile: (filePath) => backend().ValidateEPUBFile(filePath),
+
   renderPreview: (relPath, xhtml) => backend().RenderPreview(relPath, xhtml),
 
   getMetadata: () => backend().GetMetadata(),

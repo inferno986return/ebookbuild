@@ -3,7 +3,7 @@
    Default Accent: #D31F26 (Motley Press Crimson)
    ========================================================================== */
 
-/* Bundled SIL OFL Literata Variable Font (200–900 weight axis, optical size) */
+/* Bundled SIL OFL Studio Fonts (Literata, Sorts Mill Goudy, Vollkorn, Merriweather, Cascadia Mono) */
 @font-face {
   font-family: "Literata";
   src: url("../fonts/Literata-Roman.ttf") format("truetype");
@@ -20,9 +20,73 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Sorts Mill Goudy";
+  src: url("../fonts/SortsMillGoudy-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sorts Mill Goudy";
+  src: url("../fonts/SortsMillGoudy-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vollkorn";
+  src: url("../fonts/Vollkorn-Roman.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vollkorn";
+  src: url("../fonts/Vollkorn-Italic.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Merriweather";
+  src: url("../fonts/Merriweather-Roman.ttf") format("truetype");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Merriweather";
+  src: url("../fonts/Merriweather-Italic.ttf") format("truetype");
+  font-weight: 300 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cascadia Mono";
+  src: url("../fonts/CascadiaMono-Roman.ttf") format("truetype");
+  font-weight: 200 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cascadia Mono";
+  src: url("../fonts/CascadiaMono-Italic.ttf") format("truetype");
+  font-weight: 200 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root,
 [data-theme="motley-dark"] {
-  --editor-font-family: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+  --editor-font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
   --editor-font-size: 13.5px;
   --editor-font-weight: 400;
   --editor-line-height: 1.55;
@@ -915,6 +979,7 @@ html, body {
 .tree-tag.vlang { color: #5D87BF; }
 .tree-tag.epub  { color: var(--accent); }
 .tree-tag.pdf   { color: #FF6B6B; }
+.tree-tag.db    { color: #8BE9FD; }
 .tree-tag.js    { color: #F1FA8C; }
 .tree-tag.py    { color: #4B8BBE; }
 .tree-tag.pl    { color: #BD93F9; }
@@ -2573,4 +2638,520 @@ html, body {
 
 .bc-link:hover {
   color: var(--fg-strong);
+}
+
+/* --- SQLite 3 Database Explorer Tab --- */
+.sql-tree-group {
+  padding: 4px 6px 8px;
+}
+
+.sql-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.sql-tree-row:hover {
+  background: var(--bg-hover);
+}
+
+.sql-tree-row.active {
+  background: var(--accent-soft);
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+
+.sql-caret {
+  width: 16px;
+  background: transparent;
+  border: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+  padding: 0;
+  font-size: 11px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.sql-node-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-col-list {
+  padding: 2px 0 4px 20px;
+}
+
+.sql-col-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.sql-col-pk {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--accent);
+  min-width: 16px;
+}
+
+.sql-col-name {
+  color: var(--fg);
+  font-family: Consolas, monospace;
+}
+
+.sql-col-type {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--syn-key);
+  text-transform: uppercase;
+}
+
+.sql-main-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-workbench);
+}
+
+.sql-data-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.sql-grid-wrap {
+  flex: 1;
+  overflow: auto;
+  user-select: text;
+}
+
+.sql-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+}
+
+.sql-grid th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-sidebar);
+  color: var(--fg-strong);
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-strong);
+  border-right: 1px solid var(--border);
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.sql-grid td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  color: var(--fg);
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-grid tr:hover td {
+  background: var(--bg-hover);
+}
+
+.sql-null {
+  color: var(--fg-muted);
+  font-style: italic;
+  font-size: 11px;
+}
+
+.sql-schema-pad {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+  user-select: text;
+}
+
+.sql-ddl {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: var(--editor-font-family);
+  font-size: 12px;
+  color: var(--syn-string);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.sql-query-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sql-query-top {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  flex-shrink: 0;
+}
+
+.sql-query-top textarea {
+  width: 100%;
+  background: var(--bg-input);
+  color: var(--fg-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  resize: vertical;
+}
+
+.sql-cell-inspector {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-sidebar);
+  border-top: 2px solid var(--accent);
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  max-height: 110px;
+  overflow-y: auto;
+  user-select: text;
+  flex-shrink: 0;
+}
+
+/* --- EPUB Library Tab (Calibre / Google Play Books / Apple Books) --- */
+.lib-layout {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lib-content-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lib-shelves-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--bg-workbench);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.lib-grid-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px;
+}
+
+.lib-cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 18px;
+}
+
+.lib-book-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+
+.lib-book-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+
+.lib-book-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+
+.lib-cover-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 4px;
+  overflow: hidden;
+  background: linear-gradient(150deg, #2B2B2B 0%, #161616 100%);
+  border: 1px solid var(--border-strong);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lib-cover-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lib-cover-fallback {
+  padding: 12px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  width: 100%;
+  border-top: 4px solid var(--accent);
+  background: linear-gradient(165deg, #252526 0%, #141414 100%);
+  color: #F3F3F3;
+}
+
+.lib-cover-fallback-title {
+  font-family: "Literata", Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+
+.lib-cover-fallback-author {
+  font-size: 10.5px;
+  color: #B8B8B8;
+}
+
+.lib-cover-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(20, 20, 20, 0.85);
+  color: #FFFFFF;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.lib-card-title {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-card-author {
+  font-size: 11px;
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+
+.lib-inspector {
+  width: 330px;
+  background: var(--bg-sidebar);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 14px;
+  flex-shrink: 0;
+  user-select: text;
+}
+
+.lib-inspector-cover {
+  width: 132px;
+  aspect-ratio: 2 / 3;
+  margin: 0 auto 12px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.lib-inspector-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lib-meta-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  margin: 8px 0 12px;
+}
+
+.lib-meta-table td {
+  padding: 4px 4px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.lib-meta-table td:first-child {
+  color: var(--fg-muted);
+  width: 88px;
+  white-space: nowrap;
+}
+
+.lib-hash-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+  margin: 3px 0;
+}
+
+.lib-hash-val {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.lib-compact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-sidebar);
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+.lib-compact-row:hover,
+.lib-compact-row.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.lib-thumb {
+  width: 28px;
+  height: 40px;
+  border-radius: 2px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.lib-val-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.lib-val-pill.clean {
+  background: rgba(46, 160, 67, 0.16);
+  color: var(--success, #3fb950);
+  border: 1px solid rgba(46, 160, 67, 0.38);
+}
+
+.lib-val-pill.warn {
+  background: rgba(210, 153, 34, 0.16);
+  color: var(--warning, #d29922);
+  border: 1px solid rgba(210, 153, 34, 0.4);
+}
+
+.lib-val-pill.err {
+  background: rgba(248, 81, 73, 0.16);
+  color: var(--error, #f85149);
+  border: 1px solid rgba(248, 81, 73, 0.42);
+}
+
+.lib-val-pill.muted {
+  background: var(--bg-hover);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+}
+
+.lib-val-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: 6px;
+}
+
+.lib-val-item {
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 5px 7px;
+  border-radius: 4px;
+  background: var(--bg-workbench);
+  border-left: 3px solid var(--border-strong);
+}
+
+.lib-val-item.error {
+  border-left-color: var(--error, #f85149);
+}
+
+.lib-val-item.warning {
+  border-left-color: var(--warning, #d29922);
+}
+
+.lib-val-item-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.lib-val-item-file {
+  color: var(--fg-muted);
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
 }

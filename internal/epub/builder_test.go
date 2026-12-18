@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/inferno986return/ebookbuild/internal/db"
 	"github.com/inferno986return/ebookbuild/internal/epub"
 	"github.com/inferno986return/ebookbuild/internal/importer"
 	"github.com/inferno986return/ebookbuild/internal/workspace"
@@ -50,6 +51,39 @@ func TestBuildAndValidateStarterEPUB(t *testing.T) {
 	}
 	if len(readerBook.TOC) < 2 || len(readerBook.Landmarks) < 1 {
 		t.Fatalf("expected TOC and Landmarks populated, got toc=%d landmarks=%d", len(readerBook.TOC), len(readerBook.Landmarks))
+	}
+
+	// Verify EPUB Library extraction + SQLite catalog + validation summary
+	libBook, err := epub.ExtractLibraryBook(res.OutputPath, "Studio Builds")
+	if err != nil {
+		t.Fatalf("extract library book: %v", err)
+	}
+	if libBook.Title != "Motley Test Book" || libBook.ChapterCount < 2 || libBook.SHA256 == "" || libBook.MD5 == "" || libBook.SHA512 == "" {
+		t.Fatalf("unexpected library book metadata: %+v", libBook)
+	}
+	if libBook.ErrorsCount != 0 || libBook.WarningsCount != 0 || libBook.ValidatedAt == "" {
+		t.Fatalf("expected clean validation in library book, got errs=%d warns=%d validatedAt=%q diags=%s",
+			libBook.ErrorsCount, libBook.WarningsCount, libBook.ValidatedAt, libBook.DiagnosticsJSON)
+	}
+	store, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open memory db: %v", err)
+	}
+	defer store.Close()
+	savedBook, err := store.UpsertLibraryBook(libBook)
+	if err != nil || savedBook.ID == 0 {
+		t.Fatalf("upsert library book: %v", err)
+	}
+	found, err := store.ListLibraryBooks("title_asc", "Studio Builds", "Motley")
+	if err != nil || len(found) != 1 || found[0].SHA256 != res.SHA256 {
+		t.Fatalf("list library books: err=%v found=%+v", err, found)
+	}
+	if err := store.UpdateLibraryBookValidation(savedBook.FilePath, 0, 1, `[{"severity":"warning","code":"TEST","message":"sample"}]`); err != nil {
+		t.Fatalf("update validation: %v", err)
+	}
+	updated, err := store.GetLibraryBookByPath(savedBook.FilePath)
+	if err != nil || updated.WarningsCount != 1 || !strings.Contains(updated.DiagnosticsJSON, "sample") {
+		t.Fatalf("expected updated validation counts, got %+v (err=%v)", updated, err)
 	}
 
 	// Switch to EPUB 2.0.1 + CSS minification & unused class purging and rebuild

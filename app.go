@@ -25,6 +25,7 @@ import (
 	"github.com/inferno986return/ebookbuild/internal/epub"
 	"github.com/inferno986return/ebookbuild/internal/importer"
 	"github.com/inferno986return/ebookbuild/internal/regexlab"
+	"github.com/inferno986return/ebookbuild/internal/sqliteview"
 	"github.com/inferno986return/ebookbuild/internal/workspace"
 )
 
@@ -358,9 +359,10 @@ func (a *App) DeleteProjectRecord(id int64) error {
 	return a.store.DeleteProject(id)
 }
 
-// ProjectMediaHandler serves project media, built-in EPUB reader chapters/assets,
+// projectMediaHandler serves project media, built-in EPUB reader chapters/assets,
 // and external PDF files with full HTTP Range seeking support.
-func (a *App) ProjectMediaHandler() http.Handler {
+// Kept unexported so Wails binding reflection never attempts to bind http.Handler.
+func (a *App) projectMediaHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/epub-reader/"):
@@ -462,6 +464,7 @@ func (a *App) OpenEPUBReader(relOrAbsPath string) (*epub.ReaderBook, error) {
 	a.mu.Lock()
 	a.epubSessions[sessID] = book
 	a.mu.Unlock()
+	_ = a.store.TouchLibraryBookRead(full)
 	return book, nil
 }
 
@@ -517,6 +520,53 @@ func (a *App) OpenBookFileDialog() (*ReaderOpenResult, error) {
 		return &ReaderOpenResult{Kind: "pdf", PDF: pdf}, nil
 	}
 	return nil, fmt.Errorf("unsupported reader format: %s", ext)
+}
+
+// --- Read-Only SQLite Inspector (Magic-Header Verified) ---
+
+func (a *App) OpenSQLiteDB(relOrAbsPath string) (*sqliteview.DatabaseInfo, error) {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	return sqliteview.Inspect(full)
+}
+
+func (a *App) OpenStudioSQLiteDB() (*sqliteview.DatabaseInfo, error) {
+	if a.store == nil || a.store.Path() == "" || a.store.Path() == ":memory:" {
+		return nil, fmt.Errorf("studio SQLite database path is unavailable")
+	}
+	return sqliteview.Inspect(a.store.Path())
+}
+
+func (a *App) OpenSQLiteFileDialog() (*sqliteview.DatabaseInfo, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Open SQLite 3 Database",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "SQLite Databases (*.db, *.sqlite, *.sqlite3, *.db3)", Pattern: "*.db;*.sqlite;*.sqlite3;*.db3"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	return sqliteview.Inspect(src)
+}
+
+func (a *App) QuerySQLiteTable(dbPath, tableName string, limit, offset int, sortCol, sortDir, filter string) (*sqliteview.QueryResult, error) {
+	full, err := a.resolveProjectOrAbs(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return sqliteview.QueryTableFiltered(full, tableName, limit, offset, sortCol, sortDir, filter)
+}
+
+func (a *App) RunSQLiteQuery(dbPath, query string) (*sqliteview.QueryResult, error) {
+	full, err := a.resolveProjectOrAbs(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return sqliteview.RunReadOnlySQL(full, query)
 }
 
 // --- Go RE2 Regex & JSON Utilities ---
@@ -970,7 +1020,95 @@ func (a *App) BuildEPUB() (*epub.BuildResult, error) {
 		ErrorsCount:   errCount,
 		WarningsCount: warnCount,
 	})
+	// Auto-catalog freshly compiled EPUB into Ebookbuild Studio's EPUB Library!
+	if libBook, lerr := epub.ExtractLibraryBook(res.OutputPath, "Studio Builds"); lerr == nil {
+		_, _ = a.store.UpsertLibraryBook(libBook)
+	}
 	return res, nil
+}
+
+// --- EPUB Library (Calibre / Play Books / Apple Books / ADE Replacement) ---
+
+func (a *App) ListLibraryBooks(sortBy, shelf, query string) ([]db.LibraryBook, error) {
+	return a.store.ListLibraryBooks(sortBy, shelf, query)
+}
+
+func (a *App) AddEPUBToLibrary(epubPath, shelf string) (db.LibraryBook, error) {
+	full, err := a.resolveProjectOrAbs(epubPath)
+	if err != nil {
+		return db.LibraryBook{}, err
+	}
+	book, err := epub.ExtractLibraryBook(full, shelf)
+	if err != nil {
+		return db.LibraryBook{}, err
+	}
+	return a.store.UpsertLibraryBook(book)
+}
+
+func (a *App) AddEPUBFilesDialog(shelf string) ([]db.LibraryBook, error) {
+	paths, err := wailsRuntime.OpenMultipleFilesDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Add EPUB File(s) to Library",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "EPUB E-Books (*.epub)", Pattern: "*.epub"},
+		},
+	})
+	if err != nil || len(paths) == 0 {
+		return []db.LibraryBook{}, err
+	}
+	if shelf == "" || shelf == "All Books" {
+		shelf = "Proofs / ARCs"
+	}
+	added := make([]db.LibraryBook, 0, len(paths))
+	for _, p := range paths {
+		if b, berr := epub.ExtractLibraryBook(p, shelf); berr == nil {
+			if saved, serr := a.store.UpsertLibraryBook(b); serr == nil {
+				added = append(added, saved)
+			}
+		}
+	}
+	return added, nil
+}
+
+func (a *App) ScanFolderToLibraryDialog(shelf string) (int, error) {
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Scan Folder for EPUB Files",
+	})
+	if err != nil || dir == "" {
+		return 0, err
+	}
+	if shelf == "" || shelf == "All Books" {
+		shelf = "Reference"
+	}
+	files, err := epub.ScanFolderForEPUBs(dir)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, f := range files {
+		if b, berr := epub.ExtractLibraryBook(f, shelf); berr == nil {
+			if _, serr := a.store.UpsertLibraryBook(b); serr == nil {
+				count++
+			}
+		}
+	}
+	return count, nil
+}
+
+func (a *App) UpdateLibraryBookShelf(id int64, shelf string) error {
+	return a.store.UpdateLibraryBookShelf(id, shelf)
+}
+
+func (a *App) RemoveLibraryBook(id int64) error {
+	return a.store.DeleteLibraryBook(id)
+}
+
+func (a *App) ValidateEPUBFile(filePath string) []epub.Diagnostic {
+	diags := epub.ValidateEPUB(filePath)
+	if abs, err := filepath.Abs(filePath); err == nil {
+		errs, warns, diagJSON := epub.SummarizeDiagnostics(diags)
+		_ = a.store.UpdateLibraryBookValidation(abs, errs, warns, diagJSON)
+	}
+	return diags
 }
 
 func (a *App) ValidateProject() ([]epub.Diagnostic, error) {

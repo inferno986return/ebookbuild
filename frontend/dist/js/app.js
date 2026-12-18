@@ -1,7 +1,8 @@
 import { api } from './api.js';
 import { escapeHTML, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, detectLanguageLabel } from './editor.js';
 import { createMenuModel, initMenuBar, renderCommandBar } from './chrome.js';
-import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab } from './studio-tabs.js';
+import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab, renderSQLiteViewerTab, renderEPUBLibraryTab } from './studio-tabs.js';
+import { BUNDLED_FONT_NAMES, bundledFontFaceCSS, READER_FONT_STACKS } from './fonts.js';
 import {
   lookupCSSProperty,
   extractCSSWordAtCursor,
@@ -13,20 +14,22 @@ import {
 const DARK_THEMES = new Set(['motley-dark', 'dracula', 'solarized-dark']);
 
 const EDITOR_FONT_PRESETS = [
+  'Cascadia Mono',
   'Literata',
+  'Sorts Mill Goudy',
+  'Vollkorn',
+  'Merriweather',
   'Cascadia Code',
+  'Consolas',
+  'Courier New',
+  'Monaco',
+  'Times New Roman',
+  'Georgia',
+  'Iowan Old Style',
   'JetBrains Mono',
   'Fira Code',
-  'Consolas',
-  'Iosevka',
-  'Source Code Pro',
-  'IBM Plex Mono',
-  'Victor Mono',
-  'Courier New',
   'Source Serif 4',
   'Garamontio',
-  'Georgia',
-  'Times New Roman',
   'Segoe UI',
 ];
 
@@ -217,6 +220,19 @@ async function openFile(relPath, jumpLine = 0) {
   if (lower.endsWith('.pdf')) {
     return openPDFInReaderTab(relPath);
   }
+  if (lower.endsWith('.db') || lower.endsWith('.sqlite') || lower.endsWith('.sqlite3') || lower.endsWith('.db3')) {
+    // Verify genuine SQLite 3 magic header before assuming .db is SQLite (per GNOME Recipes lesson!)
+    try {
+      const info = await api.openSQLiteDB(relPath);
+      if (info) {
+        return openSQLiteInfoTab(info);
+      }
+    } catch (err) {
+      toast(`${relPath}: ${err}`);
+      appendLog(`SQLite check for ${relPath}: ${err}`, 'err');
+      // Fall through to open normally if it's a text-based .db file
+    }
+  }
 
   const existing = state.openTabs.find((t) => t.path === relPath);
   if (existing) {
@@ -383,6 +399,69 @@ function openMarkdownReaderTab(sourceTab = getActiveTab()) {
   renderTabs();
   renderActiveEditor();
   updateStatusBar();
+}
+
+function openEPUBLibraryTab() {
+  const tabKey = 'studio::epub-library';
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (!existing) {
+    state.openTabs.push({
+      kind: 'epub-library',
+      badge: 'LIB',
+      path: tabKey,
+      name: 'EPUB Library',
+      ext: '.library',
+      dirty: false,
+    });
+  } else if (existing.libState) {
+    existing.libState.loaded = false;
+  }
+  state.activeTabPath = tabKey;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
+function openSQLiteInfoTab(info) {
+  const tabKey = `sqlite::${info.filePath}`;
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (existing) {
+    existing.dbInfo = info;
+  } else {
+    state.openTabs.push({
+      kind: 'sqlite',
+      badge: 'SQL',
+      path: tabKey,
+      name: info.fileName,
+      ext: '.sqlite',
+      dirty: false,
+      dbInfo: info,
+    });
+  }
+  state.activeTabPath = tabKey;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+  appendLog(`Opened verified SQLite 3 database "${info.fileName}" (${info.tables.length} tables, ${info.views.length} views)`, 'ok');
+}
+
+async function openSQLiteDialog() {
+  try {
+    const info = await api.openSQLiteFileDialog();
+    if (info) openSQLiteInfoTab(info);
+  } catch (err) {
+    toast(`Cannot open SQLite DB: ${err}`);
+    appendLog(`SQLite open failed: ${err}`, 'err');
+  }
+}
+
+async function openStudioDB() {
+  try {
+    const info = await api.openStudioSQLiteDB();
+    if (info) openSQLiteInfoTab(info);
+  } catch (err) {
+    toast(`Cannot inspect studio.db: ${err}`);
+  }
 }
 
 function openCSSRefTab() {
@@ -875,7 +954,7 @@ function renderActiveEditor(jumpLine = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'epub-library') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
@@ -885,15 +964,26 @@ function renderActiveEditor(jumpLine = 0) {
       ? `EPUB Reader › ${tab.epubBook?.filePath || tab.name}`
       : tab.kind === 'pdf-reader'
         ? `PDF Reader › ${tab.pdfDoc?.filePath || tab.name}`
-        : tab.kind === 'md-reader'
-          ? `Markdown Reader (Sans-Serif) › ${tab.sourcePath || tab.name}`
-          : tab.kind === 'css-ref'
-            ? 'Studio › CSS Reference (W3C EPUB 3.3 & Mozilla MDN)'
-            : 'Studio › Go RE2 Regex Lab & Reference';
+        : tab.kind === 'epub-library'
+          ? 'Studio › EPUB Library (Calibre / Play Books / Apple Books)'
+          : tab.kind === 'sqlite'
+            ? `SQLite 3 Explorer (Read-Only) › ${tab.dbInfo?.filePath || tab.name}`
+            : tab.kind === 'md-reader'
+              ? `Markdown Reader (Sans-Serif) › ${tab.sourcePath || tab.name}`
+              : tab.kind === 'css-ref'
+                ? 'Studio › CSS Reference (W3C EPUB 3.3 & Mozilla MDN)'
+                : 'Studio › Go RE2 Regex Lab & Reference';
 
     const hooks = {
       toast,
       openFile: (p) => openFile(p),
+      openEPUB: (p) => openEPUBInReaderTab(p),
+      showDiagnostics: (diags, label) => {
+        state.diagnostics = diags || [];
+        renderProblems();
+        selectPanelTab('problems');
+        toast(`Validated ${label}: ${state.diagnostics.length} diagnostic(s)`);
+      },
       convertMarkdownPath: async (relPath) => {
         const src = state.openTabs.find((t) => t.path === relPath);
         if (src) {
@@ -931,6 +1021,8 @@ function renderActiveEditor(jumpLine = 0) {
 
     if (tab.kind === 'epub-reader') renderEPUBReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'pdf-reader') renderPDFReaderTab(specialView, tab, hooks);
+    else if (tab.kind === 'epub-library') renderEPUBLibraryTab(specialView, tab, hooks);
+    else if (tab.kind === 'sqlite') renderSQLiteViewerTab(specialView, tab, hooks);
     else if (tab.kind === 'md-reader') renderMarkdownReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'css-ref') renderCSSReferenceTab(specialView, tab, hooks);
     else renderRegexLabTab(specialView, tab, hooks);
@@ -1221,16 +1313,6 @@ async function renderLivePreview() {
     const fontChoice = $('preview-font').value;
     const paper = $('preview-paper').value;
 
-    const fontMap = {
-      'book-literata': '',
-      'book-default': '',
-      'serif-literata': '"Literata", Georgia, serif',
-      'serif-source': '"Source Serif 4", "Literata", Georgia, "Times New Roman", serif',
-      'serif-garamontio': '"Garamontio", Garamond, "Literata", Georgia, serif',
-      'sans': '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif',
-      'mono': '"Cascadia Code", Consolas, "Courier New", monospace',
-      'math': '"Cambria Math", "STIX Two Math", Georgia, serif',
-    };
     const paperMap = {
       light: 'background: #FFFFFF !important; color: #1A1A1A !important;',
       sepia: 'background: #F6EFE2 !important; color: #362B1D !important;',
@@ -1244,27 +1326,14 @@ async function renderLivePreview() {
     if (fontChoice === 'book-literata') {
       html = html.replace(/font-family\s*:\s*serif(\s*!important)?\s*;/gi, 'font-family: "Literata", Georgia, serif$1;');
       fontOverrideRule = 'body { font-family: "Literata", Georgia, serif; }';
-    } else if (fontMap[fontChoice]) {
-      const chosenFont = fontMap[fontChoice];
+    } else if (READER_FONT_STACKS[fontChoice]) {
+      const chosenFont = READER_FONT_STACKS[fontChoice];
       fontOverrideRule = `body, h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, table, th, td, caption, div, span { font-family: ${chosenFont} !important; }`;
     }
 
     const origin = window.location.origin || '';
     const overrideCSS = `<style data-studio-preview>
-      @font-face {
-        font-family: "Literata";
-        src: url("${origin}/fonts/Literata-Roman.ttf") format("truetype");
-        font-weight: 200 900;
-        font-style: normal;
-        font-display: swap;
-      }
-      @font-face {
-        font-family: "Literata";
-        src: url("${origin}/fonts/Literata-Italic.ttf") format("truetype");
-        font-weight: 200 900;
-        font-style: italic;
-        font-display: swap;
-      }
+      ${bundledFontFaceCSS(origin)}
       html, body { ${paperMap[paper]} padding: 14px 20px; }
       ${fontOverrideRule}
       img { max-width: 100%; height: auto; }
@@ -1464,6 +1533,7 @@ function renderSidebar() {
     search: 'SEARCH',
     metadata: 'METADATA & PRINT',
     build: 'BUILD & VALIDATE',
+    library: 'EPUB LIBRARY',
     crm: 'MICROPUBLISHER CRM',
     settings: 'STUDIO SETTINGS',
   };
@@ -1488,6 +1558,9 @@ function renderSidebar() {
       break;
     case 'build':
       renderBuildView(body);
+      break;
+    case 'library':
+      renderLibrarySidebarView(body);
       break;
     case 'crm':
       renderCRMView(body);
@@ -1638,6 +1711,9 @@ function renderExplorerView(actions, body) {
       } else if (n.ext === '.pdf') {
         tag = 'PDF';
         tagCls = 'pdf';
+      } else if (n.ext === '.db' || n.ext === '.sqlite' || n.ext === '.sqlite3' || n.ext === '.db3') {
+        tag = 'DB';
+        tagCls = 'db';
       } else if (n.ext === '.json' || n.ext === '.jsonc') {
         tag = 'JSN';
         tagCls = 'json';
@@ -2000,6 +2076,54 @@ function renderBuildView(body) {
   $('side-read-epub-btn')?.addEventListener('click', () => openEPUBInReaderTab(state.lastBuild.outputPath));
   $('side-val-btn').addEventListener('click', handleValidate);
   $('side-open-reader-btn').addEventListener('click', openBookReaderDialog);
+}
+
+function renderLibrarySidebarView(body) {
+  body.innerHTML = `
+    <div class="side-section">
+      <h4>EPUB Library (ADE Replacement)</h4>
+      <p class="mini-card-sub">Browse all built and imported EPUBs in Grid, List, or Compact view with compile dates &amp; ARC checksums.</p>
+      <button class="btn btn-primary btn-block" id="sb-open-lib-tab">Open EPUB Library Tab</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="sb-lib-add">+ Add EPUB File(s)…</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="sb-lib-scan">Scan Folder for EPUBs…</button>
+    </div>
+    <div class="side-section">
+      <h4>Shelves</h4>
+      <div class="welcome-action-list">
+        ${['All Books', 'Studio Builds', 'Proofs / ARCs', 'Published', 'Reference'].map((sh) => `
+          <button class="welcome-btn" data-sb-shelf="${escapeHTML(sh)}"><span>${escapeHTML(sh)}</span><small>Open</small></button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+  $('sb-open-lib-tab').addEventListener('click', openEPUBLibraryTab);
+  $('sb-lib-add').addEventListener('click', async () => {
+    const added = await api.addEPUBFilesDialog('Proofs / ARCs').catch(() => []);
+    if (added && added.length) {
+      toast(`Added ${added.length} EPUB(s) to Library`);
+      openEPUBLibraryTab();
+    }
+  });
+  $('sb-lib-scan').addEventListener('click', async () => {
+    const n = await api.scanFolderToLibraryDialog('Reference').catch(() => 0);
+    if (n > 0) {
+      toast(`Imported ${n} EPUB(s) into Library`);
+      openEPUBLibraryTab();
+    }
+  });
+  body.querySelectorAll('[data-sb-shelf]').forEach((b) => {
+    b.addEventListener('click', () => {
+      openEPUBLibraryTab();
+      const t = state.openTabs.find((x) => x.path === 'studio::epub-library');
+      if (t) {
+        if (!t.libState) t.libState = { viewMode: 'grid', sortBy: 'added_desc', shelf: b.dataset.sbShelf, query: '', books: [], selectedId: null, loaded: false };
+        else { t.libState.shelf = b.dataset.sbShelf; t.libState.loaded = false; }
+        renderActiveEditor();
+      }
+    });
+  });
 }
 
 function renderCRMView(body) {
@@ -2636,8 +2760,8 @@ function showFontPickerModal() {
     const statusEl = $('fp-font-status');
     if (statusEl) {
       const cleanName = fam.replace(/^["']+|["']+$/g, '');
-      if (cleanName.toLowerCase() === 'literata') {
-        statusEl.textContent = 'Bundled Variable Font (200–900)';
+      if (BUNDLED_FONT_NAMES.has(cleanName.toLowerCase())) {
+        statusEl.textContent = 'Bundled in Studio (SIL OFL)';
         statusEl.style.color = 'var(--success)';
       } else {
         const available = isSystemFontAvailable(cleanName);
@@ -3042,6 +3166,9 @@ function buildChromeContext() {
     newFile: (kind) => showNewFileModal(kind || 'xhtml'),
     openProjectDialog: () => handleOpenProjectDialog(),
     openBookReaderDialog: () => openBookReaderDialog(),
+    openEPUBLibraryTab: () => openEPUBLibraryTab(),
+    openSQLiteDialog: () => openSQLiteDialog(),
+    openStudioDB: () => openStudioDB(),
     readLastBuiltEPUB: () => state.lastBuild?.outputPath && openEPUBInReaderTab(state.lastBuild.outputPath),
     openRegexLabTab: () => openRegexLabTab(),
     openMarkdownReaderTab: () => openMarkdownReaderTab(),
@@ -3179,6 +3306,9 @@ function bindActivityBar() {
       state.activeView = view;
       document.querySelectorAll('.activity-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
       renderSidebar();
+      if (view === 'library') {
+        openEPUBLibraryTab();
+      }
     });
   });
 }

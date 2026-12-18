@@ -5,6 +5,7 @@
 
 import { api } from './api.js';
 import { escapeHTML, renderMarkdownToHTML } from './editor.js';
+import { bundledFontFaceCSS, READER_FONT_STACKS, renderReaderFontOptionsHTML } from './fonts.js';
 import {
   ANNOTATION_HIGHLIGHT_CSS,
   isFootnoteRefAnchor,
@@ -15,39 +16,10 @@ import {
   closeReaderPopovers,
 } from './reader-overlays.js';
 
-const FONT_STACKS = {
-  'book-literata': '',
-  'book-default': '',
-  'serif-literata': '"Literata", Georgia, serif',
-  'serif-source': '"Source Serif 4", "Literata", Georgia, serif',
-  'serif-garamontio': '"Garamontio", Garamond, "Literata", Georgia, serif',
-  'sans': '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif',
-};
-
 const PAPER_STYLES = {
   light: { bg: '#FFFFFF', fg: '#1B1B1B', link: '#B4171D' },
   sepia: { bg: '#F5EFE0', fg: '#33281A', link: '#8E2800' },
   dark:  { bg: '#1A1B1E', fg: '#DCDCDC', link: '#FF7B72' },
-};
-
-const BUNDLED_LITERATA_CSS = () => {
-  const origin = window.location.origin || '';
-  return `
-@font-face {
-  font-family: "Literata";
-  src: url("${origin}/fonts/Literata-Roman.ttf") format("truetype");
-  font-weight: 200 900;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Literata";
-  src: url("${origin}/fonts/Literata-Italic.ttf") format("truetype");
-  font-weight: 200 900;
-  font-style: italic;
-  font-display: swap;
-}
-`;
 };
 
 function resolveRelativeArchiveHref(currentChapterHref, rawHref) {
@@ -165,12 +137,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
           <button class="seg-btn ${rs.spread === 2 ? 'active' : ''}" data-spread="2" title="Two-Page Book Spread">2 Pages</button>
         </div>
         <select id="er-font" class="reader-select" title="Reading Font">
-          <option value="book-literata" ${rs.font === 'book-literata' ? 'selected' : ''}>Book CSS + Literata</option>
-          <option value="book-default" ${rs.font === 'book-default' ? 'selected' : ''}>Book CSS (System)</option>
-          <option value="serif-literata" ${rs.font === 'serif-literata' ? 'selected' : ''}>Force: Literata</option>
-          <option value="serif-source" ${rs.font === 'serif-source' ? 'selected' : ''}>Force: Source Serif 4</option>
-          <option value="serif-garamontio" ${rs.font === 'serif-garamontio' ? 'selected' : ''}>Force: Garamontio</option>
-          <option value="sans" ${rs.font === 'sans' ? 'selected' : ''}>Force: Sans-Serif</option>
+          ${renderReaderFontOptionsHTML(rs.font)}
         </select>
         <button class="small-btn" id="er-font-dec" title="Smaller Text">A-</button>
         <button class="small-btn" id="er-font-inc" title="Larger Text">A+</button>
@@ -331,7 +298,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
     currentStepPx = viewW + gap;
 
     const pal = PAPER_STYLES[rs.paper] || PAPER_STYLES.light;
-    const fontStack = FONT_STACKS[rs.font] || '';
+    const fontStack = READER_FONT_STACKS[rs.font] || '';
 
     // In "book-literata" mode, preserve embedded @font-face fonts (like YoungSerif-Bold) while
     // mapping bare generic "font-family: serif" rules in the book's stylesheets to bundled Literata!
@@ -367,7 +334,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
     }
 
     styleEl.textContent = `
-      ${BUNDLED_LITERATA_CSS()}
+      ${bundledFontFaceCSS()}
       ${ANNOTATION_HIGHLIGHT_CSS}
       html, body {
         margin: 0 !important;
@@ -1066,14 +1033,14 @@ export function renderRegexLabTab(container, tab, hooks) {
 }
 
 // =============================================================================
-// 4. DEDICATED MARKDOWN READER TAB (Sans-Serif by default, separate from XHTML & EPUB)
+// 4. DEDICATED MINIMAL MARKDOWN READER TAB (Clean, Airy Sans-Serif by Default)
 // =============================================================================
 export function renderMarkdownReaderTab(container, tab, hooks) {
   if (!tab.mdReaderState) {
     tab.mdReaderState = {
-      font: 'sans',     // Sans-serif by default!
-      paper: 'light',   // light | sepia | dark
-      fontSize: 15,
+      font: 'sans',     // Clean minimal sans-serif by default
+      paper: 'light',   // light | dark
+      fontSize: 15.5,
       fullscreen: false,
     };
   }
@@ -1082,28 +1049,16 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
 
   container.className = `special-tab-view reader-shell ${ms.fullscreen ? 'reader-fullscreen' : ''}`;
   container.innerHTML = `
-    <div class="reader-toolbar">
+    <div class="reader-toolbar" style="height:34px;border-bottom-color:var(--border)">
       <div class="reader-tb-group">
-        <span class="tab-badge">MD Reader</span>
-        <span class="reader-book-title" title="${escapeHTML(tab.sourcePath || tab.name)}">${escapeHTML(tab.name)}</span>
+        <span class="reader-book-title" style="font-weight:500" title="${escapeHTML(tab.sourcePath || tab.name)}">${escapeHTML(tab.name.replace(' (Reader)', ''))}</span>
       </div>
       <div class="reader-tb-group">
-        <select id="mr-font" class="reader-select" title="Markdown Reader Font (Sans-Serif default)">
-          <option value="sans" ${ms.font === 'sans' ? 'selected' : ''}>Sans-Serif (Default)</option>
-          <option value="serif" ${ms.font === 'serif' ? 'selected' : ''}>Serif (Literata)</option>
-          <option value="mono" ${ms.font === 'mono' ? 'selected' : ''}>Monospace</option>
-        </select>
-        <button class="small-btn" id="mr-dec" title="Smaller Text">A-</button>
-        <span class="reader-page-info">${ms.fontSize}px</span>
-        <button class="small-btn" id="mr-inc" title="Larger Text">A+</button>
-        <select id="mr-paper" class="reader-select" title="Reader Theme">
-          <option value="light" ${ms.paper === 'light' ? 'selected' : ''}>Light</option>
-          <option value="sepia" ${ms.paper === 'sepia' ? 'selected' : ''}>Sepia</option>
-          <option value="dark" ${ms.paper === 'dark' ? 'selected' : ''}>Dark</option>
-        </select>
-        ${tab.sourcePath ? '<button class="small-btn" id="mr-edit" title="Edit Markdown Source">Edit Source</button>' : ''}
-        ${tab.sourcePath ? '<button class="small-btn" id="mr-to-xhtml" title="Convert Markdown to EPUB 3 XHTML Chapter">MD → XHTML</button>' : ''}
-        <button class="small-btn ${ms.fullscreen ? 'active-btn' : ''}" id="mr-fs" title="Toggle Full-Screen (Esc to exit)">${ms.fullscreen ? '✕ Exit Full' : '⛶ Full Screen'}</button>
+        <button class="small-btn" id="mr-font-toggle" title="Toggle Sans-Serif / Serif">${ms.font === 'sans' ? 'Sans' : 'Serif'}</button>
+        <button class="small-btn" id="mr-theme-toggle" title="Toggle Light / Dark">${ms.paper === 'dark' ? 'Dark' : 'Light'}</button>
+        ${tab.sourcePath ? '<button class="small-btn" id="mr-edit" title="Edit Markdown Source">Edit</button>' : ''}
+        ${tab.sourcePath ? '<button class="small-btn" id="mr-to-xhtml" title="Convert Markdown to EPUB 3 XHTML Chapter">→ XHTML</button>' : ''}
+        <button class="small-btn ${ms.fullscreen ? 'active-btn' : ''}" id="mr-fs" title="Toggle Full-Screen (Esc to exit)">${ms.fullscreen ? '✕' : '⛶'}</button>
       </div>
     </div>
     <div class="reader-body">
@@ -1130,20 +1085,12 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
   };
   frame.srcdoc = renderMarkdownToHTML(content, { font: ms.font, paper: ms.paper, fontSize: ms.fontSize });
 
-  container.querySelector('#mr-font').addEventListener('change', (e) => {
-    ms.font = e.target.value;
+  container.querySelector('#mr-font-toggle').addEventListener('click', () => {
+    ms.font = ms.font === 'sans' ? 'serif' : 'sans';
     renderMarkdownReaderTab(container, tab, hooks);
   });
-  container.querySelector('#mr-paper').addEventListener('change', (e) => {
-    ms.paper = e.target.value;
-    renderMarkdownReaderTab(container, tab, hooks);
-  });
-  container.querySelector('#mr-dec').addEventListener('click', () => {
-    ms.fontSize = Math.max(11, ms.fontSize - 1);
-    renderMarkdownReaderTab(container, tab, hooks);
-  });
-  container.querySelector('#mr-inc').addEventListener('click', () => {
-    ms.fontSize = Math.min(26, ms.fontSize + 1);
+  container.querySelector('#mr-theme-toggle').addEventListener('click', () => {
+    ms.paper = ms.paper === 'dark' ? 'light' : 'dark';
     renderMarkdownReaderTab(container, tab, hooks);
   });
   container.querySelector('#mr-edit')?.addEventListener('click', () => {
@@ -1163,4 +1110,787 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
       renderMarkdownReaderTab(container, tab, hooks);
     }
   };
+}
+
+// =============================================================================
+// 5. SQLITE 3 DATABASE EXPLORER TAB (Magic-Verified Tree, Schema, Data & SQL)
+// =============================================================================
+export function renderSQLiteViewerTab(container, tab, hooks) {
+  const info = tab.dbInfo;
+  if (!info) {
+    container.innerHTML = '<div class="empty-state">No SQLite database loaded.</div>';
+    return;
+  }
+  if (!tab.dbState) {
+    const firstTbl = info.tables && info.tables.length ? info.tables[0].name : '';
+    tab.dbState = {
+      selectedType: firstTbl ? 'table' : 'view',
+      selectedName: firstTbl || (info.views?.[0]?.name || ''),
+      expandedTables: new Set(firstTbl ? [firstTbl] : []),
+      treeFilter: '',
+      subTab: 'data', // 'data' | 'schema' | 'sql'
+      offset: 0,
+      limit: 100,
+      sortCol: '',
+      sortDir: 'asc',
+      rowFilter: '',
+      selectedCell: null, // { col, value }
+      sqlText: firstTbl ? `SELECT * FROM "${firstTbl}" LIMIT 50;` : 'SELECT type, name, tbl_name FROM sqlite_master;',
+      queryResult: null,
+      sqlResult: null,
+      sqlError: '',
+    };
+  }
+  const st = tab.dbState;
+  const allObjs = [
+    ...(info.tables || []),
+    ...(info.views || []),
+    ...(info.indexes || []),
+    ...(info.triggers || []),
+  ];
+  const selectedObj = allObjs.find((o) => o.type === st.selectedType && o.name === st.selectedName) || info.tables?.[0] || allObjs[0] || null;
+  const tf = (st.treeFilter || '').trim().toLowerCase();
+  const filterObjs = (arr) => !tf ? (arr || []) : (arr || []).filter((o) => o.name.toLowerCase().includes(tf));
+
+  const sizeKB = info.sizeBytes < 1024 ? `${info.sizeBytes} B`
+    : info.sizeBytes < 1024 * 1024 ? `${(info.sizeBytes / 1024).toFixed(1)} KB`
+    : `${(info.sizeBytes / (1024 * 1024)).toFixed(2)} MB`;
+
+  const renderTableTree = (items, typeLabel, icon) => {
+    if (!items || !items.length) return '';
+    return `
+      <div class="reader-toc-head">${typeLabel} (${items.length})</div>
+      <div class="sql-tree-group">
+        ${items.map((obj) => {
+          const isSel = selectedObj && selectedObj.type === obj.type && selectedObj.name === obj.name;
+          const isExp = obj.type === 'table' && st.expandedTables.has(obj.name);
+          const colsHTML = isExp && obj.columns?.length
+            ? `<div class="sql-col-list">${obj.columns.map((c) => `
+                <div class="sql-col-row">
+                  <span class="sql-col-pk">${c.pk ? 'PK' : '·'}</span>
+                  <span class="sql-col-name">${escapeHTML(c.name)}</span>
+                  <span class="sql-col-type">${escapeHTML(c.type || 'ANY')}</span>
+                </div>
+              `).join('')}</div>`
+            : '';
+          return `
+            <div class="sql-tree-node">
+              <div class="sql-tree-row ${isSel ? 'active' : ''}" data-obj-type="${escapeHTML(obj.type)}" data-obj-name="${escapeHTML(obj.name)}">
+                ${obj.type === 'table' ? `<button type="button" class="sql-caret" data-toggle-tbl="${escapeHTML(obj.name)}">${isExp ? '▾' : '▸'}</button>` : `<span class="sql-caret">${icon}</span>`}
+                <span class="sql-node-name" title="${escapeHTML(obj.name)}">${escapeHTML(obj.name)}</span>
+                ${obj.type === 'table' ? `<span class="tree-meta">${obj.rowCount}</span>` : ''}
+              </div>
+              ${colsHTML}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  };
+
+  container.className = 'special-tab-view reader-shell';
+  container.innerHTML = `
+    <div class="reader-toolbar">
+      <div class="reader-tb-group">
+        <span class="tab-badge">SQLite ${escapeHTML(info.sqliteVersion || '3')}</span>
+        <span class="reader-book-title" title="${escapeHTML(info.filePath)}">${escapeHTML(info.fileName)}</span>
+        <span class="reader-book-sub">${sizeKB} · ${info.tables.length} tables · ${info.views.length} views · ${info.indexes.length} indexes · ${escapeHTML(info.journalMode || 'ro')} (Read-Only)</span>
+      </div>
+      <div class="reader-tb-group">
+        <div class="seg-group">
+          <button class="seg-btn ${st.subTab === 'data' ? 'active' : ''}" data-sql-tab="data">Data</button>
+          <button class="seg-btn ${st.subTab === 'schema' ? 'active' : ''}" data-sql-tab="schema">Schema</button>
+          <button class="seg-btn ${st.subTab === 'sql' ? 'active' : ''}" data-sql-tab="sql">SQL Query</button>
+        </div>
+        <button class="small-btn" id="sq-refresh" title="Reload Schema from Disk">↻ Refresh</button>
+      </div>
+    </div>
+
+    <div class="reader-body">
+      <aside class="reader-toc" style="width:270px">
+        <div style="padding:6px;border-bottom:1px solid var(--border)">
+          <input type="text" id="sq-tree-filter" value="${escapeHTML(st.treeFilter || '')}" placeholder="Filter schema tree…" style="width:100%;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:3px;padding:3px 6px;font-size:11.5px"/>
+        </div>
+        <div style="flex:1;overflow-y:auto">
+          ${renderTableTree(filterObjs(info.tables), 'Tables', '⊞')}
+          ${renderTableTree(filterObjs(info.views), 'Views', '◎')}
+          ${renderTableTree(filterObjs(info.indexes), 'Indexes', '⚡')}
+          ${renderTableTree(filterObjs(info.triggers), 'Triggers', '⚙')}
+        </div>
+      </aside>
+
+      <div class="sql-main-pane" id="sq-main"></div>
+    </div>
+  `;
+
+  const mainEl = container.querySelector('#sq-main');
+
+  function exportGrid(qr, format, baseName) {
+    if (!qr || !qr.columns || !qr.columns.length) return;
+    let text = '';
+    let mime = 'text/plain';
+    if (format === 'json') {
+      const objs = (qr.rows || []).map((r) => {
+        const o = {};
+        qr.columns.forEach((c, i) => { o[c] = r[i]; });
+        return o;
+      });
+      text = JSON.stringify(objs, null, 2);
+      mime = 'application/json';
+    } else {
+      const csvCell = (v) => {
+        if (v === null || v === undefined) return '';
+        const s = String(v);
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      text = [qr.columns.map(csvCell).join(','), ...(qr.rows || []).map((r) => r.map(csvCell).join(','))].join('\n');
+      mime = 'text/csv';
+    }
+    const blob = new Blob([text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseName || 'export'}.${format}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    hooks.toast(`Exported ${baseName}.${format}`);
+  }
+
+  function renderResultGrid(qr, sortable = false) {
+    if (!qr || !qr.columns || !qr.columns.length) {
+      return '<div class="mini-card-sub" style="padding:12px">No rows returned.</div>';
+    }
+    const header = qr.columns.map((c) => {
+      const arrow = sortable && st.sortCol === c ? (st.sortDir === 'desc' ? ' ▼' : ' ▲') : '';
+      return `<th ${sortable ? `data-sort-col="${escapeHTML(c)}" style="cursor:pointer"` : ''}>${escapeHTML(c)}${arrow}</th>`;
+    }).join('');
+    const rows = (qr.rows || []).map((r, rIdx) => `
+      <tr>${r.map((val, cIdx) => {
+        if (val === null || val === undefined) return `<td data-cell-r="${rIdx}" data-cell-c="${cIdx}"><span class="sql-null">NULL</span></td>`;
+        const str = String(val);
+        const clipped = str.length > 180 ? str.slice(0, 180) + '…' : str;
+        return `<td data-cell-r="${rIdx}" data-cell-c="${cIdx}" title="${escapeHTML(str)}">${escapeHTML(clipped)}</td>`;
+      }).join('')}</tr>
+    `).join('');
+    const cellInspector = st.selectedCell
+      ? `<div class="sql-cell-inspector">
+           <strong>${escapeHTML(st.selectedCell.col)}:</strong>
+           <span>${escapeHTML(st.selectedCell.value === null ? 'NULL' : String(st.selectedCell.value))}</span>
+           <button type="button" class="icon-mini" id="sq-close-cell" style="margin-left:auto">×</button>
+         </div>`
+      : '';
+    return `
+      <div class="sql-grid-wrap">
+        <table class="sql-grid">
+          <thead><tr>${header}</tr></thead>
+          <tbody>${rows || `<tr><td colspan="${qr.columns.length}" style="text-align:center;color:var(--fg-muted)">0 rows</td></tr>`}</tbody>
+        </table>
+      </div>
+      ${cellInspector}
+    `;
+  }
+
+  async function renderMainPane() {
+    if (st.subTab === 'schema') {
+      if (!selectedObj) {
+        mainEl.innerHTML = '<div class="mini-card-sub" style="padding:16px">Select a table, view, index, or trigger from the tree.</div>';
+        return;
+      }
+      const colsTable = selectedObj.columns?.length
+        ? `
+          <div class="mini-card" style="margin-bottom:12px">
+            <div class="mini-card-head"><span>Columns (${selectedObj.columns.length})</span></div>
+            <table class="ref-table">
+              <tr><td><strong>#</strong></td><td><strong>Name</strong></td><td><strong>Type</strong></td><td><strong>Not Null</strong></td><td><strong>Default</strong></td><td><strong>PK</strong></td></tr>
+              ${selectedObj.columns.map((c) => `
+                <tr>
+                  <td>${c.cid}</td>
+                  <td><code>${escapeHTML(c.name)}</code></td>
+                  <td>${escapeHTML(c.type || 'ANY')}</td>
+                  <td>${c.notNull ? 'YES' : 'no'}</td>
+                  <td><code>${escapeHTML(c.defaultValue || '')}</code></td>
+                  <td>${c.pk ? '🔑 ' + c.pk : ''}</td>
+                </tr>
+              `).join('')}
+            </table>
+          </div>
+        `
+        : '';
+
+      mainEl.innerHTML = `
+        <div class="sql-schema-pad">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+            <span class="tab-badge">${escapeHTML(selectedObj.type)}</span>
+            <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(selectedObj.name)}</strong>
+            ${selectedObj.type === 'table' ? `<span class="mini-card-sub">${selectedObj.rowCount.toLocaleString()} rows</span>` : ''}
+          </div>
+          ${colsTable}
+          <div class="mini-card">
+            <div class="mini-card-head"><span>CREATE Statement (sqlite_master)</span></div>
+            <pre class="sql-ddl">${escapeHTML(selectedObj.sql || '(No DDL stored in sqlite_master)')}</pre>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subTab === 'sql') {
+      mainEl.innerHTML = `
+        <div class="sql-query-pane">
+          <div class="sql-query-top">
+            <textarea id="sq-editor" rows="4" spellcheck="false" style="font-family:var(--editor-font-family)">${escapeHTML(st.sqlText)}</textarea>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+              <button type="button" class="btn btn-primary" id="sq-run">▶ Run Read-Only SQL (Ctrl+Enter)</button>
+              <span class="mini-card-sub" id="sq-timing">${st.sqlResult ? `${st.sqlResult.rows.length} rows in ${st.sqlResult.durationMs}ms` : 'query_only=ON enforced by SQLite'}</span>
+            </div>
+            ${st.sqlError ? `<div style="color:var(--error);margin-top:6px;font-size:12px">${escapeHTML(st.sqlError)}</div>` : ''}
+          </div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column">
+            ${renderResultGrid(st.sqlResult)}
+          </div>
+        </div>
+      `;
+      const runSQL = async () => {
+        st.sqlText = mainEl.querySelector('#sq-editor').value;
+        st.sqlError = '';
+        try {
+          st.sqlResult = await api.runSQLiteQuery(info.filePath, st.sqlText);
+        } catch (err) {
+          st.sqlError = String(err);
+          st.sqlResult = null;
+        }
+        renderMainPane();
+      };
+      mainEl.querySelector('#sq-run').addEventListener('click', runSQL);
+      mainEl.querySelector('#sq-editor').addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          runSQL();
+        }
+      });
+      return;
+    }
+
+    // Default: Data tab (SQLite Viewer PRO-inspired filter, click-to-sort, CSV/JSON export, cell inspector)
+    if (!selectedObj || (selectedObj.type !== 'table' && selectedObj.type !== 'view')) {
+      st.subTab = 'schema';
+      renderMainPane();
+      return;
+    }
+    mainEl.innerHTML = '<div class="mini-card-sub" style="padding:14px">Loading rows…</div>';
+    try {
+      const qr = await api.querySQLiteTable(info.filePath, selectedObj.name, st.limit, st.offset, st.sortCol, st.sortDir, st.rowFilter);
+      st.queryResult = qr;
+      const startRow = qr.totalRows === 0 ? 0 : st.offset + 1;
+      const endRow = Math.min(qr.totalRows, st.offset + qr.rows.length);
+      mainEl.innerHTML = `
+        <div class="sql-data-bar">
+          <strong>${escapeHTML(selectedObj.name)}</strong>
+          <input type="text" id="sq-row-filter" value="${escapeHTML(st.rowFilter || '')}" placeholder="Filter rows (Enter)…" style="width:190px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:3px;padding:2px 7px;font-size:11.5px"/>
+          <span class="mini-card-sub">${startRow}–${endRow} of ${qr.totalRows.toLocaleString()} (${qr.durationMs}ms)</span>
+          <div style="margin-left:auto;display:flex;gap:4px">
+            <button type="button" class="small-btn" id="sq-exp-csv" title="Export visible rows to CSV">CSV</button>
+            <button type="button" class="small-btn" id="sq-exp-json" title="Export visible rows to JSON">JSON</button>
+            <button type="button" class="small-btn" id="sq-prev" ${st.offset <= 0 ? 'disabled' : ''}>◀ Prev</button>
+            <button type="button" class="small-btn" id="sq-next" ${st.offset + st.limit >= qr.totalRows ? 'disabled' : ''}>Next ▶</button>
+          </div>
+        </div>
+        ${renderResultGrid(qr, true)}
+      `;
+      mainEl.querySelector('#sq-row-filter')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          st.rowFilter = e.target.value;
+          st.offset = 0;
+          renderMainPane();
+        }
+      });
+      mainEl.querySelector('#sq-exp-csv')?.addEventListener('click', () => exportGrid(qr, 'csv', selectedObj.name));
+      mainEl.querySelector('#sq-exp-json')?.addEventListener('click', () => exportGrid(qr, 'json', selectedObj.name));
+      mainEl.querySelectorAll('[data-sort-col]').forEach((th) => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.sortCol;
+          if (st.sortCol === col) st.sortDir = st.sortDir === 'asc' ? 'desc' : 'asc';
+          else { st.sortCol = col; st.sortDir = 'asc'; }
+          st.offset = 0;
+          renderMainPane();
+        });
+      });
+      mainEl.querySelectorAll('[data-cell-r]').forEach((td) => {
+        td.addEventListener('click', () => {
+          const r = Number(td.dataset.cellR);
+          const c = Number(td.dataset.cellC);
+          st.selectedCell = { col: qr.columns[c], value: qr.rows[r][c] };
+          renderMainPane();
+        });
+      });
+      mainEl.querySelector('#sq-close-cell')?.addEventListener('click', () => {
+        st.selectedCell = null;
+        renderMainPane();
+      });
+      mainEl.querySelector('#sq-prev')?.addEventListener('click', () => {
+        st.offset = Math.max(0, st.offset - st.limit);
+        renderMainPane();
+      });
+      mainEl.querySelector('#sq-next')?.addEventListener('click', () => {
+        st.offset += st.limit;
+        renderMainPane();
+      });
+    } catch (err) {
+      mainEl.innerHTML = `<div style="padding:14px;color:var(--error)">Error reading table: ${escapeHTML(String(err))}</div>`;
+    }
+  }
+
+  container.querySelectorAll('[data-sql-tab]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.subTab = b.dataset.sqlTab;
+      renderSQLiteViewerTab(container, tab, hooks);
+    });
+  });
+
+  container.querySelector('#sq-refresh').addEventListener('click', async () => {
+    try {
+      tab.dbInfo = await api.openSQLiteDB(info.filePath);
+      renderSQLiteViewerTab(container, tab, hooks);
+      hooks.toast('Reloaded SQLite schema');
+    } catch (err) {
+      hooks.toast(`Refresh failed: ${err}`);
+    }
+  });
+
+  container.querySelectorAll('[data-toggle-tbl]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const name = btn.dataset.toggleTbl;
+      if (st.expandedTables.has(name)) st.expandedTables.delete(name);
+      else st.expandedTables.add(name);
+      renderSQLiteViewerTab(container, tab, hooks);
+    });
+  });
+
+  container.querySelector('#sq-tree-filter')?.addEventListener('input', (e) => {
+    st.treeFilter = e.target.value;
+    renderSQLiteViewerTab(container, tab, hooks);
+    const inp = container.querySelector('#sq-tree-filter');
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  });
+
+  container.querySelectorAll('[data-obj-name]').forEach((row) => {
+    row.addEventListener('click', () => {
+      st.selectedType = row.dataset.objType;
+      st.selectedName = row.dataset.objName;
+      st.offset = 0;
+      st.sortCol = '';
+      st.rowFilter = '';
+      st.selectedCell = null;
+      if (st.selectedType === 'table' || st.selectedType === 'view') {
+        st.sqlText = `SELECT * FROM "${st.selectedName}" LIMIT 50;`;
+      } else {
+        st.subTab = 'schema';
+      }
+      renderSQLiteViewerTab(container, tab, hooks);
+    });
+  });
+
+  renderMainPane();
+}
+
+// =============================================================================
+// 6. EPUB LIBRARY TAB (Calibre / Google Play Books / Apple Books / ADE Replacement)
+// =============================================================================
+const LIBRARY_SHELVES = ['All Books', 'Studio Builds', 'Proofs / ARCs', 'Published', 'Reference'];
+
+function formatDateShort(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  return d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+}
+
+function formatSize(bytes) {
+  if (!bytes) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export async function renderEPUBLibraryTab(container, tab, hooks) {
+  if (!tab.libState) {
+    tab.libState = {
+      viewMode: 'grid', // 'grid' | 'list' | 'compact'
+      sortBy: 'added_desc',
+      shelf: 'All Books',
+      query: '',
+      books: [],
+      selectedId: null,
+      loaded: false,
+    };
+  }
+  const st = tab.libState;
+
+  if (!st.loaded) {
+    try {
+      st.books = await api.listLibraryBooks(st.sortBy, st.shelf, st.query);
+      st.loaded = true;
+      if (!st.selectedId && st.books.length) st.selectedId = st.books[0].id;
+    } catch (_) {
+      st.books = [];
+    }
+  }
+
+  const selectedBook = st.books.find((b) => b.id === st.selectedId) || st.books[0] || null;
+  if (selectedBook) st.selectedId = selectedBook.id;
+
+  const parseBookDiags = (b) => {
+    try {
+      const arr = JSON.parse(b.diagnosticsJson || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  };
+
+  const validationBadgeMarkup = (b) => {
+    if (!b.validatedAt) return '<span class="lib-val-pill muted">Unchecked</span>';
+    const e = b.errorsCount || 0;
+    const w = b.warningsCount || 0;
+    if (e > 0) return `<span class="lib-val-pill err" title="${e} error(s), ${w} warning(s)">✕ ${e} err${w ? ` · ${w} warn` : ''}</span>`;
+    if (w > 0) return `<span class="lib-val-pill warn" title="0 errors, ${w} warning(s)">⚠ ${w} warn</span>`;
+    return '<span class="lib-val-pill clean" title="0 errors, 0 warnings">✓ Clean</span>';
+  };
+
+  const coverMarkup = (b) => b.coverDataUrl
+    ? `<img src="${b.coverDataUrl}" alt="${escapeHTML(b.title)}" />`
+    : `<div class="lib-cover-fallback">
+         <div class="lib-cover-fallback-title">${escapeHTML(b.title)}</div>
+         <div class="lib-cover-fallback-author">${escapeHTML(b.author || 'Unknown Author')}</div>
+       </div>`;
+
+  let bodyMarkup = '';
+  if (!st.books.length) {
+    bodyMarkup = `
+      <div class="lib-grid-scroll">
+        <div class="mini-card" style="max-width:520px;margin:32px auto;padding:22px;text-align:center">
+          <strong style="font-size:15px;color:var(--fg-strong)">Your EPUB Library is Ready</strong>
+          <p class="mini-card-sub" style="margin:8px 0 14px;line-height:1.55">
+            Replace Adobe Digital Editions: add any <code>.epub</code> files, scan an entire folder of e-books, or build a book in Ebookbuild Studio (freshly compiled EPUBs are added automatically with compile date &amp; checksums).
+          </p>
+          <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" id="lib-empty-add">+ Add EPUB File(s)…</button>
+            <button type="button" class="btn" id="lib-empty-scan">Scan Folder for EPUBs…</button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (st.viewMode === 'grid') {
+    bodyMarkup = `
+      <div class="lib-grid-scroll">
+        <div class="lib-cover-grid">
+          ${st.books.map((b) => `
+            <div class="lib-book-card ${selectedBook && b.id === selectedBook.id ? 'selected' : ''}" data-lib-id="${b.id}" data-lib-path="${escapeHTML(b.filePath)}">
+              <div class="lib-cover-box">
+                ${coverMarkup(b)}
+                <span class="lib-cover-badge">EPUB ${escapeHTML(b.epubVersion || '3')}</span>
+              </div>
+              <div class="lib-card-title" title="${escapeHTML(b.title)}">${escapeHTML(b.title)}</div>
+              <div class="lib-card-author" title="${escapeHTML(b.author)}">${escapeHTML(b.author || 'Unknown Author')}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else if (st.viewMode === 'list') {
+    bodyMarkup = `
+      <div class="sql-grid-wrap">
+        <table class="sql-grid">
+          <thead>
+            <tr>
+              <th>Cover</th>
+              <th>Title</th>
+              <th>Author</th>
+              <th>Publisher</th>
+              <th>EPUB</th>
+              <th>Compiled</th>
+              <th>Size</th>
+              <th>Validation</th>
+              <th>SHA-256</th>
+              <th>Shelf</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${st.books.map((b) => `
+              <tr class="${selectedBook && b.id === selectedBook.id ? 'active' : ''}" data-lib-id="${b.id}" data-lib-path="${escapeHTML(b.filePath)}" style="cursor:pointer;${selectedBook && b.id === selectedBook.id ? 'background:var(--accent-soft)' : ''}">
+                <td>${b.coverDataUrl ? `<img class="lib-thumb" src="${b.coverDataUrl}" alt=""/>` : '<span class="tab-badge">EPUB</span>'}</td>
+                <td style="font-family:inherit;font-weight:600;color:var(--fg-strong)">${escapeHTML(b.title)}</td>
+                <td style="font-family:inherit">${escapeHTML(b.author || '—')}</td>
+                <td style="font-family:inherit">${escapeHTML(b.publisher || '—')}</td>
+                <td>${escapeHTML(b.epubVersion || '—')}</td>
+                <td>${escapeHTML(formatDateShort(b.compiledAt))}</td>
+                <td>${formatSize(b.fileSize)}</td>
+                <td>${validationBadgeMarkup(b)}</td>
+                <td title="${escapeHTML(b.sha256)}">${escapeHTML((b.sha256 || '').slice(0, 14))}…</td>
+                <td style="font-family:inherit">${escapeHTML(b.shelf)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else {
+    bodyMarkup = `
+      <div class="lib-grid-scroll">
+        ${st.books.map((b) => `
+          <div class="lib-compact-row ${selectedBook && b.id === selectedBook.id ? 'selected' : ''}" data-lib-id="${b.id}" data-lib-path="${escapeHTML(b.filePath)}">
+            ${b.coverDataUrl ? `<img class="lib-thumb" src="${b.coverDataUrl}" alt=""/>` : '<span class="tab-badge">EPUB</span>'}
+            <div style="flex:1;min-width:0">
+              <div class="lib-card-title">${escapeHTML(b.title)}</div>
+              <div class="lib-card-author">${escapeHTML(b.author || 'Unknown Author')} · ${escapeHTML(b.publisher || '—')} · Compiled ${escapeHTML(formatDateShort(b.compiledAt))} · ${formatSize(b.fileSize)}</div>
+            </div>
+            ${validationBadgeMarkup(b)}
+            <button type="button" class="small-btn" data-quick-read="${escapeHTML(b.filePath)}">Read</button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  const inspectorHTML = selectedBook
+    ? `
+      <aside class="lib-inspector">
+        <div class="lib-inspector-cover">${coverMarkup(selectedBook)}</div>
+        <div style="text-align:center;margin-bottom:10px">
+          <div style="font-size:15px;font-weight:700;color:var(--fg-strong)">${escapeHTML(selectedBook.title)}</div>
+          <div class="mini-card-sub">${escapeHTML(selectedBook.author || 'Unknown Author')}</div>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:10px">
+          <button type="button" class="btn btn-primary" style="flex:1" id="lib-ins-read">📖 Open in EPUB Reader</button>
+          <button type="button" class="btn" id="lib-ins-val" title="Validate EPUB with Go Validator">Validate</button>
+        </div>
+
+        <div class="field">
+          <label>Shelf</label>
+          <select id="lib-ins-shelf">
+            ${LIBRARY_SHELVES.filter((s) => s !== 'All Books').map((s) => `<option value="${s}" ${selectedBook.shelf === s ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+        </div>
+
+        <table class="lib-meta-table">
+          <tr><td>Publisher</td><td>${escapeHTML(selectedBook.publisher || '—')}</td></tr>
+          <tr><td>ISBN / ID</td><td><code>${escapeHTML(selectedBook.isbn || '—')}</code></td></tr>
+          <tr><td>EPUB Ver</td><td>${escapeHTML(selectedBook.epubVersion || '—')} · ${selectedBook.chapterCount || 0} chapters</td></tr>
+          <tr><td>Language</td><td>${escapeHTML(selectedBook.language || 'en')}</td></tr>
+          <tr><td>File Size</td><td>${formatSize(selectedBook.fileSize)}</td></tr>
+          <tr><td>Compiled</td><td>${escapeHTML(formatDateShort(selectedBook.compiledAt))}</td></tr>
+          <tr><td>Added</td><td>${escapeHTML(formatDateShort(selectedBook.addedAt))}</td></tr>
+          <tr><td>Last Read</td><td>${selectedBook.lastReadAt ? escapeHTML(formatDateShort(selectedBook.lastReadAt)) : 'Not yet'}</td></tr>
+          <tr><td>File</td><td style="word-break:break-all;font-size:10.5px">${escapeHTML(selectedBook.filePath)}</td></tr>
+        </table>
+
+        <div class="mini-card">
+          <div class="mini-card-head"><span>ARC Checksums</span></div>
+          <div class="lib-hash-row"><strong>MD5</strong><span class="lib-hash-val" title="${escapeHTML(selectedBook.md5)}">${escapeHTML(selectedBook.md5 || '—')}</span><button type="button" class="icon-mini" data-copy="${escapeHTML(selectedBook.md5)}">Copy</button></div>
+          <div class="lib-hash-row"><strong>SHA256</strong><span class="lib-hash-val" title="${escapeHTML(selectedBook.sha256)}">${escapeHTML(selectedBook.sha256 || '—')}</span><button type="button" class="icon-mini" data-copy="${escapeHTML(selectedBook.sha256)}">Copy</button></div>
+          <div class="lib-hash-row"><strong>SHA512</strong><span class="lib-hash-val" title="${escapeHTML(selectedBook.sha512)}">${escapeHTML(selectedBook.sha512 || '—')}</span><button type="button" class="icon-mini" data-copy="${escapeHTML(selectedBook.sha512)}">Copy</button></div>
+        </div>
+
+        ${selectedBook.description ? `
+          <div class="mini-card">
+            <div class="mini-card-head"><span>Description</span></div>
+            <div class="mini-card-sub" style="line-height:1.5;max-height:140px;overflow-y:auto">${escapeHTML(selectedBook.description)}</div>
+          </div>
+        ` : ''}
+
+        ${(() => {
+          const diags = parseBookDiags(selectedBook);
+          const errs = selectedBook.errorsCount || 0;
+          const warns = selectedBook.warningsCount || 0;
+          const hasCheck = Boolean(selectedBook.validatedAt);
+          const summaryPills = !hasCheck
+            ? '<span class="lib-val-pill muted">Not yet validated</span>'
+            : (errs === 0 && warns === 0)
+              ? '<span class="lib-val-pill clean">✓ 0 Errors · 0 Warnings</span>'
+              : `${errs > 0 ? `<span class="lib-val-pill err">✕ ${errs} Error${errs === 1 ? '' : 's'}</span>` : '<span class="lib-val-pill clean">0 Errors</span>'} ${warns > 0 ? `<span class="lib-val-pill warn">⚠ ${warns} Warning${warns === 1 ? '' : 's'}</span>` : '<span class="lib-val-pill clean">0 Warnings</span>'}`;
+          const diagBody = !hasCheck
+            ? '<div class="mini-card-sub" style="margin-top:6px">Click Re-validate to check OCF, OPF &amp; XHTML conformance.</div>'
+            : diags.length === 0
+              ? '<div class="mini-card-sub" style="margin-top:6px;color:var(--success, #3fb950)">No errors or warnings — EPUB passed structural, OPF &amp; XHTML validation cleanly.</div>'
+              : `<div class="lib-val-list">${diags.map((d) => `
+                  <div class="lib-val-item ${escapeHTML(d.severity || 'info')}">
+                    <div class="lib-val-item-head">
+                      <span>${d.severity === 'error' ? '✕' : d.severity === 'warning' ? '⚠' : 'ℹ'} ${escapeHTML((d.code || d.severity || 'NOTE').toUpperCase())}</span>
+                      <span class="lib-val-item-file" title="${escapeHTML(d.file || '')}${d.line ? ':' + d.line : ''}">${escapeHTML(d.file || '')}${d.line ? ':' + d.line : ''}</span>
+                    </div>
+                    <div>${escapeHTML(d.message || '')}</div>
+                  </div>
+                `).join('')}</div>`;
+          return `
+            <div class="mini-card">
+              <div class="mini-card-head">
+                <span>Validation</span>
+                <button type="button" class="icon-mini" id="lib-ins-reval" title="Re-run EPUB Validator">↻ Re-validate</button>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px">${summaryPills}</div>
+              ${diagBody}
+              ${hasCheck ? `<div class="mini-card-sub" style="margin-top:6px;font-size:10px">Checked ${escapeHTML(formatDateShort(selectedBook.validatedAt))}</div>` : ''}
+            </div>
+          `;
+        })()}
+
+        <button type="button" class="btn btn-block" id="lib-ins-remove" style="color:var(--error);margin-top:6px">Remove from Library (Keeps File)</button>
+      </aside>
+    `
+    : `<aside class="lib-inspector"><div class="mini-card-sub">Select a book to inspect metadata, compile date, and ARC checksums.</div></aside>`;
+
+  container.className = 'special-tab-view reader-shell';
+  container.innerHTML = `
+    <div class="reader-toolbar">
+      <div class="reader-tb-group">
+        <span class="tab-badge">Library</span>
+        <input type="text" id="lib-search" value="${escapeHTML(st.query)}" placeholder="Search title, author, ISBN, SHA-256…" style="width:240px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
+        <select id="lib-sort" class="reader-select" title="Sort Library">
+          <option value="added_desc" ${st.sortBy === 'added_desc' ? 'selected' : ''}>Recently Added</option>
+          <option value="recent_read" ${st.sortBy === 'recent_read' ? 'selected' : ''}>Recently Read</option>
+          <option value="title_asc" ${st.sortBy === 'title_asc' ? 'selected' : ''}>Title (A → Z)</option>
+          <option value="title_desc" ${st.sortBy === 'title_desc' ? 'selected' : ''}>Title (Z → A)</option>
+          <option value="author_asc" ${st.sortBy === 'author_asc' ? 'selected' : ''}>Author (A → Z)</option>
+          <option value="compiled_desc" ${st.sortBy === 'compiled_desc' ? 'selected' : ''}>Compile Date (Newest)</option>
+          <option value="size_desc" ${st.sortBy === 'size_desc' ? 'selected' : ''}>File Size (Largest)</option>
+        </select>
+      </div>
+      <div class="reader-tb-group">
+        <div class="seg-group" title="Library Layout">
+          <button class="seg-btn ${st.viewMode === 'grid' ? 'active' : ''}" data-lib-view="grid">⊞ Grid</button>
+          <button class="seg-btn ${st.viewMode === 'list' ? 'active' : ''}" data-lib-view="list">☰ List</button>
+          <button class="seg-btn ${st.viewMode === 'compact' ? 'active' : ''}" data-lib-view="compact">▤ Compact</button>
+        </div>
+        <button class="small-btn" id="lib-add-btn">+ Add EPUBs</button>
+        <button class="small-btn" id="lib-scan-btn">Scan Folder</button>
+        <button class="small-btn" id="lib-refresh-btn" title="Refresh Library">↻</button>
+      </div>
+    </div>
+
+    <div class="lib-layout">
+      <div class="lib-content-pane">
+        <div class="lib-shelves-strip">
+          ${LIBRARY_SHELVES.map((sh) => `
+            <button type="button" class="pill-tab ${st.shelf === sh ? 'active' : ''}" data-lib-shelf="${escapeHTML(sh)}">${escapeHTML(sh)}</button>
+          `).join('')}
+          <span class="mini-card-sub" style="margin-left:auto">${st.books.length} book${st.books.length === 1 ? '' : 's'}</span>
+        </div>
+        ${bodyMarkup}
+      </div>
+      ${inspectorHTML}
+    </div>
+  `;
+
+  async function reloadAndRender(keepSearchFocus = false) {
+    st.books = await api.listLibraryBooks(st.sortBy, st.shelf, st.query);
+    st.loaded = true;
+    await renderEPUBLibraryTab(container, tab, hooks);
+    if (keepSearchFocus) {
+      const inp = container.querySelector('#lib-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    }
+  }
+
+  container.querySelector('#lib-search').addEventListener('input', (e) => {
+    st.query = e.target.value;
+    reloadAndRender(true);
+  });
+  container.querySelector('#lib-sort').addEventListener('change', (e) => {
+    st.sortBy = e.target.value;
+    reloadAndRender();
+  });
+  container.querySelectorAll('[data-lib-view]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.viewMode = b.dataset.libView;
+      renderEPUBLibraryTab(container, tab, hooks);
+    });
+  });
+  container.querySelectorAll('[data-lib-shelf]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.shelf = b.dataset.libShelf;
+      reloadAndRender();
+    });
+  });
+
+  const handleAddFiles = async () => {
+    try {
+      const added = await api.addEPUBFilesDialog(st.shelf);
+      if (added && added.length) {
+        hooks.toast(`Added ${added.length} EPUB(s) to Library`);
+        st.selectedId = added[0].id;
+        await reloadAndRender();
+      }
+    } catch (err) {
+      hooks.toast(`Add failed: ${err}`);
+    }
+  };
+  const handleScanFolder = async () => {
+    try {
+      const count = await api.scanFolderToLibraryDialog(st.shelf);
+      if (count > 0) {
+        hooks.toast(`Imported ${count} EPUB(s) into Library`);
+        await reloadAndRender();
+      } else {
+        hooks.toast('No .epub files found in selected folder');
+      }
+    } catch (err) {
+      hooks.toast(`Scan failed: ${err}`);
+    }
+  };
+
+  container.querySelector('#lib-add-btn').addEventListener('click', handleAddFiles);
+  container.querySelector('#lib-scan-btn').addEventListener('click', handleScanFolder);
+  container.querySelector('#lib-empty-add')?.addEventListener('click', handleAddFiles);
+  container.querySelector('#lib-empty-scan')?.addEventListener('click', handleScanFolder);
+  container.querySelector('#lib-refresh-btn').addEventListener('click', () => reloadAndRender());
+
+  container.querySelectorAll('[data-lib-id]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      if (e.target.dataset.quickRead) return;
+      st.selectedId = Number(el.dataset.libId);
+      renderEPUBLibraryTab(container, tab, hooks);
+    });
+    el.addEventListener('dblclick', () => {
+      if (hooks.openEPUB) hooks.openEPUB(el.dataset.libPath);
+    });
+  });
+  container.querySelectorAll('[data-quick-read]').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (hooks.openEPUB) hooks.openEPUB(b.dataset.quickRead);
+    });
+  });
+
+  if (selectedBook) {
+    container.querySelector('#lib-ins-read')?.addEventListener('click', () => {
+      if (hooks.openEPUB) hooks.openEPUB(selectedBook.filePath);
+    });
+    const runBookValidation = async () => {
+      const diags = await api.validateEPUBFile(selectedBook.filePath);
+      if (hooks.showDiagnostics) hooks.showDiagnostics(diags, selectedBook.fileName);
+      await reloadAndRender();
+    };
+    container.querySelector('#lib-ins-val')?.addEventListener('click', runBookValidation);
+    container.querySelector('#lib-ins-reval')?.addEventListener('click', runBookValidation);
+    container.querySelector('#lib-ins-shelf')?.addEventListener('change', async (e) => {
+      await api.updateLibraryBookShelf(selectedBook.id, e.target.value);
+      hooks.toast(`Moved "${selectedBook.title}" to ${e.target.value}`);
+      await reloadAndRender();
+    });
+    container.querySelector('#lib-ins-remove')?.addEventListener('click', async () => {
+      await api.removeLibraryBook(selectedBook.id);
+      st.selectedId = null;
+      hooks.toast(`Removed "${selectedBook.title}" from Library`);
+      await reloadAndRender();
+    });
+    container.querySelectorAll('[data-copy]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(b.dataset.copy || '');
+          hooks.toast('Copied checksum to clipboard');
+        } catch (_) {}
+      });
+    });
+  }
 }
