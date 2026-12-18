@@ -1,0 +1,179 @@
+package dictionary
+
+import (
+	"strings"
+	"unicode"
+
+	"github.com/inferno986return/ebookbuild/internal/db"
+)
+
+type entry struct {
+	pos string
+	def string
+}
+
+// Built-in offline English & publishing/literary dictionary (extensible via SQLite custom_dictionary).
+var builtIn = map[string]entry{
+	"abstract":      {"noun", "A concise summary of the main points of a book, paper, or chapter."},
+	"acknowledgement": {"noun", "A front- or back-matter section thanking contributors, editors, and supporters."},
+	"allusion":      {"noun", "An indirect or passing reference to another work, event, or cultural figure."},
+	"ampersand":     {"noun", "The logogram '&' representing the conjunction 'and'."},
+	"ancient":       {"adjective", "Belonging to the very distant past and no longer in existence."},
+	"annotation":    {"noun", "A note of explanation, critique, or revision attached to a passage of text."},
+	"anthology":     {"noun", "A published collection of poems, stories, or essays by one or more authors."},
+	"appendix":      {"noun", "Supplementary material placed at the end of a book."},
+	"apprenticeship": {"noun", "A period of practical training under a skilled practitioner of a craft or trade."},
+	"arc":           {"noun", "Advance Reader Copy — a pre-publication edition distributed for early review and proofreading."},
+	"bespoke":       {"adjective", "Custom-made or tailored specifically for a particular user or purpose."},
+	"bibliography":  {"noun", "A structured list of books and sources referenced or consulted in a work."},
+	"blurb":         {"noun", "A short promotional description of a book used on covers, catalogs, and ONIX feeds."},
+	"book":          {"noun", "A written or printed work consisting of pages bound together or packaged digitally (e.g. EPUB)."},
+	"chapbook":      {"noun", "A small, typically saddle-stitched or stapled booklet of poetry, essays, or short fiction."},
+	"chapter":       {"noun", "A primary numbered or titled division of a book."},
+	"checksum":      {"noun", "A cryptographic digest (such as SHA-256 or MD5) used to verify file integrity or trace ARC copies."},
+	"citation":      {"noun", "A reference to a source, quotation, or authority supporting a statement in the text."},
+	"colophon":      {"noun", "A publisher's note—usually at the end of a book—describing typography, paper, fonts, and production details."},
+	"copyright":     {"noun", "The exclusive legal right granted to a creator or publisher to reproduce, publish, and distribute a work."},
+	"css":           {"noun", "Cascading Style Sheets — the styling language controlling typography, spacing, and layout in EPUBs."},
+	"dedication":    {"noun", "A short front-matter inscription honouring a person or group to whom the book is offered."},
+	"draft":         {"noun", "A preliminary version of a manuscript or chapter subject to editing and revision."},
+	"drm":           {"noun", "Digital Rights Management — technical access controls (such as Readium LCP) applied to digital editions."},
+	"dropcap":       {"noun", "A large decorative initial capital letter set at the start of a chapter or section (Motley Press span.initial)."},
+	"ebook":         {"noun", "An electronic publication formatted for reading systems, most commonly as reflowable EPUB 3."},
+	"edition":       {"noun", "A particular version or print/digital release of a published title."},
+	"em":            {"noun", "A relative typographic unit equal to the current font size; preferred in reflowable EPUB CSS."},
+	"endnote":       {"noun", "A reference note gathered at the end of a chapter or book rather than the foot of the page."},
+	"epigraph":      {"noun", "A short quotation or motto placed at the beginning of a book or chapter to suggest its theme."},
+	"epilogue":      {"noun", "A concluding section at the end of a literary work that comments on or wraps up the story."},
+	"epub":          {"noun", "Electronic Publication — the open W3C standard ZIP-based XHTML/CSS format for e-books."},
+	"errata":        {"noun", "A list of errors discovered after publication together with their corrections."},
+	"folio":         {"noun", "A page number in typeset print layout, or a large sheet folded once to form two leaves."},
+	"font":          {"noun", "A specific weight, width, and style of a typeface (e.g. Literata Regular, Garamontio Italic)."},
+	"footnote":      {"noun", "An explanatory or citation note placed at the bottom of a page or shown as a popup in EPUB 3."},
+	"foreword":      {"noun", "An introductory essay written by someone other than the book's primary author."},
+	"galley":        {"noun", "An early proof of a book used for editorial review and correction before final release."},
+	"glyph":         {"noun", "A specific visual representation of a character or ligature within a font."},
+	"gutter":        {"noun", "The inner margin space between two facing pages along a book's spine."},
+	"hardback":      {"noun", "A book bound with rigid protective boards covered in cloth, buckram, or paper."},
+	"imprint":       {"noun", "A trade name or brand under which a publishing house issues a line of books."},
+	"indicia":       {"noun", "The copyright, publisher, ISBN, and printing details page in a book or periodical."},
+	"index":         {"noun", "An alphabetical list of subjects, names, and terms at the back of a book with page or anchor references."},
+	"isbn":          {"noun", "International Standard Book Number — a unique 13-digit commercial book identifier."},
+	"italic":        {"adjective", "Slanted cursive type style used for emphasis, book titles, and foreign loanwords."},
+	"kerning":       {"noun", "The adjustment of horizontal spacing between individual pairs of characters."},
+	"landmark":      {"noun", "A structural jump point in an EPUB (such as Cover, Table of Contents, or Start Reading / Bodymatter)."},
+	"leading":       {"noun", "The vertical distance between baselines of successive lines of type (CSS line-height)."},
+	"ligature":      {"noun", "Two or more letters joined into a single glyph (such as fi, fl, or æ) for visual harmony."},
+	"loanword":      {"noun", "A word adopted from a foreign language; often italicised and tagged with xml:lang in book production."},
+	"manifest":      {"noun", "The complete inventory of every file inside an EPUB package declared in content.opf."},
+	"manuscript":    {"noun", "The author's submitted text prior to typesetting and publication."},
+	"metadata":      {"noun", "Structured bibliographic data (title, author, ISBN, rights, ONIX) describing a publication."},
+	"micropublisher": {"noun", "A small, independent publishing house focused on curated, high-craft editions."},
+	"millenia":      {"noun", "Common spelling variant of 'millennia' — periods of one thousand years (note: standard spelling uses double 'n')."},
+	"millennia":     {"noun", "Plural of millennium — periods of one thousand years."},
+	"ncx":           {"noun", "Navigation Control file for XML (toc.ncx) — the EPUB 2 table of contents kept for backward compatibility."},
+	"noindent":      {"noun", "A paragraph style with zero first-line indentation, used after headings, rules, or vertical margins."},
+	"onix":          {"noun", "ONline Information eXchange — the international XML standard for distributing book trade metadata."},
+	"opf":           {"noun", "Open Packaging Format (content.opf) — the core XML file defining EPUB metadata, manifest, and spine."},
+	"orphan":        {"noun", "A single line of a paragraph left alone at the bottom of a page in typeset layout."},
+	"paperback":     {"noun", "A book bound with a flexible paper or cardstock cover (default Motley Press trim: 5×8 in)."},
+	"preface":       {"noun", "An introductory statement written by the author explaining the book's scope, origin, or intent."},
+	"prologue":      {"noun", "An opening narrative section that sets the stage before Chapter 1."},
+	"proof":         {"noun", "A test edition of a book inspected for typographical, layout, and content accuracy."},
+	"proofread":     {"verb", "To carefully read typeset proofs or EPUB builds to catch spelling, punctuation, and formatting errors."},
+	"proprietary":   {"adjective", "Owned exclusively by a company or individual and restricted from open inspection or reuse."},
+	"publisher":     {"noun", "An organisation or person that prepares, produces, and issues books for public distribution."},
+	"recto":         {"noun", "The right-hand (odd-numbered) page of an open two-page book spread."},
+	"reflowable":    {"adjective", "An e-book layout whose text dynamically wraps to fit the reader's screen size and chosen font."},
+	"regex":         {"noun", "Regular expression — a pattern-matching syntax (Go RE2 in Ebookbuild Studio) for bulk text find & replace."},
+	"revision":      {"noun", "A corrected or updated version of text resulting from editorial review."},
+	"serif":         {"noun", "A small projecting stroke finishing the ends of a letterform, as in Literata, Garamontio, and Source Serif 4."},
+	"spine":         {"noun", "The ordered reading sequence of content documents in an EPUB, or the bound back edge of a print book."},
+	"style":         {"noun", "The visual presentation rules (CSS) or editorial house conventions governing a publication."},
+	"subheading":    {"noun", "A subordinate title dividing a chapter into smaller sections and indented in the TOC."},
+	"surreal":       {"adjective", "Having the disorienting, dreamlike quality of surrealism; strange or bizarre."},
+	"toc":           {"noun", "Table of Contents — the navigable hierarchy of chapters and subheadings in a book."},
+	"trim":          {"noun", "The final cut physical dimensions of a printed book page (e.g. 5×8 inches)."},
+	"typeset":       {"verb", "To arrange text, margins, headings, and typography into clean, readable book pages."},
+	"typography":    {"noun", "The art and technique of arranging type to make written language legible, readable, and appealing."},
+	"unsettling":    {"adjective", "Causing anxiety, unease, or quiet disturbance."},
+	"verso":         {"noun", "The left-hand (even-numbered) page of an open two-page book spread."},
+	"widow":         {"noun", "The last line of a paragraph stranded alone at the top of a new page."},
+	"xhtml":         {"noun", "Extensible HyperText Markup Language — strict XML-compliant HTML required inside EPUB files."},
+}
+
+// Lookup searches the SQLite custom dictionary first, then the built-in offline dictionary with stem fallback.
+func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
+	cleaned := cleanWord(rawWord)
+	if cleaned == "" {
+		return db.DictionaryEntry{}, false
+	}
+
+	// 1. Custom user/studio glossary in SQLite
+	if store != nil {
+		if e, ok := store.LookupCustomWord(cleaned); ok {
+			return e, true
+		}
+	}
+
+	// 2. Built-in exact match
+	if e, ok := builtIn[cleaned]; ok {
+		return db.DictionaryEntry{
+			Word:         cleaned,
+			PartOfSpeech: e.pos,
+			Definition:   e.def,
+			Source:       "built-in",
+		}, true
+	}
+
+	// 3. Simple English inflection fallback (plurals, -ed, -ing, -es, -ies)
+	candidates := stemCandidates(cleaned)
+	for _, c := range candidates {
+		if store != nil {
+			if e, ok := store.LookupCustomWord(c); ok {
+				return e, true
+			}
+		}
+		if e, ok := builtIn[c]; ok {
+			return db.DictionaryEntry{
+				Word:         c,
+				PartOfSpeech: e.pos,
+				Definition:   e.def,
+				Source:       "built-in",
+			}, true
+		}
+	}
+
+	return db.DictionaryEntry{Word: cleaned}, false
+}
+
+func cleanWord(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-'
+	})
+	return strings.ToLower(s)
+}
+
+func stemCandidates(w string) []string {
+	var out []string
+	if strings.HasSuffix(w, "ies") && len(w) > 4 {
+		out = append(out, w[:len(w)-3]+"y")
+	}
+	if strings.HasSuffix(w, "es") && len(w) > 3 {
+		out = append(out, w[:len(w)-2])
+	}
+	if strings.HasSuffix(w, "s") && len(w) > 3 {
+		out = append(out, w[:len(w)-1])
+	}
+	if strings.HasSuffix(w, "ed") && len(w) > 4 {
+		out = append(out, w[:len(w)-2], w[:len(w)-1])
+	}
+	if strings.HasSuffix(w, "ing") && len(w) > 5 {
+		out = append(out, w[:len(w)-3], w[:len(w)-3]+"e")
+	}
+	if strings.HasSuffix(w, "ly") && len(w) > 4 {
+		out = append(out, w[:len(w)-2])
+	}
+	return out
+}

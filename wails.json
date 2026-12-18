@@ -1,0 +1,21 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "ebookbuild-studio",
+  "outputfilename": "ebookbuild-studio",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "wailsjsdir": "./frontend",
+  "author": {
+    "name": "Motley Press",
+    "email": ""
+  },
+  "info": {
+    "companyName": "Motley Press",
+    "productName": "Ebookbuild Studio",
+    "productVersion": "0.1.0",
+    "copyright": "Copyright (C) 2026 Motley Press (GNU GPLv3)",
+    "comments": "The IDE and publishing studio for crafting compliant EPUB 2.0.1 & 3.3 e-books."
+  }
+}

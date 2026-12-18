@@ -1,0 +1,3317 @@
+import { api } from './api.js';
+import { escapeHTML, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, detectLanguageLabel } from './editor.js';
+import { createMenuModel, initMenuBar, renderCommandBar } from './chrome.js';
+import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab } from './studio-tabs.js';
+import {
+  lookupCSSProperty,
+  extractCSSWordAtCursor,
+  showCSSDocCard,
+  showCSSSuggestPopup,
+  renderCSSReferenceTab,
+} from './css-reference.js';
+
+const DARK_THEMES = new Set(['motley-dark', 'dracula', 'solarized-dark']);
+
+const EDITOR_FONT_PRESETS = [
+  'Literata',
+  'Cascadia Code',
+  'JetBrains Mono',
+  'Fira Code',
+  'Consolas',
+  'Iosevka',
+  'Source Code Pro',
+  'IBM Plex Mono',
+  'Victor Mono',
+  'Courier New',
+  'Source Serif 4',
+  'Garamontio',
+  'Georgia',
+  'Times New Roman',
+  'Segoe UI',
+];
+
+const WEIGHT_LABELS = {
+  100: '100 — Thin',
+  200: '200 — ExtraLight',
+  300: '300 — Light',
+  350: '350 — SemiLight',
+  400: '400 — Regular',
+  450: '450 — Book / Retina',
+  500: '500 — Medium',
+  600: '600 — SemiBold',
+  700: '700 — Bold',
+  800: '800 — ExtraBold',
+  900: '900 — Black',
+};
+
+const state = {
+  appInfo: null,
+  settings: {},
+  project: null,          // ProjectState from Go
+  recentProjects: [],
+  projectSort: 'recent',  // 'recent' | 'alpha_asc' | 'alpha_desc' | 'added_desc' | 'added_asc'
+  projectQuery: '',
+  projectsExpanded: true,
+  activeView: 'explorer',
+  crmSubtab: 'catalog',
+  toolbarMode: 'toolbar', // 'toolbar' | 'ribbon' | 'none'
+  ribbonTab: 'home',
+  isMaximised: false,
+  openTabs: [],           // { path, name, ext, content, savedContent, dirty, isBinary, dataUrl, wordCount }
+  activeTabPath: null,
+  expandedDirs: new Set(['OEBPS', 'META-INF', 'OEBPS/styles']),
+  searchQuery: '',
+  searchReplace: '',
+  searchRegex: true,
+  searchCase: false,
+  searchWord: false,
+  searchResults: [],
+  findMatches: [],
+  findIndex: -1,
+  lastCodeTabPath: null,
+  diagnostics: [],
+  lastBuild: null,
+  buildHistory: [],
+  fonts: [],
+  tasks: [],
+  outputLogs: [],
+  previewVisible: true,
+  previewZoom: 100,       // 50..200 (%)
+  previewLandscape: false,
+  previewFullscreen: false,
+  panelVisible: true,
+  activePanelTab: 'output',
+  previewTimer: null,
+};
+
+const $ = (id) => document.getElementById(id);
+
+// --- Initialization ---
+async function init() {
+  bindTopBar();
+  bindActivityBar();
+  bindEditorEvents();
+  bindFindWidget();
+  bindPreviewControls();
+  bindBottomPanel();
+  bindResizers();
+  bindKeyboardShortcuts();
+
+  try {
+    state.appInfo = await api.getAppInfo();
+    state.settings = await api.getSettings();
+    const initialTheme = state.settings.theme || 'motley-dark';
+    document.documentElement.setAttribute('data-theme', initialTheme);
+    api.setNativeWindowTheme(DARK_THEMES.has(initialTheme)).catch(() => {});
+    applyEditorTypographyFromSettings();
+    if (state.settings.toolbarMode && ['toolbar', 'ribbon', 'none'].includes(state.settings.toolbarMode)) {
+      state.toolbarMode = state.settings.toolbarMode;
+    }
+    if (state.settings.projectSort) {
+      state.projectSort = state.settings.projectSort;
+    }
+    state.recentProjects = await api.listProjectsFiltered(state.projectSort, state.projectQuery);
+    state.fonts = await api.listFontLicenses();
+    state.tasks = await api.listTasks(0);
+    appendLog(`Ebookbuild Studio ${state.appInfo.version} ready (${state.appInfo.goVersion}, SQLite: ${state.appInfo.dbPath})`, 'ok');
+
+    // Auto-restore last opened project folder if saved & still exists on disk
+    if (state.settings.lastOpenedProject) {
+      try {
+        const restored = await api.openProject(state.settings.lastOpenedProject);
+        if (restored) {
+          initMenuBar($('menubar'), createMenuModel(buildChromeContext()));
+          refreshCommandBar();
+          await applyProjectState(restored);
+          return;
+        }
+      } catch (_) {}
+    }
+  } catch (err) {
+    appendLog(`Startup notice: ${err.message || err}`, 'err');
+  }
+
+  initMenuBar($('menubar'), createMenuModel(buildChromeContext()));
+  refreshCommandBar();
+  renderWelcome();
+  renderSidebar();
+  renderTabs();
+  renderProblems();
+  renderChecksums();
+  updateStatusBar();
+}
+
+// --- Logging & Toasts ---
+function appendLog(msg, kind = '') {
+  const ts = new Date().toLocaleTimeString();
+  state.outputLogs.push({ ts, msg, kind });
+  const el = $('panel-output');
+  const div = document.createElement('div');
+  div.className = `log-line ${kind ? 'log-' + kind : ''}`;
+  div.textContent = `[${ts}] ${msg}`;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+
+function toast(message) {
+  const host = $('toast-host');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = message;
+  host.appendChild(t);
+  setTimeout(() => t.remove(), 3400);
+}
+
+// --- Project Loading ---
+async function applyProjectState(projState) {
+  if (!projState) return;
+  state.project = projState;
+  state.diagnostics = projState.diagnostics || [];
+  state.openTabs = [];
+  state.activeTabPath = null;
+  state.recentProjects = await api.listProjectsFiltered(state.projectSort, state.projectQuery);
+  state.buildHistory = await api.listBuildHistory();
+  state.tasks = await api.listTasks(projState.project?.id || 0);
+
+  updateTitlePill();
+  $('statusbar').classList.add('project-open');
+
+  appendLog(`Opened project "${projState.name}" (${projState.stats.totalWords.toLocaleString()} words, ~${projState.stats.estimatedPages} pp @ ${projState.stats.trimWidthIn}×${projState.stats.trimHeightIn}")`, 'ok');
+
+  renderSidebar();
+  renderProblems();
+  renderTabs();
+  updateStatusBar();
+
+  // Auto-open the first chapter or metadata.json for immediate editing
+  const firstChapter = findFirstEditableFile(projState.tree);
+  if (firstChapter) {
+    await openFile(firstChapter);
+  } else {
+    renderWelcome();
+  }
+}
+
+function findFirstEditableFile(nodes) {
+  if (!nodes) return null;
+  for (const n of nodes) {
+    if (!n.isDir && (n.ext === '.xhtml' || n.ext === '.html')) return n.path;
+  }
+  for (const n of nodes) {
+    if (n.isDir && n.children) {
+      const hit = findFirstEditableFile(n.children);
+      if (hit) return hit;
+    }
+  }
+  for (const n of nodes) {
+    if (!n.isDir && n.name === 'metadata.json') return n.path;
+  }
+  return null;
+}
+
+async function openFile(relPath, jumpLine = 0) {
+  const lower = (relPath || '').toLowerCase();
+  if (lower.endsWith('.epub')) {
+    return openEPUBInReaderTab(relPath);
+  }
+  if (lower.endsWith('.pdf')) {
+    return openPDFInReaderTab(relPath);
+  }
+
+  const existing = state.openTabs.find((t) => t.path === relPath);
+  if (existing) {
+    state.activeTabPath = relPath;
+    if (!existing.isBinary && !existing.kind) state.lastCodeTabPath = relPath;
+    renderTabs();
+    renderActiveEditor(jumpLine);
+    renderSidebar();
+    return;
+  }
+  try {
+    const fc = await api.readFile(relPath);
+    state.openTabs.push({
+      kind: 'file',
+      path: fc.path,
+      name: fc.name,
+      ext: fc.ext,
+      content: fc.content || '',
+      savedContent: fc.content || '',
+      dirty: false,
+      isBinary: fc.isBinary,
+      mediaKind: fc.mediaKind || '',
+      mediaUrl: fc.mediaUrl || '',
+      mimeType: fc.mimeType || '',
+      sizeBytes: fc.sizeBytes || 0,
+      dataUrl: fc.dataUrl || '',
+      wordCount: fc.wordCount || 0,
+    });
+    state.activeTabPath = fc.path;
+    if (!fc.isBinary) state.lastCodeTabPath = fc.path;
+    renderTabs();
+    renderActiveEditor(jumpLine);
+    renderSidebar();
+    updateStatusBar();
+  } catch (err) {
+    toast(`Cannot open ${relPath}: ${err}`);
+  }
+}
+
+async function openEPUBInReaderTab(pathOrRel) {
+  const tabKey = `epub-reader::${pathOrRel}`;
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (existing) {
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    return;
+  }
+  try {
+    const book = await api.openEPUBReader(pathOrRel);
+    state.openTabs.push({
+      kind: 'epub-reader',
+      badge: 'EPUB',
+      path: tabKey,
+      name: book.title || book.fileName,
+      ext: '.epub',
+      dirty: false,
+      epubBook: book,
+    });
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+    appendLog(`Opened EPUB Reader: "${book.title}" (${book.chapters.length} chapters)`, 'ok');
+  } catch (err) {
+    toast(`Cannot open EPUB: ${err}`);
+  }
+}
+
+async function openPDFInReaderTab(pathOrRel) {
+  const tabKey = `pdf-reader::${pathOrRel}`;
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (existing) {
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    return;
+  }
+  try {
+    const pdf = await api.openPDFReader(pathOrRel);
+    state.openTabs.push({
+      kind: 'pdf-reader',
+      badge: 'PDF',
+      path: tabKey,
+      name: pdf.fileName,
+      ext: '.pdf',
+      dirty: false,
+      pdfDoc: pdf,
+    });
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+    appendLog(`Opened PDF Reader: "${pdf.fileName}"`, 'ok');
+  } catch (err) {
+    toast(`Cannot open PDF: ${err}`);
+  }
+}
+
+async function openBookReaderDialog() {
+  try {
+    const res = await api.openBookFileDialog();
+    if (!res) return;
+    if (res.kind === 'epub' && res.epub) {
+      const tabKey = `epub-reader::${res.epub.filePath}`;
+      state.openTabs = state.openTabs.filter((t) => t.path !== tabKey);
+      state.openTabs.push({
+        kind: 'epub-reader',
+        badge: 'EPUB',
+        path: tabKey,
+        name: res.epub.title || res.epub.fileName,
+        ext: '.epub',
+        dirty: false,
+        epubBook: res.epub,
+      });
+      state.activeTabPath = tabKey;
+      renderTabs();
+      renderActiveEditor();
+      updateStatusBar();
+    } else if (res.kind === 'pdf' && res.pdf) {
+      const tabKey = `pdf-reader::${res.pdf.filePath}`;
+      state.openTabs = state.openTabs.filter((t) => t.path !== tabKey);
+      state.openTabs.push({
+        kind: 'pdf-reader',
+        badge: 'PDF',
+        path: tabKey,
+        name: res.pdf.fileName,
+        ext: '.pdf',
+        dirty: false,
+        pdfDoc: res.pdf,
+      });
+      state.activeTabPath = tabKey;
+      renderTabs();
+      renderActiveEditor();
+      updateStatusBar();
+    }
+  } catch (err) {
+    toast(`Open book failed: ${err}`);
+  }
+}
+
+function openMarkdownReaderTab(sourceTab = getActiveTab()) {
+  if (!sourceTab || !isMarkdownTab(sourceTab)) {
+    toast('Open a .md Markdown file first');
+    return;
+  }
+  const tabKey = `md-reader::${sourceTab.path}`;
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (!existing) {
+    state.openTabs.push({
+      kind: 'md-reader',
+      badge: 'MD',
+      path: tabKey,
+      sourcePath: sourceTab.path,
+      name: `${sourceTab.name} (Reader)`,
+      ext: '.mdreader',
+      mdContent: sourceTab.content,
+      dirty: false,
+    });
+  } else {
+    existing.mdContent = sourceTab.content;
+  }
+  state.activeTabPath = tabKey;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
+function openCSSRefTab() {
+  const tabKey = 'studio::css-ref';
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (!existing) {
+    state.openTabs.push({
+      kind: 'css-ref',
+      badge: 'CSS',
+      path: tabKey,
+      name: 'CSS & EPUB 3.3 Reference',
+      ext: '.cssref',
+      dirty: false,
+    });
+  }
+  state.activeTabPath = tabKey;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
+function triggerCSSSuggestOrDoc() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    openCSSRefTab();
+    return;
+  }
+  const input = $('code-input');
+  const word = extractCSSWordAtCursor(input.value, input.selectionStart || 0);
+  const exact = lookupCSSProperty(word);
+  if (exact && tab.ext !== '.css') {
+    const r = input.getBoundingClientRect();
+    showCSSDocCard(exact, { left: r.left + 40, top: r.top + 40 });
+    return;
+  }
+  showCSSSuggestPopup(input, (start, end, snippet) => {
+    input.value = input.value.slice(0, start) + snippet + input.value.slice(end);
+    input.focus();
+    const caret = start + snippet.length;
+    input.setSelectionRange(caret, caret);
+    input.dispatchEvent(new Event('input'));
+  });
+}
+
+function openRegexLabTab() {
+  const tabKey = 'studio::regex-lab';
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (!existing) {
+    state.openTabs.push({
+      kind: 'regex-lab',
+      badge: 'RE2',
+      path: tabKey,
+      name: 'Go RE2 Regex Lab',
+      ext: '.regex',
+      dirty: false,
+    });
+  }
+  state.activeTabPath = tabKey;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
+function getActiveTab() {
+  return state.openTabs.find((t) => t.path === state.activeTabPath) || null;
+}
+
+async function saveActiveTab() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
+  try {
+    const stats = await api.saveFile(tab.path, tab.content);
+    tab.savedContent = tab.content;
+    tab.dirty = false;
+    if (state.project) {
+      state.project.stats = stats;
+    }
+    renderTabs();
+    updateStatusBar();
+    toast(`Saved ${tab.name}`);
+    appendLog(`Saved ${tab.path}`);
+    if (tab.path === 'metadata.json') {
+      const refreshed = await api.refreshProject();
+      state.project.metadata = refreshed.metadata;
+      state.project.hasMetadata = refreshed.hasMetadata;
+      renderSidebar();
+    }
+  } catch (err) {
+    toast(`Save failed: ${err}`);
+  }
+}
+
+function closeTab(relPath) {
+  const idx = state.openTabs.findIndex((t) => t.path === relPath);
+  if (idx === -1) return;
+  state.openTabs.splice(idx, 1);
+  if (state.activeTabPath === relPath) {
+    state.activeTabPath = state.openTabs[Math.max(0, idx - 1)]?.path || null;
+  }
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
+async function saveAllTabs() {
+  let saved = 0;
+  let savedMetadata = false;
+  for (const tab of state.openTabs) {
+    if (tab.dirty && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
+      const stats = await api.saveFile(tab.path, tab.content);
+      tab.savedContent = tab.content;
+      tab.dirty = false;
+      if (state.project) state.project.stats = stats;
+      if (tab.path === 'metadata.json') savedMetadata = true;
+      saved++;
+    }
+  }
+  renderTabs();
+  updateStatusBar();
+  refreshCommandBar();
+  if (savedMetadata && state.project) {
+    const refreshed = await api.refreshProject().catch(() => null);
+    if (refreshed) {
+      state.project.metadata = refreshed.metadata;
+      state.project.hasMetadata = refreshed.hasMetadata;
+      renderSidebar();
+    }
+  }
+  if (saved > 0) {
+    toast(`Saved all ${saved} modified file(s)`);
+    appendLog(`Save All: saved ${saved} modified file(s).`, 'ok');
+  } else {
+    toast('All files are already saved');
+  }
+}
+
+function updateTitlePill() {
+  const pill = $('titlebar-project-pill');
+  const tab = getActiveTab();
+  const projName = state.project ? (state.project.project?.title || state.project.name) : '';
+  const parts = [];
+  if (tab) parts.push(tab.dirty ? `● ${tab.name}` : tab.name);
+  if (projName) parts.push(projName);
+  parts.push('Ebookbuild Studio');
+  const titleStr = parts.join(' — ');
+  if (pill) pill.textContent = titleStr;
+  api.setWindowTitle(titleStr).catch(() => {});
+}
+
+function isMarkdownTab(tab = getActiveTab()) {
+  if (!tab) return false;
+  const ext = (tab.ext || '').toLowerCase();
+  return ext === '.md' || ext === '.markdown';
+}
+
+function isSVGTab(tab = getActiveTab()) {
+  if (!tab) return false;
+  return (tab.ext || '').toLowerCase() === '.svg';
+}
+
+function isPreviewableTab(tab = getActiveTab()) {
+  if (!tab || tab.isBinary) return false;
+  const ext = (tab.ext || '').toLowerCase();
+  // XHTML Preview is strictly for XHTML/HTML/SVG; Markdown has its own dedicated Sans-Serif Markdown Reader!
+  return ext === '.xhtml' || ext === '.html' || ext === '.htm' || ext === '.svg';
+}
+
+function formatSmart(kind) {
+  const md = isMarkdownTab();
+  switch (kind) {
+    case 'h1':
+      return md ? wrapEditorSelection('# ', '', 'Chapter Title') : wrapEditorSelection('<h1 class="heading">', '</h1>', 'Chapter Title');
+    case 'h2':
+      return md ? wrapEditorSelection('## ', '', 'Section Heading') : wrapEditorSelection('<h2 class="heading">', '</h2>', 'Section Heading');
+    case 'p':
+      return md ? wrapEditorSelection('\n', '\n', 'Paragraph text…') : wrapEditorSelection('<p>', '</p>', 'Paragraph text…');
+    case 'bold':
+      return md ? wrapEditorSelection('**', '**', 'bold text') : wrapEditorSelection('<strong>', '</strong>', 'bold text');
+    case 'italic':
+      return md ? wrapEditorSelection('*', '*', 'italic text') : wrapEditorSelection('<em>', '</em>', 'italic text');
+    case 'code':
+      return md ? wrapEditorSelection('`', '`', 'code') : wrapEditorSelection('<code>', '</code>', 'code');
+    case 'quote':
+      return md ? wrapEditorSelection('> ', '', 'Quotation…') : wrapEditorSelection('<blockquote>\n  <p>', '</p>\n</blockquote>', 'Quotation…');
+    case 'hr':
+      return md ? insertEditorSnippet('\n---\n') : insertEditorSnippet('\n<hr/>\n');
+    case 'img':
+      return md
+        ? insertEditorSnippet('![Illustration caption](images/illustration.png)')
+        : insertEditorSnippet('<figure>\n  <img src="images/illustration.png" alt="Description"/>\n  <figcaption>Caption</figcaption>\n</figure>');
+  }
+}
+
+function findFirstCSSPath(nodes) {
+  for (const n of nodes || []) {
+    if (!n.isDir && n.ext === '.css') return n.path;
+  }
+  for (const n of nodes || []) {
+    if (n.isDir && n.children) {
+      const hit = findFirstCSSPath(n.children);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+async function openProjectCSS() {
+  if (!state.project) {
+    toast('Open a book project first');
+    return;
+  }
+  const cssPath = findFirstCSSPath(state.project.tree);
+  if (!cssPath) {
+    toast('No .css file found in project');
+    return;
+  }
+  await openFile(cssPath);
+}
+
+function insertCSSSnippet(kind) {
+  const snippets = {
+    'font-face': `\n@font-face {\n  font-family: "Source Serif 4";\n  src: url("../fonts/SourceSerif4-Regular.otf") format("opentype");\n  font-weight: 400;\n  font-style: normal;\n}\n`,
+    'dropcap': `\nspan.initial {\n  float: left;\n  font-weight: bold;\n  font-size: 3.6em;\n  line-height: 0.8em;\n  margin-right: 0.1em;\n  color: #D31F26;\n}\n`,
+    'page-5x8': `\n@page {\n  size: 5in 8in;\n  margin: 0.75in 0.65in;\n}\n`,
+    'typography': `\nem[xml\\:lang], em[lang] {\n  font-style: italic;\n}\n\n.smallcaps {\n  font-variant: small-caps;\n  letter-spacing: 0.04em;\n}\n`,
+  };
+  if (snippets[kind]) insertEditorSnippet(snippets[kind]);
+}
+
+function transformActiveCSS(mode) {
+  const tab = getActiveTab();
+  if (!tab || tab.ext !== '.css') {
+    toast('Open a .css stylesheet first');
+    return;
+  }
+  const input = $('code-input');
+  let css = input.value;
+  if (mode === 'minify') {
+    css = css
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/\s*([{}:;,>~+])\s*/g, '$1')
+      .replace(/;}/g, '}')
+      .trim();
+    toast('Minified CSS (unsaved — press Ctrl+S to save)');
+  } else {
+    css = css
+      .replace(/\s*\{\s*/g, ' {\n  ')
+      .replace(/;\s*/g, ';\n  ')
+      .replace(/\s*\}\s*/g, '\n}\n\n')
+      .replace(/\n  \n\}/g, '\n}')
+      .trim() + '\n';
+    toast('Formatted CSS (unsaved — press Ctrl+S to save)');
+  }
+  input.value = css;
+  input.dispatchEvent(new Event('input'));
+}
+
+function formatMotleyXHTML() {
+  const tab = getActiveTab();
+  if (!tab || !(tab.ext === '.xhtml' || tab.ext === '.html' || tab.ext === '.htm')) {
+    toast('Open an XHTML/HTML file to apply Motley Press formatting');
+    return;
+  }
+  const input = $('code-input');
+  const src = input.value;
+  const bodyMatch = src.match(/(<body\b[^>]*>)([\s\S]*?)(<\/body>)/i);
+  if (!bodyMatch) {
+    toast('No <body> element found in active document');
+    return;
+  }
+  const lines = bodyMatch[2].replace(/\r\n/g, '\n').split('\n');
+  const formatted = [];
+  let resetIndent = true;
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      resetIndent = true;
+      if (formatted.length && formatted[formatted.length - 1] !== '') {
+        formatted.push('');
+      }
+      continue;
+    }
+    const lower = line.toLowerCase();
+    const isPara = lower.startsWith('<p>') || lower.startsWith('<p ');
+    const hasMarginAbove = lower.includes('noindent') || lower.includes('top') || lower.includes('first');
+
+    if (isPara) {
+      if (resetIndent || hasMarginAbove) {
+        formatted.push('\t' + line);
+        resetIndent = false;
+      } else {
+        formatted.push('\t\t' + line);
+      }
+    } else {
+      if (formatted.length && formatted[formatted.length - 1] !== '') {
+        formatted.push('');
+      }
+      formatted.push('\t' + line);
+      formatted.push('');
+      resetIndent = true;
+    }
+  }
+  while (formatted.length && formatted[formatted.length - 1] === '') formatted.pop();
+
+  input.value = src.replace(bodyMatch[0], `${bodyMatch[1]}\n${formatted.join('\n')}\n${bodyMatch[3]}`);
+  input.dispatchEvent(new Event('input'));
+  toast('Formatted <body> in Motley Press style (1-tab body, 2-tab <p>, reset on margin above)');
+}
+
+async function formatActiveJSON(minify = false) {
+  const tab = getActiveTab();
+  if (!tab || !['.json', '.jsonc'].includes((tab.ext || '').toLowerCase())) {
+    toast('Open a .json file first');
+    return;
+  }
+  try {
+    const formatted = await api.formatJSON(tab.content, minify);
+    const input = $('code-input');
+    input.value = formatted;
+    input.dispatchEvent(new Event('input'));
+    toast(minify ? 'Minified JSON (Ctrl+S to save)' : 'Formatted & validated JSON (Ctrl+S to save)');
+  } catch (err) {
+    toast(`Invalid JSON: ${err}`);
+    appendLog(`JSON validation error in ${tab.path}: ${err}`, 'err');
+  }
+}
+
+async function convertActiveMarkdown() {
+  const tab = getActiveTab();
+  if (!tab || !isMarkdownTab(tab)) {
+    toast('Open a .md Markdown file to convert');
+    return;
+  }
+  if (tab.dirty) await saveActiveTab();
+  try {
+    const res = await api.convertMarkdownToChapter(tab.path, true);
+    appendLog(`Converted Markdown ${tab.path} -> ${res.targetFile} (${res.wordCount} words)`, 'ok');
+    const ps = await api.refreshProject();
+    state.project.tree = ps.tree;
+    state.project.metadata = ps.metadata;
+    state.project.stats = ps.stats;
+    renderSidebar();
+    updateStatusBar();
+    await openFile(res.targetFile);
+    toast(`Converted to ${res.targetFile} and added to Spine`);
+  } catch (err) {
+    toast(`Markdown conversion failed: ${err}`);
+    appendLog(`Markdown conversion error: ${err}`, 'err');
+  }
+}
+
+function wrapEditorSelection(before, after, placeholder = '') {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) {
+    toast('Open a text/XHTML file to insert markup');
+    return;
+  }
+  const input = $('code-input');
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  const selected = input.value.slice(start, end) || placeholder;
+  input.value = input.value.slice(0, start) + before + selected + after + input.value.slice(end);
+  input.focus();
+  const selStart = start + before.length;
+  input.setSelectionRange(selStart, selStart + selected.length);
+  input.dispatchEvent(new Event('input'));
+}
+
+function insertEditorSnippet(snippet) {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) {
+    toast('Open a text/XHTML file to insert markup');
+    return;
+  }
+  const input = $('code-input');
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  input.value = input.value.slice(0, start) + snippet + input.value.slice(end);
+  input.focus();
+  const caret = start + snippet.length;
+  input.setSelectionRange(caret, caret);
+  input.dispatchEvent(new Event('input'));
+}
+
+function duplicateEditorLine() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  const input = $('code-input');
+  const val = input.value;
+  const pos = input.selectionStart ?? 0;
+  const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+  let lineEnd = val.indexOf('\n', pos);
+  if (lineEnd === -1) lineEnd = val.length;
+  const line = val.slice(lineStart, lineEnd);
+  input.value = val.slice(0, lineEnd) + '\n' + line + val.slice(lineEnd);
+  input.focus();
+  const nextPos = lineEnd + 1 + (pos - lineStart);
+  input.setSelectionRange(nextPos, nextPos);
+  input.dispatchEvent(new Event('input'));
+}
+
+function toggleEditorComment() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  const input = $('code-input');
+  const val = input.value;
+  const pos = input.selectionStart ?? 0;
+  const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+  let lineEnd = val.indexOf('\n', pos);
+  if (lineEnd === -1) lineEnd = val.length;
+  const line = val.slice(lineStart, lineEnd);
+  const ext = (tab.ext || '').toLowerCase();
+  let updated = line;
+  const trimmed = line.trim();
+  if (ext === '.css') {
+    updated = (trimmed.startsWith('/*') && trimmed.endsWith('*/'))
+      ? line.replace(/\/\*\s?/, '').replace(/\s?\*\//, '')
+      : `/* ${line} */`;
+  } else if (ext === '.go' || ext === '.v' || ext === '.vsh' || ext === '.vv' || ext === '.js' || ext === '.mjs' || ext === '.cjs') {
+    updated = trimmed.startsWith('//') ? line.replace(/\/\/\s?/, '') : `// ${line}`;
+  } else if (ext === '.py' || ext === '.pyw' || ext === '.pl' || ext === '.pm' || ext === '.sh' || ext === '.bash') {
+    updated = trimmed.startsWith('#') ? line.replace(/#\s?/, '') : `# ${line}`;
+  } else if (ext === '.vba' || ext === '.bas' || ext === '.cls' || ext === '.frm' || ext === '.vbs') {
+    updated = trimmed.startsWith("'") ? line.replace(/'\s?/, '') : `' ${line}`;
+  } else if (ext === '.cmd' || ext === '.bat') {
+    updated = /^rem\b/i.test(trimmed) ? line.replace(/rem\s?/i, '') : `REM ${line}`;
+  } else {
+    updated = (trimmed.startsWith('<!--') && trimmed.endsWith('-->'))
+      ? line.replace(/<!--\s?/, '').replace(/\s?-->/, '')
+      : `<!-- ${line} -->`;
+  }
+  input.value = val.slice(0, lineStart) + updated + val.slice(lineEnd);
+  input.focus();
+  input.setSelectionRange(lineStart, lineStart + updated.length);
+  input.dispatchEvent(new Event('input'));
+}
+
+// --- Editor Rendering & Sync ---
+function renderTabs() {
+  const bar = $('tabs-bar');
+  bar.innerHTML = '';
+  for (const tab of state.openTabs) {
+    const el = document.createElement('div');
+    el.className = `tab-item ${tab.path === state.activeTabPath ? 'active' : ''}`;
+    el.innerHTML = `
+      ${tab.badge ? `<span class="tab-badge">${escapeHTML(tab.badge)}</span>` : ''}
+      <span>${escapeHTML(tab.name)}</span>
+      ${tab.dirty ? '<span class="tab-dirty" title="Unsaved changes"></span>' : ''}
+      <button class="tab-close" title="Close">×</button>
+    `;
+    el.addEventListener('click', (e) => {
+      if (e.target.classList.contains('tab-close')) {
+        closeTab(tab.path);
+        return;
+      }
+      state.activeTabPath = tab.path;
+      if (!tab.isBinary && (!tab.kind || tab.kind === 'file')) state.lastCodeTabPath = tab.path;
+      renderTabs();
+      renderActiveEditor();
+      renderSidebar();
+      updateStatusBar();
+    });
+    bar.appendChild(el);
+  }
+  updateTitlePill();
+  refreshCommandBar();
+}
+
+function renderActiveEditor(jumpLine = 0) {
+  const tab = getActiveTab();
+  const welcome = $('welcome-view');
+  const codeWrap = $('code-editor-wrap');
+  const binView = $('binary-view');
+  const specialView = $('special-tab-view');
+  const breadcrumb = $('breadcrumb-bar');
+
+  if (!tab) {
+    welcome.classList.remove('hidden');
+    codeWrap.classList.add('hidden');
+    binView.classList.add('hidden');
+    specialView.classList.add('hidden');
+    $('find-widget').classList.add('hidden');
+    breadcrumb.textContent = state.project ? state.project.name : 'Welcome';
+    togglePreviewPane(false);
+    renderWelcome();
+    return;
+  }
+
+  welcome.classList.add('hidden');
+
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader') {
+    codeWrap.classList.add('hidden');
+    binView.classList.add('hidden');
+    $('find-widget').classList.add('hidden');
+    specialView.classList.remove('hidden');
+    togglePreviewPane(false);
+    breadcrumb.textContent = tab.kind === 'epub-reader'
+      ? `EPUB Reader › ${tab.epubBook?.filePath || tab.name}`
+      : tab.kind === 'pdf-reader'
+        ? `PDF Reader › ${tab.pdfDoc?.filePath || tab.name}`
+        : tab.kind === 'md-reader'
+          ? `Markdown Reader (Sans-Serif) › ${tab.sourcePath || tab.name}`
+          : tab.kind === 'css-ref'
+            ? 'Studio › CSS Reference (W3C EPUB 3.3 & Mozilla MDN)'
+            : 'Studio › Go RE2 Regex Lab & Reference';
+
+    const hooks = {
+      toast,
+      openFile: (p) => openFile(p),
+      convertMarkdownPath: async (relPath) => {
+        const src = state.openTabs.find((t) => t.path === relPath);
+        if (src) {
+          state.activeTabPath = src.path;
+          await convertActiveMarkdown();
+        }
+      },
+      getMarkdownSource: (relPath) => {
+        const src = state.openTabs.find((t) => t.path === relPath && (!t.kind || t.kind === 'file'));
+        return src ? src.content : tab.mdContent || '';
+      },
+      getProjectPath: () => state.project?.path || '',
+      getLastCodeTabContent: () => {
+        const ct = state.openTabs.find((t) => t.path === state.lastCodeTabPath && !t.isBinary && (!t.kind || t.kind === 'file'));
+        return ct ? ct.content : null;
+      },
+      applyToLastCodeTab: (newText) => {
+        const ct = state.openTabs.find((t) => t.path === state.lastCodeTabPath && !t.isBinary && (!t.kind || t.kind === 'file'));
+        if (!ct) return false;
+        ct.content = newText;
+        ct.dirty = ct.content !== ct.savedContent;
+        ct.wordCount = countEditorWords(ct.content, ct.ext);
+        renderTabs();
+        return true;
+      },
+      insertIntoLastCodeTab: (snippet) => {
+        const ct = state.openTabs.find((t) => t.path === state.lastCodeTabPath && !t.isBinary && (!t.kind || t.kind === 'file'));
+        if (!ct) return false;
+        ct.content = ct.content + snippet;
+        ct.dirty = ct.content !== ct.savedContent;
+        renderTabs();
+        return true;
+      },
+    };
+
+    if (tab.kind === 'epub-reader') renderEPUBReaderTab(specialView, tab, hooks);
+    else if (tab.kind === 'pdf-reader') renderPDFReaderTab(specialView, tab, hooks);
+    else if (tab.kind === 'md-reader') renderMarkdownReaderTab(specialView, tab, hooks);
+    else if (tab.kind === 'css-ref') renderCSSReferenceTab(specialView, tab, hooks);
+    else renderRegexLabTab(specialView, tab, hooks);
+    return;
+  }
+
+  specialView.classList.add('hidden');
+  breadcrumb.textContent = tab.path.split('/').join(' › ');
+
+  if (tab.isBinary) {
+    codeWrap.classList.add('hidden');
+    binView.classList.remove('hidden');
+    togglePreviewPane(false);
+    const sizeKB = tab.sizeBytes ? `${(tab.sizeBytes / 1024).toFixed(1)} KB` : '';
+
+    if (tab.mediaKind === 'audio' && tab.mediaUrl) {
+      const snippet = `<audio controls="controls" src="${escapeHTML(tab.path.replace(/^OEBPS\//, ''))}">\n  <p>Audio fallback text.</p>\n</audio>`;
+      binView.innerHTML = `
+        <div class="mini-card" style="width:540px;max-width:92%">
+          <div class="mini-card-head">
+            <span>EPUB 3 Audio Previewer — ${escapeHTML(tab.name)}</span>
+            <span class="mini-card-sub">${escapeHTML(tab.mimeType || tab.ext)} · ${sizeKB}</span>
+          </div>
+          <audio id="media-player" controls src="${tab.mediaUrl}" style="width:100%;margin:14px 0"></audio>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+            <span class="mini-card-sub">Playback speed:</span>
+            ${[0.75, 1, 1.25, 1.5, 2].map((r) => `<button class="small-btn" data-rate="${r}">${r}×</button>`).join('')}
+          </div>
+          <div class="mini-card-sub" style="margin-bottom:4px">EPUB 3 XHTML embed snippet:</div>
+          <pre style="margin:0;padding:8px;background:var(--bg-sidebar);border:1px solid var(--border);border-radius:4px;font-size:11.5px;overflow-x:auto">${escapeHTML(snippet)}</pre>
+        </div>
+      `;
+      binView.querySelectorAll('[data-rate]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const p = $('media-player');
+          if (p) p.playbackRate = Number(b.dataset.rate);
+        });
+      });
+    } else if (tab.mediaKind === 'video' && tab.mediaUrl) {
+      const snippet = `<video controls="controls" width="480" src="${escapeHTML(tab.path.replace(/^OEBPS\//, ''))}">\n  <p>Video fallback text.</p>\n</video>`;
+      binView.innerHTML = `
+        <div class="mini-card" style="width:720px;max-width:94%">
+          <div class="mini-card-head">
+            <span>EPUB 3 Video Previewer — ${escapeHTML(tab.name)}</span>
+            <span class="mini-card-sub">${escapeHTML(tab.mimeType || tab.ext)} · ${sizeKB}</span>
+          </div>
+          <video id="media-player" controls src="${tab.mediaUrl}" style="width:100%;max-height:54vh;background:#000;border-radius:4px;margin:10px 0"></video>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+            <span class="mini-card-sub">Playback speed:</span>
+            ${[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => `<button class="small-btn" data-rate="${r}">${r}×</button>`).join('')}
+          </div>
+          <div class="mini-card-sub" style="margin-bottom:4px">EPUB 3 XHTML embed snippet:</div>
+          <pre style="margin:0;padding:8px;background:var(--bg-sidebar);border:1px solid var(--border);border-radius:4px;font-size:11.5px;overflow-x:auto">${escapeHTML(snippet)}</pre>
+        </div>
+      `;
+      binView.querySelectorAll('[data-rate]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const p = $('media-player');
+          if (p) p.playbackRate = Number(b.dataset.rate);
+        });
+      });
+    } else if (tab.dataUrl) {
+      binView.innerHTML = `<img src="${tab.dataUrl}" alt="${escapeHTML(tab.name)}" /><div class="mini-card-sub">${escapeHTML(tab.path)} · ${sizeKB}</div>`;
+    } else {
+      binView.innerHTML = `<div class="mini-card"><strong>${escapeHTML(tab.name)}</strong><div class="mini-card-sub">Binary file (${escapeHTML(tab.ext)}) ${sizeKB} — cannot be edited as text.</div></div>`;
+    }
+    return;
+  }
+
+  binView.classList.add('hidden');
+  codeWrap.classList.remove('hidden');
+  const input = $('code-input');
+  input.value = tab.content;
+  updateCodeHighlight(tab);
+
+  const isPreviewable = isPreviewableTab(tab);
+  togglePreviewPane(state.previewVisible && isPreviewable);
+  if (state.previewVisible && isPreviewable) {
+    schedulePreview();
+  }
+
+  if (jumpLine > 0) {
+    const lines = tab.content.split('\n');
+    let offset = 0;
+    for (let i = 0; i < Math.min(jumpLine - 1, lines.length); i++) {
+      offset += lines[i].length + 1;
+    }
+    input.focus();
+    input.setSelectionRange(offset, offset);
+    input.scrollTop = Math.max(0, (jumpLine - 5) * 21);
+    syncEditorScroll();
+  }
+}
+
+function updateCodeHighlight(tab) {
+  const hl = $('code-highlight');
+  const gutter = $('editor-gutter');
+  const content = tab.content;
+  hl.innerHTML = highlightCode(content, tab.ext) + '\n';
+  const lineCount = content.split('\n').length;
+  let nums = '';
+  for (let i = 1; i <= lineCount; i++) nums += i + '\n';
+  gutter.textContent = nums;
+  syncEditorScroll();
+}
+
+function syncEditorScroll() {
+  const input = $('code-input');
+  $('code-highlight').scrollTop = input.scrollTop;
+  $('code-highlight').scrollLeft = input.scrollLeft;
+  $('editor-gutter').scrollTop = input.scrollTop;
+}
+
+function bindEditorEvents() {
+  const input = $('code-input');
+  input.addEventListener('input', () => {
+    const tab = getActiveTab();
+    if (!tab) return;
+    tab.content = input.value;
+    tab.dirty = tab.content !== tab.savedContent;
+    tab.wordCount = countEditorWords(tab.content, tab.ext);
+    updateCodeHighlight(tab);
+    renderTabs();
+    updateStatusBar();
+    if (state.previewVisible && isPreviewableTab(tab)) {
+      schedulePreview();
+    }
+  });
+
+  input.addEventListener('scroll', syncEditorScroll);
+  input.addEventListener('keyup', updateCursorPosition);
+  input.addEventListener('click', updateCursorPosition);
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const tab = getActiveTab();
+      const useRealTab = !tab || ['.xhtml', '.html', '.htm', '.css', '.go', '.v', '.vsh', '.vv', '.vba', '.bas', '.pl', '.cmd', '.bat'].includes((tab.ext || '').toLowerCase());
+      const indent = useRealTab ? '\t' : '  ';
+      const s = input.selectionStart;
+      const end = input.selectionEnd;
+      input.value = input.value.substring(0, s) + indent + input.value.substring(end);
+      input.selectionStart = input.selectionEnd = s + indent.length;
+      input.dispatchEvent(new Event('input'));
+    }
+  });
+}
+
+function updateCursorPosition() {
+  const input = $('code-input');
+  const pos = input.selectionStart || 0;
+  const before = input.value.slice(0, pos);
+  const lines = before.split('\n');
+  const ln = lines.length;
+  const col = lines[lines.length - 1].length + 1;
+  $('status-cursor').textContent = `Ln ${ln}, Col ${col}`;
+
+  // VS Code-style live CSS reference hint in breadcrumb bar when cursor is on a CSS property
+  const tab = getActiveTab();
+  if (tab && (tab.ext === '.css' || tab.ext === '.xhtml' || tab.ext === '.html')) {
+    const word = extractCSSWordAtCursor(input.value, pos);
+    const entry = lookupCSSProperty(word);
+    const bc = $('breadcrumb-bar');
+    if (bc) {
+      const baseText = tab.path.split('/').join(' › ');
+      if (entry) {
+        bc.innerHTML = `
+          <span>${escapeHTML(baseText)}</span>
+          <span class="bc-css-hint">
+            <button type="button" class="bc-link" id="bc-css-doc" title="Show CSS Doc Card">${escapeHTML(entry.prop)} (${escapeHTML(entry.epubStatus)})</button>
+            <button type="button" class="bc-link" id="bc-css-mdn">MDN ↗</button>
+            <button type="button" class="bc-link" id="bc-css-epub">EPUB 3.3 ↗</button>
+          </span>
+        `;
+        bc.querySelector('#bc-css-doc')?.addEventListener('click', (e) => {
+          const r = e.target.getBoundingClientRect();
+          showCSSDocCard(entry, { left: r.left, top: r.bottom + 6 });
+        });
+        bc.querySelector('#bc-css-mdn')?.addEventListener('click', () => api.openExternalURL(entry.mdn).catch(() => {}));
+        bc.querySelector('#bc-css-epub')?.addEventListener('click', () => api.openExternalURL(entry.epubUrl).catch(() => {}));
+      } else {
+        bc.textContent = baseText;
+      }
+    }
+  }
+}
+
+// --- Live EPUB Previewer ---
+function setPreviewFullscreen(enabled) {
+  state.previewFullscreen = Boolean(enabled);
+  const pane = $('preview-pane');
+  const btn = $('btn-preview-fs');
+  if (pane) pane.classList.toggle('reader-fullscreen', state.previewFullscreen);
+  if (btn) {
+    btn.classList.toggle('active-btn', state.previewFullscreen);
+    btn.textContent = state.previewFullscreen ? '✕ Exit Full' : '⛶ Full Screen';
+  }
+}
+
+function togglePreviewPane(show) {
+  if (!show && state.previewFullscreen) {
+    setPreviewFullscreen(false);
+  }
+  $('preview-pane').classList.toggle('hidden', !show);
+  $('preview-resizer').classList.toggle('hidden', !show);
+  $('btn-toggle-preview').classList.toggle('active', show);
+}
+
+function schedulePreview() {
+  clearTimeout(state.previewTimer);
+  state.previewTimer = setTimeout(renderLivePreview, 180);
+}
+
+let pendingPreviewAnchor = '';
+
+function resolveRelativeProjectPath(currentFilePath, rawHref) {
+  const [relPart, frag = ''] = String(rawHref || '').split('#');
+  if (!relPart) return { path: currentFilePath, fragment: frag };
+  const parts = String(currentFilePath || '').split('/');
+  parts.pop();
+  for (const seg of relPart.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') parts.pop();
+    else parts.push(seg);
+  }
+  return { path: parts.join('/'), fragment: frag };
+}
+
+const PREVIEW_DEVICES = {
+  fluid:       { label: 'Fluid Viewport', w: null, h: null },
+  min:         { label: 'Minimum E-Ink', w: 320, h: 480 },
+  phone:       { label: 'Smartphone', w: 390, h: 844 },
+  ereader:     { label: '6" E-Reader / Kindle', w: 480, h: 640 },
+  '5x8':       { label: '5×8" Print Page', w: 480, h: 768 },
+  'ipad-mini': { label: 'iPad Mini', w: 744, h: 1133 },
+  ipad:        { label: 'iPad', w: 820, h: 1180 },
+  'ipad-pro':  { label: 'iPad Pro', w: 1024, h: 1366 },
+};
+
+function applyPreviewViewportAndZoom() {
+  const mode = $('preview-width')?.value || '5x8';
+  const preset = PREVIEW_DEVICES[mode] || PREVIEW_DEVICES['5x8'];
+  const shell = $('preview-frame-shell');
+  const bar = $('preview-device-bar');
+  const zoomBtn = $('btn-zoom-reset');
+  const rotateBtn = $('btn-preview-rotate');
+  const scale = (state.previewZoom || 100) / 100;
+
+  if (zoomBtn) zoomBtn.textContent = `${state.previewZoom}%`;
+  if (rotateBtn) rotateBtn.classList.toggle('active-btn', state.previewLandscape && Boolean(preset.w));
+
+  if (!shell) return;
+  if (!preset.w) {
+    shell.classList.add('fluid-shell');
+    shell.style.width = `${100 / scale}%`;
+    shell.style.height = `${100 / scale}%`;
+    shell.style.transform = scale === 1 ? '' : `scale(${scale})`;
+    if (bar) bar.textContent = `${preset.label} · 100% width · Zoom ${state.previewZoom}%`;
+    return;
+  }
+
+  shell.classList.remove('fluid-shell');
+  const w = state.previewLandscape ? preset.h : preset.w;
+  const h = state.previewLandscape ? preset.w : preset.h;
+  shell.style.width = `${w}px`;
+  shell.style.height = `${h}px`;
+  shell.style.transform = scale === 1 ? '' : `scale(${scale})`;
+  const orient = state.previewLandscape ? 'Landscape' : 'Portrait';
+  if (bar) bar.textContent = `${preset.label} (${orient}) · ${w} × ${h} px · Zoom ${state.previewZoom}%`;
+}
+
+async function renderLivePreview() {
+  const tab = getActiveTab();
+  if (!isPreviewableTab(tab)) return;
+  try {
+    const titleEl = document.querySelector('.preview-title');
+    const frame = $('preview-frame');
+    applyPreviewViewportAndZoom();
+    if (isSVGTab(tab)) {
+      if (titleEl) titleEl.textContent = 'SVG Preview';
+      frame.onload = null;
+      frame.srcdoc = renderSVGToHTML(tab.content);
+      return;
+    }
+
+    let html = await api.renderPreview(tab.path, tab.content);
+    if (titleEl) titleEl.textContent = 'XHTML Preview';
+    const fontChoice = $('preview-font').value;
+    const paper = $('preview-paper').value;
+
+    const fontMap = {
+      'book-literata': '',
+      'book-default': '',
+      'serif-literata': '"Literata", Georgia, serif',
+      'serif-source': '"Source Serif 4", "Literata", Georgia, "Times New Roman", serif',
+      'serif-garamontio': '"Garamontio", Garamond, "Literata", Georgia, serif',
+      'sans': '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif',
+      'mono': '"Cascadia Code", Consolas, "Courier New", monospace',
+      'math': '"Cambria Math", "STIX Two Math", Georgia, serif',
+    };
+    const paperMap = {
+      light: 'background: #FFFFFF !important; color: #1A1A1A !important;',
+      sepia: 'background: #F6EFE2 !important; color: #362B1D !important;',
+      dark: 'background: #1B1C1E !important; color: #DCDCDC !important;',
+    };
+
+    // In "Book CSS + Literata Serif" mode, keep all embedded @font-face fonts (like YoungSerif-Bold,
+    // LeagueGothic-Regular, LatinModernMono-Regular) intact, and map bare generic "font-family: serif"
+    // (used on p, th, td, li, h2.heading, etc.) to bundled Literata instead of Times New Roman!
+    let fontOverrideRule = '';
+    if (fontChoice === 'book-literata') {
+      html = html.replace(/font-family\s*:\s*serif(\s*!important)?\s*;/gi, 'font-family: "Literata", Georgia, serif$1;');
+      fontOverrideRule = 'body { font-family: "Literata", Georgia, serif; }';
+    } else if (fontMap[fontChoice]) {
+      const chosenFont = fontMap[fontChoice];
+      fontOverrideRule = `body, h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, table, th, td, caption, div, span { font-family: ${chosenFont} !important; }`;
+    }
+
+    const origin = window.location.origin || '';
+    const overrideCSS = `<style data-studio-preview>
+      @font-face {
+        font-family: "Literata";
+        src: url("${origin}/fonts/Literata-Roman.ttf") format("truetype");
+        font-weight: 200 900;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Literata";
+        src: url("${origin}/fonts/Literata-Italic.ttf") format("truetype");
+        font-weight: 200 900;
+        font-style: italic;
+        font-display: swap;
+      }
+      html, body { ${paperMap[paper]} padding: 14px 20px; }
+      ${fontOverrideRule}
+      img { max-width: 100%; height: auto; }
+      a { cursor: pointer; }
+    </style>`;
+
+    if (html.includes('</head>')) {
+      html = html.replace('</head>', overrideCSS + '</head>');
+    } else {
+      html = overrideCSS + html;
+    }
+
+    const projectPath = state.project?.path || '';
+    const currentFile = tab.path;
+
+    frame.onload = async () => {
+      const doc = frame.contentDocument;
+      if (!doc) return;
+
+      // Standard web browser hyperlink behaviour for citations & links (never opens Studio inside preview!)
+      doc.addEventListener('click', async (e) => {
+        const anchor = e.target?.closest ? e.target.closest('a[href]') : null;
+        if (!anchor) return;
+        const rawHref = (anchor.getAttribute('href') || '').trim();
+        if (!rawHref) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (/^(https?:|mailto:)/i.test(rawHref)) {
+          api.openExternalURL(rawHref).catch(() => {});
+          return;
+        }
+
+        const resolved = resolveRelativeProjectPath(currentFile, rawHref);
+
+        if (resolved.path === currentFile && resolved.fragment) {
+          const target = doc.getElementById(resolved.fragment) || doc.querySelector(`[name="${CSS.escape(resolved.fragment)}"]`);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const prevBg = target.style.backgroundColor;
+            target.style.backgroundColor = 'rgba(211, 31, 38, 0.22)';
+            setTimeout(() => { target.style.backgroundColor = prevBg; }, 900);
+          }
+          return;
+        }
+
+        if (resolved.path) {
+          pendingPreviewAnchor = resolved.fragment;
+          await openFile(resolved.path);
+        }
+      }, true);
+
+      if (pendingPreviewAnchor) {
+        const frag = pendingPreviewAnchor;
+        pendingPreviewAnchor = '';
+        const target = doc.getElementById(frag) || doc.querySelector(`[name="${CSS.escape(frag)}"]`);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    };
+
+    frame.srcdoc = html;
+  } catch (err) {
+    appendLog(`Preview error: ${err}`, 'err');
+  }
+}
+
+function bindPreviewControls() {
+  $('preview-font').addEventListener('change', renderLivePreview);
+  $('preview-paper').addEventListener('change', renderLivePreview);
+  $('preview-width').addEventListener('change', () => {
+    applyPreviewViewportAndZoom();
+  });
+  $('btn-preview-rotate')?.addEventListener('click', () => {
+    state.previewLandscape = !state.previewLandscape;
+    applyPreviewViewportAndZoom();
+  });
+  $('btn-zoom-out')?.addEventListener('click', () => {
+    state.previewZoom = Math.max(50, state.previewZoom - 10);
+    applyPreviewViewportAndZoom();
+  });
+  $('btn-zoom-in')?.addEventListener('click', () => {
+    state.previewZoom = Math.min(200, state.previewZoom + 10);
+    applyPreviewViewportAndZoom();
+  });
+  $('btn-zoom-reset')?.addEventListener('click', () => {
+    state.previewZoom = 100;
+    applyPreviewViewportAndZoom();
+  });
+  $('btn-refresh-preview').addEventListener('click', renderLivePreview);
+  $('btn-preview-fs')?.addEventListener('click', () => {
+    setPreviewFullscreen(!state.previewFullscreen);
+  });
+}
+
+// --- Welcome Screen (with persistent searchable/sortable Projects) ---
+async function reloadProjectList() {
+  try {
+    state.recentProjects = await api.listProjectsFiltered(state.projectSort, state.projectQuery);
+  } catch (_) {}
+}
+
+function projectSortOptionsHTML() {
+  const opts = [
+    ['recent', 'Recently Opened'],
+    ['alpha_asc', 'A → Z (Title)'],
+    ['alpha_desc', 'Z → A (Title)'],
+    ['added_desc', 'Date Added (Newest)'],
+    ['added_asc', 'Date Added (Oldest)'],
+  ];
+  return opts.map(([v, lbl]) => `<option value="${v}" ${state.projectSort === v ? 'selected' : ''}>${lbl}</option>`).join('');
+}
+
+function renderWelcome() {
+  const recentHTML = state.recentProjects.length
+    ? state.recentProjects.map((p) => `
+      <div class="recent-item" data-open-path="${escapeHTML(p.path)}">
+        <span class="recent-item-title">${escapeHTML(p.title || p.name)}</span>
+        <span class="recent-item-meta">${escapeHTML(p.author || 'Unknown Author')} · EPUB ${escapeHTML(p.epubVersion)} · ${(p.wordCount || 0).toLocaleString()} words (~${p.estimatedPages || 0} pp @ ${p.trimWidthIn || 5}×${p.trimHeightIn || 8}")</span>
+        <span class="recent-item-meta">${escapeHTML(p.path)}</span>
+      </div>
+    `).join('')
+    : '<div class="mini-card-sub">No matching projects. Open a folder or create a new book to get started.</div>';
+
+  const sampleBtn = state.appInfo?.hasSample
+    ? `<button class="welcome-btn" id="welcome-sample"><span>Open Repository Sample Book (e-book/)</span><small>Test EPUB</small></button>`
+    : '';
+
+  $('welcome-view').innerHTML = `
+    <div class="welcome-hero">
+      <div class="welcome-badge">Motley Press · Go + Wails + SQLite</div>
+      <h1>Ebookbuild Studio</h1>
+      <p class="welcome-subtitle">A focused, plugin-free IDE and micropublisher studio for crafting standards-compliant EPUB 2.0.1 &amp; 3.3 books.</p>
+      <div class="welcome-grid">
+        <div class="welcome-card">
+          <h3>Start</h3>
+          <div class="welcome-action-list">
+            <button class="welcome-btn" id="welcome-new"><span>New Book Project…</span><small>5×8" Starter</small></button>
+            <button class="welcome-btn" id="welcome-open"><span>Open Project Folder…</span><small>metadata.json</small></button>
+            ${sampleBtn}
+            <button class="welcome-btn" id="welcome-reader"><span>Open EPUB / PDF in Reader…</span><small>1/2-Page + Full</small></button>
+            <button class="welcome-btn" id="welcome-regex"><span>Go RE2 Regex Lab &amp; Reference</span><small>Test &amp; Replace</small></button>
+            <button class="welcome-btn" id="welcome-import"><span>Import Manuscript…</span><small>DOCX / MD / PDF</small></button>
+          </div>
+        </div>
+        <div class="welcome-card">
+          <h3>Saved Projects (Persistent Folders)</h3>
+          <div class="proj-switcher-controls" style="margin-bottom:10px">
+            <input type="text" id="wel-proj-search" value="${escapeHTML(state.projectQuery)}" placeholder="Search projects…" />
+            <select id="wel-proj-sort" title="Sort Projects">${projectSortOptionsHTML()}</select>
+          </div>
+          <div class="welcome-action-list" style="max-height:310px;overflow-y:auto">${recentHTML}</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  $('welcome-new')?.addEventListener('click', showNewProjectModal);
+  $('welcome-open')?.addEventListener('click', handleOpenProjectDialog);
+  $('welcome-sample')?.addEventListener('click', handleOpenSample);
+  $('welcome-reader')?.addEventListener('click', openBookReaderDialog);
+  $('welcome-regex')?.addEventListener('click', openRegexLabTab);
+  $('welcome-import')?.addEventListener('click', showImportModal);
+
+  $('wel-proj-search')?.addEventListener('input', async (e) => {
+    state.projectQuery = e.target.value;
+    await reloadProjectList();
+    renderWelcome();
+    const inp = $('wel-proj-search');
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  });
+  $('wel-proj-sort')?.addEventListener('change', async (e) => {
+    state.projectSort = e.target.value;
+    await api.setSetting('projectSort', state.projectSort).catch(() => {});
+    await reloadProjectList();
+    renderWelcome();
+    if (state.activeView === 'explorer') renderSidebar();
+  });
+
+  $('welcome-view').querySelectorAll('[data-open-path]').forEach((el) => {
+    el.addEventListener('click', async () => {
+      try {
+        const ps = await api.openProject(el.dataset.openPath);
+        await applyProjectState(ps);
+      } catch (err) {
+        toast(`Could not open project: ${err}`);
+      }
+    });
+  });
+}
+
+// --- Sidebar Views ---
+function renderSidebar() {
+  const titleMap = {
+    explorer: 'EXPLORER',
+    spine: 'BOOK SPINE & TOC',
+    search: 'SEARCH',
+    metadata: 'METADATA & PRINT',
+    build: 'BUILD & VALIDATE',
+    crm: 'MICROPUBLISHER CRM',
+    settings: 'STUDIO SETTINGS',
+  };
+  $('sidebar-title').textContent = titleMap[state.activeView] || 'STUDIO';
+  const actions = $('sidebar-actions');
+  const body = $('sidebar-body');
+  actions.innerHTML = '';
+  body.innerHTML = '';
+
+  switch (state.activeView) {
+    case 'explorer':
+      renderExplorerView(actions, body);
+      break;
+    case 'spine':
+      renderSpineView(actions, body);
+      break;
+    case 'search':
+      renderSearchView(body);
+      break;
+    case 'metadata':
+      renderMetadataView(body);
+      break;
+    case 'build':
+      renderBuildView(body);
+      break;
+    case 'crm':
+      renderCRMView(body);
+      break;
+    case 'settings':
+      renderSettingsView(body);
+      break;
+  }
+}
+
+function renderProjectSwitcherBox(parent) {
+  const box = document.createElement('div');
+  box.className = 'proj-switcher-box';
+  const listHTML = state.recentProjects.length
+    ? state.recentProjects.map((p) => {
+        const isCurrent = state.project && state.project.path === p.path;
+        return `
+          <div class="proj-switch-item ${isCurrent ? 'active' : ''}" data-switch-path="${escapeHTML(p.path)}" title="${escapeHTML(p.path)}">
+            <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(p.title || p.name)}</span>
+            <button type="button" class="icon-mini" data-forget-proj="${p.id}" title="Remove from saved list (keeps files on disk)">×</button>
+          </div>
+        `;
+      }).join('')
+    : '<div class="mini-card-sub">No saved projects match.</div>';
+
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;cursor:pointer" id="exp-proj-toggle">
+      <span class="sidebar-title">${state.projectsExpanded ? '▾' : '▸'} SAVED PROJECTS (${state.recentProjects.length})</span>
+      <button type="button" class="icon-mini" id="exp-add-folder" title="Open &amp; Remember Folder">+Folder</button>
+    </div>
+    <div id="exp-proj-body" class="${state.projectsExpanded ? '' : 'hidden'}">
+      <div class="proj-switcher-controls">
+        <input type="text" id="exp-proj-search" value="${escapeHTML(state.projectQuery)}" placeholder="Search projects…" />
+        <select id="exp-proj-sort" title="Sort Saved Projects">${projectSortOptionsHTML()}</select>
+      </div>
+      <div class="proj-switcher-list">${listHTML}</div>
+    </div>
+  `;
+
+  box.querySelector('#exp-proj-toggle').addEventListener('click', (e) => {
+    if (e.target.id === 'exp-add-folder') return;
+    state.projectsExpanded = !state.projectsExpanded;
+    renderSidebar();
+  });
+  box.querySelector('#exp-add-folder').addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleOpenProjectDialog();
+  });
+  box.querySelector('#exp-proj-search').addEventListener('input', async (e) => {
+    state.projectQuery = e.target.value;
+    await reloadProjectList();
+    renderSidebar();
+    const inp = $('exp-proj-search');
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  });
+  box.querySelector('#exp-proj-sort').addEventListener('change', async (e) => {
+    state.projectSort = e.target.value;
+    await api.setSetting('projectSort', state.projectSort).catch(() => {});
+    await reloadProjectList();
+    renderSidebar();
+  });
+  box.querySelectorAll('[data-switch-path]').forEach((el) => {
+    el.addEventListener('click', async (e) => {
+      if (e.target.dataset.forgetProj) return;
+      try {
+        const ps = await api.openProject(el.dataset.switchPath);
+        await applyProjectState(ps);
+      } catch (err) {
+        toast(`Could not open project: ${err}`);
+      }
+    });
+  });
+  box.querySelectorAll('[data-forget-proj]').forEach((b) => {
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await api.deleteProjectRecord(Number(b.dataset.forgetProj));
+      await reloadProjectList();
+      renderSidebar();
+      toast('Removed folder from saved project list');
+    });
+  });
+  parent.appendChild(box);
+}
+
+function renderExplorerView(actions, body) {
+  renderProjectSwitcherBox(body);
+
+  if (!state.project) {
+    const emptyDiv = document.createElement('div');
+    emptyDiv.className = 'side-section';
+    emptyDiv.innerHTML = `
+      <p class="mini-card-sub">No book folder is currently open.</p>
+      <button class="btn btn-primary btn-block" id="exp-open">Open Project Folder</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="exp-new">New Book Project</button>
+      ${state.appInfo?.hasSample ? '<div style="height:6px"></div><button class="btn btn-block" id="exp-sample">Open Sample Book</button>' : ''}
+    `;
+    body.appendChild(emptyDiv);
+    $('exp-open')?.addEventListener('click', handleOpenProjectDialog);
+    $('exp-new')?.addEventListener('click', showNewProjectModal);
+    $('exp-sample')?.addEventListener('click', handleOpenSample);
+    return;
+  }
+
+  actions.innerHTML = `
+    <button class="icon-mini" id="act-new-file" title="New Chapter / File">+File</button>
+    <button class="icon-mini" id="act-refresh" title="Refresh Tree">↻</button>
+  `;
+  $('act-new-file').addEventListener('click', showNewFileModal);
+  $('act-refresh').addEventListener('click', async () => {
+    const ps = await api.refreshProject();
+    state.project.tree = ps.tree;
+    state.project.stats = ps.stats;
+    renderSidebar();
+    updateStatusBar();
+  });
+
+  const frag = document.createDocumentFragment();
+  function walk(nodes, depth) {
+    for (const n of nodes || []) {
+      const row = document.createElement('div');
+      row.className = `tree-row ${!n.isDir && state.activeTabPath === n.path ? 'active' : ''}`;
+      row.style.paddingLeft = `${10 + depth * 14}px`;
+
+      let tag = 'TXT';
+      let tagCls = '';
+      if (n.isDir) {
+        tag = 'DIR';
+        tagCls = 'dir';
+      } else if (n.ext === '.xhtml' || n.ext === '.html') {
+        tag = 'XHT';
+        tagCls = 'xhtml';
+      } else if (n.ext === '.md' || n.ext === '.markdown') {
+        tag = 'MD';
+        tagCls = 'md';
+      } else if (n.ext === '.svg') {
+        tag = 'SVG';
+        tagCls = 'svg';
+      } else if (n.ext === '.go') {
+        tag = 'GO';
+        tagCls = 'go';
+      } else if (n.ext === '.v' || n.ext === '.vsh' || n.ext === '.vv') {
+        tag = 'V';
+        tagCls = 'vlang';
+      } else if (n.ext === '.epub') {
+        tag = 'EPB';
+        tagCls = 'epub';
+      } else if (n.ext === '.pdf') {
+        tag = 'PDF';
+        tagCls = 'pdf';
+      } else if (n.ext === '.json' || n.ext === '.jsonc') {
+        tag = 'JSN';
+        tagCls = 'json';
+      } else if (n.ext === '.js' || n.ext === '.mjs' || n.ext === '.cjs') {
+        tag = 'JS';
+        tagCls = 'js';
+      } else if (n.ext === '.py' || n.ext === '.pyw') {
+        tag = 'PY';
+        tagCls = 'py';
+      } else if (n.ext === '.pl' || n.ext === '.pm' || n.ext === '.t') {
+        tag = 'PL';
+        tagCls = 'pl';
+      } else if (n.ext === '.vba' || n.ext === '.bas' || n.ext === '.cls' || n.ext === '.frm' || n.ext === '.vbs') {
+        tag = 'VBA';
+        tagCls = 'vba';
+      } else if (n.ext === '.cmd' || n.ext === '.bat') {
+        tag = 'CMD';
+        tagCls = 'cmd';
+      } else if (n.ext === '.mp3' || n.ext === '.m4a' || n.ext === '.opus' || n.ext === '.ogg' || n.ext === '.wav') {
+        tag = 'AUD';
+        tagCls = 'img';
+      } else if (n.ext === '.mp4' || n.ext === '.m4v' || n.ext === '.webm') {
+        tag = 'VID';
+        tagCls = 'img';
+      } else if (n.ext === '.css') {
+        tag = 'CSS';
+        tagCls = 'css';
+      } else if (n.ext === '.json') {
+        tag = 'JSN';
+        tagCls = 'json';
+      } else if (n.ext === '.opf' || n.ext === '.ncx' || n.ext === '.xml') {
+        tag = 'XML';
+        tagCls = 'xml';
+      } else if (['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'].includes(n.ext)) {
+        tag = 'IMG';
+        tagCls = 'img';
+      } else if (n.ext) {
+        tag = n.ext.replace('.', '').toUpperCase().slice(0, 3);
+      }
+
+      const expanded = state.expandedDirs.has(n.path);
+      row.innerHTML = `
+        <span class="tree-caret">${n.isDir ? (expanded ? '▾' : '▸') : ''}</span>
+        <span class="tree-tag ${tagCls}">${tag}</span>
+        <span class="tree-name" title="${escapeHTML(n.path)}">${escapeHTML(n.name)}</span>
+        ${n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : ''}
+      `;
+      row.addEventListener('click', () => {
+        if (n.isDir) {
+          if (state.expandedDirs.has(n.path)) state.expandedDirs.delete(n.path);
+          else state.expandedDirs.add(n.path);
+          renderSidebar();
+        } else {
+          openFile(n.path);
+        }
+      });
+      frag.appendChild(row);
+      if (n.isDir && expanded && n.children) {
+        walk(n.children, depth + 1);
+      }
+    }
+  }
+  walk(state.project.tree, 0);
+  body.appendChild(frag);
+}
+
+function renderSpineView(actions, body) {
+  if (!state.project || !state.project.hasMetadata) {
+    body.innerHTML = '<div class="side-section"><p class="mini-card-sub">Open a project containing <code>metadata.json</code> to manage the EPUB spine &amp; TOC.</p></div>';
+    return;
+  }
+  const meta = state.project.metadata;
+  const pages = meta.pages || [];
+  const container = meta.containerFolder || 'OEBPS';
+
+  const list = document.createElement('div');
+  list.className = 'side-section';
+  list.innerHTML = `<h4>Reading Order (${pages.length} entries)</h4>`;
+
+  pages.forEach((p, idx) => {
+    const card = document.createElement('div');
+    card.className = 'mini-card';
+    card.innerHTML = `
+      <div class="mini-card-head">
+        <span style="cursor:pointer" data-jump="${escapeHTML(p.fileName)}">${idx + 1}. ${escapeHTML(p.pageName)}</span>
+        <span>
+          <button class="icon-mini" data-up="${idx}" title="Move Up">↑</button>
+          <button class="icon-mini" data-down="${idx}" title="Move Down">↓</button>
+        </span>
+      </div>
+      <div class="mini-card-sub">${escapeHTML(p.fileName)}${p.subheadings?.length ? ` · ${p.subheadings.length} subheadings` : ''}</div>
+    `;
+    card.querySelector('[data-jump]').addEventListener('click', () => {
+      const base = p.fileName.split('#')[0];
+      openFile(`${container}/${base}`);
+    });
+    card.querySelector('[data-up]').addEventListener('click', async () => {
+      if (idx === 0) return;
+      [meta.pages[idx - 1], meta.pages[idx]] = [meta.pages[idx], meta.pages[idx - 1]];
+      state.project = await api.saveMetadata(meta);
+      renderSidebar();
+      toast('Updated spine order');
+    });
+    card.querySelector('[data-down]').addEventListener('click', async () => {
+      if (idx >= meta.pages.length - 1) return;
+      [meta.pages[idx + 1], meta.pages[idx]] = [meta.pages[idx], meta.pages[idx + 1]];
+      state.project = await api.saveMetadata(meta);
+      renderSidebar();
+      toast('Updated spine order');
+    });
+    list.appendChild(card);
+  });
+
+  body.appendChild(list);
+}
+
+function renderSearchView(body) {
+  body.innerHTML = `
+    <div class="side-section">
+      <div class="field">
+        <label>Search across book (Go RE2 Regex)</label>
+        <input type="text" id="search-input" value="${escapeHTML(state.searchQuery)}" placeholder="e.g. ^<p> or <b>(.*?)</b>" style="font-family:var(--editor-font-family)"/>
+      </div>
+      <div class="field">
+        <label>Replace ($1, \\t, \\n)</label>
+        <input type="text" id="search-replace" value="${escapeHTML(state.searchReplace)}" placeholder="Optional replacement…" style="font-family:var(--editor-font-family)"/>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <label class="check-row"><input type="checkbox" id="sr-regex" ${state.searchRegex ? 'checked' : ''}/> Go RE2 (<code>.*</code>)</label>
+        <label class="check-row"><input type="checkbox" id="sr-case" ${state.searchCase ? 'checked' : ''}/> Case (<code>Aa</code>)</label>
+        <label class="check-row"><input type="checkbox" id="sr-word" ${state.searchWord ? 'checked' : ''}/> Word (<code>\\b</code>)</label>
+      </div>
+      <div class="field-row">
+        <button class="btn btn-primary" id="btn-run-search">Search</button>
+        <button class="btn" id="btn-run-replace">Replace All</button>
+      </div>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="btn-open-regex-lab">Open Go RE2 Regex Lab &amp; Reference Tab</button>
+    </div>
+    <div class="side-section" id="search-results"></div>
+  `;
+
+  const syncOpts = () => {
+    state.searchQuery = $('search-input').value;
+    state.searchReplace = $('search-replace').value;
+    state.searchRegex = $('sr-regex').checked;
+    state.searchCase = $('sr-case').checked;
+    state.searchWord = $('sr-word').checked;
+  };
+
+  const runSearch = async () => {
+    syncOpts();
+    if (!state.project) {
+      toast('Open a project first');
+      return;
+    }
+    try {
+      state.searchResults = await api.searchProjectRegex(state.searchQuery, state.searchRegex, state.searchCase, state.searchWord);
+      renderSearchResults();
+    } catch (err) {
+      toast(`Regex search error: ${err}`);
+    }
+  };
+
+  $('btn-run-search').addEventListener('click', runSearch);
+  $('btn-open-regex-lab').addEventListener('click', openRegexLabTab);
+  $('btn-run-replace').addEventListener('click', async () => {
+    syncOpts();
+    if (!state.project || !state.searchQuery) {
+      toast('Open a project and enter a search pattern first');
+      return;
+    }
+    try {
+      const res = await api.replaceInProjectRegex(state.searchQuery, state.searchReplace, state.searchRegex, state.searchCase, state.searchWord);
+      appendLog(`Go RE2 project replace: ${res.replacements} replacement(s) across ${res.filesChanged} file(s).`, 'ok');
+      toast(`Replaced ${res.replacements} match(es) in ${res.filesChanged} file(s)`);
+      // Reload any open non-dirty tabs from disk
+      for (const tab of state.openTabs) {
+        if (!tab.dirty && (!tab.kind || tab.kind === 'file') && !tab.isBinary) {
+          const fc = await api.readFile(tab.path).catch(() => null);
+          if (fc) {
+            tab.content = fc.content;
+            tab.savedContent = fc.content;
+          }
+        }
+      }
+      renderActiveEditor();
+      await runSearch();
+    } catch (err) {
+      toast(`Replace failed: ${err}`);
+    }
+  });
+
+  $('search-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runSearch();
+  });
+  renderSearchResults();
+}
+
+function renderSearchResults() {
+  const container = $('search-results');
+  if (!container) return;
+  if (!state.searchQuery) {
+    container.innerHTML = '<div class="mini-card-sub">Enter text to search the open project.</div>';
+    return;
+  }
+  if (!state.searchResults.length) {
+    container.innerHTML = `<div class="mini-card-sub">No matches for "${escapeHTML(state.searchQuery)}".</div>`;
+    return;
+  }
+  container.innerHTML = `<h4>${state.searchResults.length} matches</h4>`;
+  for (const m of state.searchResults) {
+    const el = document.createElement('div');
+    el.className = 'mini-card';
+    el.style.cursor = 'pointer';
+    el.innerHTML = `
+      <div class="mini-card-head"><span>${escapeHTML(m.file)}</span><span class="mini-card-sub">Ln ${m.line}</span></div>
+      <div class="mini-card-sub" style="font-family:monospace">${escapeHTML(m.preview)}</div>
+    `;
+    el.addEventListener('click', () => openFile(m.file, m.line));
+    container.appendChild(el);
+  }
+}
+
+function renderMetadataView(body) {
+  if (!state.project || !state.project.hasMetadata) {
+    body.innerHTML = '<div class="side-section"><p class="mini-card-sub">Open a project with <code>metadata.json</code> to edit metadata and print specifications.</p></div>';
+    return;
+  }
+  const m = state.project.metadata;
+  const pr = m.print || { formFactor: 'paperback', trimWidthIn: 5, trimHeightIn: 8 };
+  const stats = state.project.stats;
+
+  body.innerHTML = `
+    <div class="side-section">
+      <div class="quote-box">
+        <strong>Quoting &amp; Manuscript Summary</strong><br/>
+        Words: <strong>${stats.totalWords.toLocaleString()}</strong> · Est. Pages: <strong>~${stats.estimatedPages} pp</strong><br/>
+        Form Factor: <strong>${escapeHTML(pr.formFactor)} (${pr.trimWidthIn}×${pr.trimHeightIn} in)</strong>
+      </div>
+    </div>
+    <form id="meta-form" class="side-section">
+      <h4>Dublin Core &amp; Identifiers</h4>
+      <div class="field"><label>Title</label><input type="text" name="title" value="${escapeHTML(m.title || '')}"/></div>
+      <div class="field"><label>Short Title</label><input type="text" name="titleShort" value="${escapeHTML(m.titleShort || '')}"/></div>
+      <div class="field"><label>Primary Author</label><input type="text" name="author" value="${escapeHTML(m.creator1 || m.creator || '')}"/></div>
+      <div class="field"><label>Publisher</label><input type="text" name="publisher" value="${escapeHTML(m.publisher || '')}"/></div>
+      <div class="field-row">
+        <div class="field"><label>ISBN</label><input type="text" name="ISBN" value="${escapeHTML(m.ISBN || '')}"/></div>
+        <div class="field"><label>ASIN</label><input type="text" name="ASIN" value="${escapeHTML(m.ASIN || '')}"/></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Language</label><input type="text" name="language" value="${escapeHTML(m.language || 'en')}"/></div>
+        <div class="field"><label>Output Filename</label><input type="text" name="fileName" value="${escapeHTML(m.fileName || '')}"/></div>
+      </div>
+      <div class="field"><label>Rights / Licence</label><input type="text" name="rights" value="${escapeHTML(m.rights || '')}"/></div>
+      <div class="field"><label>Copyright / PD Territory Notes</label><textarea name="copyrightNotes" rows="2" placeholder="e.g. UK Crown copyright for KJV/BCP, Mexico life+100...">${escapeHTML(m.copyrightNotes || '')}</textarea></div>
+
+      <h4 style="margin-top:12px">Print Form Factor (Default 5×8")</h4>
+      <div class="field">
+        <label>Binding / Format</label>
+        <select name="formFactor">
+          ${['paperback', 'hardback', 'spiralbound', 'chapbook'].map((ff) =>
+            `<option value="${ff}" ${pr.formFactor === ff ? 'selected' : ''}>${ff[0].toUpperCase() + ff.slice(1)}</option>`
+          ).join('')}
+        </select>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Trim Width (in)</label><input type="number" step="0.1" name="trimWidthIn" value="${pr.trimWidthIn || 5}"/></div>
+        <div class="field"><label>Trim Height (in)</label><input type="number" step="0.1" name="trimHeightIn" value="${pr.trimHeightIn || 8}"/></div>
+      </div>
+
+      <h4 style="margin-top:12px">EPUB Build Options</h4>
+      <div class="field">
+        <label>EPUB Standard Target</label>
+        <select name="epubVersion">
+          <option value="3.3" ${String(m.epubVersion) !== '2.0.1' ? 'selected' : ''}>EPUB 3.3 (W3C Current)</option>
+          <option value="2.0.1" ${String(m.epubVersion) === '2.0.1' ? 'selected' : ''}>EPUB 2.0.1 (Legacy)</option>
+        </select>
+      </div>
+      <label class="check-row"><input type="checkbox" name="enableNcx" ${m.enableNcx ? 'checked' : ''}/> Include toc.ncx (EPUB 2 compatibility)</label>
+      <label class="check-row"><input type="checkbox" name="enableChecksums" ${m.enableChecksums ? 'checked' : ''}/> Generate ARC Checksums (MD5 / SHA-256 / SHA-512)</label>
+      <label class="check-row"><input type="checkbox" name="stripUnusedCSSClasses" ${m.stripUnusedCSSClasses ? 'checked' : ''}/> Purge unused CSS classes</label>
+      <label class="check-row"><input type="checkbox" name="minifyCSSWhitespace" ${m.minifyCSSWhitespace ? 'checked' : ''}/> Minify CSS whitespace</label>
+      <label class="check-row"><input type="checkbox" name="removeXHTMLComments" ${m.removeXHTMLComments ? 'checked' : ''}/> Strip XHTML comments</label>
+
+      <div style="margin-top:12px">
+        <button type="submit" class="btn btn-primary btn-block">Save metadata.json</button>
+      </div>
+    </form>
+  `;
+
+  $('meta-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const updated = structuredClone(m);
+    updated.title = fd.get('title');
+    updated.titleShort = fd.get('titleShort') || updated.title;
+    updated.creator1 = fd.get('author');
+    updated.publisher = fd.get('publisher');
+    updated.ISBN = fd.get('ISBN');
+    updated.ASIN = fd.get('ASIN');
+    updated.language = fd.get('language');
+    updated.fileName = fd.get('fileName');
+    updated.rights = fd.get('rights');
+    updated.copyrightNotes = fd.get('copyrightNotes');
+    updated.epubVersion = fd.get('epubVersion');
+    updated.enableNcx = fd.get('enableNcx') === 'on';
+    updated.enableChecksums = fd.get('enableChecksums') === 'on';
+    updated.stripUnusedCSSClasses = fd.get('stripUnusedCSSClasses') === 'on';
+    updated.minifyCSSWhitespace = fd.get('minifyCSSWhitespace') === 'on';
+    updated.removeXHTMLComments = fd.get('removeXHTMLComments') === 'on';
+    updated.print = {
+      formFactor: fd.get('formFactor'),
+      trimWidthIn: parseFloat(fd.get('trimWidthIn')) || 5.0,
+      trimHeightIn: parseFloat(fd.get('trimHeightIn')) || 8.0,
+    };
+    try {
+      state.project = await api.saveMetadata(updated);
+      renderSidebar();
+      updateStatusBar();
+      toast('Saved metadata.json and updated SQLite catalog');
+      appendLog('Updated metadata.json & print specs.', 'ok');
+    } catch (err) {
+      toast(`Failed to save metadata: ${err}`);
+    }
+  });
+}
+
+function renderBuildView(body) {
+  const histHTML = state.buildHistory.length
+    ? state.buildHistory.map((b) => `
+      <div class="mini-card">
+        <div class="mini-card-head">
+          <span>${escapeHTML(b.outputFile)}</span>
+          <span class="mini-card-sub">EPUB ${escapeHTML(b.epubVersion)}</span>
+        </div>
+        <div class="mini-card-sub">${(b.sizeBytes / 1024).toFixed(1)} KB · ${b.errorsCount} err / ${b.warningsCount} warn</div>
+        ${b.sha256 ? `<div class="mini-card-sub" style="font-family:monospace">SHA256: ${escapeHTML(b.sha256.slice(0, 20))}…</div>` : ''}
+      </div>
+    `).join('')
+    : '<div class="mini-card-sub">No builds recorded for this project yet.</div>';
+
+  body.innerHTML = `
+    <div class="side-section">
+      <h4>Go Native EPUB Pipeline</h4>
+      <button class="btn btn-primary btn-block" id="side-build-btn">Build EPUB &amp; Validate</button>
+      ${state.lastBuild?.outputPath ? '<div style="height:6px"></div><button class="btn btn-block" id="side-read-epub-btn">Read Built EPUB (1/2-Page Tab)</button>' : ''}
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="side-val-btn">Validate Source XHTML Only</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="side-open-reader-btn">Open Any EPUB / PDF to Read…</button>
+    </div>
+    <div class="side-section">
+      <h4>Build History (SQLite)</h4>
+      ${histHTML}
+    </div>
+  `;
+  $('side-build-btn').addEventListener('click', handleBuildEPUB);
+  $('side-read-epub-btn')?.addEventListener('click', () => openEPUBInReaderTab(state.lastBuild.outputPath));
+  $('side-val-btn').addEventListener('click', handleValidate);
+  $('side-open-reader-btn').addEventListener('click', openBookReaderDialog);
+}
+
+function renderCRMView(body) {
+  body.innerHTML = `
+    <div class="pill-tabs">
+      <button class="pill-tab ${state.crmSubtab === 'catalog' ? 'active' : ''}" data-crm="catalog">Catalog</button>
+      <button class="pill-tab ${state.crmSubtab === 'fonts' ? 'active' : ''}" data-crm="fonts">Fonts</button>
+      <button class="pill-tab ${state.crmSubtab === 'rights' ? 'active' : ''}" data-crm="rights">Copyright</button>
+      <button class="pill-tab ${state.crmSubtab === 'tasks' ? 'active' : ''}" data-crm="tasks">Tasks</button>
+    </div>
+    <div id="crm-content"></div>
+  `;
+  body.querySelectorAll('[data-crm]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.crmSubtab = btn.dataset.crm;
+      renderCRMView(body);
+    });
+  });
+
+  const host = $('crm-content');
+  if (state.crmSubtab === 'catalog') {
+    const cards = state.recentProjects.map((p) => `
+      <div class="mini-card" style="cursor:pointer" data-crm-open="${escapeHTML(p.path)}">
+        <div class="mini-card-head">
+          <span>${escapeHTML(p.title || p.name)}</span>
+          <span class="mini-card-sub">${escapeHTML(p.status)}</span>
+        </div>
+        <div class="mini-card-sub">${escapeHTML(p.author || '—')} · ${escapeHTML(p.formFactor)} ${p.trimWidthIn}×${p.trimHeightIn}"</div>
+        <div class="mini-card-sub">${(p.wordCount || 0).toLocaleString()} words · ~${p.estimatedPages || 0} pp · ISBN: ${escapeHTML(p.isbn || '—')}</div>
+      </div>
+    `).join('') || '<div class="mini-card-sub">No projects in catalog yet.</div>';
+    host.innerHTML = `<div class="side-section"><h4>Micropublisher Book Catalog</h4>${cards}</div>`;
+    host.querySelectorAll('[data-crm-open]').forEach((el) => {
+      el.addEventListener('click', async () => {
+        const ps = await api.openProject(el.dataset.crmOpen);
+        await applyProjectState(ps);
+      });
+    });
+  } else if (state.crmSubtab === 'fonts') {
+    const rows = state.fonts.map((f) => `
+      <div class="mini-card">
+        <div class="mini-card-head">
+          <span>${escapeHTML(f.family)}</span>
+          <button class="icon-mini" data-del-font="${f.id}">×</button>
+        </div>
+        <div class="mini-card-sub">${escapeHTML(f.licenseType)} · ${escapeHTML(f.weights)}</div>
+        <div class="mini-card-sub">
+          ${f.ebookAllowed ? '✓ Ebook' : '✕ Ebook'} ·
+          ${f.printAllowed ? '✓ Print' : '✕ Print'} ·
+          ${f.webAllowed ? '✓ Web' : '✕ Web'}
+          ${f.licensedUsers > 0 ? ` · ${f.licensedUsers} seats` : ' · Unlimited'}
+        </div>
+      </div>
+    `).join('');
+    host.innerHTML = `
+      <div class="side-section">
+        <h4>Font Licensing Manager</h4>
+        ${rows}
+      </div>
+      <form id="add-font-form" class="side-section">
+        <h4>Add Font Licence</h4>
+        <div class="field"><label>Family Name</label><input type="text" name="family" required placeholder="e.g. Adobe Caslon Pro"/></div>
+        <div class="field-row">
+          <div class="field"><label>Weights</label><input type="text" name="weights" value="400, 700"/></div>
+          <div class="field"><label>Licence Type</label><input type="text" name="licenseType" value="Commercial"/></div>
+        </div>
+        <div class="field"><label>Users Licenced (0 = unlimited)</label><input type="number" name="licensedUsers" value="1"/></div>
+        <label class="check-row"><input type="checkbox" name="ebookAllowed" checked/> E-Book Embedding</label>
+        <label class="check-row"><input type="checkbox" name="printAllowed" checked/> Print / Desktop</label>
+        <label class="check-row"><input type="checkbox" name="webAllowed"/> Webfont</label>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:8px">Save Licence</button>
+      </form>
+    `;
+    host.querySelectorAll('[data-del-font]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        await api.deleteFontLicense(Number(b.dataset.delFont));
+        state.fonts = await api.listFontLicenses();
+        renderCRMView(body);
+      });
+    });
+    $('add-font-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await api.addFontLicense({
+        family: fd.get('family'),
+        weights: fd.get('weights'),
+        styles: 'Regular, Italic',
+        licenseType: fd.get('licenseType'),
+        ebookAllowed: fd.get('ebookAllowed') === 'on',
+        printAllowed: fd.get('printAllowed') === 'on',
+        webAllowed: fd.get('webAllowed') === 'on',
+        licensedUsers: parseInt(fd.get('licensedUsers'), 10) || 0,
+      });
+      state.fonts = await api.listFontLicenses();
+      renderCRMView(body);
+      toast('Font licence saved to SQLite');
+    });
+  } else if (state.crmSubtab === 'rights') {
+    host.innerHTML = `
+      <div class="side-section">
+        <h4>Public Domain &amp; Territory Quick Reference</h4>
+        <div class="mini-card">
+          <div class="mini-card-head"><span>United Kingdom (Crown Copyright)</span></div>
+          <div class="mini-card-sub">Standard: Life + 70 yrs. <strong>Note:</strong> The King James Version (KJV) Bible and Book of Common Prayer (BCP) remain under indefinite Crown copyright in England, Scotland, Wales, and Northern Ireland.</div>
+        </div>
+        <div class="mini-card">
+          <div class="mini-card-head"><span>United States</span></div>
+          <div class="mini-card-sub">Pre-1931 published works in PD (rolling Jan 1 each year); post-1977 works: Life + 70 yrs.</div>
+        </div>
+        <div class="mini-card">
+          <div class="mini-card-head"><span>Mexico</span></div>
+          <div class="mini-card-sub">Life + 100 years (longest general copyright term globally — verify before claiming worldwide PD).</div>
+        </div>
+        <div class="mini-card">
+          <div class="mini-card-head"><span>Canada / EU</span></div>
+          <div class="mini-card-sub">Life + 70 years (Canada extended from Life + 50 on Dec 30, 2022, non-retroactive for already-PD works).</div>
+        </div>
+      </div>
+    `;
+  } else if (state.crmSubtab === 'tasks') {
+    const taskCards = state.tasks.map((t) => `
+      <div class="mini-card">
+        <div class="mini-card-head">
+          <span style="${t.status === 'done' ? 'text-decoration:line-through;opacity:0.6' : ''}">${escapeHTML(t.title)}</span>
+          <span>
+            <button class="icon-mini" data-toggle-task="${t.id}" data-status="${t.status}">${t.status === 'done' ? '↺' : '✓'}</button>
+            <button class="icon-mini" data-del-task="${t.id}">×</button>
+          </span>
+        </div>
+        <div class="mini-card-sub">${escapeHTML(t.category)} · ${escapeHTML(t.status)}</div>
+      </div>
+    `).join('') || '<div class="mini-card-sub">No tasks yet.</div>';
+
+    host.innerHTML = `
+      <div class="side-section">
+        <h4>Production Tasks</h4>
+        ${taskCards}
+      </div>
+      <form id="add-task-form" class="side-section">
+        <h4>New Task</h4>
+        <div class="field"><label>Task Title</label><input type="text" name="title" required placeholder="e.g. Typeset Chapter 4"/></div>
+        <div class="field">
+          <label>Service Category</label>
+          <select name="category">
+            <option value="production">E-book Production</option>
+            <option value="typesetting">Typesetting</option>
+            <option value="cover">Cover Design</option>
+            <option value="proofing">Proofreading</option>
+            <option value="distribution">Distribution / ONIX</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Add Task</button>
+      </form>
+    `;
+    host.querySelectorAll('[data-toggle-task]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const next = b.dataset.status === 'done' ? 'todo' : 'done';
+        await api.updateTaskStatus(Number(b.dataset.toggleTask), next);
+        state.tasks = await api.listTasks(state.project?.project?.id || 0);
+        renderCRMView(body);
+      });
+    });
+    host.querySelectorAll('[data-del-task]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        await api.deleteTask(Number(b.dataset.delTask));
+        state.tasks = await api.listTasks(state.project?.project?.id || 0);
+        renderCRMView(body);
+      });
+    });
+    $('add-task-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await api.addTask({
+        projectId: state.project?.project?.id || 0,
+        title: fd.get('title'),
+        category: fd.get('category'),
+        status: 'todo',
+      });
+      state.tasks = await api.listTasks(state.project?.project?.id || 0);
+      renderCRMView(body);
+    });
+  }
+}
+
+function renderSettingsView(body) {
+  const theme = document.documentElement.getAttribute('data-theme') || 'motley-dark';
+  const aiMode = state.settings.aiMode || 'off';
+  body.innerHTML = `
+    <div class="side-section">
+      <h4>Appearance</h4>
+      <div class="field">
+        <label>Studio Theme</label>
+        <select id="set-theme">
+          <option value="motley-dark" ${theme === 'motley-dark' ? 'selected' : ''}>Motley Press Dark (#D31F26 Default)</option>
+          <option value="motley-light" ${theme === 'motley-light' ? 'selected' : ''}>Motley Press Light</option>
+          <option value="dracula" ${theme === 'dracula' ? 'selected' : ''}>Dracula (Free)</option>
+          <option value="alucard" ${theme === 'alucard' ? 'selected' : ''}>Alucard (Free · Dracula Light)</option>
+          <option value="solarized-dark" ${theme === 'solarized-dark' ? 'selected' : ''}>Solarized Dark</option>
+          <option value="solarized-light" ${theme === 'solarized-light' ? 'selected' : ''}>Solarized Light</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Command Bar Style (underneath Menu Bar)</label>
+        <select id="set-toolbar-mode">
+          <option value="toolbar" ${state.toolbarMode === 'toolbar' ? 'selected' : ''}>Compact Toolbar (Default)</option>
+          <option value="ribbon" ${state.toolbarMode === 'ribbon' ? 'selected' : ''}>Tabbed Ribbon UI</option>
+          <option value="none" ${state.toolbarMode === 'none' ? 'selected' : ''}>Hidden (Menu Bar Only)</option>
+        </select>
+      </div>
+    </div>
+    <div class="side-section">
+      <h4>Editor Font &amp; Typography</h4>
+      <div class="mini-card">
+        <div class="mini-card-head"><span>${escapeHTML(state.settings.editorFontFamily || 'Cascadia Code')}</span></div>
+        <div class="mini-card-sub">Size: ${escapeHTML(state.settings.editorFontSize || '13.5')}px · Weight: ${escapeHTML(state.settings.editorFontWeight || '400')} · Line Height: ${escapeHTML(state.settings.editorLineHeight || '1.55')}</div>
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-open-font-studio">Open Dynamic Font Picker &amp; Preview…</button>
+    </div>
+    <div class="side-section">
+      <h4>Workflow Mode</h4>
+      <div class="field">
+        <label>AI Assistance Mode</label>
+        <select id="set-ai-mode">
+          <option value="off" ${aiMode === 'off' ? 'selected' : ''}>AI-Less / Offline Mode (Default)</option>
+          <option value="agentic" ${aiMode === 'agentic' ? 'selected' : ''}>Agentic-Friendly Hooks Enabled</option>
+        </select>
+      </div>
+      <p class="mini-card-sub">Ebookbuild Studio is designed to run 100% offline with zero AI required, while keeping clean JSON/SQLite structures for future agentic workflows.</p>
+    </div>
+    <div class="side-section">
+      <h4>SQLite Database</h4>
+      <div class="mini-card-sub" style="word-break:break-all">${escapeHTML(state.appInfo?.dbPath || 'Not connected')}</div>
+    </div>
+  `;
+  $('set-theme').addEventListener('change', async (e) => {
+    await setTheme(e.target.value);
+  });
+  $('set-toolbar-mode').addEventListener('change', async (e) => {
+    await setToolbarMode(e.target.value);
+  });
+  $('btn-open-font-studio')?.addEventListener('click', showFontPickerModal);
+  $('set-ai-mode').addEventListener('change', async (e) => {
+    const val = e.target.value;
+    state.settings.aiMode = val;
+    await api.setSetting('aiMode', val);
+    updateStatusBar();
+  });
+}
+
+// --- Bottom Panel (Problems & ARC Checksums) ---
+function renderProblems() {
+  const el = $('panel-problems');
+  const diags = state.diagnostics || [];
+  $('problems-badge').textContent = diags.length;
+
+  let errs = 0, warns = 0;
+  for (const d of diags) {
+    if (d.severity === 'error') errs++;
+    else if (d.severity === 'warning') warns++;
+  }
+  $('status-problems').textContent = `${errs} Errors · ${warns} Warnings`;
+
+  if (!diags.length) {
+    el.innerHTML = '<div class="log-line log-ok">No validation problems detected.</div>';
+    return;
+  }
+  el.innerHTML = '';
+  for (const d of diags) {
+    const row = document.createElement('div');
+    row.className = 'diag-row';
+    row.innerHTML = `
+      <span class="diag-sev ${escapeHTML(d.severity)}">${escapeHTML(d.severity)}</span>
+      <strong>${escapeHTML(d.code)}</strong>
+      <span>${escapeHTML(d.message)}</span>
+      <span class="mini-card-sub" style="margin-left:auto">${escapeHTML(d.file)}${d.line ? ':' + d.line : ''}</span>
+    `;
+    row.addEventListener('click', () => {
+      if (d.file) openFile(d.file, d.line || 0);
+    });
+    el.appendChild(row);
+  }
+}
+
+function renderChecksums() {
+  const el = $('panel-checksums');
+  const b = state.lastBuild;
+  if (!b) {
+    el.innerHTML = '<div class="log-line log-dim">Build an EPUB to generate MD5, SHA-256, and SHA-512 ARC checksums.</div>';
+    return;
+  }
+  el.innerHTML = `
+    <div class="log-line log-ok">Output: ${escapeHTML(b.fileName)} (${(b.sizeBytes / 1024).toFixed(1)} KB, EPUB ${escapeHTML(b.epubVersion)})</div>
+    <div class="log-line">MD5:     ${escapeHTML(b.md5 || 'disabled')}</div>
+    <div class="log-line">SHA-256: ${escapeHTML(b.sha256 || 'disabled')}</div>
+    <div class="log-line">SHA-512: ${escapeHTML(b.sha512 || 'disabled')}</div>
+  `;
+}
+
+function selectPanelTab(tabName) {
+  state.activePanelTab = tabName;
+  state.panelVisible = true;
+  $('bottom-panel').classList.remove('hidden');
+  $('panel-resizer').classList.remove('hidden');
+  document.querySelectorAll('.panel-tab').forEach((b) => b.classList.toggle('active', b.dataset.panel === tabName));
+  $('panel-output').classList.toggle('hidden', tabName !== 'output');
+  $('panel-problems').classList.toggle('hidden', tabName !== 'problems');
+  $('panel-checksums').classList.toggle('hidden', tabName !== 'checksums');
+}
+
+function updateStatusBar() {
+  const tab = getActiveTab();
+  $('status-project').textContent = state.project ? (state.project.project?.title || state.project.name) : 'Ebookbuild Studio';
+  $('status-epub-ver').textContent = state.project?.metadata ? `EPUB ${state.project.metadata.epubVersion || '3.3'}` : 'EPUB 3.3';
+  $('status-file-words').textContent = tab ? `${(tab.wordCount || 0).toLocaleString()} words` : '—';
+  const langEl = $('status-language');
+  if (langEl) {
+    langEl.textContent = tab ? detectLanguageLabel(tab.ext) : 'Plain Text';
+  }
+  if (state.project?.stats) {
+    const s = state.project.stats;
+    $('status-book-stats').textContent = `Book: ${s.totalWords.toLocaleString()} words (~${s.estimatedPages} pp @ ${s.trimWidthIn}×${s.trimHeightIn}")`;
+  } else {
+    $('status-book-stats').textContent = 'No project open';
+  }
+  $('status-ai-mode').textContent = state.settings.aiMode === 'agentic' ? 'AI: Agentic' : 'AI: Off';
+}
+
+// --- Command Handlers ---
+async function handleOpenProjectDialog() {
+  try {
+    const ps = await api.openProjectDialog();
+    if (ps) await applyProjectState(ps);
+  } catch (err) {
+    toast(`Open failed: ${err}`);
+  }
+}
+
+async function handleOpenSample() {
+  try {
+    const ps = await api.openSampleProject();
+    if (ps) await applyProjectState(ps);
+  } catch (err) {
+    toast(`Open sample failed: ${err}`);
+  }
+}
+
+async function handleBuildEPUB() {
+  if (!state.project) {
+    toast('Open a book project first');
+    return;
+  }
+  // Save any dirty open tab before building
+  const active = getActiveTab();
+  if (active && active.dirty) await saveActiveTab();
+
+  selectPanelTab('output');
+  appendLog('Starting Go EPUB build…');
+  try {
+    const res = await api.buildEPUB();
+    state.lastBuild = res;
+    state.diagnostics = res.diagnostics || [];
+    for (const line of res.logs || []) appendLog(line);
+    state.buildHistory = await api.listBuildHistory();
+    renderProblems();
+    renderChecksums();
+    if (state.activeView === 'build') renderSidebar();
+    toast(res.success ? `Built ${res.fileName} cleanly!` : `Built ${res.fileName} with validation issues`);
+    if (!res.success) selectPanelTab('problems');
+  } catch (err) {
+    appendLog(`BUILD FAILED: ${err}`, 'err');
+    toast(`Build failed: ${err}`);
+  }
+}
+
+async function handleValidate() {
+  if (!state.project) {
+    toast('Open a book project first');
+    return;
+  }
+  try {
+    state.diagnostics = await api.validateProject();
+    renderProblems();
+    selectPanelTab('problems');
+    toast(`Validation complete: ${state.diagnostics.length} item(s)`);
+  } catch (err) {
+    toast(`Validation error: ${err}`);
+  }
+}
+
+// --- Modals (New Book, New File, Legacy-Inspired Import Wizard, Legacy-Inspired About) ---
+function openModal(html) {
+  $('modal-card').innerHTML = html;
+  $('modal-backdrop').classList.remove('hidden');
+}
+
+function closeModal() {
+  $('modal-backdrop').classList.add('hidden');
+}
+
+function showNewProjectModal() {
+  openModal(`
+    <h2>New Book Project</h2>
+    <p>Create a standards-compliant EPUB 3.3 starter book with Motley Press CSS and a 5×8" print profile.</p>
+    <form id="new-proj-form">
+      <div class="field"><label>Book Title</label><input type="text" name="title" required placeholder="The Mark of St. Crispin"/></div>
+      <div class="field-row">
+        <div class="field"><label>Author</label><input type="text" name="author" required placeholder="Author Name"/></div>
+        <div class="field"><label>Publisher</label><input type="text" name="publisher" value="Motley Press"/></div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Print Form Factor</label>
+          <select name="formFactor">
+            <option value="paperback">Paperback</option>
+            <option value="hardback">Hardback</option>
+            <option value="spiralbound">Spiralbound</option>
+            <option value="chapbook">Stapled Chapbook</option>
+          </select>
+        </div>
+        <div class="field"><label>Folder Name</label><input type="text" name="folderName" required placeholder="my-new-book"/></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Trim Width (in)</label><input type="number" step="0.1" name="trimW" value="5.0"/></div>
+        <div class="field"><label>Trim Height (in)</label><input type="number" step="0.1" name="trimH" value="8.0"/></div>
+      </div>
+      <div class="field">
+        <label>Parent Folder</label>
+        <div style="display:flex;gap:6px">
+          <input type="text" id="np-parent" name="parentDir" required placeholder="Choose destination folder…"/>
+          <button type="button" class="btn" id="np-browse">Browse…</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="modal-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Book</button>
+      </div>
+    </form>
+  `);
+  $('modal-cancel').addEventListener('click', closeModal);
+  $('np-browse').addEventListener('click', async () => {
+    const dir = await api.chooseDirectoryDialog('Choose Parent Folder for New Book');
+    if (dir) $('np-parent').value = dir;
+  });
+  $('new-proj-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const ps = await api.createNewProject(
+        fd.get('parentDir'), fd.get('folderName'), fd.get('title'),
+        fd.get('author'), fd.get('publisher'), fd.get('formFactor'),
+        fd.get('trimW'), fd.get('trimH')
+      );
+      closeModal();
+      await applyProjectState(ps);
+      toast('Created new book project!');
+    } catch (err) {
+      toast(`Create failed: ${err}`);
+    }
+  });
+}
+
+function showNewFileModal(kind = 'xhtml') {
+  const container = state.project?.metadata?.containerFolder || 'OEBPS';
+  const defaults = {
+    xhtml: { path: `${container}/chapter-new.xhtml`, title: 'New XHTML Chapter' },
+    md: { path: 'drafts/chapter-new.md', title: 'New Markdown Draft (.md)' },
+    svg: { path: `${container}/images/ornament.svg`, title: 'New SVG Graphic (.svg)' },
+    script: { path: 'scripts/helper.py', title: 'New Automation Script (Go / JS / Python / Perl / VBA / Batch)' },
+  };
+  const cfg = defaults[kind] || defaults.xhtml;
+  openModal(`
+    <h2>${cfg.title}</h2>
+    <p>Create a new file inside the open project. Starter templates are applied automatically for <code>.xhtml</code>, <code>.md</code>, <code>.svg</code>, <code>.go</code>, <code>.js</code>, <code>.py</code>, <code>.pl</code>, <code>.vba</code>, and <code>.cmd</code>.</p>
+    <form id="new-file-form">
+      <div class="field"><label>Relative Path</label><input type="text" id="nf-path" name="relPath" required value="${escapeHTML(cfg.path)}"/></div>
+      ${kind === 'script' ? `
+      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">
+        ${[
+          ['Go (.go)', 'scripts/tool.go'],
+          ['V (.v)', 'scripts/ebookbuild.v'],
+          ['JS (.js)', 'scripts/helper.js'],
+          ['JSON (.json)', 'scripts/config.json'],
+          ['Python (.py)', 'scripts/ebook_tool.py'],
+          ['Perl (.pl)', 'scripts/clean.pl'],
+          ['VBA (.vba)', 'scripts/WordMacro.vba'],
+          ['Batch (.cmd)', 'scripts/build.cmd'],
+        ].map(([lbl, p]) => `<button type="button" class="small-btn" data-preset-path="${p}">${lbl}</button>`).join('')}
+      </div>` : ''}
+      <div class="modal-footer">
+        <button type="button" class="btn" id="modal-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create File</button>
+      </div>
+    </form>
+  `);
+  $('modal-cancel').addEventListener('click', closeModal);
+  $('modal-card').querySelectorAll('[data-preset-path]').forEach((b) => {
+    b.addEventListener('click', () => { $('nf-path').value = b.dataset.presetPath; });
+  });
+  $('new-file-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const rel = new FormData(e.target).get('relPath');
+    try {
+      await api.createFile(rel, '');
+      closeModal();
+      const ps = await api.refreshProject();
+      state.project.tree = ps.tree;
+      renderSidebar();
+      await openFile(rel);
+      toast(`Created ${rel}`);
+    } catch (err) {
+      toast(`Failed to create file: ${err}`);
+    }
+  });
+}
+
+function buildFontStack(family) {
+  const cleaned = String(family || '').trim().replace(/^["']+|["']+$/g, '');
+  if (!cleaned) return '"Cascadia Code", Consolas, "Courier New", monospace';
+  if (cleaned.includes(',')) return cleaned;
+  const generic = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui'];
+  if (generic.includes(cleaned.toLowerCase())) return cleaned;
+  const isSerif = /literata|serif|garamond|garamontio|georgia|times|palatino|baskerville|caslon/i.test(cleaned);
+  const fallback = isSerif ? '"Literata", Georgia, serif' : '"Cascadia Code", Consolas, "Courier New", monospace';
+  return `"${cleaned.replace(/"/g, '')}", ${fallback}`;
+}
+
+function applyEditorTypography(family, size, weight, lineHeight, ligatures) {
+  const root = document.documentElement.style;
+  const stack = buildFontStack(family);
+  root.setProperty('--editor-font-family', stack);
+  root.setProperty('--editor-font-size', `${Number(size) || 13.5}px`);
+  root.setProperty('--editor-font-weight', String(Number(weight) || 400));
+  root.setProperty('--editor-line-height', String(Number(lineHeight) || 1.55));
+  root.setProperty('--editor-ligatures', ligatures === 'off' ? 'none' : 'normal');
+}
+
+function applyEditorTypographyFromSettings() {
+  applyEditorTypography(
+    state.settings.editorFontFamily || 'Cascadia Code',
+    state.settings.editorFontSize || '13.5',
+    state.settings.editorFontWeight || '400',
+    state.settings.editorLineHeight || '1.55',
+    state.settings.editorLigatures || 'on',
+  );
+}
+
+function showFontPickerModal() {
+  const curFamily = state.settings.editorFontFamily || 'Cascadia Code';
+  const curSize = parseFloat(state.settings.editorFontSize || '13.5');
+  const curWeight = parseInt(state.settings.editorFontWeight || '400', 10);
+  const curLH = parseFloat(state.settings.editorLineHeight || '1.55');
+  const curLig = (state.settings.editorLigatures || 'on') !== 'off';
+
+  const presetMatched = EDITOR_FONT_PRESETS.includes(curFamily);
+
+  openModal(`
+    <h2>Editor Font &amp; Typography Studio</h2>
+    <p>Dynamically preview and tune font family, size, variable/standard weight, line height, and ligatures in real time — changes update both the specimen below and the live editor.</p>
+
+    <div class="field-row">
+      <div class="field">
+        <label>Font Family Preset</label>
+        <select id="fp-preset">
+          ${EDITOR_FONT_PRESETS.map((f) => `<option value="${escapeHTML(f)}" ${curFamily === f ? 'selected' : ''}>${escapeHTML(f)}</option>`).join('')}
+          <option value="__custom__" ${!presetMatched ? 'selected' : ''}>Custom System Font…</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="range-header"><label>Active / Custom Font Family</label><span class="range-value" id="fp-font-status">Ready</span></div>
+        <input type="text" id="fp-family" value="${escapeHTML(curFamily)}" placeholder="Type any installed Windows font name (e.g. Literata, Georgia, Consolas)"/>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <div class="range-header"><label>Font Size</label><span class="range-value" id="fp-size-val">${curSize} px</span></div>
+        <input type="range" id="fp-size" min="10" max="28" step="0.5" value="${curSize}"/>
+      </div>
+      <div class="field">
+        <div class="range-header"><label>Font Weight</label><span class="range-value" id="fp-weight-val">${WEIGHT_LABELS[curWeight] || curWeight}</span></div>
+        <input type="range" id="fp-weight" min="100" max="900" step="50" value="${curWeight}"/>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <div class="range-header"><label>Line Height</label><span class="range-value" id="fp-lh-val">${curLH.toFixed(2)}</span></div>
+        <input type="range" id="fp-lh" min="1.2" max="2.2" step="0.05" value="${curLH}"/>
+      </div>
+      <div class="field" style="justify-content:center">
+        <label class="check-row" style="margin-top:12px">
+          <input type="checkbox" id="fp-lig" ${curLig ? 'checked' : ''}/> Enable Programming Ligatures (=&gt;, !=, &lt;=)
+        </label>
+      </div>
+    </div>
+
+    <div class="font-specimen" id="fp-specimen">
+      <div class="font-specimen-label">Pangram &amp; Quote / Prime Mark Specimen</div>
+      <div class="font-specimen-line">The quick brown fox jumps over the lazy dog. 0123456789</div>
+      <div class="font-specimen-line">Sphinx of black quartz, judge my vow. — ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
+      <div class="font-specimen-line"><strong>Straight quotes &amp; primes:</strong> "Josh's height was 5'7''."</div>
+      <div class="font-specimen-line"><strong>Typographic quotes &amp; primes:</strong> “Josh’s height was 5′7″.”</div>
+      <div class="font-specimen-line"><strong>Glyph &amp; code clarity:</strong> 0O 1lI | {} [] () =&gt; !== &gt;= &lt;= &lt;em xml:lang="fr"&gt;café&lt;/em&gt;</div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn" id="fp-reset">Reset Defaults</button>
+      <button type="button" class="btn" id="modal-cancel">Cancel</button>
+      <button type="button" class="btn btn-primary" id="fp-save">Save to SQLite</button>
+    </div>
+  `);
+  $('modal-card').classList.add('modal-card-wide');
+
+  const syncSpecimen = () => {
+    const fam = $('fp-family').value.trim() || 'Cascadia Code';
+    const sz = parseFloat($('fp-size').value);
+    const wt = parseInt($('fp-weight').value, 10);
+    const lh = parseFloat($('fp-lh').value);
+    const lig = $('fp-lig').checked ? 'on' : 'off';
+
+    $('fp-size-val').textContent = `${sz} px`;
+    $('fp-weight-val').textContent = WEIGHT_LABELS[wt] || `${wt}`;
+    $('fp-lh-val').textContent = lh.toFixed(2);
+
+    const spec = $('fp-specimen');
+    const stack = buildFontStack(fam);
+    spec.style.fontFamily = stack;
+    spec.style.fontSize = `${sz}px`;
+    spec.style.fontWeight = String(wt);
+    spec.style.lineHeight = String(lh);
+    spec.style.fontVariantLigatures = lig === 'off' ? 'none' : 'normal';
+
+    // Check if the font is bundled or locally installed on the OS
+    const statusEl = $('fp-font-status');
+    if (statusEl) {
+      const cleanName = fam.replace(/^["']+|["']+$/g, '');
+      if (cleanName.toLowerCase() === 'literata') {
+        statusEl.textContent = 'Bundled Variable Font (200–900)';
+        statusEl.style.color = 'var(--success)';
+      } else {
+        const available = isSystemFontAvailable(cleanName);
+        statusEl.textContent = available ? 'Available on System' : 'Not detected (using fallback)';
+        statusEl.style.color = available ? 'var(--success)' : 'var(--warning)';
+      }
+    }
+
+    // Also live-update the background editor behind the modal!
+    applyEditorTypography(fam, sz, wt, lh, lig);
+  };
+
+  function isSystemFontAvailable(fontName) {
+    if (!fontName) return false;
+    try {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const testStr = "Josh's height was 5'7''. mmmmmmmmmmlli";
+      ctx.font = '72px monospace';
+      const baseMono = ctx.measureText(testStr).width;
+      ctx.font = '72px serif';
+      const baseSerif = ctx.measureText(testStr).width;
+      ctx.font = `72px "${fontName}", monospace`;
+      const wMono = ctx.measureText(testStr).width;
+      ctx.font = `72px "${fontName}", serif`;
+      const wSerif = ctx.measureText(testStr).width;
+      return wMono !== baseMono || wSerif !== baseSerif;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  $('fp-preset').addEventListener('change', (e) => {
+    if (e.target.value !== '__custom__') {
+      $('fp-family').value = e.target.value;
+    }
+    syncSpecimen();
+  });
+  $('fp-family').addEventListener('input', syncSpecimen);
+  $('fp-size').addEventListener('input', syncSpecimen);
+  $('fp-weight').addEventListener('input', syncSpecimen);
+  $('fp-lh').addEventListener('input', syncSpecimen);
+  $('fp-lig').addEventListener('change', syncSpecimen);
+
+  $('fp-reset').addEventListener('click', () => {
+    $('fp-preset').value = 'Cascadia Code';
+    $('fp-family').value = 'Cascadia Code';
+    $('fp-size').value = '13.5';
+    $('fp-weight').value = '400';
+    $('fp-lh').value = '1.55';
+    $('fp-lig').checked = true;
+    syncSpecimen();
+  });
+
+  $('modal-cancel').addEventListener('click', () => {
+    $('modal-card').classList.remove('modal-card-wide');
+    applyEditorTypographyFromSettings();
+    closeModal();
+  });
+
+  $('fp-save').addEventListener('click', async () => {
+    const fam = $('fp-family').value.trim() || 'Cascadia Code';
+    const sz = $('fp-size').value;
+    const wt = $('fp-weight').value;
+    const lh = $('fp-lh').value;
+    const lig = $('fp-lig').checked ? 'on' : 'off';
+    state.settings.editorFontFamily = fam;
+    state.settings.editorFontSize = sz;
+    state.settings.editorFontWeight = wt;
+    state.settings.editorLineHeight = lh;
+    state.settings.editorLigatures = lig;
+    applyEditorTypographyFromSettings();
+    try {
+      await api.setSetting('editorFontFamily', fam);
+      await api.setSetting('editorFontSize', sz);
+      await api.setSetting('editorFontWeight', wt);
+      await api.setSetting('editorLineHeight', lh);
+      await api.setSetting('editorLigatures', lig);
+    } catch (_) {}
+    $('modal-card').classList.remove('modal-card-wide');
+    closeModal();
+    if (state.activeView === 'settings') renderSidebar();
+    toast(`Saved editor font: ${fam} ${sz}px (${wt})`);
+  });
+
+  syncSpecimen();
+}
+
+function showDraculaProModal() {
+  openModal(`
+    <h2>Dracula &amp; Alucard Themes</h2>
+    <p>Ebookbuild Studio includes the free community <strong>Dracula</strong> (dark) and <strong>Alucard</strong> (light) palettes out of the box.</p>
+    <div class="mini-card">
+      <div class="mini-card-head"><span>Dracula Pro &amp; Alucard Pro</span></div>
+      <div class="mini-card-sub" style="line-height:1.6">
+        If you love the Dracula / Alucard aesthetic and want the official Pro color variants (Blade, Buffy, Lincoln, Morbius, Van Helsing, Alucard Pro), typography guides, and wallpapers while supporting the original creators, visit <strong>draculatheme.com/pro</strong>.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn" id="btn-try-dracula">Use Dracula (Free)</button>
+      <button type="button" class="btn" id="btn-try-alucard">Use Alucard (Free)</button>
+      <button type="button" class="btn btn-primary" id="modal-cancel">Close</button>
+    </div>
+  `);
+  $('modal-cancel').addEventListener('click', closeModal);
+  $('btn-try-dracula').addEventListener('click', async () => {
+    await setTheme('dracula');
+    closeModal();
+    toast('Switched to Dracula (Free)');
+  });
+  $('btn-try-alucard').addEventListener('click', async () => {
+    await setTheme('alucard');
+    closeModal();
+    toast('Switched to Alucard (Free)');
+  });
+}
+
+function showImportModal() {
+  openModal(`
+    <h2>Import Manuscript</h2>
+    <p>Inspired by <code>legacy/chooseimport.py</code> &amp; <code>importfile.py</code> — convert manuscripts into clean EPUB 3 XHTML inside your active project.</p>
+    <label class="check-row" style="margin-bottom:12px">
+      <input type="checkbox" id="imp-spine" checked /> Automatically append imported chapter to Spine / TOC (<code>metadata.json</code>)
+    </label>
+    <div class="welcome-action-list">
+      <button class="welcome-btn" id="imp-doc">
+        <span>Import via Document (.docx, .md, .txt, .html, .xhtml, .odt, .tex)</span>
+        <small>Built-in Go</small>
+      </button>
+      <button class="welcome-btn" id="imp-pdf">
+        <span>Import via PDF (.pdf)</span>
+        <small>pdftotext</small>
+      </button>
+      <button class="welcome-btn" disabled style="opacity:0.5;cursor:not-allowed">
+        <span>Import via OCR (Tesseract)</span>
+        <small>Planned</small>
+      </button>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn" id="modal-cancel">Close</button>
+    </div>
+  `);
+  $('modal-cancel').addEventListener('click', closeModal);
+  const runImport = async () => {
+    if (!state.project) {
+      toast('Open or create a book project first');
+      return;
+    }
+    const addToSpine = $('imp-spine').checked;
+    try {
+      const res = await api.importFileDialog(addToSpine);
+      if (!res) return;
+      closeModal();
+      appendLog(`Imported ${res.sourcePath} -> ${res.targetFile} (${res.wordCount} words). ${res.note}`, 'ok');
+      const ps = await api.refreshProject();
+      state.project.tree = ps.tree;
+      state.project.metadata = ps.metadata;
+      state.project.stats = ps.stats;
+      renderSidebar();
+      updateStatusBar();
+      await openFile(res.targetFile);
+      toast(`Imported ${res.targetFile}`);
+    } catch (err) {
+      toast(`Import failed: ${err}`);
+      appendLog(`Import error: ${err}`, 'err');
+    }
+  };
+  $('imp-doc').addEventListener('click', runImport);
+  $('imp-pdf').addEventListener('click', runImport);
+}
+
+function showAboutModal() {
+  const info = state.appInfo || {};
+  openModal(`
+    <h2>About Ebookbuild Studio</h2>
+    <p><strong>Version:</strong> ${escapeHTML(info.version || '0.1.0-alpha')}<br/>
+    <strong>Publisher:</strong> ${escapeHTML(info.publisher || 'Motley Press')}<br/>
+    <strong>Licence:</strong> ${escapeHTML(info.license || 'GNU GPLv3')}</p>
+    <p>The stripped-down, plugin-free IDE and micropublisher studio for crafting standards-compliant EPUB 2.0.1 and EPUB 3.3 e-books.</p>
+    <div class="mini-card">
+      <div class="mini-card-head"><span>Core Stack</span></div>
+      <div class="mini-card-sub">Go (${escapeHTML(info.goVersion || '')}) · Wails v2 · Pure-Go SQLite (modernc.org/sqlite)<br/>Platform: ${escapeHTML(info.os || '')}/${escapeHTML(info.arch || '')}</div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary" id="modal-cancel">OK</button>
+    </div>
+  `);
+  $('modal-cancel').addEventListener('click', closeModal);
+}
+
+function openFindWidget(showReplace = false) {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    openRegexLabTab();
+    return;
+  }
+  const fw = $('find-widget');
+  fw.classList.remove('hidden');
+  $('fw-replace-row').classList.toggle('hidden', !showReplace);
+  const input = $('code-input');
+  const sel = input.value.slice(input.selectionStart, input.selectionEnd);
+  if (sel && !sel.includes('\n') && sel.length < 80) {
+    $('fw-find').value = sel;
+  }
+  $('fw-find').focus();
+  $('fw-find').select();
+  runInFileFind();
+}
+
+async function runInFileFind(jumpDir = 0) {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
+  const pattern = $('fw-find').value;
+  const isRegex = $('fw-regex').classList.contains('active');
+  const caseSens = $('fw-case').classList.contains('active');
+  const wholeWord = $('fw-word').classList.contains('active');
+  const countEl = $('fw-count');
+
+  if (!pattern) {
+    state.findMatches = [];
+    state.findIndex = -1;
+    countEl.textContent = '0/0';
+    return;
+  }
+
+  try {
+    const res = await api.regexEvaluate(tab.content, pattern, '', caseSens, true, false, wholeWord, !isRegex);
+    if (!res.valid) {
+      state.findMatches = [];
+      state.findIndex = -1;
+      countEl.textContent = 'Err';
+      return;
+    }
+    state.findMatches = res.matches || [];
+    if (!state.findMatches.length) {
+      state.findIndex = -1;
+      countEl.textContent = '0/0';
+      return;
+    }
+    if (jumpDir !== 0) {
+      state.findIndex = (state.findIndex + jumpDir + state.findMatches.length) % state.findMatches.length;
+    } else if (state.findIndex < 0 || state.findIndex >= state.findMatches.length) {
+      state.findIndex = 0;
+    }
+    countEl.textContent = `${state.findIndex + 1}/${state.findMatches.length}`;
+    const m = state.findMatches[state.findIndex];
+    const editor = $('code-input');
+    editor.setSelectionRange(m.start, m.end);
+    editor.scrollTop = Math.max(0, (m.line - 6) * 21);
+    syncEditorScroll();
+  } catch (_) {}
+}
+
+function bindFindWidget() {
+  $('fw-find').addEventListener('input', () => runInFileFind(0));
+  $('fw-find').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runInFileFind(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Escape') {
+      $('find-widget').classList.add('hidden');
+      $('code-input')?.focus();
+    }
+  });
+  $('fw-replace').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      $('find-widget').classList.add('hidden');
+      $('code-input')?.focus();
+    }
+  });
+  ['fw-case', 'fw-word', 'fw-regex'].forEach((id) => {
+    $(id).addEventListener('click', () => {
+      $(id).classList.toggle('active');
+      runInFileFind(0);
+    });
+  });
+  $('fw-prev').addEventListener('click', () => runInFileFind(-1));
+  $('fw-next').addEventListener('click', () => runInFileFind(1));
+  $('fw-lab').addEventListener('click', openRegexLabTab);
+  $('fw-close').addEventListener('click', () => {
+    $('find-widget').classList.add('hidden');
+    $('code-input')?.focus();
+  });
+  $('fw-replace-one').addEventListener('click', async () => {
+    const tab = getActiveTab();
+    if (!tab || !state.findMatches.length || state.findIndex < 0) return;
+    const m = state.findMatches[state.findIndex];
+    const pattern = $('fw-find').value;
+    const repl = $('fw-replace').value;
+    const isRegex = $('fw-regex').classList.contains('active');
+    const caseSens = $('fw-case').classList.contains('active');
+    const wholeWord = $('fw-word').classList.contains('active');
+    const res = await api.regexEvaluate(m.text, pattern, repl, caseSens, true, false, wholeWord, !isRegex);
+    if (!res.valid) return;
+    const editor = $('code-input');
+    editor.value = editor.value.slice(0, m.start) + res.replaced + editor.value.slice(m.end);
+    editor.dispatchEvent(new Event('input'));
+    await runInFileFind(0);
+  });
+  $('fw-replace-all').addEventListener('click', async () => {
+    const tab = getActiveTab();
+    if (!tab || tab.isBinary) return;
+    const pattern = $('fw-find').value;
+    const repl = $('fw-replace').value;
+    const isRegex = $('fw-regex').classList.contains('active');
+    const caseSens = $('fw-case').classList.contains('active');
+    const wholeWord = $('fw-word').classList.contains('active');
+    const res = await api.regexEvaluate(tab.content, pattern, repl, caseSens, true, false, wholeWord, !isRegex);
+    if (!res.valid) {
+      toast(`Regex error: ${res.error}`);
+      return;
+    }
+    const editor = $('code-input');
+    editor.value = res.replaced;
+    editor.dispatchEvent(new Event('input'));
+    toast(`Replaced ${res.matchCount} match(es) using Go RE2`);
+    await runInFileFind(0);
+  });
+}
+
+function showShortcutsModal() {
+  openModal(`
+    <h2>Keyboard Shortcuts</h2>
+    <div class="mini-card">
+      <div class="mini-card-sub" style="line-height:1.85">
+        <strong>Ctrl+N</strong> — New Book Project<br/>
+        <strong>Ctrl+O</strong> — Open Project Folder<br/>
+        <strong>Ctrl+S</strong> — Save Active File<br/>
+        <strong>Ctrl+Shift+S</strong> — Save All Modified Files<br/>
+        <strong>Ctrl+W</strong> — Close Active Tab<br/>
+        <strong>Ctrl+Shift+B</strong> — Build EPUB &amp; Run Go Validator<br/>
+        <strong>Ctrl+Shift+F</strong> — Search in Book<br/>
+        <strong>Ctrl+B</strong> — Toggle Primary Side Bar<br/>
+        <strong>Ctrl+Shift+V</strong> — Toggle Live EPUB Preview<br/>
+        <strong>Ctrl+J</strong> — Toggle Bottom Panel<br/>
+        <strong>Ctrl+/</strong> — Toggle XHTML/CSS Line Comment<br/>
+        <strong>Ctrl+D</strong> — Duplicate Current Line<br/>
+        <strong>F11</strong> — Toggle Full Screen
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary" id="modal-cancel">Close</button>
+    </div>
+  `);
+  $('modal-cancel').addEventListener('click', closeModal);
+}
+
+// --- Chrome Helpers (Toolbar / Ribbon / Theme / Window Controls) ---
+function refreshCommandBar() {
+  renderCommandBar($('commandbar'), state.toolbarMode, state.ribbonTab, buildChromeContext());
+  const btn = $('btn-cycle-toolbar');
+  if (btn) {
+    btn.classList.toggle('active', state.toolbarMode !== 'none');
+    const labels = { toolbar: 'Compact Toolbar', ribbon: 'Ribbon UI', none: 'Hidden' };
+    btn.title = `Command Bar: ${labels[state.toolbarMode]} (Click to switch)`;
+  }
+}
+
+async function setToolbarMode(mode) {
+  state.toolbarMode = mode;
+  state.settings.toolbarMode = mode;
+  refreshCommandBar();
+  if (state.activeView === 'settings') renderSidebar();
+  try { await api.setSetting('toolbarMode', mode); } catch (_) {}
+}
+
+async function setTheme(val) {
+  document.documentElement.setAttribute('data-theme', val);
+  state.settings.theme = val;
+  api.setNativeWindowTheme(DARK_THEMES.has(val)).catch(() => {});
+  if (state.activeView === 'settings') renderSidebar();
+  try { await api.setSetting('theme', val); } catch (_) {}
+}
+
+function switchSidebarView(view) {
+  $('sidebar').classList.remove('hidden');
+  $('sidebar-resizer').classList.remove('hidden');
+  state.activeView = view;
+  document.querySelectorAll('.activity-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  renderSidebar();
+}
+
+function buildChromeContext() {
+  return {
+    getProject: () => state.project,
+    getLastBuild: () => state.lastBuild,
+    getAppInfo: () => state.appInfo,
+    getActiveTab: () => getActiveTab(),
+    hasDirtyTabs: () => state.openTabs.some((t) => t.dirty),
+    dirtyCount: () => state.openTabs.filter((t) => t.dirty).length,
+    isMarkdownActive: () => isMarkdownTab(),
+    isCSSActive: () => getActiveTab()?.ext === '.css',
+    isJSONActive: () => ['.json', '.jsonc'].includes((getActiveTab()?.ext || '').toLowerCase()),
+    isXHTMLActive: () => ['.xhtml', '.html', '.htm'].includes((getActiveTab()?.ext || '').toLowerCase()),
+    isSidebarVisible: () => !$('sidebar').classList.contains('hidden'),
+    isPreviewVisible: () => state.previewVisible,
+    isPanelVisible: () => state.panelVisible,
+    getToolbarMode: () => state.toolbarMode,
+    getTheme: () => document.documentElement.getAttribute('data-theme') || 'motley-dark',
+
+    newProject: () => showNewProjectModal(),
+    newFile: (kind) => showNewFileModal(kind || 'xhtml'),
+    openProjectDialog: () => handleOpenProjectDialog(),
+    openBookReaderDialog: () => openBookReaderDialog(),
+    readLastBuiltEPUB: () => state.lastBuild?.outputPath && openEPUBInReaderTab(state.lastBuild.outputPath),
+    openRegexLabTab: () => openRegexLabTab(),
+    openMarkdownReaderTab: () => openMarkdownReaderTab(),
+    openCSSRefTab: () => openCSSRefTab(),
+    triggerCSSSuggest: () => triggerCSSSuggestOrDoc(),
+    openFindWidget: (repl) => openFindWidget(repl),
+    formatActiveJSON: (min) => formatActiveJSON(min),
+    openSample: () => handleOpenSample(),
+    openFile: (rel) => openFile(rel),
+    saveActive: () => saveActiveTab(),
+    saveAll: () => saveAllTabs(),
+    closeActiveTab: () => { if (state.activeTabPath) closeTab(state.activeTabPath); },
+    openImport: () => showImportModal(),
+    buildEPUB: () => handleBuildEPUB(),
+    validate: () => handleValidate(),
+    convertActiveMarkdown: () => convertActiveMarkdown(),
+    openProjectCSS: () => openProjectCSS(),
+    insertCSSSnippet: (k) => insertCSSSnippet(k),
+    transformCSS: (m) => transformActiveCSS(m),
+    formatMotleyXHTML: () => formatMotleyXHTML(),
+    showDraculaProModal: () => showDraculaProModal(),
+    showFontPicker: () => showFontPickerModal(),
+    windowClose: () => api.windowClose(),
+    toggleFullscreen: () => api.windowToggleFullscreen(),
+
+    editorCmd: (cmd) => {
+      const input = $('code-input');
+      input?.focus();
+      try { document.execCommand(cmd); } catch (_) {}
+    },
+    selectAll: () => {
+      const input = $('code-input');
+      if (input && !input.closest('.hidden')) {
+        input.focus();
+        input.select();
+      }
+    },
+    duplicateLine: () => duplicateEditorLine(),
+    toggleComment: () => toggleEditorComment(),
+    wrapSelection: (b, a, ph) => wrapEditorSelection(b, a, ph),
+    insertSnippet: (s) => insertEditorSnippet(s),
+    formatSmart: (kind) => formatSmart(kind),
+
+    toggleSidebar: () => $('btn-toggle-sidebar').click(),
+    togglePreview: () => $('btn-toggle-preview').click(),
+    togglePanel: () => $('btn-toggle-panel').click(),
+    toggleTheme: () => setTheme((document.documentElement.getAttribute('data-theme') === 'motley-dark') ? 'motley-light' : 'motley-dark'),
+    setTheme: (t) => setTheme(t),
+    setToolbarMode: (m) => setToolbarMode(m),
+    setRibbonTab: (tabId) => {
+      state.ribbonTab = tabId;
+      refreshCommandBar();
+    },
+    switchView: (v) => switchSidebarView(v),
+    focusSearch: () => {
+      switchSidebarView('search');
+      setTimeout(() => $('search-input')?.focus(), 0);
+    },
+    openCRMTab: (sub) => {
+      state.crmSubtab = sub;
+      switchSidebarView('crm');
+    },
+    selectPanelTab: (tab) => selectPanelTab(tab),
+    setPreviewFont: (val) => {
+      $('preview-font').value = val;
+      if (!state.previewVisible) $('btn-toggle-preview').click();
+      renderLivePreview();
+    },
+    setPreviewPaper: (val) => {
+      $('preview-paper').value = val;
+      if (!state.previewVisible) $('btn-toggle-preview').click();
+      renderLivePreview();
+    },
+    showWelcome: () => {
+      state.activeTabPath = null;
+      renderTabs();
+      renderActiveEditor();
+    },
+    showShortcuts: () => showShortcutsModal(),
+    showAbout: () => showAboutModal(),
+  };
+}
+
+// --- Bindings: Top Bar, Activity Bar, Bottom Panel, Resizers, Shortcuts ---
+function bindTopBar() {
+  $('btn-cycle-toolbar')?.addEventListener('click', () => {
+    const order = ['toolbar', 'ribbon', 'none'];
+    const next = order[(order.indexOf(state.toolbarMode) + 1) % order.length];
+    setToolbarMode(next);
+  });
+
+  $('btn-toggle-sidebar').addEventListener('click', () => {
+    $('sidebar').classList.toggle('hidden');
+    $('sidebar-resizer').classList.toggle('hidden');
+  });
+
+  $('btn-toggle-preview').addEventListener('click', () => {
+    if (isMarkdownTab()) {
+      openMarkdownReaderTab();
+      return;
+    }
+    state.previewVisible = !state.previewVisible;
+    const isPrev = isPreviewableTab();
+    togglePreviewPane(state.previewVisible && isPrev);
+    if (state.previewVisible && isPrev) renderLivePreview();
+  });
+
+  $('btn-toggle-panel').addEventListener('click', () => {
+    state.panelVisible = !state.panelVisible;
+    $('bottom-panel').classList.toggle('hidden', !state.panelVisible);
+    $('panel-resizer').classList.toggle('hidden', !state.panelVisible);
+  });
+
+  $('status-language')?.addEventListener('click', showFontPickerModal);
+
+  $('modal-backdrop').addEventListener('click', (e) => {
+    if (e.target === $('modal-backdrop')) {
+      $('modal-card').classList.remove('modal-card-wide');
+      closeModal();
+    }
+  });
+}
+
+function bindActivityBar() {
+  document.querySelectorAll('.activity-btn[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const view = btn.dataset.view;
+      if (state.activeView === view && !$('sidebar').classList.contains('hidden')) {
+        $('sidebar').classList.add('hidden');
+        $('sidebar-resizer').classList.add('hidden');
+        return;
+      }
+      $('sidebar').classList.remove('hidden');
+      $('sidebar-resizer').classList.remove('hidden');
+      state.activeView = view;
+      document.querySelectorAll('.activity-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+      renderSidebar();
+    });
+  });
+}
+
+function bindBottomPanel() {
+  document.querySelectorAll('.panel-tab').forEach((btn) => {
+    btn.addEventListener('click', () => selectPanelTab(btn.dataset.panel));
+  });
+  $('status-problems').addEventListener('click', () => selectPanelTab('problems'));
+  $('btn-clear-output').addEventListener('click', () => {
+    state.outputLogs = [];
+    $('panel-output').innerHTML = '';
+  });
+  $('btn-close-panel').addEventListener('click', () => {
+    state.panelVisible = false;
+    $('bottom-panel').classList.add('hidden');
+    $('panel-resizer').classList.add('hidden');
+  });
+}
+
+function bindResizers() {
+  const dragH = (resizer, target, prop, minV, maxV, invert = false) => {
+    resizer.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const startPos = prop === 'width' ? e.clientX : e.clientY;
+      const startSize = target.getBoundingClientRect()[prop];
+      const onMove = (ev) => {
+        const cur = prop === 'width' ? ev.clientX : ev.clientY;
+        const delta = invert ? startPos - cur : cur - startPos;
+        const next = Math.min(maxV, Math.max(minV, startSize + delta));
+        target.style[prop] = `${next}px`;
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+  };
+  dragH($('sidebar-resizer'), $('sidebar'), 'width', 190, 520, false);
+  dragH($('preview-resizer'), $('preview-pane'), 'width', 260, 820, true);
+  dragH($('panel-resizer'), $('bottom-panel'), 'height', 90, 520, true);
+}
+
+function bindKeyboardShortcuts() {
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.previewFullscreen) {
+      e.preventDefault();
+      setPreviewFullscreen(false);
+      return;
+    }
+    const active = getActiveTab();
+    if (active && (active.kind === 'epub-reader' || active.kind === 'pdf-reader' || active.kind === 'md-reader') && active._onKey) {
+      if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Escape'].includes(e.key)) {
+        active._onKey(e);
+        return;
+      }
+    }
+    if (e.key === 'F1') {
+      e.preventDefault();
+      const input = $('code-input');
+      const word = extractCSSWordAtCursor(input?.value || '', input?.selectionStart || 0);
+      const entry = lookupCSSProperty(word);
+      if (entry && input) {
+        const r = input.getBoundingClientRect();
+        showCSSDocCard(entry, { left: r.left + 40, top: r.top + 40 });
+      } else {
+        openCSSRefTab();
+      }
+      return;
+    }
+    if (e.key === 'F11') {
+      e.preventDefault();
+      api.windowToggleFullscreen().catch(() => {});
+      return;
+    }
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      triggerCSSSuggestOrDoc();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (k === 'f' && !e.shiftKey) {
+      e.preventDefault();
+      openFindWidget(false);
+    } else if (k === 'h' && !e.shiftKey) {
+      e.preventDefault();
+      openFindWidget(true);
+    } else if (k === 's' && !e.shiftKey) {
+      e.preventDefault();
+      saveActiveTab();
+    } else if (k === 's' && e.shiftKey) {
+      e.preventDefault();
+      saveAllTabs();
+    } else if (k === 'n' && !e.shiftKey) {
+      e.preventDefault();
+      showNewProjectModal();
+    } else if (k === 'o' && !e.shiftKey) {
+      e.preventDefault();
+      handleOpenProjectDialog();
+    } else if (k === 'w' && !e.shiftKey) {
+      e.preventDefault();
+      if (state.activeTabPath) closeTab(state.activeTabPath);
+    } else if (k === 'b' && !e.shiftKey) {
+      e.preventDefault();
+      $('btn-toggle-sidebar').click();
+    } else if (k === 'b' && e.shiftKey) {
+      e.preventDefault();
+      handleBuildEPUB();
+    } else if (k === 'v' && e.shiftKey) {
+      e.preventDefault();
+      $('btn-toggle-preview').click();
+    } else if (k === 'j') {
+      e.preventDefault();
+      $('btn-toggle-panel').click();
+    } else if (k === 'e' && e.shiftKey) {
+      e.preventDefault();
+      switchSidebarView('explorer');
+    } else if (k === 'f' && e.shiftKey) {
+      e.preventDefault();
+      switchSidebarView('search');
+      setTimeout(() => $('search-input')?.focus(), 0);
+    } else if (k === 'd' && !e.shiftKey) {
+      e.preventDefault();
+      duplicateEditorLine();
+    } else if (e.key === '/') {
+      e.preventDefault();
+      toggleEditorComment();
+    }
+  });
+}
+
+init();

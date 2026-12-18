@@ -1,0 +1,1128 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/inferno986return/ebookbuild/internal/db"
+	"github.com/inferno986return/ebookbuild/internal/dictionary"
+	"github.com/inferno986return/ebookbuild/internal/epub"
+	"github.com/inferno986return/ebookbuild/internal/importer"
+	"github.com/inferno986return/ebookbuild/internal/regexlab"
+	"github.com/inferno986return/ebookbuild/internal/workspace"
+)
+
+// App holds the Wails desktop application state and exposes bound methods to the frontend.
+type App struct {
+	ctx          context.Context
+	store        *db.Store
+	projectDir   string
+	mu           sync.RWMutex
+	sessionSeq   atomic.Uint64
+	epubSessions map[string]*epub.ReaderBook
+	pdfSessions  map[string]string
+}
+
+// PDFDocumentInfo describes an opened PDF file for the built-in lean PDF Reader tab.
+type PDFDocumentInfo struct {
+	SessionID string `json:"sessionId"`
+	FilePath  string `json:"filePath"`
+	FileName  string `json:"fileName"`
+	SizeBytes int64  `json:"sizeBytes"`
+	URL       string `json:"url"`
+}
+
+// ReaderOpenResult is returned when picking an EPUB or PDF to read in a Studio tab.
+type ReaderOpenResult struct {
+	Kind string           `json:"kind"` // epub or pdf
+	EPUB *epub.ReaderBook `json:"epub,omitempty"`
+	PDF  *PDFDocumentInfo `json:"pdf,omitempty"`
+}
+
+// AppInfo exposes version, stack, and license details (inspired by legacy/about.py).
+type AppInfo struct {
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	GoVersion   string `json:"goVersion"`
+	OS          string `json:"os"`
+	Arch        string `json:"arch"`
+	License     string `json:"license"`
+	Publisher   string `json:"publisher"`
+	DBPath      string `json:"dbPath"`
+	SamplePath  string `json:"samplePath"`
+	HasSample   bool   `json:"hasSample"`
+}
+
+// ProjectState is returned whenever a project is opened or refreshed.
+type ProjectState struct {
+	Path        string                 `json:"path"`
+	Name        string                 `json:"name"`
+	Project     db.Project             `json:"project"`
+	Metadata    *epub.Metadata         `json:"metadata"`
+	HasMetadata bool                   `json:"hasMetadata"`
+	Tree        []workspace.FileNode   `json:"tree"`
+	Stats       workspace.ProjectStats `json:"stats"`
+	Diagnostics []epub.Diagnostic      `json:"diagnostics"`
+}
+
+// FileContent represents an open file read from disk.
+type FileContent struct {
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	Ext       string `json:"ext"`
+	Content   string `json:"content"`
+	WordCount int    `json:"wordCount"`
+	SizeBytes int64  `json:"sizeBytes"`
+	IsBinary  bool   `json:"isBinary"`
+	MediaKind string `json:"mediaKind,omitempty"` // image, audio, video
+	MediaURL  string `json:"mediaUrl,omitempty"`
+	MimeType  string `json:"mimeType,omitempty"`
+	DataURL   string `json:"dataUrl,omitempty"`
+}
+
+// NewApp constructs an App backed by SQLite.
+func NewApp(store *db.Store) *App {
+	return &App{
+		store:        store,
+		epubSessions: make(map[string]*epub.ReaderBook),
+		pdfSessions:  make(map[string]string),
+	}
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	if a.store != nil {
+		_ = a.store.Close()
+	}
+}
+
+// --- Native OS Window Theme & Controls ---
+
+func (a *App) SetWindowTitle(title string) {
+	if title == "" {
+		title = "Ebookbuild Studio"
+	}
+	wailsRuntime.WindowSetTitle(a.ctx, title)
+}
+
+func (a *App) SetNativeWindowTheme(isDark bool) {
+	if isDark {
+		wailsRuntime.WindowSetDarkTheme(a.ctx)
+	} else {
+		wailsRuntime.WindowSetLightTheme(a.ctx)
+	}
+}
+
+func (a *App) WindowMinimise() {
+	wailsRuntime.WindowMinimise(a.ctx)
+}
+
+func (a *App) WindowToggleMaximise() bool {
+	wailsRuntime.WindowToggleMaximise(a.ctx)
+	return wailsRuntime.WindowIsMaximised(a.ctx)
+}
+
+func (a *App) WindowIsMaximised() bool {
+	return wailsRuntime.WindowIsMaximised(a.ctx)
+}
+
+func (a *App) WindowToggleFullscreen() bool {
+	if wailsRuntime.WindowIsFullscreen(a.ctx) {
+		wailsRuntime.WindowUnfullscreen(a.ctx)
+		return false
+	}
+	wailsRuntime.WindowFullscreen(a.ctx)
+	return true
+}
+
+func (a *App) WindowClose() {
+	wailsRuntime.Quit(a.ctx)
+}
+
+// OpenExternalURL opens http/https links cleanly in the user's default web browser.
+func (a *App) OpenExternalURL(rawURL string) {
+	if strings.HasPrefix(rawURL, "http://") || strings.HasPrefix(rawURL, "https://") || strings.HasPrefix(rawURL, "mailto:") {
+		wailsRuntime.BrowserOpenURL(a.ctx, rawURL)
+	}
+}
+
+// GetAppInfo returns version, environment, database path, and sample book discovery.
+func (a *App) GetAppInfo() AppInfo {
+	sample := a.findSampleProject()
+	dbPath := ""
+	if a.store != nil {
+		dbPath = a.store.Path()
+	}
+	return AppInfo{
+		Name:       "Ebookbuild Studio",
+		Version:    "0.1.0-alpha",
+		GoVersion:  runtime.Version(),
+		OS:         runtime.GOOS,
+		Arch:       runtime.GOARCH,
+		License:    "GNU General Public License v3.0 (GPLv3)",
+		Publisher:  "Motley Press",
+		DBPath:     dbPath,
+		SamplePath: sample,
+		HasSample:  sample != "",
+	}
+}
+
+func (a *App) findSampleProject() string {
+	candidates := []string{}
+	if wd, err := os.Getwd(); err == nil {
+		candidates = append(candidates,
+			filepath.Join(wd, "e-book"),
+			filepath.Join(wd, "..", "e-book"),
+			filepath.Join(wd, "..", "..", "e-book"),
+		)
+	}
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(exeDir, "e-book"),
+			filepath.Join(exeDir, "..", "..", "e-book"),
+		)
+	}
+	for _, c := range candidates {
+		if info, err := os.Stat(filepath.Join(c, "metadata.json")); err == nil && !info.IsDir() {
+			if abs, err := filepath.Abs(c); err == nil {
+				return abs
+			}
+		}
+	}
+	return ""
+}
+
+// --- Settings ---
+
+func (a *App) GetSettings() (map[string]string, error) {
+	return a.store.GetSettings()
+}
+
+func (a *App) SetSetting(key, value string) error {
+	return a.store.SetSetting(key, value)
+}
+
+// --- Project Management ---
+
+func (a *App) ChooseDirectoryDialog(title string) (string, error) {
+	if title == "" {
+		title = "Select Folder"
+	}
+	return wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: title,
+	})
+}
+
+func (a *App) OpenProjectDialog() (*ProjectState, error) {
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Open E-Book Project Folder",
+	})
+	if err != nil {
+		return nil, err
+	}
+	if dir == "" {
+		return nil, nil
+	}
+	return a.OpenProject(dir)
+}
+
+func (a *App) OpenSampleProject() (*ProjectState, error) {
+	sample := a.findSampleProject()
+	if sample == "" {
+		return nil, fmt.Errorf("sample e-book folder not found")
+	}
+	return a.OpenProject(sample)
+}
+
+func (a *App) CreateNewProject(parentDir, folderName, title, author, publisher, formFactor string, trimW, trimH float64) (*ProjectState, error) {
+	if strings.TrimSpace(parentDir) == "" {
+		return nil, fmt.Errorf("please choose a parent folder")
+	}
+	if strings.TrimSpace(folderName) == "" {
+		folderName = "new-ebook"
+	}
+	targetDir := filepath.Join(parentDir, folderName)
+	if err := workspace.CreateStarterProject(targetDir, title, author, publisher, formFactor, trimW, trimH); err != nil {
+		return nil, err
+	}
+	return a.OpenProject(targetDir)
+}
+
+func (a *App) OpenProject(dirPath string) (*ProjectState, error) {
+	absDir, err := filepath.Abs(dirPath)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(absDir)
+	if err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("folder does not exist: %s", absDir)
+	}
+	a.projectDir = absDir
+
+	tree, err := workspace.BuildTree(absDir)
+	if err != nil {
+		return nil, err
+	}
+
+	meta, metaErr := epub.LoadMetadata(absDir)
+	hasMeta := metaErr == nil
+
+	trimW, trimH, formFactor := 5.0, 8.0, "paperback"
+	if hasMeta && meta.Print != nil {
+		trimW = meta.Print.TrimWidthIn
+		trimH = meta.Print.TrimHeightIn
+		formFactor = meta.Print.FormFactor
+	}
+	stats := workspace.ComputeStats(absDir, trimW, trimH, formFactor)
+
+	proj := db.Project{
+		Name:           filepath.Base(absDir),
+		Path:           absDir,
+		Title:          filepath.Base(absDir),
+		FormFactor:     formFactor,
+		TrimWidthIn:    trimW,
+		TrimHeightIn:   trimH,
+		WordCount:      stats.TotalWords,
+		EstimatedPages: stats.EstimatedPages,
+	}
+	if hasMeta {
+		if meta.Title != "" {
+			proj.Title = meta.Title
+		}
+		proj.Author = meta.PrimaryAuthor()
+		proj.Publisher = meta.Publisher
+		proj.ISBN = meta.ISBN
+		proj.EpubVersion = string(meta.EpubVersion)
+		proj.CopyrightNotes = meta.CopyrightNotes
+	}
+
+	savedProj, err := a.store.UpsertProject(proj)
+	if err == nil {
+		proj = savedProj
+	}
+	_ = a.store.SetSetting("lastOpenedProject", absDir)
+
+	diags := []epub.Diagnostic{}
+	if hasMeta {
+		diags = epub.ValidateProject(absDir)
+	}
+
+	return &ProjectState{
+		Path:        absDir,
+		Name:        filepath.Base(absDir),
+		Project:     proj,
+		Metadata:    meta,
+		HasMetadata: hasMeta,
+		Tree:        tree,
+		Stats:       stats,
+		Diagnostics: diags,
+	}, nil
+}
+
+func (a *App) RefreshProject() (*ProjectState, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("no project currently open")
+	}
+	return a.OpenProject(a.projectDir)
+}
+
+func (a *App) ListRecentProjects() ([]db.Project, error) {
+	return a.store.ListProjects()
+}
+
+func (a *App) ListProjectsFiltered(sortBy, query string) ([]db.Project, error) {
+	return a.store.ListProjectsFiltered(sortBy, query)
+}
+
+func (a *App) DeleteProjectRecord(id int64) error {
+	return a.store.DeleteProject(id)
+}
+
+// ProjectMediaHandler serves project media, built-in EPUB reader chapters/assets,
+// and external PDF files with full HTTP Range seeking support.
+func (a *App) ProjectMediaHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/epub-reader/"):
+			rest := strings.TrimPrefix(r.URL.Path, "/epub-reader/")
+			slash := strings.IndexByte(rest, '/')
+			if slash <= 0 {
+				http.NotFound(w, r)
+				return
+			}
+			sessID := rest[:slash]
+			hrefRaw := rest[slash+1:]
+			hrefDecoded, err := url.PathUnescape(hrefRaw)
+			if err != nil {
+				http.Error(w, "invalid epub asset path", http.StatusBadRequest)
+				return
+			}
+			hrefClean := path.Clean(hrefDecoded)
+			a.mu.RLock()
+			book := a.epubSessions[sessID]
+			a.mu.RUnlock()
+			if book == nil {
+				http.NotFound(w, r)
+				return
+			}
+			data, ok := book.Files[hrefClean]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", epub.MimeForArchivePath(hrefClean))
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(data)
+			return
+
+		case strings.HasPrefix(r.URL.Path, "/external-pdf/"):
+			sessID := strings.TrimPrefix(r.URL.Path, "/external-pdf/")
+			a.mu.RLock()
+			full := a.pdfSessions[sessID]
+			a.mu.RUnlock()
+			if full == "" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/pdf")
+			http.ServeFile(w, r, full)
+			return
+
+		case strings.HasPrefix(r.URL.Path, "/project-media/"):
+			if a.projectDir == "" {
+				http.NotFound(w, r)
+				return
+			}
+			relRaw := strings.TrimPrefix(r.URL.Path, "/project-media/")
+			relDecoded, err := url.PathUnescape(relRaw)
+			if err != nil {
+				http.Error(w, "invalid media path", http.StatusBadRequest)
+				return
+			}
+			full, err := workspace.SafeJoin(a.projectDir, relDecoded)
+			if err != nil {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if mt := epubMediaMime(strings.ToLower(filepath.Ext(full))); mt != "" {
+				w.Header().Set("Content-Type", mt)
+			}
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			http.ServeFile(w, r, full)
+			return
+
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+func (a *App) resolveProjectOrAbs(target string) (string, error) {
+	if filepath.IsAbs(target) {
+		return target, nil
+	}
+	if a.projectDir == "" {
+		return "", fmt.Errorf("no project open")
+	}
+	return workspace.SafeJoin(a.projectDir, target)
+}
+
+// OpenEPUBReader parses an .epub file and registers an in-memory reading session.
+func (a *App) OpenEPUBReader(relOrAbsPath string) (*epub.ReaderBook, error) {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	sessID := fmt.Sprintf("epub-%d", a.sessionSeq.Add(1))
+	book, err := epub.OpenEPUBForReading(sessID, full)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	a.epubSessions[sessID] = book
+	a.mu.Unlock()
+	return book, nil
+}
+
+// OpenPDFReader registers a .pdf file for streaming inside the built-in lean PDF Reader tab.
+func (a *App) OpenPDFReader(relOrAbsPath string) (*PDFDocumentInfo, error) {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(full)
+	if err != nil {
+		return nil, err
+	}
+	sessID := fmt.Sprintf("pdf-%d", a.sessionSeq.Add(1))
+	a.mu.Lock()
+	a.pdfSessions[sessID] = full
+	a.mu.Unlock()
+	return &PDFDocumentInfo{
+		SessionID: sessID,
+		FilePath:  full,
+		FileName:  filepath.Base(full),
+		SizeBytes: info.Size(),
+		URL:       "/external-pdf/" + sessID,
+	}, nil
+}
+
+// OpenBookFileDialog lets the user open any EPUB or PDF file directly inside Studio's Reader tab.
+func (a *App) OpenBookFileDialog() (*ReaderOpenResult, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Open EPUB or PDF in Ebookbuild Studio Reader",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "E-Books & Proofs (*.epub, *.pdf)", Pattern: "*.epub;*.pdf"},
+			{DisplayName: "EPUB Files (*.epub)", Pattern: "*.epub"},
+			{DisplayName: "PDF Documents (*.pdf)", Pattern: "*.pdf"},
+		},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	ext := strings.ToLower(filepath.Ext(src))
+	if ext == ".epub" {
+		book, err := a.OpenEPUBReader(src)
+		if err != nil {
+			return nil, err
+		}
+		return &ReaderOpenResult{Kind: "epub", EPUB: book}, nil
+	}
+	if ext == ".pdf" {
+		pdf, err := a.OpenPDFReader(src)
+		if err != nil {
+			return nil, err
+		}
+		return &ReaderOpenResult{Kind: "pdf", PDF: pdf}, nil
+	}
+	return nil, fmt.Errorf("unsupported reader format: %s", ext)
+}
+
+// --- Go RE2 Regex & JSON Utilities ---
+
+func (a *App) RegexEvaluate(text, pattern, replacement string, caseSensitive, multiline, dotAll, wholeWord, literal bool) regexlab.EvalResult {
+	return regexlab.Evaluate(text, pattern, replacement, caseSensitive, multiline, dotAll, wholeWord, literal)
+}
+
+func (a *App) SearchProjectRegex(pattern string, isRegex, caseSensitive, wholeWord bool) ([]regexlab.ProjectMatch, error) {
+	if a.projectDir == "" {
+		return []regexlab.ProjectMatch{}, nil
+	}
+	return regexlab.SearchProject(a.projectDir, pattern, isRegex, caseSensitive, wholeWord, 300)
+}
+
+func (a *App) ReplaceInProjectRegex(pattern, replacement string, isRegex, caseSensitive, wholeWord bool) (regexlab.ProjectReplaceResult, error) {
+	if a.projectDir == "" {
+		return regexlab.ProjectReplaceResult{}, fmt.Errorf("no project open")
+	}
+	return regexlab.ReplaceInProject(a.projectDir, pattern, replacement, isRegex, caseSensitive, wholeWord)
+}
+
+func (a *App) FormatJSON(raw string, minify bool) (string, error) {
+	var parsed any
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if minify {
+		if err := json.Compact(&buf, []byte(raw)); err != nil {
+			return "", err
+		}
+		return buf.String(), nil
+	}
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "    ")
+	if err := enc.Encode(parsed); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+func epubMediaMime(ext string) string {
+	switch ext {
+	case ".mp3":
+		return "audio/mpeg"
+	case ".m4a":
+		return "audio/mp4"
+	case ".opus":
+		return "audio/opus"
+	case ".ogg", ".oga":
+		return "audio/ogg"
+	case ".wav":
+		return "audio/wav"
+	case ".mp4", ".m4v":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
+	case ".ogv":
+		return "video/ogg"
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".svg":
+		return "image/svg+xml"
+	case ".ttf":
+		return "font/ttf"
+	case ".otf":
+		return "font/otf"
+	case ".woff":
+		return "font/woff"
+	case ".woff2":
+		return "font/woff2"
+	case ".pdf":
+		return "application/pdf"
+	default:
+		return mime.TypeByExtension(ext)
+	}
+}
+
+func encodeMediaURL(relPath string) string {
+	parts := strings.Split(filepath.ToSlash(relPath), "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return "/project-media/" + strings.Join(parts, "/")
+}
+
+// --- File Operations ---
+
+func (a *App) ReadFile(relPath string) (*FileContent, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("no project open")
+	}
+	full, err := workspace.SafeJoin(a.projectDir, relPath)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(full)
+	if err != nil {
+		return nil, err
+	}
+	ext := strings.ToLower(filepath.Ext(full))
+	relSlash := filepath.ToSlash(relPath)
+	fc := &FileContent{
+		Path:      relSlash,
+		Name:      filepath.Base(full),
+		Ext:       ext,
+		SizeBytes: info.Size(),
+		MimeType:  epubMediaMime(ext),
+	}
+
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		raw, rerr := os.ReadFile(full)
+		if rerr != nil {
+			return nil, rerr
+		}
+		fc.IsBinary = true
+		fc.MediaKind = "image"
+		mt := fc.MimeType
+		if mt == "" {
+			mt = "application/octet-stream"
+		}
+		fc.DataURL = fmt.Sprintf("data:%s;base64,%s", mt, base64.StdEncoding.EncodeToString(raw))
+		return fc, nil
+
+	case ".mp3", ".m4a", ".opus", ".ogg", ".oga", ".wav":
+		fc.IsBinary = true
+		fc.MediaKind = "audio"
+		fc.MediaURL = encodeMediaURL(relSlash)
+		return fc, nil
+
+	case ".mp4", ".m4v", ".webm", ".ogv":
+		fc.IsBinary = true
+		fc.MediaKind = "video"
+		fc.MediaURL = encodeMediaURL(relSlash)
+		return fc, nil
+
+	case ".pdf":
+		fc.IsBinary = true
+		fc.MediaKind = "pdf"
+		fc.MediaURL = encodeMediaURL(relSlash)
+		return fc, nil
+
+	case ".epub":
+		fc.IsBinary = true
+		fc.MediaKind = "epub"
+		return fc, nil
+
+	case ".jar", ".zip", ".ttf", ".otf", ".woff", ".woff2":
+		fc.IsBinary = true
+		return fc, nil
+	}
+
+	raw, err := os.ReadFile(full)
+	if err != nil {
+		return nil, err
+	}
+	fc.Content = string(raw)
+	fc.WordCount = workspace.CountWords(fc.Content, ext)
+	return fc, nil
+}
+
+func (a *App) SaveFile(relPath, content string) (workspace.ProjectStats, error) {
+	if a.projectDir == "" {
+		return workspace.ProjectStats{}, fmt.Errorf("no project open")
+	}
+	full, err := workspace.SafeJoin(a.projectDir, relPath)
+	if err != nil {
+		return workspace.ProjectStats{}, err
+	}
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		return workspace.ProjectStats{}, err
+	}
+
+	trimW, trimH, ff := 5.0, 8.0, "paperback"
+	if meta, err := epub.LoadMetadata(a.projectDir); err == nil && meta.Print != nil {
+		trimW, trimH, ff = meta.Print.TrimWidthIn, meta.Print.TrimHeightIn, meta.Print.FormFactor
+	}
+	stats := workspace.ComputeStats(a.projectDir, trimW, trimH, ff)
+	if proj, err := a.store.GetProjectByPath(a.projectDir); err == nil {
+		proj.WordCount = stats.TotalWords
+		proj.EstimatedPages = stats.EstimatedPages
+		_, _ = a.store.UpsertProject(proj)
+	}
+	return stats, nil
+}
+
+func (a *App) CreateFile(relPath, content string) error {
+	if a.projectDir == "" {
+		return fmt.Errorf("no project open")
+	}
+	full, err := workspace.SafeJoin(a.projectDir, relPath)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return err
+	}
+	if content == "" {
+		lower := strings.ToLower(relPath)
+		title := strings.TrimSuffix(filepath.Base(relPath), filepath.Ext(relPath))
+		switch {
+		case strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".markdown"):
+			content = fmt.Sprintf("# %s\n\nBegin drafting in **Markdown**. Convert this draft directly into an EPUB 3 XHTML chapter from the *Book* menu or toolbar.\n", title)
+		case strings.HasSuffix(lower, ".svg"):
+			content = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <rect x="8" y="8" width="224" height="104" rx="8" fill="#1E1E1E" stroke="#D31F26" stroke-width="3"/>
+  <text x="120" y="68" text-anchor="middle" font-family="Georgia, serif" font-size="22" fill="#F8F8F2">Motley Press</text>
+</svg>
+`
+		case strings.HasSuffix(lower, ".go"):
+			content = "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"Hello from Ebookbuild Studio\")\n}\n"
+		case strings.HasSuffix(lower, ".v") || strings.HasSuffix(lower, ".vsh"):
+			content = "/* Ebookbuild Studio V Language Script */\nimport os\n\nfn main() {\n\tprintln('Hello from V in Ebookbuild Studio')\n\t_ = os.getwd()\n}\n"
+		case strings.HasSuffix(lower, ".vba") || strings.HasSuffix(lower, ".bas"):
+			content = "' Ebookbuild Studio VBA Macro\nOption Explicit\n\nPublic Sub CleanManuscript()\n    Dim doc As Document\n    Set doc = ActiveDocument\n    MsgBox \"Ready: \" & doc.Name\nEnd Sub\n"
+		case strings.HasSuffix(lower, ".pl"):
+			content = "#!/usr/bin/env perl\nuse strict;\nuse warnings;\n\nprint \"Ebookbuild Perl helper ready\\n\";\n"
+		case strings.HasSuffix(lower, ".py"):
+			content = "#!/usr/bin/env python3\n\ndef main():\n    print(\"Ebookbuild Python helper ready\")\n\nif __name__ == \"__main__\":\n    main()\n"
+		case strings.HasSuffix(lower, ".cmd") || strings.HasSuffix(lower, ".bat"):
+			content = "@echo off\nREM Ebookbuild Studio Batch Script\nsetlocal\necho Building e-book assets...\nendlocal\n"
+		case strings.HasSuffix(lower, ".xhtml") || strings.HasSuffix(lower, ".html"):
+			content = fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<title>%s</title>
+	<link rel="stylesheet" type="text/css" href="styles/stylesheet.css"/>
+</head>
+
+<body>
+	<h1 class="heading">%s</h1>
+
+	<p class="noindent">Begin writing here…</p>
+		<p>Continuation paragraphs are indented with two tabs.</p>
+</body>
+</html>
+`, title, title)
+		}
+	}
+	return os.WriteFile(full, []byte(content), 0o644)
+}
+
+func (a *App) CreateFolder(relPath string) error {
+	if a.projectDir == "" {
+		return fmt.Errorf("no project open")
+	}
+	full, err := workspace.SafeJoin(a.projectDir, relPath)
+	if err != nil {
+		return err
+	}
+	return os.MkdirAll(full, 0o755)
+}
+
+func (a *App) DeletePath(relPath string) error {
+	if a.projectDir == "" {
+		return fmt.Errorf("no project open")
+	}
+	full, err := workspace.SafeJoin(a.projectDir, relPath)
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(full)
+}
+
+func (a *App) SearchProject(query string) ([]workspace.SearchMatch, error) {
+	if a.projectDir == "" {
+		return []workspace.SearchMatch{}, nil
+	}
+	return workspace.Search(a.projectDir, query, 200)
+}
+
+var (
+	reLinkCSS  = regexp.MustCompile(`(?is)<link\b[^>]*href\s*=\s*["']([^"']+\.css)["'][^>]*\/?>`)
+	reCSSURL   = regexp.MustCompile(`(?i)url\(\s*(['"]?)([^'")]+)\1\s*\)`)
+	reImgSrc   = regexp.MustCompile(`(?is)(<(?:img|image)\b[^>]*\b(?:src|xlink:href|href)\s*=\s*["'])([^"']+)(["'])`)
+	reMediaSrc = regexp.MustCompile(`(?is)(<(?:audio|video|source)\b[^>]*\b(?:src|poster)\s*=\s*["'])([^"']+)(["'])`)
+)
+
+// inlineCSSAssetURLs rewrites relative url(...) references inside a CSS file (such as
+// @font-face src: url(../fonts/YoungSerif-Bold.ttf)) into self-contained data URLs so
+// embedded book fonts and images always render inside XHTML Preview iframe srcdoc.
+func (a *App) inlineCSSAssetURLs(cssText, cssRelPath string) string {
+	cssDir := path.Dir(filepath.ToSlash(cssRelPath))
+	if cssDir == "." {
+		cssDir = ""
+	}
+	return reCSSURL.ReplaceAllStringFunc(cssText, func(match string) string {
+		m := reCSSURL.FindStringSubmatch(match)
+		if len(m) < 3 {
+			return match
+		}
+		rawRef := strings.TrimSpace(m[2])
+		if rawRef == "" || strings.HasPrefix(rawRef, "data:") || strings.HasPrefix(rawRef, "http://") || strings.HasPrefix(rawRef, "https://") || strings.HasPrefix(rawRef, "#") {
+			return match
+		}
+		cleanRef := strings.SplitN(strings.SplitN(rawRef, "#", 2)[0], "?", 2)[0]
+		targetRel := path.Clean(path.Join(cssDir, cleanRef))
+		full, err := workspace.SafeJoin(a.projectDir, targetRel)
+		if err != nil {
+			return match
+		}
+		assetBytes, err := os.ReadFile(full)
+		if err != nil {
+			return match
+		}
+		mt := epubMediaMime(strings.ToLower(filepath.Ext(full)))
+		if mt == "" {
+			mt = "application/octet-stream"
+		}
+		return fmt.Sprintf(`url("data:%s;base64,%s")`, mt, base64.StdEncoding.EncodeToString(assetBytes))
+	})
+}
+
+// RenderPreview resolves linked stylesheets (including @font-face url() assets) and local images
+// into a self-contained HTML string for the split live XHTML Preview iframe.
+func (a *App) RenderPreview(relPath, xhtmlContent string) (string, error) {
+	if a.projectDir == "" {
+		return xhtmlContent, nil
+	}
+	baseDir := path.Dir(filepath.ToSlash(relPath))
+	if baseDir == "." {
+		baseDir = ""
+	}
+
+	// Inline linked CSS files and resolve their relative @font-face / background url(...) paths
+	out := reLinkCSS.ReplaceAllStringFunc(xhtmlContent, func(tag string) string {
+		m := reLinkCSS.FindStringSubmatch(tag)
+		if len(m) < 2 {
+			return tag
+		}
+		href := m[1]
+		if strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") {
+			return tag
+		}
+		targetRel := path.Clean(path.Join(baseDir, href))
+		full, err := workspace.SafeJoin(a.projectDir, targetRel)
+		if err != nil {
+			return tag
+		}
+		cssBytes, err := os.ReadFile(full)
+		if err != nil {
+			return tag
+		}
+		resolvedCSS := a.inlineCSSAssetURLs(string(cssBytes), targetRel)
+		return "<style>\n" + resolvedCSS + "\n</style>"
+	})
+
+	// Inline local image references as data URLs
+	out = reImgSrc.ReplaceAllStringFunc(out, func(match string) string {
+		m := reImgSrc.FindStringSubmatch(match)
+		if len(m) < 4 {
+			return match
+		}
+		prefix, src, suffix := m[1], m[2], m[3]
+		if strings.HasPrefix(src, "data:") || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+			return match
+		}
+		targetRel := path.Clean(path.Join(baseDir, src))
+		full, err := workspace.SafeJoin(a.projectDir, targetRel)
+		if err != nil {
+			return match
+		}
+		imgBytes, err := os.ReadFile(full)
+		if err != nil {
+			return match
+		}
+		mt := mime.TypeByExtension(strings.ToLower(filepath.Ext(full)))
+		if mt == "" {
+			mt = "image/png"
+		}
+		dataURL := fmt.Sprintf("data:%s;base64,%s", mt, base64.StdEncoding.EncodeToString(imgBytes))
+		return prefix + dataURL + suffix
+	})
+
+	// Rewrite local EPUB 3 audio/video/source URLs to the streaming ProjectMediaHandler
+	out = reMediaSrc.ReplaceAllStringFunc(out, func(match string) string {
+		m := reMediaSrc.FindStringSubmatch(match)
+		if len(m) < 4 {
+			return match
+		}
+		prefix, src, suffix := m[1], m[2], m[3]
+		if strings.HasPrefix(src, "data:") || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "/project-media/") {
+			return match
+		}
+		targetRel := path.Clean(path.Join(baseDir, src))
+		if _, err := workspace.SafeJoin(a.projectDir, targetRel); err != nil {
+			return match
+		}
+		return prefix + encodeMediaURL(targetRel) + suffix
+	})
+
+	return out, nil
+}
+
+// --- Metadata & Spine ---
+
+func (a *App) GetMetadata() (*epub.Metadata, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("no project open")
+	}
+	return epub.LoadMetadata(a.projectDir)
+}
+
+func (a *App) SaveMetadata(meta epub.Metadata) (*ProjectState, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("no project open")
+	}
+	if err := epub.SaveMetadata(a.projectDir, &meta); err != nil {
+		return nil, err
+	}
+	return a.OpenProject(a.projectDir)
+}
+
+// --- Build & Validate ---
+
+func (a *App) BuildEPUB() (*epub.BuildResult, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("no project open")
+	}
+	res, err := epub.Build(a.projectDir)
+	if err != nil {
+		return nil, err
+	}
+	errCount, warnCount := 0, 0
+	for _, d := range res.Diagnostics {
+		if d.Severity == "error" {
+			errCount++
+		} else if d.Severity == "warning" {
+			warnCount++
+		}
+	}
+	_, _ = a.store.RecordBuild(db.BuildRecord{
+		ProjectPath:   a.projectDir,
+		OutputFile:    res.FileName,
+		EpubVersion:   res.EpubVersion,
+		SizeBytes:     res.SizeBytes,
+		MD5:           res.MD5,
+		SHA256:        res.SHA256,
+		SHA512:        res.SHA512,
+		ErrorsCount:   errCount,
+		WarningsCount: warnCount,
+	})
+	return res, nil
+}
+
+func (a *App) ValidateProject() ([]epub.Diagnostic, error) {
+	if a.projectDir == "" {
+		return []epub.Diagnostic{}, nil
+	}
+	return epub.ValidateProject(a.projectDir), nil
+}
+
+func (a *App) ListBuildHistory() ([]db.BuildRecord, error) {
+	return a.store.ListBuilds(a.projectDir)
+}
+
+// --- Import (from /legacy scripts) ---
+
+func (a *App) ImportFileDialog(addToSpine bool) (*importer.ImportResult, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("open a project before importing a document")
+	}
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Import Manuscript into Project",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "Manuscripts (*.docx, *.md, *.txt, *.html, *.xhtml, *.pdf, *.odt, *.tex)", Pattern: "*.docx;*.md;*.markdown;*.txt;*.html;*.xhtml;*.pdf;*.odt;*.tex"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if src == "" {
+		return nil, nil
+	}
+	return a.ImportDocumentIntoProject(src, addToSpine)
+}
+
+func (a *App) ImportDocumentIntoProject(sourcePath string, addToSpine bool) (*importer.ImportResult, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("no project open")
+	}
+	res, err := importer.ImportDocument(sourcePath)
+	if err != nil {
+		return nil, err
+	}
+
+	container := "OEBPS"
+	meta, metaErr := epub.LoadMetadata(a.projectDir)
+	if metaErr == nil && meta.ContainerFolder != "" {
+		container = meta.ContainerFolder
+	}
+	targetRel := path.Join(container, res.TargetFile)
+	full, err := workspace.SafeJoin(a.projectDir, targetRel)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(full, []byte(res.XHTML), 0o644); err != nil {
+		return nil, err
+	}
+	res.TargetFile = targetRel
+
+	if addToSpine && metaErr == nil {
+		meta.Pages = append(meta.Pages, epub.Page{
+			PageName: res.Title,
+			FileName: path.Base(targetRel),
+		})
+		_ = epub.SaveMetadata(a.projectDir, meta)
+	}
+	return res, nil
+}
+
+// ConvertMarkdownToChapter converts a Markdown file inside the open project into a clean EPUB 3 XHTML chapter.
+func (a *App) ConvertMarkdownToChapter(relPath string, addToSpine bool) (*importer.ImportResult, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("no project open")
+	}
+	full, err := workspace.SafeJoin(a.projectDir, relPath)
+	if err != nil {
+		return nil, err
+	}
+	return a.ImportDocumentIntoProject(full, addToSpine)
+}
+
+// --- Per-Project Annotations & Built-In Dictionary ---
+
+type DictionaryLookupResult struct {
+	Found bool               `json:"found"`
+	Entry db.DictionaryEntry `json:"entry"`
+}
+
+func (a *App) LookupWord(word string) DictionaryLookupResult {
+	e, ok := dictionary.Lookup(a.store, word)
+	return DictionaryLookupResult{Found: ok, Entry: e}
+}
+
+func (a *App) SaveDictionaryWord(word, partOfSpeech, definition string) error {
+	return a.store.SaveCustomWord(word, partOfSpeech, definition)
+}
+
+func (a *App) ListAnnotations(projectPath string) ([]db.Annotation, error) {
+	key := projectPath
+	if key == "" {
+		key = a.projectDir
+	}
+	if key == "" {
+		return []db.Annotation{}, nil
+	}
+	return a.store.ListAnnotations(key)
+}
+
+func (a *App) AddAnnotation(ann db.Annotation) (db.Annotation, error) {
+	if ann.ProjectPath == "" {
+		ann.ProjectPath = a.projectDir
+	}
+	return a.store.AddAnnotation(ann)
+}
+
+func (a *App) UpdateAnnotation(id int64, note, color string, resolved bool) error {
+	return a.store.UpdateAnnotation(id, note, color, resolved)
+}
+
+func (a *App) DeleteAnnotation(id int64) error {
+	return a.store.DeleteAnnotation(id)
+}
+
+// --- Publishing CRM (SQLite) ---
+
+func (a *App) ListFontLicenses() ([]db.FontLicense, error) {
+	return a.store.ListFontLicenses()
+}
+
+func (a *App) AddFontLicense(f db.FontLicense) (db.FontLicense, error) {
+	return a.store.AddFontLicense(f)
+}
+
+func (a *App) DeleteFontLicense(id int64) error {
+	return a.store.DeleteFontLicense(id)
+}
+
+func (a *App) ListTasks(projectID int64) ([]db.Task, error) {
+	return a.store.ListTasks(projectID)
+}
+
+func (a *App) AddTask(t db.Task) (db.Task, error) {
+	return a.store.AddTask(t)
+}
+
+func (a *App) UpdateTaskStatus(id int64, status string) error {
+	return a.store.UpdateTaskStatus(id, status)
+}
+
+func (a *App) DeleteTask(id int64) error {
+	return a.store.DeleteTask(id)
+}

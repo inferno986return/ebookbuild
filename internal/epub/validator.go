@@ -1,0 +1,265 @@
+package epub
+
+import (
+	"archive/zip"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+// Diagnostic represents a validation error, warning, or info notice (Go-native epubcheck foundation).
+type Diagnostic struct {
+	Severity string `json:"severity"` // error, warning, info
+	Code     string `json:"code"`
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Message  string `json:"message"`
+}
+
+type containerDoc struct {
+	Rootfiles []struct {
+		FullPath  string `xml:"full-path,attr"`
+		MediaType string `xml:"media-type,attr"`
+	} `xml:"rootfiles>rootfile"`
+}
+
+type opfDoc struct {
+	Version  string `xml:"version,attr"`
+	Metadata struct {
+		Title      []string `xml:"title"`
+		Language   []string `xml:"language"`
+		Identifier []string `xml:"identifier"`
+	} `xml:"metadata"`
+	Manifest struct {
+		Items []struct {
+			ID         string `xml:"id,attr"`
+			Href       string `xml:"href,attr"`
+			MediaType  string `xml:"media-type,attr"`
+			Properties string `xml:"properties,attr"`
+		} `xml:"item"`
+	} `xml:"manifest"`
+	Spine struct {
+		Items []struct {
+			IDRef string `xml:"idref,attr"`
+		} `xml:"itemref"`
+	} `xml:"spine"`
+}
+
+// ValidateEPUB runs native Go structural, OCF, OPF, and XML well-formedness checks on an .epub file.
+func ValidateEPUB(epubPath string) []Diagnostic {
+	diags := make([]Diagnostic, 0)
+	add := func(sev, code, file string, line int, msg string) {
+		diags = append(diags, Diagnostic{
+			Severity: sev,
+			Code:     code,
+			File:     file,
+			Line:     line,
+			Message:  msg,
+		})
+	}
+
+	zr, err := zip.OpenReader(epubPath)
+	if err != nil {
+		add("error", "PKG-001", filepath.Base(epubPath), 0, fmt.Sprintf("Cannot open EPUB archive: %v", err))
+		return diags
+	}
+	defer zr.Close()
+
+	if len(zr.File) == 0 {
+		add("error", "PKG-002", filepath.Base(epubPath), 0, "EPUB archive is empty.")
+		return diags
+	}
+
+	// Check 1: mimetype must be first entry, stored uncompressed, exact content.
+	first := zr.File[0]
+	if first.Name != "mimetype" {
+		add("error", "PKG-006", first.Name, 0, "First entry in EPUB archive must be 'mimetype'.")
+	} else {
+		if first.Method != zip.Store {
+			add("error", "PKG-007", "mimetype", 0, "mimetype file must not be compressed (must use Store).")
+		}
+		if data, err := readZipFile(first); err != nil || string(data) != "application/epub+zip" {
+			add("error", "PKG-007", "mimetype", 1, "mimetype file must contain exact ASCII string 'application/epub+zip' with no trailing newline.")
+		}
+	}
+
+	filesByName := make(map[string]*zip.File, len(zr.File))
+	for _, f := range zr.File {
+		filesByName[f.Name] = f
+	}
+
+	// Check 2: META-INF/container.xml
+	cf, ok := filesByName["META-INF/container.xml"]
+	if !ok {
+		add("error", "RSC-002", "META-INF/container.xml", 0, "Required file META-INF/container.xml is missing.")
+		return diags
+	}
+	cData, err := readZipFile(cf)
+	if err != nil {
+		add("error", "RSC-002", "META-INF/container.xml", 0, fmt.Sprintf("Cannot read container.xml: %v", err))
+		return diags
+	}
+	var cdoc containerDoc
+	if err := xml.Unmarshal(cData, &cdoc); err != nil {
+		add("error", "RSC-005", "META-INF/container.xml", xmlErrLine(err), fmt.Sprintf("Invalid XML in container.xml: %v", err))
+		return diags
+	}
+	if len(cdoc.Rootfiles) == 0 || cdoc.Rootfiles[0].FullPath == "" {
+		add("error", "RSC-003", "META-INF/container.xml", 0, "container.xml does not declare a rootfile full-path.")
+		return diags
+	}
+
+	// Check 3: Package OPF
+	opfPath := cdoc.Rootfiles[0].FullPath
+	opfFile, ok := filesByName[opfPath]
+	if !ok {
+		add("error", "OPF-002", opfPath, 0, fmt.Sprintf("OPF package file %q referenced by container.xml not found.", opfPath))
+		return diags
+	}
+	opfData, err := readZipFile(opfFile)
+	if err != nil {
+		add("error", "OPF-002", opfPath, 0, fmt.Sprintf("Cannot read OPF: %v", err))
+		return diags
+	}
+	var opf opfDoc
+	if err := xml.Unmarshal(opfData, &opf); err != nil {
+		add("error", "RSC-005", opfPath, xmlErrLine(err), fmt.Sprintf("Invalid XML in OPF: %v", err))
+		return diags
+	}
+
+	if len(opf.Metadata.Title) == 0 || strings.TrimSpace(opf.Metadata.Title[0]) == "" {
+		add("error", "OPF-074", opfPath, 0, "Missing required dc:title in package metadata.")
+	}
+	if len(opf.Metadata.Language) == 0 || strings.TrimSpace(opf.Metadata.Language[0]) == "" {
+		add("error", "OPF-074", opfPath, 0, "Missing required dc:language in package metadata.")
+	}
+	if len(opf.Metadata.Identifier) == 0 || strings.TrimSpace(opf.Metadata.Identifier[0]) == "" {
+		add("error", "OPF-074", opfPath, 0, "Missing required dc:identifier in package metadata.")
+	}
+
+	opfDir := path.Dir(opfPath)
+	manifestIDs := make(map[string]string)
+	hasNav := false
+	for _, it := range opf.Manifest.Items {
+		if _, dup := manifestIDs[it.ID]; dup {
+			add("error", "OPF-074", opfPath, 0, fmt.Sprintf("Duplicate manifest item id %q.", it.ID))
+		}
+		manifestIDs[it.ID] = it.Href
+		if strings.Contains(it.Properties, "nav") {
+			hasNav = true
+		}
+		fullHref := it.Href
+		if opfDir != "." && opfDir != "" {
+			fullHref = path.Join(opfDir, it.Href)
+		}
+		zf, exists := filesByName[fullHref]
+		if !exists {
+			add("error", "RSC-001", fullHref, 0, fmt.Sprintf("Manifest item %q (id=%s) is missing from EPUB archive.", fullHref, it.ID))
+			continue
+		}
+		if it.MediaType == "application/xhtml+xml" || strings.HasSuffix(it.MediaType, "+xml") {
+			if raw, err := readZipFile(zf); err == nil {
+				if err := checkXMLWellFormed(raw); err != nil {
+					add("error", "RSC-005", fullHref, xmlErrLine(err), fmt.Sprintf("Malformed XML/XHTML: %v", err))
+				}
+			}
+		}
+	}
+
+	if strings.HasPrefix(opf.Version, "3") && !hasNav {
+		add("error", "OPF-003", opfPath, 0, "EPUB 3 package must declare a navigation document (properties=\"nav\").")
+	}
+
+	if len(opf.Spine.Items) == 0 {
+		add("error", "OPF-033", opfPath, 0, "Package spine contains no itemref elements.")
+	}
+	for _, ref := range opf.Spine.Items {
+		if _, ok := manifestIDs[ref.IDRef]; !ok {
+			add("error", "OPF-049", opfPath, 0, fmt.Sprintf("Spine itemref %q does not match any manifest item id.", ref.IDRef))
+		}
+	}
+
+	return diags
+}
+
+// ValidateProject checks source files in an open project folder before building.
+func ValidateProject(projectDir string) []Diagnostic {
+	diags := make([]Diagnostic, 0)
+	meta, err := LoadMetadata(projectDir)
+	if err != nil {
+		diags = append(diags, Diagnostic{
+			Severity: "error",
+			Code:     "EBS-META-001",
+			File:     "metadata.json",
+			Message:  fmt.Sprintf("metadata.json error: %v", err),
+		})
+		return diags
+	}
+	if strings.TrimSpace(meta.Title) == "" {
+		diags = append(diags, Diagnostic{Severity: "error", Code: "OPF-074", File: "metadata.json", Message: "Book title is empty."})
+	}
+	if strings.TrimSpace(meta.Language) == "" {
+		diags = append(diags, Diagnostic{Severity: "warning", Code: "OPF-074", File: "metadata.json", Message: "Language code (e.g. en) is empty."})
+	}
+
+	oebpsDir := filepath.Join(projectDir, meta.ContainerFolder)
+	_ = filepath.WalkDir(oebpsDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(p))
+		if ext == ".xhtml" || ext == ".xml" || ext == ".opf" || ext == ".ncx" {
+			raw, rerr := os.ReadFile(p)
+			if rerr == nil {
+				if xerr := checkXMLWellFormed(raw); xerr != nil {
+					rel, _ := filepath.Rel(projectDir, p)
+					diags = append(diags, Diagnostic{
+						Severity: "error",
+						Code:     "RSC-005",
+						File:     filepath.ToSlash(rel),
+						Line:     xmlErrLine(xerr),
+						Message:  fmt.Sprintf("XML syntax error: %v", xerr),
+					})
+				}
+			}
+		}
+		return nil
+	})
+	return diags
+}
+
+func readZipFile(f *zip.File) ([]byte, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
+}
+
+func checkXMLWellFormed(data []byte) error {
+	dec := xml.NewDecoder(strings.NewReader(string(data)))
+	dec.Strict = true
+	dec.Entity = xml.HTMLEntity
+	for {
+		_, err := dec.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func xmlErrLine(err error) int {
+	if se, ok := err.(*xml.SyntaxError); ok {
+		return se.Line
+	}
+	return 0
+}

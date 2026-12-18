@@ -1,0 +1,618 @@
+// Traditional VS Code-style Menu Bar (with Style & Markdown support),
+// Compact Toolbar (underneath Menu Bar), and Optional Tabbed Ribbon UI.
+
+import { escapeHTML } from './editor.js';
+
+export function createMenuModel(ctx) {
+  return [
+    {
+      id: 'file',
+      label: 'File',
+      items: [
+        { label: 'New Book Project…', shortcut: 'Ctrl+N', action: () => ctx.newProject() },
+        { label: 'New XHTML Chapter…', action: () => ctx.newFile('xhtml'), enabled: () => Boolean(ctx.getProject()) },
+        { label: 'New Markdown Draft (.md)…', action: () => ctx.newFile('md'), enabled: () => Boolean(ctx.getProject()) },
+        { label: 'New SVG Graphic (.svg)…', action: () => ctx.newFile('svg'), enabled: () => Boolean(ctx.getProject()) },
+        { label: 'New Script (Go / V / JS / Python / Perl / VBA / Batch)…', action: () => ctx.newFile('script'), enabled: () => Boolean(ctx.getProject()) },
+        { type: 'sep' },
+        { label: 'Open Project Folder…', shortcut: 'Ctrl+O', action: () => ctx.openProjectDialog() },
+        { label: 'Open EPUB / PDF in Reader Tab…', action: () => ctx.openBookReaderDialog() },
+        { label: 'Open Repository Sample Book (e-book/)', action: () => ctx.openSample(), enabled: () => Boolean(ctx.getAppInfo()?.hasSample) },
+        { type: 'sep' },
+        { label: 'Save', shortcut: 'Ctrl+S', action: () => ctx.saveActive(), enabled: () => Boolean(ctx.getActiveTab()) },
+        { label: 'Save All', shortcut: 'Ctrl+Shift+S', action: () => ctx.saveAll(), enabled: () => ctx.hasDirtyTabs() },
+        { type: 'sep' },
+        { label: 'Import Manuscript…', action: () => ctx.openImport() },
+        { label: 'Build / Export EPUB', shortcut: 'Ctrl+Shift+B', action: () => ctx.buildEPUB(), enabled: () => Boolean(ctx.getProject()) },
+        { type: 'sep' },
+        { label: 'Close Editor Tab', shortcut: 'Ctrl+W', action: () => ctx.closeActiveTab(), enabled: () => Boolean(ctx.getActiveTab()) },
+        { label: 'Exit', shortcut: 'Alt+F4', action: () => ctx.windowClose() },
+      ],
+    },
+    {
+      id: 'edit',
+      label: 'Edit',
+      items: [
+        { label: 'Undo', shortcut: 'Ctrl+Z', action: () => ctx.editorCmd('undo') },
+        { label: 'Redo', shortcut: 'Ctrl+Y', action: () => ctx.editorCmd('redo') },
+        { type: 'sep' },
+        { label: 'Cut', shortcut: 'Ctrl+X', action: () => ctx.editorCmd('cut') },
+        { label: 'Copy', shortcut: 'Ctrl+C', action: () => ctx.editorCmd('copy') },
+        { label: 'Paste', shortcut: 'Ctrl+V', action: () => ctx.editorCmd('paste') },
+        { type: 'sep' },
+        { label: 'Find in File (Go RE2 Regex)', shortcut: 'Ctrl+F', action: () => ctx.openFindWidget(false) },
+        { label: 'Find & Replace in File (Go RE2)', shortcut: 'Ctrl+H', action: () => ctx.openFindWidget(true) },
+        { label: 'Find & Replace in Book', shortcut: 'Ctrl+Shift+F', action: () => ctx.focusSearch() },
+        { label: 'Open Go RE2 Regex Lab & Reference Tab', action: () => ctx.openRegexLabTab() },
+        { type: 'sep' },
+        { label: 'JSON: Format / Prettify Active File', action: () => ctx.formatActiveJSON(false), enabled: () => ctx.isJSONActive() },
+        { label: 'JSON: Minify Active File', action: () => ctx.formatActiveJSON(true), enabled: () => ctx.isJSONActive() },
+        { label: 'Toggle Line Comment', shortcut: 'Ctrl+/', action: () => ctx.toggleComment() },
+      ],
+    },
+    {
+      id: 'selection',
+      label: 'Selection',
+      items: [
+        { label: 'Select All', shortcut: 'Ctrl+A', action: () => ctx.selectAll() },
+        { label: 'Duplicate Line', shortcut: 'Ctrl+D', action: () => ctx.duplicateLine() },
+        { type: 'sep' },
+        { label: 'Format Bold (XHTML / Markdown)', action: () => ctx.formatSmart('bold') },
+        { label: 'Format Italic (XHTML / Markdown)', action: () => ctx.formatSmart('italic') },
+        { label: 'Wrap with Foreign Loanword <em>', action: () => ctx.wrapSelection('<em xml:lang="fr">', '</em>', 'loanword') },
+        { label: 'Wrap with Motley Drop Cap', action: () => ctx.wrapSelection('<span class="initial">', '</span>', 'A') },
+      ],
+    },
+    {
+      id: 'view',
+      label: 'View',
+      items: [
+        { label: 'Primary Side Bar', shortcut: 'Ctrl+B', checked: () => ctx.isSidebarVisible(), action: () => ctx.toggleSidebar() },
+        { label: 'XHTML Preview', shortcut: 'Ctrl+Shift+V', checked: () => ctx.isPreviewVisible(), action: () => ctx.togglePreview() },
+        { label: 'Open Active File in Markdown Reader Tab', action: () => ctx.openMarkdownReaderTab(), enabled: () => ctx.isMarkdownActive() },
+        { label: 'Bottom Panel', shortcut: 'Ctrl+J', checked: () => ctx.isPanelVisible(), action: () => ctx.togglePanel() },
+        { type: 'sep' },
+        { label: 'Compact Toolbar', checked: () => ctx.getToolbarMode() === 'toolbar', action: () => ctx.setToolbarMode('toolbar') },
+        { label: 'Ribbon UI', checked: () => ctx.getToolbarMode() === 'ribbon', action: () => ctx.setToolbarMode('ribbon') },
+        { label: 'Hide Toolbar / Ribbon', checked: () => ctx.getToolbarMode() === 'none', action: () => ctx.setToolbarMode('none') },
+        { type: 'sep' },
+        { label: 'Explorer', shortcut: 'Ctrl+Shift+E', action: () => ctx.switchView('explorer') },
+        { label: 'Book Spine & TOC', action: () => ctx.switchView('spine') },
+        { label: 'Search', shortcut: 'Ctrl+Shift+F', action: () => ctx.focusSearch() },
+        { label: 'Metadata & Print', action: () => ctx.switchView('metadata') },
+        { label: 'Build & Validate', action: () => ctx.switchView('build') },
+        { label: 'Micropublisher CRM', action: () => ctx.switchView('crm') },
+        { type: 'sep' },
+        { label: 'Toggle Full Screen', shortcut: 'F11', action: () => ctx.toggleFullscreen() },
+      ],
+    },
+    {
+      id: 'book',
+      label: 'Book',
+      items: [
+        { label: 'Build EPUB & Validate', shortcut: 'Ctrl+Shift+B', action: () => ctx.buildEPUB(), enabled: () => Boolean(ctx.getProject()) },
+        { label: 'Read Built EPUB in Reader Tab', action: () => ctx.readLastBuiltEPUB(), enabled: () => Boolean(ctx.getLastBuild()?.outputPath) },
+        { label: 'Open EPUB / PDF in Reader Tab…', action: () => ctx.openBookReaderDialog() },
+        { label: 'Validate Source XHTML Only', action: () => ctx.validate(), enabled: () => Boolean(ctx.getProject()) },
+        { type: 'sep' },
+        { label: 'Open Active Markdown in Markdown Reader Tab', action: () => ctx.openMarkdownReaderTab(), enabled: () => ctx.isMarkdownActive() },
+        { label: 'Convert Active Markdown → EPUB 3 XHTML', action: () => ctx.convertActiveMarkdown(), enabled: () => ctx.isMarkdownActive() },
+        { label: 'New Markdown Draft (.md)…', action: () => ctx.newFile('md'), enabled: () => Boolean(ctx.getProject()) },
+        { type: 'sep' },
+        { label: 'Edit Metadata & Print Specs…', action: () => ctx.switchView('metadata') },
+        { label: 'Manage Book Spine & TOC', action: () => ctx.switchView('spine') },
+        { label: 'Open metadata.json', action: () => ctx.openFile('metadata.json'), enabled: () => Boolean(ctx.getProject()?.hasMetadata) },
+        { type: 'sep' },
+        { label: 'Show ARC Checksums', action: () => ctx.selectPanelTab('checksums') },
+        { label: 'Show Validation Problems', action: () => ctx.selectPanelTab('problems') },
+      ],
+    },
+    {
+      id: 'style',
+      label: 'Style',
+      items: [
+        { label: 'Editor Font & Typography Studio…', action: () => ctx.showFontPicker() },
+        { type: 'sep' },
+        { label: 'Theme: Motley Press Dark (Default)', checked: () => ctx.getTheme() === 'motley-dark', action: () => ctx.setTheme('motley-dark') },
+        { label: 'Theme: Motley Press Light', checked: () => ctx.getTheme() === 'motley-light', action: () => ctx.setTheme('motley-light') },
+        { label: 'Theme: Dracula (Free)', checked: () => ctx.getTheme() === 'dracula', action: () => ctx.setTheme('dracula') },
+        { label: 'Theme: Alucard (Free · Light)', checked: () => ctx.getTheme() === 'alucard', action: () => ctx.setTheme('alucard') },
+        { label: 'Theme: Solarized Dark', checked: () => ctx.getTheme() === 'solarized-dark', action: () => ctx.setTheme('solarized-dark') },
+        { label: 'Theme: Solarized Light', checked: () => ctx.getTheme() === 'solarized-light', action: () => ctx.setTheme('solarized-light') },
+        { label: 'Dracula & Alucard Pro Info…', action: () => ctx.showDraculaProModal() },
+        { type: 'sep' },
+        { label: 'CSS: Open Project Stylesheet', action: () => ctx.openProjectCSS(), enabled: () => Boolean(ctx.getProject()) },
+        { label: 'CSS: Reference Tab (W3C EPUB 3.3 & MDN)', action: () => ctx.openCSSRefTab() },
+        { label: 'CSS: Suggest / Inspect Property at Cursor', shortcut: 'Ctrl+Space', action: () => ctx.triggerCSSSuggest() },
+        { label: 'CSS: Insert @font-face Snippet', action: () => ctx.insertCSSSnippet('font-face') },
+        { label: 'CSS: Insert Motley Drop Cap (.initial)', action: () => ctx.insertCSSSnippet('dropcap') },
+        { label: 'CSS: Insert 5×8" Print @page Rule', action: () => ctx.insertCSSSnippet('page-5x8') },
+        { label: 'CSS: Insert Foreign Loanword & Small Caps', action: () => ctx.insertCSSSnippet('typography') },
+        { label: 'CSS: Minify Active Stylesheet', action: () => ctx.transformCSS('minify'), enabled: () => ctx.isCSSActive() },
+        { label: 'CSS: Format Active Stylesheet', action: () => ctx.transformCSS('format'), enabled: () => ctx.isCSSActive() },
+        { label: 'XHTML: Format (Motley Press Tab Style)', action: () => ctx.formatMotleyXHTML(), enabled: () => ctx.isXHTMLActive() },
+        { type: 'sep' },
+        { label: 'Preview Font: Literata (Bundled)', action: () => ctx.setPreviewFont('serif-literata') },
+        { label: 'Preview Font: Book CSS Default', action: () => ctx.setPreviewFont('book-default') },
+        { label: 'Preview Font: Source Serif 4', action: () => ctx.setPreviewFont('serif-source') },
+        { label: 'Preview Font: Garamontio', action: () => ctx.setPreviewFont('serif-garamontio') },
+        { label: 'Preview Font: Sans-Serif', action: () => ctx.setPreviewFont('sans') },
+        { label: 'Preview Font: Monospace', action: () => ctx.setPreviewFont('mono') },
+        { label: 'Preview Font: Math', action: () => ctx.setPreviewFont('math') },
+      ],
+    },
+    {
+      id: 'studio',
+      label: 'Studio',
+      items: [
+        { label: 'Micropublisher Book Catalog', action: () => ctx.openCRMTab('catalog') },
+        { label: 'Font Licensing Manager', action: () => ctx.openCRMTab('fonts') },
+        { label: 'Copyright & Public Domain Reference', action: () => ctx.openCRMTab('rights') },
+        { label: 'Production Tasks', action: () => ctx.openCRMTab('tasks') },
+        { type: 'sep' },
+        { label: 'Studio Settings', action: () => ctx.switchView('settings') },
+      ],
+    },
+    {
+      id: 'help',
+      label: 'Help',
+      items: [
+        { label: 'Welcome Screen', action: () => ctx.showWelcome() },
+        { label: 'Keyboard Shortcuts Reference', action: () => ctx.showShortcuts() },
+        { label: 'CSS & W3C EPUB 3.3 / MDN Reference', action: () => ctx.openCSSRefTab() },
+        { label: 'Dracula & Alucard Pro Attribution…', action: () => ctx.showDraculaProModal() },
+        { type: 'sep' },
+        { label: 'About Ebookbuild Studio', action: () => ctx.showAbout() },
+      ],
+    },
+  ];
+}
+
+export function initMenuBar(hostEl, menuModel) {
+  let openMenuId = null;
+
+  function closeMenus() {
+    openMenuId = null;
+    hostEl.querySelectorAll('.menubar-item').forEach((item) => item.classList.remove('open'));
+    const existing = document.getElementById('active-menu-dropdown');
+    if (existing) existing.remove();
+  }
+
+  function openMenu(menuDef, anchorEl) {
+    closeMenus();
+    openMenuId = menuDef.id;
+    anchorEl.classList.add('open');
+
+    const dd = document.createElement('div');
+    dd.id = 'active-menu-dropdown';
+    dd.className = 'menu-dropdown';
+
+    for (const item of menuDef.items) {
+      if (item.type === 'sep') {
+        const sep = document.createElement('div');
+        sep.className = 'menu-sep';
+        dd.appendChild(sep);
+        continue;
+      }
+      const disabled = item.enabled && !item.enabled();
+      const checked = item.checked ? item.checked() : false;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `menu-dd-item ${disabled ? 'disabled' : ''}`;
+      btn.disabled = disabled;
+      btn.innerHTML = `
+        <span class="menu-dd-check">${checked ? '✓' : ''}</span>
+        <span class="menu-dd-label">${escapeHTML(item.label)}</span>
+        ${item.shortcut ? `<span class="menu-dd-shortcut">${escapeHTML(item.shortcut)}</span>` : ''}
+      `;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMenus();
+        if (!disabled && item.action) item.action();
+      });
+      dd.appendChild(btn);
+    }
+
+    const rect = anchorEl.getBoundingClientRect();
+    dd.style.left = `${Math.max(4, rect.left)}px`;
+    dd.style.top = `${rect.bottom}px`;
+    document.body.appendChild(dd);
+
+    const ddRect = dd.getBoundingClientRect();
+    if (ddRect.right > window.innerWidth - 6) {
+      dd.style.left = `${Math.max(4, window.innerWidth - ddRect.width - 6)}px`;
+    }
+    if (ddRect.bottom > window.innerHeight - 6) {
+      dd.style.maxHeight = `${window.innerHeight - rect.bottom - 10}px`;
+      dd.style.overflowY = 'auto';
+    }
+  }
+
+  hostEl.innerHTML = '';
+  for (const m of menuModel) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menubar-item';
+    btn.textContent = m.label;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (openMenuId === m.id) {
+        closeMenus();
+      } else {
+        openMenu(m, btn);
+      }
+    });
+    btn.addEventListener('mouseenter', () => {
+      if (openMenuId && openMenuId !== m.id) {
+        openMenu(m, btn);
+      }
+    });
+    hostEl.appendChild(btn);
+  }
+
+  document.addEventListener('click', () => {
+    if (openMenuId) closeMenus();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && openMenuId) closeMenus();
+  });
+  window.addEventListener('blur', closeMenus);
+
+  return { closeMenus };
+}
+
+export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
+  hostEl.innerHTML = '';
+  if (mode === 'none') {
+    hostEl.classList.add('hidden');
+    return;
+  }
+  hostEl.classList.remove('hidden');
+
+  if (mode === 'toolbar') {
+    const dirtyCount = ctx.dirtyCount ? ctx.dirtyCount() : 0;
+    hostEl.className = 'commandbar commandbar-toolbar';
+    hostEl.innerHTML = `
+      <div class="tb-group">
+        <button class="tb-btn" data-act="new-book" title="New Book Project (Ctrl+N)">New Book</button>
+        <button class="tb-btn" data-act="open" title="Open Project Folder (Ctrl+O)">Open</button>
+        <button class="tb-btn" data-act="save" title="Save Active File (Ctrl+S)">Save</button>
+        <button class="tb-btn ${dirtyCount > 0 ? 'tb-btn-dirty' : ''}" data-act="save-all" title="Save All Open Modified Files (Ctrl+Shift+S — Notepad++ style)">Save All${dirtyCount > 0 ? ` (${dirtyCount})` : ''}</button>
+        <button class="tb-btn" data-act="import" title="Import Manuscript (.docx, .md, .pdf)">Import</button>
+      </div>
+      <div class="tb-sep"></div>
+      <div class="tb-group">
+        <button class="tb-btn tb-btn-accent" data-act="build" title="Build EPUB &amp; Validate (Ctrl+Shift+B)">▶ Build EPUB</button>
+        <button class="tb-btn" data-act="read-book" title="Open EPUB or PDF in 1/2-Page Reader Tab">Read EPUB/PDF</button>
+        <button class="tb-btn" data-act="validate" title="Validate Source XHTML">Validate</button>
+      </div>
+      <div class="tb-sep"></div>
+      <div class="tb-group">
+        <button class="tb-btn tb-mono" data-act="h1" title="Heading 1 (XHTML / Markdown)">H1</button>
+        <button class="tb-btn tb-mono" data-act="h2" title="Heading 2 (XHTML / Markdown)">H2</button>
+        <button class="tb-btn tb-mono" data-act="p" title="Paragraph">¶</button>
+        <button class="tb-btn tb-mono" data-act="bold" title="Bold (XHTML / Markdown)"><strong>B</strong></button>
+        <button class="tb-btn tb-mono" data-act="italic" title="Italic (XHTML / Markdown)"><em>I</em></button>
+        <button class="tb-btn" data-act="dropcap" title="Insert Motley Press Drop Cap">Drop Cap</button>
+        <button class="tb-btn" data-act="quote" title="Blockquote (XHTML / Markdown)">Quote</button>
+        <button class="tb-btn" data-act="md-reader" title="Open Active Markdown in Dedicated Sans-Serif Markdown Reader Tab">MD Reader</button>
+        <button class="tb-btn" data-act="md-to-xhtml" title="Convert Active Markdown Draft to EPUB 3 XHTML">MD → XHTML</button>
+      </div>
+      <div class="tb-sep"></div>
+      <div class="tb-group">
+        <button class="tb-btn" data-act="regex-lab" title="Open Go RE2 Regex Lab &amp; Reference Tab">Regex</button>
+        <button class="tb-btn" data-act="open-css" title="Open Project CSS Stylesheet">CSS</button>
+        <button class="tb-btn" data-act="css-ref" title="Open CSS Reference (W3C EPUB 3.3 &amp; Mozilla MDN)">CSS Ref</button>
+        <button class="tb-btn" data-act="font-picker" title="Dynamic Editor Font, Size &amp; Weight Picker">Aa Font</button>
+      </div>
+      <div class="tb-spacer"></div>
+      <div class="tb-group">
+        <button class="tb-btn tb-subtle" data-act="mode-ribbon" title="Switch to Tabbed Ribbon UI">Ribbon UI</button>
+        <button class="tb-btn tb-subtle" data-act="mode-none" title="Hide Toolbar">×</button>
+      </div>
+    `;
+    bindCommandActions(hostEl, ctx);
+    return;
+  }
+
+  // Optional Tabbed Ribbon UI (underneath Menu Bar)
+  hostEl.className = 'commandbar commandbar-ribbon';
+  const tabs = [
+    { id: 'home', label: 'Home' },
+    { id: 'insert', label: 'Insert' },
+    { id: 'style', label: 'Style & Themes' },
+    { id: 'book', label: 'Book & Markdown' },
+    { id: 'review', label: 'Review & Preview' },
+    { id: 'crm', label: 'CRM & Studio' },
+  ];
+
+  const groupsByTab = {
+    home: [
+      {
+        title: 'Project',
+        buttons: [
+          { act: 'new-book', label: 'New Book' },
+          { act: 'open', label: 'Open Folder' },
+          { act: 'save', label: 'Save' },
+          { act: 'save-all', label: ctx.dirtyCount && ctx.dirtyCount() > 0 ? `Save All (${ctx.dirtyCount()})` : 'Save All' },
+          { act: 'import', label: 'Import…' },
+        ],
+      },
+      {
+        title: 'XHTML & Markdown',
+        buttons: [
+          { act: 'h1', label: 'H1 Heading' },
+          { act: 'h2', label: 'H2 Subhead' },
+          { act: 'p', label: 'Paragraph' },
+          { act: 'bold', label: 'Bold' },
+          { act: 'italic', label: 'Italic' },
+          { act: 'dropcap', label: 'Drop Cap' },
+        ],
+      },
+      {
+        title: 'Publish',
+        buttons: [
+          { act: 'build', label: '▶ Build EPUB', primary: true },
+          { act: 'validate', label: 'Validate' },
+        ],
+      },
+      {
+        title: 'Workbench',
+        buttons: [
+          { act: 'toggle-sidebar', label: 'Side Bar' },
+          { act: 'toggle-preview', label: 'Preview' },
+          { act: 'toggle-panel', label: 'Panel' },
+        ],
+      },
+    ],
+    insert: [
+      {
+        title: 'Structure',
+        buttons: [
+          { act: 'section', label: 'Chapter Section' },
+          { act: 'p-first', label: 'First Para' },
+          { act: 'quote', label: 'Blockquote' },
+          { act: 'hr', label: 'Scene Break' },
+        ],
+      },
+      {
+        title: 'Style Guide & Semantics',
+        buttons: [
+          { act: 'loanword', label: 'Foreign Loanword' },
+          { act: 'smallcaps', label: 'Small Caps' },
+          { act: 'code', label: 'Inline Code' },
+          { act: 'footnote', label: 'Footnote Ref' },
+        ],
+      },
+      {
+        title: 'Files & Media',
+        buttons: [
+          { act: 'new-file', label: 'New XHTML' },
+          { act: 'new-md', label: 'New Markdown' },
+          { act: 'new-svg', label: 'New SVG' },
+          { act: 'img', label: 'Image Tag' },
+          { act: 'audio-tag', label: 'EPUB 3 Audio' },
+          { act: 'video-tag', label: 'EPUB 3 Video' },
+        ],
+      },
+    ],
+    style: [
+      {
+        title: 'Studio Themes',
+        buttons: [
+          { act: 'theme-motley-dark', label: 'Motley Dark' },
+          { act: 'theme-motley-light', label: 'Motley Light' },
+          { act: 'theme-dracula', label: 'Dracula' },
+          { act: 'theme-alucard', label: 'Alucard (Free)' },
+          { act: 'theme-solarized-dark', label: 'Solarized Dark' },
+          { act: 'theme-solarized-light', label: 'Solarized Light' },
+        ],
+      },
+      {
+        title: 'Book CSS Tools',
+        buttons: [
+          { act: 'open-css', label: 'Open CSS' },
+          { act: 'css-ref', label: 'EPUB & MDN Ref' },
+          { act: 'css-fontface', label: '@font-face' },
+          { act: 'css-dropcap', label: '.initial Drop Cap' },
+          { act: 'css-page', label: '5×8" @page' },
+          { act: 'css-minify', label: 'Minify CSS' },
+          { act: 'css-format', label: 'Format CSS' },
+          { act: 'xhtml-motley', label: 'Motley XHTML Format' },
+        ],
+      },
+      {
+        title: 'Editor Font & Pro',
+        buttons: [
+          { act: 'font-picker', label: 'Aa Editor Font & Weight', primary: true },
+          { act: 'dracula-pro', label: 'Dracula / Alucard Pro Info' },
+        ],
+      },
+    ],
+    book: [
+      {
+        title: 'EPUB Packaging & Readers',
+        buttons: [
+          { act: 'build', label: '▶ Build EPUB', primary: true },
+          { act: 'read-book', label: 'Open EPUB / PDF' },
+          { act: 'validate', label: 'Run Validator' },
+          { act: 'checksums', label: 'ARC Checksums' },
+        ],
+      },
+      {
+        title: 'Markdown Workflow',
+        buttons: [
+          { act: 'new-md', label: 'New .md Draft' },
+          { act: 'md-reader', label: 'Markdown Reader' },
+          { act: 'md-to-xhtml', label: 'Convert MD → XHTML' },
+        ],
+      },
+      {
+        title: 'Metadata & Print (5×8")',
+        buttons: [
+          { act: 'view-metadata', label: 'Metadata & Specs' },
+          { act: 'open-metadata', label: 'Edit metadata.json' },
+          { act: 'view-spine', label: 'Spine & TOC' },
+        ],
+      },
+    ],
+    review: [
+      {
+        title: 'Quality Assurance & Regex',
+        buttons: [
+          { act: 'validate', label: 'Validate XHTML' },
+          { act: 'regex-lab', label: 'Go RE2 Regex Lab' },
+          { act: 'problems', label: 'Problems Panel' },
+          { act: 'search', label: 'Search in Book' },
+          { act: 'output', label: 'Build Log' },
+        ],
+      },
+      {
+        title: 'Preview Fonts & Paper',
+        buttons: [
+          { act: 'toggle-preview', label: 'Toggle Preview' },
+          { act: 'font-source', label: 'Source Serif 4' },
+          { act: 'font-literata', label: 'Literata' },
+          { act: 'font-garamontio', label: 'Garamontio' },
+          { act: 'paper-sepia', label: 'Sepia Paper' },
+          { act: 'paper-light', label: 'Light Paper' },
+        ],
+      },
+    ],
+    crm: [
+      {
+        title: 'Micropublisher CRM',
+        buttons: [
+          { act: 'crm-catalog', label: 'Book Catalog' },
+          { act: 'crm-fonts', label: 'Font Licences' },
+          { act: 'crm-rights', label: 'Copyright & PD' },
+          { act: 'crm-tasks', label: 'Tasks' },
+        ],
+      },
+      {
+        title: 'Studio',
+        buttons: [
+          { act: 'view-settings', label: 'Settings' },
+          { act: 'shortcuts', label: 'Shortcuts' },
+          { act: 'about', label: 'About' },
+        ],
+      },
+    ],
+  };
+
+  const tabBarHTML = `
+    <div class="ribbon-tabs">
+      <div class="ribbon-tabs-left">
+        ${tabs.map((t) => `<button type="button" class="ribbon-tab ${t.id === activeRibbonTab ? 'active' : ''}" data-ribbon-tab="${t.id}">${t.label}</button>`).join('')}
+      </div>
+      <div class="ribbon-tabs-right">
+        <button type="button" class="tb-btn tb-subtle" data-act="mode-toolbar" title="Switch to Compact Toolbar">Compact Toolbar</button>
+        <button type="button" class="tb-btn tb-subtle" data-act="mode-none" title="Hide Ribbon">×</button>
+      </div>
+    </div>
+  `;
+
+  const groups = groupsByTab[activeRibbonTab] || groupsByTab.home;
+  const deckHTML = `
+    <div class="ribbon-deck">
+      ${groups.map((g) => `
+        <div class="ribbon-group">
+          <div class="ribbon-group-btns">
+            ${g.buttons.map((b) => `<button type="button" class="ribbon-btn ${b.primary ? 'ribbon-btn-primary' : ''}" data-act="${b.act}">${b.label}</button>`).join('')}
+          </div>
+          <div class="ribbon-group-title">${g.title}</div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+
+  hostEl.innerHTML = tabBarHTML + deckHTML;
+  hostEl.querySelectorAll('[data-ribbon-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => ctx.setRibbonTab(btn.dataset.ribbonTab));
+  });
+  bindCommandActions(hostEl, ctx);
+}
+
+function bindCommandActions(root, ctx) {
+  const map = {
+    'new-book': () => ctx.newProject(),
+    'new-file': () => ctx.newFile('xhtml'),
+    'new-md': () => ctx.newFile('md'),
+    'new-svg': () => ctx.newFile('svg'),
+    'audio-tag': () => ctx.insertSnippet('<audio controls="controls" src="audio/narration.mp3">\n  <p>Your reading system does not support EPUB 3 audio playback.</p>\n</audio>'),
+    'video-tag': () => ctx.insertSnippet('<video controls="controls" width="480" src="video/clip.mp4">\n  <p>Your reading system does not support EPUB 3 video playback.</p>\n</video>'),
+    'font-picker': () => ctx.showFontPicker(),
+    'open': () => ctx.openProjectDialog(),
+    'save': () => ctx.saveActive(),
+    'save-all': () => ctx.saveAll(),
+    'import': () => ctx.openImport(),
+    'build': () => ctx.buildEPUB(),
+    'read-book': () => ctx.openBookReaderDialog(),
+    'regex-lab': () => ctx.openRegexLabTab(),
+    'validate': () => ctx.validate(),
+    'h1': () => ctx.formatSmart('h1'),
+    'h2': () => ctx.formatSmart('h2'),
+    'p': () => ctx.formatSmart('p'),
+    'p-first': () => ctx.wrapSelection('<p class="first">', '</p>', 'Opening paragraph…'),
+    'bold': () => ctx.formatSmart('bold'),
+    'italic': () => ctx.formatSmart('italic'),
+    'dropcap': () => ctx.wrapSelection('<span class="initial">', '</span>', 'A'),
+    'loanword': () => ctx.wrapSelection('<em xml:lang="fr">', '</em>', 'loanword'),
+    'smallcaps': () => ctx.wrapSelection('<span class="smallcaps">', '</span>', 'Small Caps'),
+    'code': () => ctx.formatSmart('code'),
+    'quote': () => ctx.formatSmart('quote'),
+    'section': () => ctx.wrapSelection('<section epub:type="chapter">\n  ', '\n</section>', '<h1 class="heading">New Chapter</h1>'),
+    'hr': () => ctx.formatSmart('hr'),
+    'footnote': () => ctx.insertSnippet('<a epub:type="noteref" href="#fn1">1</a>'),
+    'img': () => ctx.formatSmart('img'),
+    'md-reader': () => ctx.openMarkdownReaderTab(),
+    'md-to-xhtml': () => ctx.convertActiveMarkdown(),
+    'open-css': () => ctx.openProjectCSS(),
+    'css-ref': () => ctx.openCSSRefTab(),
+    'css-fontface': () => ctx.insertCSSSnippet('font-face'),
+    'css-dropcap': () => ctx.insertCSSSnippet('dropcap'),
+    'css-page': () => ctx.insertCSSSnippet('page-5x8'),
+    'css-minify': () => ctx.transformCSS('minify'),
+    'css-format': () => ctx.transformCSS('format'),
+    'xhtml-motley': () => ctx.formatMotleyXHTML(),
+    'theme-motley-dark': () => ctx.setTheme('motley-dark'),
+    'theme-motley-light': () => ctx.setTheme('motley-light'),
+    'theme-dracula': () => ctx.setTheme('dracula'),
+    'theme-alucard': () => ctx.setTheme('alucard'),
+    'theme-solarized-dark': () => ctx.setTheme('solarized-dark'),
+    'theme-solarized-light': () => ctx.setTheme('solarized-light'),
+    'dracula-pro': () => ctx.showDraculaProModal(),
+    'toggle-sidebar': () => ctx.toggleSidebar(),
+    'toggle-preview': () => ctx.togglePreview(),
+    'toggle-panel': () => ctx.togglePanel(),
+    'view-metadata': () => ctx.switchView('metadata'),
+    'open-metadata': () => ctx.openFile('metadata.json'),
+    'view-spine': () => ctx.switchView('spine'),
+    'view-settings': () => ctx.switchView('settings'),
+    'search': () => ctx.focusSearch(),
+    'problems': () => ctx.selectPanelTab('problems'),
+    'checksums': () => ctx.selectPanelTab('checksums'),
+    'output': () => ctx.selectPanelTab('output'),
+    'font-source': () => ctx.setPreviewFont('serif-source'),
+    'font-literata': () => ctx.setPreviewFont('serif-literata'),
+    'font-garamontio': () => ctx.setPreviewFont('serif-garamontio'),
+    'paper-sepia': () => ctx.setPreviewPaper('sepia'),
+    'paper-light': () => ctx.setPreviewPaper('light'),
+    'crm-catalog': () => ctx.openCRMTab('catalog'),
+    'crm-fonts': () => ctx.openCRMTab('fonts'),
+    'crm-rights': () => ctx.openCRMTab('rights'),
+    'crm-tasks': () => ctx.openCRMTab('tasks'),
+    'shortcuts': () => ctx.showShortcuts(),
+    'about': () => ctx.showAbout(),
+    'mode-toolbar': () => ctx.setToolbarMode('toolbar'),
+    'mode-ribbon': () => ctx.setToolbarMode('ribbon'),
+    'mode-none': () => ctx.setToolbarMode('none'),
+  };
+
+  root.querySelectorAll('[data-act]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const fn = map[btn.dataset.act];
+      if (fn) fn();
+    });
+  });
+}
