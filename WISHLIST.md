@@ -4,6 +4,10 @@
 
 All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Studio to replace ebookbuild as the definitive one-stop-shop for ebook production and micropublisher management:
 
+* EPUB Reader - larger more clear arrows for the nested contents, the nested headings can also be white text for clarity
+* EPUB Reader - 5x8 on fit is bugged and I can't see the top of the book as it's covered, I would check Fit for the other Device modes too
+* EPUB Reader and PDF Collection dictionary needs more words. As a start, how about scanning the words used in my Virginia Moriconi EPUB collection?
+* App hangs when searching the EPUB Library and PDF Collection
 * Word wrap needs to be implemented
 * Markdown previewer doesn't support tables
 * Dedicated previewers and readers for images (even .svg, animated .gif/.apng, .webp), audio, video, fonts, PDFs, EPUBs, 
@@ -13,10 +17,15 @@ All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Stu
 * If PDF has no cover, use the first page as a cover in the PDF Collection
 * PDF Collection has a de-duplicator which only shows 1 copy of each PDF if the filename, size, checksum etc. are identical to prevent unneeded clogging
 * PDF Collection can organise based on where they are i.e. parent folder - in addition to name, date, size, etc.
-* Replace GitHub Desktop - Git support and to direct GitHub integration with room to grow for other SCM/VCS cloud platforms like GitLab (with the token), Bitbucket, etc. Potential support for non-Git SCMs is not off the table too including Fossil and Subversion - whatever people use
-
+* Monospaced fonts only for the editor and the dynamic font changer is once again a tab. 
+* Also, explicitly recommend monospaced fonts that are highly readable with distiginguised glyphs hence we use Cascadia Code by default - remove Fira Code as it doesn't have prime marks? And allow the user to specify their own font for the editor.
+* Resize to match closer to VS Code's proportions.
+* Make the status bar below black and white - matching VS Code.
 
 ## General list
+* NVDA screen-reader support, may have to install and test with it to be sure
+* Replace GitHub Desktop - Git support and to direct GitHub integration with room to grow for other SCM/VCS cloud platforms like GitLab (with the token), Bitbucket, etc. Potential support for non-Git SCMs is not off the table too including Fossil and Subversion - whatever people use
+* Find other suitable monospaced fonts on Google Fonts by use this sample “Josh’s height was 5′7″.”: Geist Mono, Google Sans Code, Inconsolata, Reddit Mono, Source Code Pro, Ubuntu Mono
 * Lilypond syntax highlighting
 * I used to use OneNote a lot back in the day, so a Notes vertical tab which is universal across the app and stored in SQLite with OneNote-style functionality
 * Search and Replace needs to support long strings and also I want a regex catalogue built-in to save expressions for later
