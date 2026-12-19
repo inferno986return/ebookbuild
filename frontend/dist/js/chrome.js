@@ -82,7 +82,7 @@ export function createMenuModel(ctx) {
         { label: 'Search', shortcut: 'Ctrl+Shift+F', action: () => ctx.focusSearch() },
         { label: 'Metadata & Print', action: () => ctx.switchView('metadata') },
         { label: 'Build & Validate', action: () => ctx.switchView('build') },
-        { label: 'EPUB Library', action: () => ctx.openEPUBLibraryTab() },
+        { label: 'Library (EPUB Library & PDF Collection)', action: () => ctx.openLibraryTab() },
         { label: 'Micropublisher CRM', action: () => ctx.switchView('crm') },
         { type: 'sep' },
         { label: 'Toggle Full Screen', shortcut: 'F11', action: () => ctx.toggleFullscreen() },
@@ -93,7 +93,8 @@ export function createMenuModel(ctx) {
       label: 'Book',
       items: [
         { label: 'Build EPUB & Validate', shortcut: 'Ctrl+Shift+B', action: () => ctx.buildEPUB(), enabled: () => Boolean(ctx.getProject()) },
-        { label: 'Open EPUB Library Tab (ADE Replacement)', action: () => ctx.openEPUBLibraryTab() },
+        { label: 'Open Library — EPUB Library', action: () => ctx.openLibraryTab('epub') },
+        { label: 'Open Library — PDF Collection', action: () => ctx.openLibraryTab('pdf') },
         { label: 'Read Built EPUB in Reader Tab', action: () => ctx.readLastBuiltEPUB(), enabled: () => Boolean(ctx.getLastBuild()?.outputPath) },
         { label: 'Open EPUB / PDF in Reader Tab…', action: () => ctx.openBookReaderDialog() },
         { label: 'Validate Source XHTML Only', action: () => ctx.validate(), enabled: () => Boolean(ctx.getProject()) },
@@ -293,7 +294,7 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
       <div class="tb-sep"></div>
       <div class="tb-group">
         <button class="tb-btn tb-btn-accent" data-act="build" title="Build EPUB &amp; Validate (Ctrl+Shift+B)">▶ Build EPUB</button>
-        <button class="tb-btn" data-act="open-library" title="Open Calibre / Play Books-style EPUB Library Tab">Library</button>
+        <button class="tb-btn" data-act="open-library" title="Open Library (EPUB Library &amp; PDF Collection)">Library</button>
         <button class="tb-btn" data-act="read-book" title="Open EPUB or PDF in 1/2-Page Reader Tab">Read EPUB/PDF</button>
         <button class="tb-btn" data-act="validate" title="Validate Source XHTML">Validate</button>
       </div>
@@ -558,7 +559,7 @@ function bindCommandActions(root, ctx) {
     'save-all': () => ctx.saveAll(),
     'import': () => ctx.openImport(),
     'build': () => ctx.buildEPUB(),
-    'open-library': () => ctx.openEPUBLibraryTab(),
+    'open-library': () => ctx.openLibraryTab(),
     'read-book': () => ctx.openBookReaderDialog(),
     'regex-lab': () => ctx.openRegexLabTab(),
     'validate': () => ctx.validate(),

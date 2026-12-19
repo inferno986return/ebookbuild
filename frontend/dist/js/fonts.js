@@ -150,3 +150,72 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
     </optgroup>
   `).join('');
 }
+
+export const DEVICE_PRESETS = {
+  fluid:       { label: 'Fluid Viewport', w: null, h: null, compact: false },
+  min:         { label: 'Minimum E-Ink', w: 320, h: 480, compact: true },
+  phone:       { label: 'Smartphone', w: 390, h: 844, compact: true },
+  ereader:     { label: '6" E-Reader / Kindle', w: 480, h: 640, compact: true },
+  '5x8':       { label: '5×8" Print Page', w: 480, h: 768, compact: false },
+  'ipad-mini': { label: 'iPad Mini', w: 744, h: 1133, compact: false },
+  ipad:        { label: 'iPad', w: 820, h: 1180, compact: false },
+  'ipad-pro':  { label: 'iPad Pro', w: 1024, h: 1366, compact: false },
+};
+
+export function renderDeviceOptionsHTML(selectedKey = 'fluid') {
+  const entries = [
+    ['fluid', 'Fluid (100%)'],
+    ['min', 'Minimum (320×480)'],
+    ['phone', 'Smartphone (390×844)'],
+    ['ereader', '6" E-Reader / Kindle (480×640)'],
+    ['5x8', '5×8" Print Page (480×768)'],
+    ['ipad-mini', 'iPad Mini (744×1133)'],
+    ['ipad', 'iPad (820×1180)'],
+    ['ipad-pro', 'iPad Pro (1024×1366)'],
+  ];
+  return entries
+    .map(([k, lbl]) => `<option value="${k}" ${selectedKey === k ? 'selected' : ''}>${lbl}</option>`)
+    .join('');
+}
+
+// Rewrites generic `serif` (both bare `font-family: serif` and fallback chains like
+// `"TitleFont", serif`) so unresolved/generic serif falls back to bundled Literata instead
+// of Windows' default Times New Roman, while preserving loaded embedded @font-face fonts.
+export function rewriteSerifFallback(fontFamilyStr, fallback = '"Literata", Georgia') {
+  if (!fontFamilyStr) return fontFamilyStr;
+  const raw = String(fontFamilyStr).trim();
+  if (!raw) return raw;
+  const parts = [];
+  let cur = '';
+  let quote = '';
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (quote) {
+      cur += ch;
+      if (ch === quote && raw[i - 1] !== '\\') quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+    } else if (ch === ',') {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) parts.push(cur.trim());
+
+  let changed = false;
+  const hasLiterata = parts.some((p) => p.replace(/^['"]|['"]$/g, '').toLowerCase() === 'literata');
+  const out = [];
+  for (const p of parts) {
+    const unquoted = p.replace(/^['"]|['"]$/g, '').trim().toLowerCase();
+    if (unquoted === 'serif' && !hasLiterata) {
+      out.push(`${fallback}, serif`);
+      changed = true;
+    } else {
+      out.push(p);
+    }
+  }
+  return changed ? out.join(', ') : raw;
+}

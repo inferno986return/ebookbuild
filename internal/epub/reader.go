@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net/url"
 	"path"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,25 @@ type ReaderBook struct {
 	TOC       []ReaderTOCItem   `json:"toc"`
 	Landmarks []ReaderLandmark  `json:"landmarks"`
 	Files     map[string][]byte `json:"-"`
+}
+
+// LookupFile returns an archive entry by exact path first, then case-insensitive fallback
+// so EPUBs with @font-face or CSS casing differences still load embedded fonts and assets.
+func (b *ReaderBook) LookupFile(href string) ([]byte, string, bool) {
+	if b == nil {
+		return nil, "", false
+	}
+	clean := path.Clean(strings.TrimPrefix(filepath.ToSlash(href), "/"))
+	if data, ok := b.Files[clean]; ok {
+		return data, clean, true
+	}
+	lower := strings.ToLower(clean)
+	for k, data := range b.Files {
+		if strings.ToLower(k) == lower {
+			return data, k, true
+		}
+	}
+	return nil, "", false
 }
 
 type opfReaderDoc struct {
@@ -198,15 +218,24 @@ func OpenEPUBForReading(sessionID, epubPath string) (*ReaderBook, error) {
 		if idx, ok := chapterIdxByHref[href]; ok {
 			return idx
 		}
+		lower := strings.ToLower(href)
+		for k, idx := range chapterIdxByHref {
+			if strings.ToLower(k) == lower {
+				return idx
+			}
+		}
 		// Ensure non-spine nav/cover target is still navigable if present in archive
-		if _, exists := files[href]; exists {
+		if _, canonical, exists := book.LookupFile(href); exists {
+			if idx, ok := chapterIdxByHref[canonical]; ok {
+				return idx
+			}
 			idx := len(book.Chapters)
-			chapterIdxByHref[href] = idx
+			chapterIdxByHref[canonical] = idx
 			book.Chapters = append(book.Chapters, ReaderChapter{
 				Index: idx,
-				ID:    "extra-" + path.Base(href),
-				Href:  href,
-				Title: strings.TrimSuffix(path.Base(href), path.Ext(href)),
+				ID:    "extra-" + path.Base(canonical),
+				Href:  canonical,
+				Title: strings.TrimSuffix(path.Base(canonical), path.Ext(canonical)),
 			})
 			return idx
 		}
@@ -215,7 +244,7 @@ func OpenEPUBForReading(sessionID, epubPath string) (*ReaderBook, error) {
 
 	// 1. Parse EPUB 3 nav.xhtml (both nested TOC and landmarks)
 	if navHref != "" {
-		if navBytes, ok := files[navHref]; ok {
+		if navBytes, _, ok := book.LookupFile(navHref); ok {
 			navDir := path.Dir(navHref)
 			if navDir == "." {
 				navDir = ""
@@ -230,9 +259,9 @@ func OpenEPUBForReading(sessionID, epubPath string) (*ReaderBook, error) {
 		}
 	}
 
-	// 2. Parse EPUB 2 toc.ncx as fallback (or if NCX has richer TOC than nav)
-	if len(book.TOC) == 0 && ncxHref != "" {
-		if ncxBytes, ok := files[ncxHref]; ok {
+	// 2. Parse EPUB 2 toc.ncx as fallback (or if NCX has a richer nested TOC than nav.xhtml)
+	if ncxHref != "" {
+		if ncxBytes, _, ok := book.LookupFile(ncxHref); ok {
 			ncxDir := path.Dir(ncxHref)
 			if ncxDir == "." {
 				ncxDir = ""
@@ -246,7 +275,7 @@ func OpenEPUBForReading(sessionID, epubPath string) (*ReaderBook, error) {
 						rawHref, frag := splitHrefFragment(pt.Content.Src)
 						fullHref := joinArchivePath(ncxDir, rawHref)
 						item := ReaderTOCItem{
-							Title:        strings.TrimSpace(pt.Label),
+							Title:        strings.Join(strings.Fields(pt.Label), " "),
 							Href:         fullHref,
 							Fragment:     frag,
 							ChapterIndex: resolveIndex(fullHref),
@@ -255,11 +284,16 @@ func OpenEPUBForReading(sessionID, epubPath string) (*ReaderBook, error) {
 						if len(pt.Children) > 0 {
 							item.Children = convert(pt.Children, depth+1)
 						}
-						out = append(out, item)
+						if item.Title != "" || len(item.Children) > 0 {
+							out = append(out, item)
+						}
 					}
 					return out
 				}
-				book.TOC = convert(ncx.NavPoints, 0)
+				ncxTOC := convert(ncx.NavPoints, 0)
+				if len(book.TOC) == 0 || (len(book.TOC) <= 1 && countTOCItems(ncxTOC) > countTOCItems(book.TOC)) {
+					book.TOC = ncxTOC
+				}
 			}
 		}
 	}
@@ -392,12 +426,26 @@ func parseOLItems(dec *xml.Decoder, baseDir string, resolveIndex func(string) in
 	}
 }
 
+func countTOCItems(items []ReaderTOCItem) int {
+	total := 0
+	for _, it := range items {
+		total++
+		if len(it.Children) > 0 {
+			total += countTOCItems(it.Children)
+		}
+	}
+	return total
+}
+
 func parseLIItem(dec *xml.Decoder, baseDir string, resolveIndex func(string) int, depth int) (ReaderTOCItem, bool) {
 	var item ReaderTOCItem
 	item.Depth = depth
 	item.ChapterIndex = -1
 	hasAnchor := false
-	inAnchor := false
+	anchorDepth := 0
+	inLabel := false
+	labelDepth := 0
+	seenSubList := false
 	var labelBuf strings.Builder
 
 	for {
@@ -408,11 +456,20 @@ func parseLIItem(dec *xml.Decoder, baseDir string, resolveIndex func(string) int
 		switch t := tok.(type) {
 		case xml.StartElement:
 			local := strings.ToLower(t.Name.Local)
+			if anchorDepth > 0 {
+				anchorDepth++
+				continue
+			}
+			if inLabel && local != "ol" {
+				labelDepth++
+				continue
+			}
 			switch local {
 			case "a":
 				if !hasAnchor {
-					inAnchor = true
 					hasAnchor = true
+					anchorDepth = 1
+					labelBuf.Reset()
 					for _, a := range t.Attr {
 						if strings.EqualFold(a.Name.Local, "href") {
 							rawHref, frag := splitHrefFragment(a.Value)
@@ -422,29 +479,49 @@ func parseLIItem(dec *xml.Decoder, baseDir string, resolveIndex func(string) int
 						}
 					}
 				}
-			case "span":
-				if !hasAnchor {
-					inAnchor = true
+			case "span", "p", "em", "strong", "i", "b":
+				if !hasAnchor && !seenSubList && !inLabel {
+					inLabel = true
+					labelDepth = 1
 				}
 			case "ol":
+				seenSubList = true
 				children := parseOLItems(dec, baseDir, resolveIndex, depth+1)
 				item.Children = append(item.Children, children...)
 			}
 		case xml.CharData:
-			if inAnchor {
+			if anchorDepth > 0 || inLabel || (!hasAnchor && !seenSubList) {
 				labelBuf.Write(t)
 			}
 		case xml.EndElement:
 			local := strings.ToLower(t.Name.Local)
-			if local == "a" || local == "span" {
-				if inAnchor {
+			if anchorDepth > 0 {
+				anchorDepth--
+				if anchorDepth == 0 {
 					item.Title = strings.Join(strings.Fields(labelBuf.String()), " ")
-					inAnchor = false
 				}
-			} else if local == "li" {
+				continue
+			}
+			if inLabel {
+				labelDepth--
+				if labelDepth == 0 {
+					if item.Title == "" {
+						item.Title = strings.Join(strings.Fields(labelBuf.String()), " ")
+					}
+					inLabel = false
+				}
+				continue
+			}
+			if local == "li" {
+				if item.Title == "" {
+					item.Title = strings.Join(strings.Fields(labelBuf.String()), " ")
+				}
 				return item, item.Title != "" || len(item.Children) > 0
 			}
 		}
+	}
+	if item.Title == "" {
+		item.Title = strings.Join(strings.Fields(labelBuf.String()), " ")
 	}
 	return item, item.Title != "" || len(item.Children) > 0
 }
@@ -526,8 +603,11 @@ func joinArchivePath(baseDir, href string) string {
 	if href == "" {
 		return ""
 	}
+	if decoded, err := url.PathUnescape(href); err == nil && decoded != "" {
+		href = decoded
+	}
 	if baseDir == "" || baseDir == "." {
-		return path.Clean(href)
+		return path.Clean(strings.TrimPrefix(href, "/"))
 	}
 	return path.Clean(path.Join(baseDir, href))
 }

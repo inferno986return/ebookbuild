@@ -24,6 +24,7 @@ import (
 	"github.com/inferno986return/ebookbuild/internal/dictionary"
 	"github.com/inferno986return/ebookbuild/internal/epub"
 	"github.com/inferno986return/ebookbuild/internal/importer"
+	"github.com/inferno986return/ebookbuild/internal/mediaview"
 	"github.com/inferno986return/ebookbuild/internal/regexlab"
 	"github.com/inferno986return/ebookbuild/internal/sqliteview"
 	"github.com/inferno986return/ebookbuild/internal/workspace"
@@ -36,8 +37,9 @@ type App struct {
 	projectDir   string
 	mu           sync.RWMutex
 	sessionSeq   atomic.Uint64
-	epubSessions map[string]*epub.ReaderBook
-	pdfSessions  map[string]string
+	epubSessions  map[string]*epub.ReaderBook
+	pdfSessions   map[string]string
+	assetSessions map[string]string
 }
 
 // PDFDocumentInfo describes an opened PDF file for the built-in lean PDF Reader tab.
@@ -46,6 +48,7 @@ type PDFDocumentInfo struct {
 	FilePath  string `json:"filePath"`
 	FileName  string `json:"fileName"`
 	SizeBytes int64  `json:"sizeBytes"`
+	PageCount int    `json:"pageCount"`
 	URL       string `json:"url"`
 }
 
@@ -100,14 +103,19 @@ type FileContent struct {
 // NewApp constructs an App backed by SQLite.
 func NewApp(store *db.Store) *App {
 	return &App{
-		store:        store,
-		epubSessions: make(map[string]*epub.ReaderBook),
-		pdfSessions:  make(map[string]string),
+		store:         store,
+		epubSessions:  make(map[string]*epub.ReaderBook),
+		pdfSessions:   make(map[string]string),
+		assetSessions: make(map[string]string),
 	}
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+}
+
+func (a *App) domReady(ctx context.Context) {
+	fitWindowToWorkArea(1240, 780)
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -387,12 +395,12 @@ func (a *App) projectMediaHandler() http.Handler {
 				http.NotFound(w, r)
 				return
 			}
-			data, ok := book.Files[hrefClean]
+			data, canonicalPath, ok := book.LookupFile(hrefClean)
 			if !ok {
 				http.NotFound(w, r)
 				return
 			}
-			w.Header().Set("Content-Type", epub.MimeForArchivePath(hrefClean))
+			w.Header().Set("Content-Type", epub.MimeForArchivePath(canonicalPath))
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = w.Write(data)
@@ -408,6 +416,24 @@ func (a *App) projectMediaHandler() http.Handler {
 				return
 			}
 			w.Header().Set("Content-Type", "application/pdf")
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			http.ServeFile(w, r, full)
+			return
+
+		case strings.HasPrefix(r.URL.Path, "/studio-asset/"):
+			sessID := strings.TrimPrefix(r.URL.Path, "/studio-asset/")
+			a.mu.RLock()
+			full := a.assetSessions[sessID]
+			a.mu.RUnlock()
+			if full == "" {
+				http.NotFound(w, r)
+				return
+			}
+			if mt := epubMediaMime(strings.ToLower(filepath.Ext(full))); mt != "" {
+				w.Header().Set("Content-Type", mt)
+			}
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Cache-Control", "no-store")
 			http.ServeFile(w, r, full)
 			return
 
@@ -482,13 +508,83 @@ func (a *App) OpenPDFReader(relOrAbsPath string) (*PDFDocumentInfo, error) {
 	a.mu.Lock()
 	a.pdfSessions[sessID] = full
 	a.mu.Unlock()
+	_ = a.store.TouchLibraryBookRead(full)
+	pageCount := 0
+	if meta, merr := epub.ExtractLibraryPDF(full, "Reference"); merr == nil {
+		pageCount = meta.PageCount
+	}
 	return &PDFDocumentInfo{
 		SessionID: sessID,
 		FilePath:  full,
 		FileName:  filepath.Base(full),
 		SizeBytes: info.Size(),
+		PageCount: pageCount,
 		URL:       "/external-pdf/" + sessID,
 	}, nil
+}
+
+func (a *App) registerAssetSession(fullPath string) string {
+	sessID := fmt.Sprintf("asset-%d", a.sessionSeq.Add(1))
+	a.mu.Lock()
+	a.assetSessions[sessID] = fullPath
+	a.mu.Unlock()
+	return "/studio-asset/" + sessID
+}
+
+// --- Font & Image Previewer Inspection (Pure-Go SFNT/WOFF & Image/EXIF) ---
+
+func (a *App) InspectFontFile(relOrAbsPath string) (*mediaview.FontInfo, error) {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := mediaview.InspectFont(full)
+	if err != nil {
+		return nil, err
+	}
+	fi.URL = a.registerAssetSession(full)
+	return fi, nil
+}
+
+func (a *App) OpenFontFileDialog() (*mediaview.FontInfo, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Open Font in Font Previewer",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "Font Files (*.ttf, *.otf, *.woff, *.woff2)", Pattern: "*.ttf;*.otf;*.woff;*.woff2"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	return a.InspectFontFile(src)
+}
+
+func (a *App) InspectImageFile(relOrAbsPath string) (*mediaview.ImageInfo, error) {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	ii, err := mediaview.InspectImage(full)
+	if err != nil {
+		return nil, err
+	}
+	ii.URL = a.registerAssetSession(full)
+	return ii, nil
+}
+
+func (a *App) OpenImageFileDialog() (*mediaview.ImageInfo, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Open Image in Image Previewer",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "Images (*.png, *.jpg, *.jpeg, *.gif, *.apng, *.webp, *.avif, *.bmp, *.ico)", Pattern: "*.png;*.jpg;*.jpeg;*.gif;*.apng;*.webp;*.avif;*.bmp;*.ico"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	return a.InspectImageFile(src)
 }
 
 // OpenBookFileDialog lets the user open any EPUB or PDF file directly inside Studio's Reader tab.
@@ -630,12 +726,20 @@ func epubMediaMime(ext string) string {
 		return "video/ogg"
 	case ".png":
 		return "image/png"
+	case ".apng":
+		return "image/apng"
 	case ".jpg", ".jpeg":
 		return "image/jpeg"
 	case ".gif":
 		return "image/gif"
 	case ".webp":
 		return "image/webp"
+	case ".avif":
+		return "image/avif"
+	case ".bmp":
+		return "image/bmp"
+	case ".ico":
+		return "image/x-icon"
 	case ".svg":
 		return "image/svg+xml"
 	case ".ttf":
@@ -686,7 +790,7 @@ func (a *App) ReadFile(relPath string) (*FileContent, error) {
 	}
 
 	switch ext {
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+	case ".png", ".apng", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp", ".ico":
 		raw, rerr := os.ReadFile(full)
 		if rerr != nil {
 			return nil, rerr
@@ -851,7 +955,7 @@ func (a *App) SearchProject(query string) ([]workspace.SearchMatch, error) {
 
 var (
 	reLinkCSS  = regexp.MustCompile(`(?is)<link\b[^>]*href\s*=\s*["']([^"']+\.css)["'][^>]*\/?>`)
-	reCSSURL   = regexp.MustCompile(`(?i)url\(\s*(['"]?)([^'")]+)\1\s*\)`)
+	reCSSURL   = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]+)"|'([^']+)'|([^'")]+))\s*\)`)
 	reImgSrc   = regexp.MustCompile(`(?is)(<(?:img|image)\b[^>]*\b(?:src|xlink:href|href)\s*=\s*["'])([^"']+)(["'])`)
 	reMediaSrc = regexp.MustCompile(`(?is)(<(?:audio|video|source)\b[^>]*\b(?:src|poster)\s*=\s*["'])([^"']+)(["'])`)
 )
@@ -866,10 +970,16 @@ func (a *App) inlineCSSAssetURLs(cssText, cssRelPath string) string {
 	}
 	return reCSSURL.ReplaceAllStringFunc(cssText, func(match string) string {
 		m := reCSSURL.FindStringSubmatch(match)
-		if len(m) < 3 {
+		if len(m) < 4 {
 			return match
 		}
-		rawRef := strings.TrimSpace(m[2])
+		rawRef := strings.TrimSpace(m[1])
+		if rawRef == "" {
+			rawRef = strings.TrimSpace(m[2])
+		}
+		if rawRef == "" {
+			rawRef = strings.TrimSpace(m[3])
+		}
 		if rawRef == "" || strings.HasPrefix(rawRef, "data:") || strings.HasPrefix(rawRef, "http://") || strings.HasPrefix(rawRef, "https://") || strings.HasPrefix(rawRef, "#") {
 			return match
 		}
@@ -1027,10 +1137,10 @@ func (a *App) BuildEPUB() (*epub.BuildResult, error) {
 	return res, nil
 }
 
-// --- EPUB Library (Calibre / Play Books / Apple Books / ADE Replacement) ---
+// --- Library (EPUB Library & PDF Collection) ---
 
-func (a *App) ListLibraryBooks(sortBy, shelf, query string) ([]db.LibraryBook, error) {
-	return a.store.ListLibraryBooks(sortBy, shelf, query)
+func (a *App) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]db.LibraryBook, error) {
+	return a.store.ListLibraryBooks(mediaType, sortBy, shelf, query)
 }
 
 func (a *App) AddEPUBToLibrary(epubPath, shelf string) (db.LibraryBook, error) {
@@ -1047,7 +1157,7 @@ func (a *App) AddEPUBToLibrary(epubPath, shelf string) (db.LibraryBook, error) {
 
 func (a *App) AddEPUBFilesDialog(shelf string) ([]db.LibraryBook, error) {
 	paths, err := wailsRuntime.OpenMultipleFilesDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "Add EPUB File(s) to Library",
+		Title: "Add EPUB File(s) to EPUB Library",
 		Filters: []wailsRuntime.FileFilter{
 			{DisplayName: "EPUB E-Books (*.epub)", Pattern: "*.epub"},
 		},
@@ -1086,6 +1196,67 @@ func (a *App) ScanFolderToLibraryDialog(shelf string) (int, error) {
 	count := 0
 	for _, f := range files {
 		if b, berr := epub.ExtractLibraryBook(f, shelf); berr == nil {
+			if _, serr := a.store.UpsertLibraryBook(b); serr == nil {
+				count++
+			}
+		}
+	}
+	return count, nil
+}
+
+func (a *App) AddPDFToLibrary(pdfPath, shelf string) (db.LibraryBook, error) {
+	full, err := a.resolveProjectOrAbs(pdfPath)
+	if err != nil {
+		return db.LibraryBook{}, err
+	}
+	book, err := epub.ExtractLibraryPDF(full, shelf)
+	if err != nil {
+		return db.LibraryBook{}, err
+	}
+	return a.store.UpsertLibraryBook(book)
+}
+
+func (a *App) AddPDFFilesDialog(shelf string) ([]db.LibraryBook, error) {
+	paths, err := wailsRuntime.OpenMultipleFilesDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Add PDF File(s) to PDF Collection",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "PDF Documents (*.pdf)", Pattern: "*.pdf"},
+		},
+	})
+	if err != nil || len(paths) == 0 {
+		return []db.LibraryBook{}, err
+	}
+	if shelf == "" || shelf == "All Books" || shelf == "All PDFs" {
+		shelf = "Reference"
+	}
+	added := make([]db.LibraryBook, 0, len(paths))
+	for _, p := range paths {
+		if b, berr := epub.ExtractLibraryPDF(p, shelf); berr == nil {
+			if saved, serr := a.store.UpsertLibraryBook(b); serr == nil {
+				added = append(added, saved)
+			}
+		}
+	}
+	return added, nil
+}
+
+func (a *App) ScanFolderToPDFLibraryDialog(shelf string) (int, error) {
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Scan Folder for PDF Files",
+	})
+	if err != nil || dir == "" {
+		return 0, err
+	}
+	if shelf == "" || shelf == "All Books" || shelf == "All PDFs" {
+		shelf = "Reference"
+	}
+	files, err := epub.ScanFolderForPDFs(dir)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, f := range files {
+		if b, berr := epub.ExtractLibraryPDF(f, shelf); berr == nil {
 			if _, serr := a.store.UpsertLibraryBook(b); serr == nil {
 				count++
 			}

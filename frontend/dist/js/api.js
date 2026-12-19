@@ -50,6 +50,11 @@ export const api = {
   openPDFReader: (relOrAbsPath) => backend().OpenPDFReader(relOrAbsPath),
   openBookFileDialog: () => backend().OpenBookFileDialog(),
 
+  inspectFontFile: (relOrAbsPath) => backend().InspectFontFile(relOrAbsPath),
+  openFontFileDialog: () => backend().OpenFontFileDialog(),
+  inspectImageFile: (relOrAbsPath) => backend().InspectImageFile(relOrAbsPath),
+  openImageFileDialog: () => backend().OpenImageFileDialog(),
+
   openSQLiteDB: (relOrAbsPath) => backend().OpenSQLiteDB(relOrAbsPath),
   openStudioSQLiteDB: () => backend().OpenStudioSQLiteDB(),
   openSQLiteFileDialog: () => backend().OpenSQLiteFileDialog(),
@@ -57,10 +62,14 @@ export const api = {
     backend().QuerySQLiteTable(dbPath, tableName, limit, offset, sortCol, sortDir, filter),
   runSQLiteQuery: (dbPath, query) => backend().RunSQLiteQuery(dbPath, query),
 
-  listLibraryBooks: (sortBy, shelf, query) => backend().ListLibraryBooks(sortBy || 'added_desc', shelf || 'All Books', query || ''),
+  listLibraryBooks: (mediaType, sortBy, shelf, query) =>
+    backend().ListLibraryBooks(mediaType || 'epub', sortBy || 'added_desc', shelf || 'All Books', query || ''),
   addEPUBToLibrary: (epubPath, shelf) => backend().AddEPUBToLibrary(epubPath, shelf || 'Proofs / ARCs'),
   addEPUBFilesDialog: (shelf) => backend().AddEPUBFilesDialog(shelf || 'Proofs / ARCs'),
   scanFolderToLibraryDialog: (shelf) => backend().ScanFolderToLibraryDialog(shelf || 'Reference'),
+  addPDFToLibrary: (pdfPath, shelf) => backend().AddPDFToLibrary(pdfPath, shelf || 'Reference'),
+  addPDFFilesDialog: (shelf) => backend().AddPDFFilesDialog(shelf || 'Reference'),
+  scanFolderToPDFLibraryDialog: (shelf) => backend().ScanFolderToPDFLibraryDialog(shelf || 'Reference'),
   updateLibraryBookShelf: (id, shelf) => backend().UpdateLibraryBookShelf(id, shelf),
   removeLibraryBook: (id) => backend().RemoveLibraryBook(id),
   validateEPUBFile: (filePath) => backend().ValidateEPUBFile(filePath),

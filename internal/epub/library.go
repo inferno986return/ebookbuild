@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"os"
@@ -21,16 +22,21 @@ import (
 	"github.com/inferno986return/ebookbuild/internal/db"
 )
 
+type opfRawField struct {
+	InnerXML string `xml:",innerxml"`
+}
+
 type opfLibraryDoc struct {
 	Version  string `xml:"version,attr"`
 	Metadata struct {
-		Title       []string `xml:"title"`
-		Creator     []string `xml:"creator"`
-		Publisher   []string `xml:"publisher"`
-		Identifier  []string `xml:"identifier"`
-		Language    []string `xml:"language"`
-		Description []string `xml:"description"`
-		Date        []string `xml:"date"`
+		Title       []string      `xml:"title"`
+		Creator     []string      `xml:"creator"`
+		Publisher   []string      `xml:"publisher"`
+		Identifier  []string      `xml:"identifier"`
+		Language    []string      `xml:"language"`
+		Subject     []string      `xml:"subject"`
+		Description []opfRawField `xml:"description"`
+		Date        []string      `xml:"date"`
 		Metas       []struct {
 			Name     string `xml:"name,attr"`
 			Content  string `xml:"content,attr"`
@@ -75,6 +81,7 @@ func ExtractLibraryBook(epubPath, shelf string) (db.LibraryBook, error) {
 	sha512Sum := sha512.Sum512(rawBytes)
 
 	book := db.LibraryBook{
+		MediaType:   "epub",
 		FilePath:    absPath,
 		FileName:    filepath.Base(absPath),
 		Title:       strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath)),
@@ -137,7 +144,13 @@ func ExtractLibraryBook(epubPath, shelf string) (db.LibraryBook, error) {
 	book.Publisher = firstOr(opf.Metadata.Publisher, "")
 	book.ISBN = firstOr(opf.Metadata.Identifier, "")
 	book.Language = firstOr(opf.Metadata.Language, "en")
-	book.Description = firstOr(opf.Metadata.Description, "")
+	book.Subject = joinUniqueSubjects(opf.Metadata.Subject)
+	for _, desc := range opf.Metadata.Description {
+		if d := decodeOPFDescription(desc.InnerXML); d != "" {
+			book.Description = d
+			break
+		}
+	}
 	book.ChapterCount = len(opf.Spine.Items)
 
 	var coverMetaID string
@@ -247,4 +260,34 @@ func readZipEntry(f *zip.File) ([]byte, error) {
 	}
 	defer rc.Close()
 	return io.ReadAll(rc)
+}
+
+func joinUniqueSubjects(subjects []string) string {
+	seen := make(map[string]bool, len(subjects))
+	out := make([]string, 0, len(subjects))
+	for _, raw := range subjects {
+		for _, part := range strings.Split(raw, ";") {
+			s := strings.Join(strings.Fields(part), " ")
+			if s == "" {
+				continue
+			}
+			key := strings.ToLower(s)
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, s)
+			}
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+func decodeOPFDescription(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if !strings.Contains(s, "<") {
+		return strings.TrimSpace(html.UnescapeString(s))
+	}
+	return s
 }

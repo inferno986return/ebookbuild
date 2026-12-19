@@ -101,23 +101,26 @@ type DictionaryEntry struct {
 	Source       string `json:"source"` // built-in or custom
 }
 
-// LibraryBook represents an EPUB cataloged in Ebookbuild Studio's built-in ADE-replacement Library.
+// LibraryBook represents an EPUB or PDF cataloged in Ebookbuild Studio's built-in Library.
 type LibraryBook struct {
-	ID           int64  `json:"id"`
-	FilePath     string `json:"filePath"`
-	FileName     string `json:"fileName"`
-	Title        string `json:"title"`
-	Author       string `json:"author"`
-	Publisher    string `json:"publisher"`
-	ISBN         string `json:"isbn"`
-	Language     string `json:"language"`
-	EpubVersion  string `json:"epubVersion"`
-	Description  string `json:"description"`
-	Shelf        string `json:"shelf"` // Studio Builds, Proofs / ARCs, Published, Reference
-	CoverDataURL string `json:"coverDataUrl"`
-	FileSize     int64  `json:"fileSize"`
-	ChapterCount int    `json:"chapterCount"`
-	CompiledAt   string `json:"compiledAt"`
+	ID              int64  `json:"id"`
+	MediaType       string `json:"mediaType"` // "epub" or "pdf"
+	FilePath        string `json:"filePath"`
+	FileName        string `json:"fileName"`
+	Title           string `json:"title"`
+	Author          string `json:"author"`
+	Publisher       string `json:"publisher"`
+	ISBN            string `json:"isbn"`
+	Language        string `json:"language"`
+	Subject         string `json:"subject"`
+	EpubVersion     string `json:"epubVersion"`
+	Description     string `json:"description"`
+	Shelf           string `json:"shelf"` // Studio Builds, Proofs / ARCs, Published, Reference
+	CoverDataURL    string `json:"coverDataUrl"`
+	FileSize        int64  `json:"fileSize"`
+	ChapterCount    int    `json:"chapterCount"`
+	PageCount       int    `json:"pageCount"`
+	CompiledAt      string `json:"compiledAt"`
 	MD5             string `json:"md5"`
 	SHA256          string `json:"sha256"`
 	SHA512          string `json:"sha512"`
@@ -279,6 +282,7 @@ CREATE TABLE IF NOT EXISTS custom_dictionary (
 
 CREATE TABLE IF NOT EXISTS library_books (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	media_type TEXT NOT NULL DEFAULT 'epub',
 	file_path TEXT NOT NULL UNIQUE,
 	file_name TEXT NOT NULL,
 	title TEXT NOT NULL,
@@ -286,12 +290,14 @@ CREATE TABLE IF NOT EXISTS library_books (
 	publisher TEXT NOT NULL DEFAULT '',
 	isbn TEXT NOT NULL DEFAULT '',
 	language TEXT NOT NULL DEFAULT 'en',
+	subject TEXT NOT NULL DEFAULT '',
 	epub_version TEXT NOT NULL DEFAULT '3.0',
 	description TEXT NOT NULL DEFAULT '',
 	shelf TEXT NOT NULL DEFAULT 'Studio Builds',
 	cover_data_url TEXT NOT NULL DEFAULT '',
 	file_size INTEGER NOT NULL DEFAULT 0,
 	chapter_count INTEGER NOT NULL DEFAULT 0,
+	page_count INTEGER NOT NULL DEFAULT 0,
 	compiled_at TEXT NOT NULL DEFAULT '',
 	md5 TEXT NOT NULL DEFAULT '',
 	sha256 TEXT NOT NULL DEFAULT '',
@@ -310,6 +316,9 @@ CREATE TABLE IF NOT EXISTS library_books (
 
 	// Idempotent column upgrades for existing library_books tables
 	for _, alter := range []string{
+		`ALTER TABLE library_books ADD COLUMN media_type TEXT NOT NULL DEFAULT 'epub'`,
+		`ALTER TABLE library_books ADD COLUMN subject TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE library_books ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE library_books ADD COLUMN errors_count INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE library_books ADD COLUMN warnings_count INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE library_books ADD COLUMN diagnostics_json TEXT NOT NULL DEFAULT '[]'`,
@@ -779,12 +788,23 @@ func (s *Store) SaveCustomWord(word, pos, def string) error {
 	return err
 }
 
-// --- EPUB Library (ADE / Calibre / Play Books Replacement) ---
+// --- Library (EPUB Library & PDF Collection) ---
 
 func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
+	if b.MediaType == "" {
+		if strings.EqualFold(filepath.Ext(b.FilePath), ".pdf") {
+			b.MediaType = "pdf"
+		} else {
+			b.MediaType = "epub"
+		}
+	}
 	if b.Shelf == "" {
-		b.Shelf = "Studio Builds"
+		if b.MediaType == "pdf" {
+			b.Shelf = "Reference"
+		} else {
+			b.Shelf = "Studio Builds"
+		}
 	}
 	if b.Title == "" {
 		b.Title = b.FileName
@@ -797,22 +817,25 @@ func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO library_books (
-			file_path, file_name, title, author, publisher, isbn, language, epub_version,
-			description, shelf, cover_data_url, file_size, chapter_count, compiled_at,
+			media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
+			description, shelf, cover_data_url, file_size, chapter_count, page_count, compiled_at,
 			md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(file_path) DO UPDATE SET
+			media_type = excluded.media_type,
 			file_name = excluded.file_name,
 			title = excluded.title,
 			author = excluded.author,
 			publisher = excluded.publisher,
 			isbn = excluded.isbn,
 			language = excluded.language,
+			subject = excluded.subject,
 			epub_version = excluded.epub_version,
 			description = excluded.description,
 			cover_data_url = CASE WHEN excluded.cover_data_url != '' THEN excluded.cover_data_url ELSE library_books.cover_data_url END,
 			file_size = excluded.file_size,
 			chapter_count = excluded.chapter_count,
+			page_count = excluded.page_count,
 			compiled_at = excluded.compiled_at,
 			md5 = excluded.md5,
 			sha256 = excluded.sha256,
@@ -821,8 +844,8 @@ func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
 			warnings_count = excluded.warnings_count,
 			diagnostics_json = excluded.diagnostics_json,
 			validated_at = excluded.validated_at
-	`, b.FilePath, b.FileName, b.Title, b.Author, b.Publisher, b.ISBN, b.Language, b.EpubVersion,
-		b.Description, b.Shelf, b.CoverDataURL, b.FileSize, b.ChapterCount, b.CompiledAt,
+	`, b.MediaType, b.FilePath, b.FileName, b.Title, b.Author, b.Publisher, b.ISBN, b.Language, b.Subject, b.EpubVersion,
+		b.Description, b.Shelf, b.CoverDataURL, b.FileSize, b.ChapterCount, b.PageCount, b.CompiledAt,
 		b.MD5, b.SHA256, b.SHA512, b.ErrorsCount, b.WarningsCount, b.DiagnosticsJSON, b.ValidatedAt, b.AddedAt, b.LastReadAt)
 	if err != nil {
 		return b, err
@@ -833,19 +856,19 @@ func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
 func (s *Store) GetLibraryBookByPath(filePath string) (LibraryBook, error) {
 	var b LibraryBook
 	err := s.db.QueryRow(`
-		SELECT id, file_path, file_name, title, author, publisher, isbn, language, epub_version,
-		       description, shelf, cover_data_url, file_size, chapter_count, compiled_at,
+		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
+		       description, shelf, cover_data_url, file_size, chapter_count, page_count, compiled_at,
 		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
 		FROM library_books WHERE file_path = ?
 	`, filePath).Scan(
-		&b.ID, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.EpubVersion,
-		&b.Description, &b.Shelf, &b.CoverDataURL, &b.FileSize, &b.ChapterCount, &b.CompiledAt,
+		&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.EpubVersion,
+		&b.Description, &b.Shelf, &b.CoverDataURL, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
 		&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
 	)
 	return b, err
 }
 
-func (s *Store) ListLibraryBooks(sortBy, shelf, query string) ([]LibraryBook, error) {
+func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]LibraryBook, error) {
 	orderClause := "added_at DESC, id DESC"
 	switch sortBy {
 	case "title_asc":
@@ -853,25 +876,37 @@ func (s *Store) ListLibraryBooks(sortBy, shelf, query string) ([]LibraryBook, er
 	case "title_desc":
 		orderClause = "LOWER(title) DESC"
 	case "author_asc":
-		orderClause = "LOWER(author) ASC, LOWER(title) ASC"
+		orderClause = "CASE WHEN TRIM(author) = '' THEN 1 ELSE 0 END, LOWER(author) ASC, LOWER(title) ASC"
+	case "publisher_asc":
+		orderClause = "CASE WHEN TRIM(publisher) = '' THEN 1 ELSE 0 END, LOWER(publisher) ASC, LOWER(title) ASC"
+	case "language_asc":
+		orderClause = "CASE WHEN TRIM(language) = '' THEN 1 ELSE 0 END, LOWER(language) ASC, LOWER(title) ASC"
+	case "subject_asc":
+		orderClause = "CASE WHEN TRIM(subject) = '' THEN 1 ELSE 0 END, LOWER(subject) ASC, LOWER(title) ASC"
 	case "compiled_desc":
 		orderClause = "compiled_at DESC, id DESC"
 	case "size_desc":
 		orderClause = "file_size DESC"
 	case "recent_read":
 		orderClause = "last_read_at DESC, added_at DESC"
+	case "errors_desc":
+		orderClause = "errors_count DESC, warnings_count DESC, LOWER(title) ASC"
 	}
 
-	whereParts := make([]string, 0, 2)
-	args := make([]any, 0, 8)
-	if shelf != "" && shelf != "All Books" {
+	whereParts := make([]string, 0, 3)
+	args := make([]any, 0, 11)
+	if mediaType == "epub" || mediaType == "pdf" {
+		whereParts = append(whereParts, "media_type = ?")
+		args = append(args, mediaType)
+	}
+	if shelf != "" && shelf != "All Books" && shelf != "All PDFs" {
 		whereParts = append(whereParts, "shelf = ?")
 		args = append(args, shelf)
 	}
 	if query != "" {
 		q := "%" + query + "%"
-		whereParts = append(whereParts, `(LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(publisher) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(file_name) LIKE LOWER(?) OR LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?))`)
-		args = append(args, q, q, q, q, q, q, q)
+		whereParts = append(whereParts, `(LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(publisher) LIKE LOWER(?) OR LOWER(subject) LIKE LOWER(?) OR LOWER(language) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(file_name) LIKE LOWER(?) OR LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?))`)
+		args = append(args, q, q, q, q, q, q, q, q, q)
 	}
 	whereSQL := ""
 	if len(whereParts) > 0 {
@@ -879,8 +914,8 @@ func (s *Store) ListLibraryBooks(sortBy, shelf, query string) ([]LibraryBook, er
 	}
 
 	rows, err := s.db.Query(`
-		SELECT id, file_path, file_name, title, author, publisher, isbn, language, epub_version,
-		       description, shelf, cover_data_url, file_size, chapter_count, compiled_at,
+		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
+		       description, shelf, cover_data_url, file_size, chapter_count, page_count, compiled_at,
 		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
 		FROM library_books`+whereSQL+` ORDER BY `+orderClause, args...)
 	if err != nil {
@@ -892,8 +927,8 @@ func (s *Store) ListLibraryBooks(sortBy, shelf, query string) ([]LibraryBook, er
 	for rows.Next() {
 		var b LibraryBook
 		if err := rows.Scan(
-			&b.ID, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.EpubVersion,
-			&b.Description, &b.Shelf, &b.CoverDataURL, &b.FileSize, &b.ChapterCount, &b.CompiledAt,
+			&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.EpubVersion,
+			&b.Description, &b.Shelf, &b.CoverDataURL, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
 			&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
 		); err != nil {
 			return nil, err

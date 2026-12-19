@@ -18,6 +18,8 @@ import (
 var assets embed.FS
 
 func main() {
+	enableWindowsDPIAwareness()
+
 	dbPath, err := db.DefaultDBPath()
 	if err != nil {
 		log.Fatalf("locate studio database: %v", err)
@@ -39,10 +41,10 @@ func main() {
 
 	err = wails.Run(&options.App{
 		Title:            "Ebookbuild Studio",
-		Width:            1400,
-		Height:           880,
-		MinWidth:         960,
-		MinHeight:        640,
+		Width:            1240,
+		Height:           780,
+		MinWidth:         880,
+		MinHeight:        560,
 		Frameless:        false,
 		BackgroundColour: &options.RGBA{R: 30, G: 30, B: 30, A: 1},
 		AssetServer: &assetserver.Options{
@@ -50,6 +52,7 @@ func main() {
 			Handler: app.projectMediaHandler(),
 		},
 		OnStartup:  app.startup,
+		OnDomReady: app.domReady,
 		OnShutdown: app.shutdown,
 		Bind: []any{
 			app,

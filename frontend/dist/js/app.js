@@ -1,8 +1,9 @@
 import { api } from './api.js';
 import { escapeHTML, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, detectLanguageLabel } from './editor.js';
 import { createMenuModel, initMenuBar, renderCommandBar } from './chrome.js';
-import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab, renderSQLiteViewerTab, renderEPUBLibraryTab } from './studio-tabs.js';
-import { BUNDLED_FONT_NAMES, bundledFontFaceCSS, READER_FONT_STACKS } from './fonts.js';
+import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab, renderSQLiteViewerTab, renderLibraryTab } from './studio-tabs.js';
+import { BUNDLED_FONT_NAMES, bundledFontFaceCSS, READER_FONT_STACKS, DEVICE_PRESETS, rewriteSerifFallback } from './fonts.js';
+import { getFileIconHTML } from './file-icons.js';
 import {
   lookupCSSProperty,
   extractCSSWordAtCursor,
@@ -401,18 +402,40 @@ function openMarkdownReaderTab(sourceTab = getActiveTab()) {
   updateStatusBar();
 }
 
-function openEPUBLibraryTab() {
-  const tabKey = 'studio::epub-library';
-  const existing = state.openTabs.find((t) => t.path === tabKey);
+function openLibraryTab(collection = null, shelf = null) {
+  const tabKey = 'studio::library';
+  let existing = state.openTabs.find((t) => t.path === tabKey);
   if (!existing) {
-    state.openTabs.push({
-      kind: 'epub-library',
+    existing = {
+      kind: 'library',
       badge: 'LIB',
       path: tabKey,
-      name: 'EPUB Library',
+      name: 'Library',
       ext: '.library',
       dirty: false,
-    });
+    };
+    state.openTabs.push(existing);
+  }
+  if (collection || shelf) {
+    if (!existing.libState) {
+      existing.libState = {
+        collection: collection || 'epub',
+        viewMode: 'grid',
+        sortBy: 'added_desc',
+        shelf: shelf || (collection === 'pdf' ? 'All PDFs' : 'All Books'),
+        query: '',
+        renderDescHTML: true,
+        books: [],
+        epubCount: 0,
+        pdfCount: 0,
+        selectedId: null,
+        loaded: false,
+      };
+    } else {
+      if (collection) existing.libState.collection = collection;
+      if (shelf) existing.libState.shelf = shelf;
+      existing.libState.loaded = false;
+    }
   } else if (existing.libState) {
     existing.libState.loaded = false;
   }
@@ -909,7 +932,7 @@ function renderTabs() {
     const el = document.createElement('div');
     el.className = `tab-item ${tab.path === state.activeTabPath ? 'active' : ''}`;
     el.innerHTML = `
-      ${tab.badge ? `<span class="tab-badge">${escapeHTML(tab.badge)}</span>` : ''}
+      ${getFileIconHTML(tab.ext, false, false, tab.kind || '')}
       <span>${escapeHTML(tab.name)}</span>
       ${tab.dirty ? '<span class="tab-dirty" title="Unsaved changes"></span>' : ''}
       <button class="tab-close" title="Close">×</button>
@@ -954,7 +977,7 @@ function renderActiveEditor(jumpLine = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'epub-library') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
@@ -964,8 +987,8 @@ function renderActiveEditor(jumpLine = 0) {
       ? `EPUB Reader › ${tab.epubBook?.filePath || tab.name}`
       : tab.kind === 'pdf-reader'
         ? `PDF Reader › ${tab.pdfDoc?.filePath || tab.name}`
-        : tab.kind === 'epub-library'
-          ? 'Studio › EPUB Library (Calibre / Play Books / Apple Books)'
+        : tab.kind === 'library'
+          ? `Studio › Library › ${tab.libState?.collection === 'pdf' ? 'PDF Collection' : 'EPUB Library'}`
           : tab.kind === 'sqlite'
             ? `SQLite 3 Explorer (Read-Only) › ${tab.dbInfo?.filePath || tab.name}`
             : tab.kind === 'md-reader'
@@ -976,8 +999,10 @@ function renderActiveEditor(jumpLine = 0) {
 
     const hooks = {
       toast,
+      getSetting: (k) => state.settings?.[k],
       openFile: (p) => openFile(p),
       openEPUB: (p) => openEPUBInReaderTab(p),
+      openPDF: (p) => openPDFInReaderTab(p),
       showDiagnostics: (diags, label) => {
         state.diagnostics = diags || [];
         renderProblems();
@@ -1021,7 +1046,7 @@ function renderActiveEditor(jumpLine = 0) {
 
     if (tab.kind === 'epub-reader') renderEPUBReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'pdf-reader') renderPDFReaderTab(specialView, tab, hooks);
-    else if (tab.kind === 'epub-library') renderEPUBLibraryTab(specialView, tab, hooks);
+    else if (tab.kind === 'library') renderLibraryTab(specialView, tab, hooks);
     else if (tab.kind === 'sqlite') renderSQLiteViewerTab(specialView, tab, hooks);
     else if (tab.kind === 'md-reader') renderMarkdownReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'css-ref') renderCSSReferenceTab(specialView, tab, hooks);
@@ -1251,20 +1276,9 @@ function resolveRelativeProjectPath(currentFilePath, rawHref) {
   return { path: parts.join('/'), fragment: frag };
 }
 
-const PREVIEW_DEVICES = {
-  fluid:       { label: 'Fluid Viewport', w: null, h: null },
-  min:         { label: 'Minimum E-Ink', w: 320, h: 480 },
-  phone:       { label: 'Smartphone', w: 390, h: 844 },
-  ereader:     { label: '6" E-Reader / Kindle', w: 480, h: 640 },
-  '5x8':       { label: '5×8" Print Page', w: 480, h: 768 },
-  'ipad-mini': { label: 'iPad Mini', w: 744, h: 1133 },
-  ipad:        { label: 'iPad', w: 820, h: 1180 },
-  'ipad-pro':  { label: 'iPad Pro', w: 1024, h: 1366 },
-};
-
 function applyPreviewViewportAndZoom() {
   const mode = $('preview-width')?.value || '5x8';
-  const preset = PREVIEW_DEVICES[mode] || PREVIEW_DEVICES['5x8'];
+  const preset = DEVICE_PRESETS[mode] || DEVICE_PRESETS['5x8'];
   const shell = $('preview-frame-shell');
   const bar = $('preview-device-bar');
   const zoomBtn = $('btn-zoom-reset');
@@ -1320,12 +1334,15 @@ async function renderLivePreview() {
     };
 
     // In "Book CSS + Literata Serif" mode, keep all embedded @font-face fonts (like YoungSerif-Bold,
-    // LeagueGothic-Regular, LatinModernMono-Regular) intact, and map bare generic "font-family: serif"
-    // (used on p, th, td, li, h2.heading, etc.) to bundled Literata instead of Times New Roman!
+    // LeagueGothic-Regular, LatinModernMono-Regular) intact, and map generic `serif` fallbacks
+    // (including `"CustomFont", serif` and bare `serif`) to bundled Literata instead of Times New Roman!
     let fontOverrideRule = '';
     if (fontChoice === 'book-literata') {
-      html = html.replace(/font-family\s*:\s*serif(\s*!important)?\s*;/gi, 'font-family: "Literata", Georgia, serif$1;');
-      fontOverrideRule = 'body { font-family: "Literata", Georgia, serif; }';
+      html = html.replace(/font-family\s*:\s*([^;}{]+?)(\s*!important)?\s*;/gi, (m, val, imp) => {
+        const updated = rewriteSerifFallback(val);
+        return updated !== val ? `font-family: ${updated}${imp || ''};` : m;
+      });
+      fontOverrideRule = 'html, body { font-family: "Literata", Georgia, serif; }';
     } else if (READER_FONT_STACKS[fontChoice]) {
       const chosenFont = READER_FONT_STACKS[fontChoice];
       fontOverrideRule = `body, h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, table, th, td, caption, div, span { font-family: ${chosenFont} !important; }`;
@@ -1533,7 +1550,7 @@ function renderSidebar() {
     search: 'SEARCH',
     metadata: 'METADATA & PRINT',
     build: 'BUILD & VALIDATE',
-    library: 'EPUB LIBRARY',
+    library: 'LIBRARY',
     crm: 'MICROPUBLISHER CRM',
     settings: 'STUDIO SETTINGS',
   };
@@ -1685,79 +1702,10 @@ function renderExplorerView(actions, body) {
       row.className = `tree-row ${!n.isDir && state.activeTabPath === n.path ? 'active' : ''}`;
       row.style.paddingLeft = `${10 + depth * 14}px`;
 
-      let tag = 'TXT';
-      let tagCls = '';
-      if (n.isDir) {
-        tag = 'DIR';
-        tagCls = 'dir';
-      } else if (n.ext === '.xhtml' || n.ext === '.html') {
-        tag = 'XHT';
-        tagCls = 'xhtml';
-      } else if (n.ext === '.md' || n.ext === '.markdown') {
-        tag = 'MD';
-        tagCls = 'md';
-      } else if (n.ext === '.svg') {
-        tag = 'SVG';
-        tagCls = 'svg';
-      } else if (n.ext === '.go') {
-        tag = 'GO';
-        tagCls = 'go';
-      } else if (n.ext === '.v' || n.ext === '.vsh' || n.ext === '.vv') {
-        tag = 'V';
-        tagCls = 'vlang';
-      } else if (n.ext === '.epub') {
-        tag = 'EPB';
-        tagCls = 'epub';
-      } else if (n.ext === '.pdf') {
-        tag = 'PDF';
-        tagCls = 'pdf';
-      } else if (n.ext === '.db' || n.ext === '.sqlite' || n.ext === '.sqlite3' || n.ext === '.db3') {
-        tag = 'DB';
-        tagCls = 'db';
-      } else if (n.ext === '.json' || n.ext === '.jsonc') {
-        tag = 'JSN';
-        tagCls = 'json';
-      } else if (n.ext === '.js' || n.ext === '.mjs' || n.ext === '.cjs') {
-        tag = 'JS';
-        tagCls = 'js';
-      } else if (n.ext === '.py' || n.ext === '.pyw') {
-        tag = 'PY';
-        tagCls = 'py';
-      } else if (n.ext === '.pl' || n.ext === '.pm' || n.ext === '.t') {
-        tag = 'PL';
-        tagCls = 'pl';
-      } else if (n.ext === '.vba' || n.ext === '.bas' || n.ext === '.cls' || n.ext === '.frm' || n.ext === '.vbs') {
-        tag = 'VBA';
-        tagCls = 'vba';
-      } else if (n.ext === '.cmd' || n.ext === '.bat') {
-        tag = 'CMD';
-        tagCls = 'cmd';
-      } else if (n.ext === '.mp3' || n.ext === '.m4a' || n.ext === '.opus' || n.ext === '.ogg' || n.ext === '.wav') {
-        tag = 'AUD';
-        tagCls = 'img';
-      } else if (n.ext === '.mp4' || n.ext === '.m4v' || n.ext === '.webm') {
-        tag = 'VID';
-        tagCls = 'img';
-      } else if (n.ext === '.css') {
-        tag = 'CSS';
-        tagCls = 'css';
-      } else if (n.ext === '.json') {
-        tag = 'JSN';
-        tagCls = 'json';
-      } else if (n.ext === '.opf' || n.ext === '.ncx' || n.ext === '.xml') {
-        tag = 'XML';
-        tagCls = 'xml';
-      } else if (['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'].includes(n.ext)) {
-        tag = 'IMG';
-        tagCls = 'img';
-      } else if (n.ext) {
-        tag = n.ext.replace('.', '').toUpperCase().slice(0, 3);
-      }
-
       const expanded = state.expandedDirs.has(n.path);
       row.innerHTML = `
         <span class="tree-caret">${n.isDir ? (expanded ? '▾' : '▸') : ''}</span>
-        <span class="tree-tag ${tagCls}">${tag}</span>
+        ${getFileIconHTML(n.ext, n.isDir, expanded)}
         <span class="tree-name" title="${escapeHTML(n.path)}">${escapeHTML(n.name)}</span>
         ${n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : ''}
       `;
@@ -2081,48 +2029,72 @@ function renderBuildView(body) {
 function renderLibrarySidebarView(body) {
   body.innerHTML = `
     <div class="side-section">
-      <h4>EPUB Library (ADE Replacement)</h4>
-      <p class="mini-card-sub">Browse all built and imported EPUBs in Grid, List, or Compact view with compile dates &amp; ARC checksums.</p>
-      <button class="btn btn-primary btn-block" id="sb-open-lib-tab">Open EPUB Library Tab</button>
+      <h4>Library Collections</h4>
+      <p class="mini-card-sub">Manage your EPUB Library and PDF Collection separately with metadata, subjects, languages &amp; ARC checksums.</p>
+      <button class="btn btn-primary btn-block" id="sb-open-epub-lib">📚 Open EPUB Library</button>
       <div style="height:6px"></div>
+      <button class="btn btn-block" id="sb-open-pdf-lib">📄 Open PDF Collection</button>
+    </div>
+    <div class="side-section">
+      <h4>EPUB Library</h4>
       <button class="btn btn-block" id="sb-lib-add">+ Add EPUB File(s)…</button>
       <div style="height:6px"></div>
       <button class="btn btn-block" id="sb-lib-scan">Scan Folder for EPUBs…</button>
-    </div>
-    <div class="side-section">
-      <h4>Shelves</h4>
+      <div style="height:8px"></div>
       <div class="welcome-action-list">
         ${['All Books', 'Studio Builds', 'Proofs / ARCs', 'Published', 'Reference'].map((sh) => `
-          <button class="welcome-btn" data-sb-shelf="${escapeHTML(sh)}"><span>${escapeHTML(sh)}</span><small>Open</small></button>
+          <button class="welcome-btn" data-sb-epub-shelf="${escapeHTML(sh)}"><span>${escapeHTML(sh)}</span><small>EPUB</small></button>
+        `).join('')}
+      </div>
+    </div>
+    <div class="side-section">
+      <h4>PDF Collection</h4>
+      <button class="btn btn-block" id="sb-pdf-add">+ Add PDF File(s)…</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="sb-pdf-scan">Scan Folder for PDFs…</button>
+      <div style="height:8px"></div>
+      <div class="welcome-action-list">
+        ${['All PDFs', 'Print Proofs', 'Reference', 'Manuscripts', 'Guides'].map((sh) => `
+          <button class="welcome-btn" data-sb-pdf-shelf="${escapeHTML(sh)}"><span>${escapeHTML(sh)}</span><small>PDF</small></button>
         `).join('')}
       </div>
     </div>
   `;
-  $('sb-open-lib-tab').addEventListener('click', openEPUBLibraryTab);
+  $('sb-open-epub-lib').addEventListener('click', () => openLibraryTab('epub'));
+  $('sb-open-pdf-lib').addEventListener('click', () => openLibraryTab('pdf'));
   $('sb-lib-add').addEventListener('click', async () => {
     const added = await api.addEPUBFilesDialog('Proofs / ARCs').catch(() => []);
     if (added && added.length) {
-      toast(`Added ${added.length} EPUB(s) to Library`);
-      openEPUBLibraryTab();
+      toast(`Added ${added.length} EPUB(s) to EPUB Library`);
+      openLibraryTab('epub');
     }
   });
   $('sb-lib-scan').addEventListener('click', async () => {
     const n = await api.scanFolderToLibraryDialog('Reference').catch(() => 0);
     if (n > 0) {
-      toast(`Imported ${n} EPUB(s) into Library`);
-      openEPUBLibraryTab();
+      toast(`Imported ${n} EPUB(s) into EPUB Library`);
+      openLibraryTab('epub');
     }
   });
-  body.querySelectorAll('[data-sb-shelf]').forEach((b) => {
-    b.addEventListener('click', () => {
-      openEPUBLibraryTab();
-      const t = state.openTabs.find((x) => x.path === 'studio::epub-library');
-      if (t) {
-        if (!t.libState) t.libState = { viewMode: 'grid', sortBy: 'added_desc', shelf: b.dataset.sbShelf, query: '', books: [], selectedId: null, loaded: false };
-        else { t.libState.shelf = b.dataset.sbShelf; t.libState.loaded = false; }
-        renderActiveEditor();
-      }
-    });
+  $('sb-pdf-add').addEventListener('click', async () => {
+    const added = await api.addPDFFilesDialog('Reference').catch(() => []);
+    if (added && added.length) {
+      toast(`Added ${added.length} PDF(s) to PDF Collection`);
+      openLibraryTab('pdf');
+    }
+  });
+  $('sb-pdf-scan').addEventListener('click', async () => {
+    const n = await api.scanFolderToPDFLibraryDialog('Reference').catch(() => 0);
+    if (n > 0) {
+      toast(`Imported ${n} PDF(s) into PDF Collection`);
+      openLibraryTab('pdf');
+    }
+  });
+  body.querySelectorAll('[data-sb-epub-shelf]').forEach((b) => {
+    b.addEventListener('click', () => openLibraryTab('epub', b.dataset.sbEpubShelf));
+  });
+  body.querySelectorAll('[data-sb-pdf-shelf]').forEach((b) => {
+    b.addEventListener('click', () => openLibraryTab('pdf', b.dataset.sbPdfShelf));
   });
 }
 
@@ -3166,7 +3138,7 @@ function buildChromeContext() {
     newFile: (kind) => showNewFileModal(kind || 'xhtml'),
     openProjectDialog: () => handleOpenProjectDialog(),
     openBookReaderDialog: () => openBookReaderDialog(),
-    openEPUBLibraryTab: () => openEPUBLibraryTab(),
+    openLibraryTab: (col) => openLibraryTab(col || null),
     openSQLiteDialog: () => openSQLiteDialog(),
     openStudioDB: () => openStudioDB(),
     readLastBuiltEPUB: () => state.lastBuild?.outputPath && openEPUBInReaderTab(state.lastBuild.outputPath),
@@ -3307,7 +3279,7 @@ function bindActivityBar() {
       document.querySelectorAll('.activity-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
       renderSidebar();
       if (view === 'library') {
-        openEPUBLibraryTab();
+        openLibraryTab();
       }
     });
   });
