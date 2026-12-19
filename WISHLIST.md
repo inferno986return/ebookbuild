@@ -9,7 +9,9 @@ All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Stu
 * Dedicated previewers and readers for images (even .svg, animated .gif/.apng, .webp), audio, video, fonts, PDFs, EPUBs, 
 * File -> Open file
 * Syntax highlighting for all files supported by the EPUB 2 and 3+ standards
-* SVG icons for all supported file extensions and folders/directories
+* SVG icons for all supported file extensions and folders/directories, especially the PDF and EPUB logos with acknowledged registered trademarks in About
+* If PDF has no cover, use the first page as a cover in the PDF Collection
+* PDF Collection has a de-duplicator which only shows 1 copy of each PDF if the filename, size, checksum etc. are identical to prevent unneeded clogging
 * PDF Collection can organise based on where they are i.e. parent folder - in addition to name, date, size, etc.
 * Replace GitHub Desktop - Git support and to direct GitHub integration with room to grow for other SCM/VCS cloud platforms like GitLab (with the token), Bitbucket, etc. Potential support for non-Git SCMs is not off the table too including Fossil and Subversion - whatever people use
 
