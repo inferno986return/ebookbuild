@@ -1,7 +1,27 @@
 # Wishlist.md for Ebookbuild Studio - the ultimate IDE / CRM for micropublishers that craft beautiful books
 
+**Ideally, all the work needed for an e-book can be carried out with Ebookbuild Studio!**
+
 All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Studio to replace ebookbuild as the definitive one-stop-shop for ebook production and micropublisher management:
 
+* Word wrap needs to be implemented
+* Markdown previewer doesn't support tables
+* Dedicated previewers and readers for images (even .svg, animated .gif/.apng, .webp), audio, video, fonts, PDFs, EPUBs, 
+* File -> Open file
+* Syntax highlighting for all files supported by the EPUB 2 and 3+ standards
+* SVG icons for all supported file extensions and folders/directories
+* PDF Collection can organise based on where they are i.e. parent folder - in addition to name, date, size, etc.
+* Replace GitHub Desktop - Git support and to direct GitHub integration with room to grow for other SCM/VCS cloud platforms like GitLab (with the token), Bitbucket, etc. Potential support for non-Git SCMs is not off the table too including Fossil and Subversion - whatever people use
+
+
+## General list
+* Project Management vertical tab for setting tasks eventually with e-mail notifications and reminders, Gantt chart
+What can I learn from BB Ebooks' guides on Amazon?
+Agentic support with the potential to automate e-book production!
+Dedicated Scanning and OCR vertical tab - Support for the Netumscan and Plustek OpticBook 3800 (taking inspo from BookPavilion), OCR with Tesseract taking inspiration from ABBYY FineReader with spell check
+ONIX for Books support 
+SMB/NFS support
+Read-only SQLite navigator
 What can we learn from dedicated EPUB tools like Calibre and Sigil?
 Styles menu can take a CSS template
 ServiceNow-style optional demo data - fictional publisher and their portfolio
@@ -65,4 +85,4 @@ LCP DRM encryption
 [] For ONIX for Books - OnixEdit is expensive we can do something similar 
 [] Indexer which automakes in the index using page number tags
 [] Processes PDF, Word documents etc. automatically into cleaned XHTML.
-[] LCP DRM encryption
+[] LCP DRM encryption - really want to, but DMCA might completely say no on this!
