@@ -2434,6 +2434,109 @@ html, body {
   background: #2B2B2B;
 }
 
+/* --- PDF.js unified page / spread stage --- */
+.pdf-pages-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: safe center;
+  align-items: safe center;
+  padding: 16px 20px;
+  background: #161616;
+  user-select: text;
+}
+
+.pdf-native-frame {
+  flex: 1;
+  height: 100%;
+}
+
+.pdf-book-surface {
+  display: flex;
+  flex-shrink: 0;
+  position: relative;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  background: #FFFFFF;
+}
+
+.pdf-book-surface.is-spread::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 28px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.10) 46%, rgba(0,0,0,0.20) 50%, rgba(0,0,0,0.09) 54%, rgba(0,0,0,0) 100%);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.pdf-page-wrap {
+  position: relative;
+  background: #FFFFFF;
+  line-height: 1;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.pdf-page-wrap canvas {
+  display: block;
+}
+
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  z-index: 2;
+}
+
+.pdf-text-layer span,
+.pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-text-layer ::selection {
+  background: rgba(0, 90, 220, 0.32);
+}
+
+.pdf-note-chips {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  z-index: 5;
+}
+
+.pdf-note-chip {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.25);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pdf-toc-page {
+  font-size: 10.5px;
+  color: var(--fg-muted);
+  padding: 6px 6px 0 4px;
+  flex-shrink: 0;
+  font-family: Consolas, monospace;
+}
+
 /* --- Go RE2 Regex Lab & Reference Tab --- */
 .regex-lab-view {
   overflow-y: auto;

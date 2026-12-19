@@ -17,6 +17,12 @@ mark.studio-hl-yellow { background: rgba(248, 222, 126, 0.58) !important; border
 mark.studio-hl-blue   { background: rgba(66, 165, 245, 0.34) !important; border-bottom: 2px solid #1E88E5; }
 mark.studio-hl-green  { background: rgba(102, 187, 106, 0.36) !important; border-bottom: 2px solid #43A047; }
 mark.studio-hl-resolved { opacity: 0.45; text-decoration: line-through; }
+span.studio-hl-span { cursor: pointer; border-radius: 2px; }
+span.studio-hl-span-red    { background: rgba(235, 64, 52, 0.34); }
+span.studio-hl-span-yellow { background: rgba(248, 222, 126, 0.58); }
+span.studio-hl-span-blue   { background: rgba(66, 165, 245, 0.34); }
+span.studio-hl-span-green  { background: rgba(102, 187, 106, 0.36); }
+span.studio-hl-span-resolved { opacity: 0.45; }
 `;
 
 let activePopover = null;
@@ -108,7 +114,7 @@ export function showFootnotePopup({ label, text, clientX, clientY, onJump }) {
 }
 
 // Show existing annotation detail popover when clicking a highlighted passage
-function showAnnotationDetailPopup(ann, clientX, clientY, onChanged) {
+export function showAnnotationDetailPopup(ann, clientX, clientY, onChanged) {
   closeReaderPopovers();
   const colorLabel = { red: 'Red (Critical)', yellow: 'Yellow (Review)', blue: 'Blue (Fact-Check)', green: 'Green (Approved)' }[ann.color] || ann.color;
   const pop = document.createElement('div');
@@ -309,6 +315,118 @@ export function applyHighlightsToDoc(doc, iframe, annotations, onChanged) {
       break;
     }
   }
+}
+
+const PDF_PAGE_NOTE_PREFIX = '\u{1F4CC} Page';
+
+export function isPageNoteAnnotation(ann) {
+  return Boolean(ann && String(ann.selectedText || '').startsWith(PDF_PAGE_NOTE_PREFIX));
+}
+
+export function pageNoteSelectedText(pageNum) {
+  return `${PDF_PAGE_NOTE_PREFIX} ${pageNum}`;
+}
+
+function normalizeWS(s) {
+  return String(s || '').replace(/\s+/g, ' ').trim();
+}
+
+// Highlight saved annotations inside a PDF.js text layer (absolutely positioned <span> children).
+// Single-span matches are wrapped in <mark>; multi-line selections tint every overlapped span.
+export function applyHighlightsToRoot(root, annotations, onChanged) {
+  if (!root) return;
+  root.querySelectorAll('mark.studio-hl').forEach((m) => {
+    const parent = m.parentNode;
+    if (!parent) return;
+    while (m.firstChild) parent.insertBefore(m.firstChild, m);
+    parent.removeChild(m);
+    parent.normalize();
+  });
+  root.querySelectorAll('span.studio-hl-span').forEach((s) => {
+    s.className = s.className.replace(/\bstudio-hl-span\S*/g, '').trim();
+    delete s.dataset.annId;
+  });
+  if (!annotations || !annotations.length) return;
+
+  const spans = Array.from(root.children).filter((el) => el.tagName === 'SPAN');
+  const open = (ann) => (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    showAnnotationDetailPopup(ann, e.clientX, e.clientY, onChanged);
+  };
+
+  for (const ann of annotations) {
+    if (isPageNoteAnnotation(ann)) continue;
+    const needle = normalizeWS(ann.selectedText);
+    if (needle.length < 2) continue;
+
+    let done = false;
+    for (const span of spans) {
+      const tn = span.firstChild;
+      if (!tn || tn.nodeType !== Node.TEXT_NODE) continue;
+      const idx = tn.nodeValue.indexOf(needle);
+      if (idx === -1) continue;
+      const range = document.createRange();
+      range.setStart(tn, idx);
+      range.setEnd(tn, idx + needle.length);
+      const mark = document.createElement('mark');
+      mark.className = `studio-hl studio-hl-${ann.color || 'yellow'}${ann.resolved ? ' studio-hl-resolved' : ''}`;
+      mark.title = ann.note ? `[${ann.color}] ${ann.note}` : `Annotated (${ann.color})`;
+      mark.dataset.annId = String(ann.id);
+      try {
+        range.surroundContents(mark);
+        mark.addEventListener('click', open(ann));
+        done = true;
+      } catch (_) {}
+      if (done) break;
+    }
+    if (done) continue;
+
+    // Multi-span fallback: join span texts and tint every overlapped span
+    let joined = '';
+    const bounds = [];
+    spans.forEach((s) => {
+      const start = joined.length;
+      joined += (s.textContent || '') + ' ';
+      bounds.push([start, joined.length - 1, s]);
+    });
+    const at = joined.indexOf(needle);
+    if (at === -1) continue;
+    const endAt = at + needle.length;
+    for (const [s0, s1, s] of bounds) {
+      if (s1 > at && s0 < endAt) {
+        s.classList.add('studio-hl-span', `studio-hl-span-${ann.color || 'yellow'}`);
+        if (ann.resolved) s.classList.add('studio-hl-span-resolved');
+        s.dataset.annId = String(ann.id);
+        s.title = ann.note ? `[${ann.color}] ${ann.note}` : `Annotated (${ann.color})`;
+        s.addEventListener('click', open(ann));
+      }
+    }
+  }
+}
+
+// Dictionary + 4-colour annotation popover for selections made inside a PDF.js text layer in the main document.
+export function bindElementSelectionOverlay(rootEl, { projectPath, getFileHref, onSaved, toast }) {
+  if (!rootEl) return;
+  rootEl.addEventListener('mouseup', (e) => {
+    setTimeout(() => {
+      const sel = window.getSelection ? window.getSelection() : null;
+      const text = sel ? normalizeWS(sel.toString()) : '';
+      if (!text || text.length > 600) return;
+      const node = sel.anchorNode;
+      const anchorEl = node && (node.nodeType === 1 ? node : node.parentElement);
+      if (!anchorEl || !rootEl.contains(anchorEl) || !anchorEl.closest('.pdf-text-layer')) return;
+      showSelectionPopover({
+        selectedText: text,
+        projectPath,
+        fileHref: getFileHref(anchorEl),
+        clientX: e.clientX,
+        clientY: e.clientY,
+        onSaved,
+        toast,
+      });
+    }, 30);
+  });
 }
 
 // Attach mouseup/dblclick selection handler inside an iframe for Dictionary + 4-Colour Annotations

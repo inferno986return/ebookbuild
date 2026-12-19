@@ -21,6 +21,11 @@ import {
   applyHighlightsToDoc,
   bindSelectionOverlay,
   closeReaderPopovers,
+  showAnnotationDetailPopup,
+  applyHighlightsToRoot,
+  bindElementSelectionOverlay,
+  isPageNoteAnnotation,
+  pageNoteSelectedText,
 } from './reader-overlays.js';
 
 const PAPER_STYLES = {
@@ -1033,8 +1038,77 @@ export function renderEPUBReaderTab(container, tab, hooks) {
 }
 
 // =============================================================================
-// 2. LEAN PDF READER TAB (1-Page / 2-Page Spread + Zoom + Full-Screen)
+// 2. PDF READER TAB (offline PDF.js: unified 1/2-page spread, Contents outline, total pages, SQLite annotations)
 // =============================================================================
+let pdfjsLoader = null;
+function loadPdfJs() {
+  if (!pdfjsLoader) {
+    pdfjsLoader = import('/vendor/pdfjs/pdf.min.mjs').then((lib) => {
+      lib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
+      return lib;
+    });
+  }
+  return pdfjsLoader;
+}
+
+// Returns the 1-based page numbers shown together for a page, honouring cover-solo pairing.
+function pdfSpreadFor(ps, page, total) {
+  const p = Math.min(Math.max(1, page), Math.max(1, total));
+  if (ps.spread !== 2) return [p];
+  let start;
+  if (ps.coverSolo) {
+    if (p === 1) return [1];
+    start = p % 2 === 0 ? p : p - 1;
+  } else {
+    start = p % 2 === 1 ? p : p - 1;
+  }
+  const out = [start];
+  if (start + 1 <= total) out.push(start + 1);
+  return out;
+}
+
+function pdfStep(ps, page, total, dir) {
+  const cur = pdfSpreadFor(ps, page, total);
+  if (dir > 0) {
+    const next = cur[cur.length - 1] + 1;
+    return next > total ? cur[0] : next;
+  }
+  const prev = cur[0] - 1;
+  if (prev < 1) return cur[0];
+  return pdfSpreadFor(ps, prev, total)[0];
+}
+
+async function resolvePdfOutline(pdfjsDoc) {
+  const outline = await pdfjsDoc.getOutline();
+  if (!outline || !outline.length) return [];
+  let budget = 3000;
+  const pageOf = async (dest) => {
+    try {
+      let d = dest;
+      if (typeof d === 'string') d = await pdfjsDoc.getDestination(d);
+      if (!Array.isArray(d) || !d.length) return 0;
+      const ref = d[0];
+      if (typeof ref === 'number') return ref + 1;
+      if (ref && typeof ref === 'object') return (await pdfjsDoc.getPageIndex(ref)) + 1;
+    } catch (_) {}
+    return 0;
+  };
+  const walk = async (items, depth) => {
+    const out = [];
+    for (const it of items || []) {
+      if (budget-- <= 0) break;
+      out.push({
+        title: String(it.title || '').replace(/\s+/g, ' ').trim() || 'Untitled',
+        page: await pageOf(it.dest),
+        depth,
+        children: it.items && it.items.length ? await walk(it.items, depth + 1) : [],
+      });
+    }
+    return out;
+  };
+  return walk(outline, 0);
+}
+
 export function renderPDFReaderTab(container, tab, hooks) {
   const pdf = tab.pdfDoc;
   if (!pdf) {
@@ -1044,89 +1118,146 @@ export function renderPDFReaderTab(container, tab, hooks) {
   if (!tab.pdfState) {
     tab.pdfState = {
       page: 1,
-      spread: 1,        // 1 or 2 pages
-      zoom: 'page-fit', // page-fit | page-width | 75 | 100 | 125 | 150
+      spread: 1,          // 1 or 2 pages
+      coverSolo: true,    // page 1 shown alone so 2-3, 4-5 ... face each other
+      zoom: 'fit',        // 'fit' | 'width' | percent number
+      tocOpen: false,
+      drawerTab: 'toc',   // 'toc' | 'notes'
+      tocFilter: '',
+      collapsedTOC: new Set(),
+      annFilter: 'all',
+      annotations: [],
+      outline: null,
+      total: pdf.pageCount || 0,
+      native: false,
       fullscreen: false,
     };
   }
   const ps = tab.pdfState;
-  const sizeKB = pdf.sizeBytes ? `${(pdf.sizeBytes / 1024).toFixed(0)} KB` : '';
-
-  const buildPDFUrl = (pageNum) => {
-    const base = pdf.url;
-    const zParam = (ps.zoom === 'page-fit') ? 'view=Fit'
-      : (ps.zoom === 'page-width') ? 'view=FitH'
-      : `zoom=${ps.zoom}`;
-    return `${base}#toolbar=0&navpanes=0&scrollbar=1&page=${pageNum}&${zParam}`;
+  const projectKey = pdf.filePath;
+  const sizeKB = pdf.sizeBytes ? (pdf.sizeBytes < 1024 * 1024 ? `${(pdf.sizeBytes / 1024).toFixed(0)} KB` : `${(pdf.sizeBytes / (1024 * 1024)).toFixed(1)} MB`) : '';
+  const total = () => ps.total || 1;
+  const shown = () => pdfSpreadFor(ps, ps.page, total());
+  const pageLabel = () => {
+    const s = shown();
+    return s.length === 2 ? `${s[0]}–${s[1]}` : String(s[0]);
   };
 
   container.className = `special-tab-view reader-shell ${ps.fullscreen ? 'reader-fullscreen' : ''}`;
   container.innerHTML = `
     <div class="reader-toolbar">
       <div class="reader-tb-group">
+        <button class="small-btn ${ps.tocOpen ? 'active-btn' : ''}" id="pr-toc-btn" title="Toggle Contents &amp; Notes">☰ Contents</button>
         <span class="reader-book-title" title="${escapeHTML(pdf.filePath)}">${escapeHTML(pdf.fileName)}</span>
-        ${sizeKB ? `<span class="reader-book-sub">${sizeKB}</span>` : ''}
+        <span class="reader-book-sub" id="pr-total-badge">${ps.total ? `${ps.total} pages` : 'loading…'}${sizeKB ? ` · ${sizeKB}` : ''}</span>
       </div>
       <div class="reader-tb-group">
+        <button class="small-btn" id="pr-first" title="First Page">⏮</button>
         <button class="small-btn" id="pr-prev" title="Previous ${ps.spread === 2 ? 'Spread' : 'Page'} (←)">◀</button>
         <label class="reader-page-jump">
-          Page <input type="number" id="pr-page-num" min="1" value="${ps.page}" />
-          ${ps.spread === 2 ? `<span class="reader-book-sub">– ${ps.page + 1}</span>` : ''}
+          ${ps.spread === 2 ? 'Pages' : 'Page'}
+          <input type="number" id="pr-page-num" min="1" max="${ps.total || ''}" value="${shown()[0]}" />
+          <span class="reader-book-sub" id="pr-page-of">${ps.spread === 2 && shown().length === 2 ? `– ${shown()[1]} ` : ''}/ ${ps.total || '…'}</span>
         </label>
         <button class="small-btn" id="pr-next" title="Next ${ps.spread === 2 ? 'Spread' : 'Page'} (→)">▶</button>
+        <button class="small-btn" id="pr-last" title="Last Page">⏭</button>
       </div>
       <div class="reader-tb-group">
         <div class="seg-group">
           <button class="seg-btn ${ps.spread === 1 ? 'active' : ''}" data-pdf-spread="1" title="Single Page View">1 Page</button>
           <button class="seg-btn ${ps.spread === 2 ? 'active' : ''}" data-pdf-spread="2" title="Two-Page Book Spread">2 Pages</button>
         </div>
+        ${ps.spread === 2 ? `<button class="small-btn ${ps.coverSolo ? 'active-btn' : ''}" id="pr-cover-solo" title="Show page 1 alone as the cover so 2–3, 4–5 … face each other">Cover Solo</button>` : ''}
         <select id="pr-zoom" class="reader-select" title="PDF Zoom">
-          <option value="page-fit" ${ps.zoom === 'page-fit' ? 'selected' : ''}>Fit Page</option>
-          <option value="page-width" ${ps.zoom === 'page-width' ? 'selected' : ''}>Fit Width</option>
-          <option value="75" ${ps.zoom === '75' ? 'selected' : ''}>75%</option>
-          <option value="100" ${ps.zoom === '100' ? 'selected' : ''}>100%</option>
-          <option value="125" ${ps.zoom === '125' ? 'selected' : ''}>125%</option>
-          <option value="150" ${ps.zoom === '150' ? 'selected' : ''}>150%</option>
+          <option value="fit" ${ps.zoom === 'fit' ? 'selected' : ''}>Fit Page</option>
+          <option value="width" ${ps.zoom === 'width' ? 'selected' : ''}>Fit Width</option>
+          ${[50, 75, 100, 125, 150, 200, 300].map((z) => `<option value="${z}" ${Number(ps.zoom) === z ? 'selected' : ''}>${z}%</option>`).join('')}
         </select>
+        <button class="small-btn" id="pr-note-btn" title="Add a persistent note to the current page">+ Note</button>
         <button class="small-btn" id="pr-add-lib" title="Add this PDF to your Library PDF Collection">+ PDF Collection</button>
+        <button class="small-btn ${ps.native ? 'active-btn' : ''}" id="pr-native" title="Toggle the built-in Chromium PDF viewer (fallback)">Native</button>
         <button class="small-btn ${ps.fullscreen ? 'active-btn' : ''}" id="pr-fs" title="Toggle Full-Screen PDF View (Esc to exit)">${ps.fullscreen ? '✕ Exit Full' : '⛶ Full Screen'}</button>
       </div>
     </div>
 
     <div class="reader-body">
-      <div class="pdf-stage spread-${ps.spread}">
-        <iframe class="pdf-frame" src="${buildPDFUrl(ps.page)}" title="PDF Page ${ps.page}"></iframe>
-        ${ps.spread === 2 ? `<iframe class="pdf-frame" src="${buildPDFUrl(ps.page + 1)}" title="PDF Page ${ps.page + 1}"></iframe>` : ''}
-      </div>
+      <aside class="reader-toc ${ps.tocOpen ? '' : 'hidden'}" id="pr-drawer">
+        <div class="ann-drawer-tabs">
+          <button type="button" class="ann-drawer-tab ${ps.drawerTab !== 'notes' ? 'active' : ''}" id="pr-dtab-toc">Contents</button>
+          <button type="button" class="ann-drawer-tab ${ps.drawerTab === 'notes' ? 'active' : ''}" id="pr-dtab-notes">Notes (<span id="pr-notes-count">${ps.annotations.length}</span>)</button>
+        </div>
+        <div id="pr-pane-toc" class="reader-drawer-pane ${ps.drawerTab === 'notes' ? 'hidden' : ''}">
+          <div style="padding:5px 6px;border-bottom:1px solid var(--border);flex-shrink:0">
+            <input type="text" id="pr-toc-filter" value="${escapeHTML(ps.tocFilter || '')}" placeholder="Filter contents…" style="width:100%;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border);border-radius:3px;padding:3px 7px;font-size:11.5px"/>
+          </div>
+          <div class="reader-toc-list" id="pr-toc-list"><div class="mini-card-sub" style="padding:8px">Loading contents…</div></div>
+        </div>
+        <div id="pr-pane-notes" class="reader-drawer-pane ${ps.drawerTab !== 'notes' ? 'hidden' : ''}">
+          <div class="ann-filter-row">
+            ${['all', 'red', 'yellow', 'blue', 'green'].map((c) => `
+              <button type="button" class="small-btn ${ps.annFilter === c ? 'active-btn' : ''}" data-ann-filter="${c}">${c === 'all' ? 'All' : c[0].toUpperCase() + c.slice(1)}</button>
+            `).join('')}
+          </div>
+          <div class="reader-toc-list" id="pr-notes-list"></div>
+        </div>
+      </aside>
+      <div class="pdf-pages-stage" id="pr-stage"><div class="mini-card-sub" style="margin:auto">Loading PDF…</div></div>
     </div>
   `;
 
-  const step = ps.spread === 2 ? 2 : 1;
-  container.querySelector('#pr-prev').addEventListener('click', () => {
-    ps.page = Math.max(1, ps.page - step);
-    renderPDFReaderTab(container, tab, hooks);
-  });
-  container.querySelector('#pr-next').addEventListener('click', () => {
-    ps.page = ps.page + step;
-    renderPDFReaderTab(container, tab, hooks);
-  });
-  container.querySelector('#pr-page-num').addEventListener('change', (e) => {
-    ps.page = Math.max(1, parseInt(e.target.value, 10) || 1);
-    renderPDFReaderTab(container, tab, hooks);
-  });
+  const stage = container.querySelector('#pr-stage');
+
+  // ---- Native Chromium fallback viewer ----
+  if (ps.native) {
+    const zParam = ps.zoom === 'fit' ? 'view=Fit' : ps.zoom === 'width' ? 'view=FitH' : `zoom=${ps.zoom}`;
+    stage.innerHTML = `<iframe class="pdf-frame pdf-native-frame" src="${pdf.url}#toolbar=1&navpanes=0&page=${ps.page}&${zParam}" title="PDF (native viewer)"></iframe>`;
+  }
+
+  // ---- Toolbar wiring (re-render shell; PDF.js document is cached on the tab) ----
+  const rerender = () => renderPDFReaderTab(container, tab, hooks);
+  const goTo = (page) => {
+    ps.page = Math.min(Math.max(1, page), total());
+    ps.page = shown()[0];
+    rerender();
+  };
+  container.querySelector('#pr-first').addEventListener('click', () => goTo(1));
+  container.querySelector('#pr-last').addEventListener('click', () => goTo(total()));
+  container.querySelector('#pr-prev').addEventListener('click', () => goTo(pdfStep(ps, ps.page, total(), -1)));
+  container.querySelector('#pr-next').addEventListener('click', () => goTo(pdfStep(ps, ps.page, total(), 1)));
+  container.querySelector('#pr-page-num').addEventListener('change', (e) => goTo(parseInt(e.target.value, 10) || 1));
   container.querySelectorAll('[data-pdf-spread]').forEach((b) => {
     b.addEventListener('click', () => {
       ps.spread = Number(b.dataset.pdfSpread);
-      renderPDFReaderTab(container, tab, hooks);
+      ps.page = shown()[0];
+      rerender();
     });
   });
+  container.querySelector('#pr-cover-solo')?.addEventListener('click', () => {
+    ps.coverSolo = !ps.coverSolo;
+    ps.page = shown()[0];
+    rerender();
+  });
   container.querySelector('#pr-zoom').addEventListener('change', (e) => {
-    ps.zoom = e.target.value;
-    renderPDFReaderTab(container, tab, hooks);
+    const v = e.target.value;
+    ps.zoom = v === 'fit' || v === 'width' ? v : Number(v);
+    rerender();
   });
   container.querySelector('#pr-fs').addEventListener('click', () => {
     ps.fullscreen = !ps.fullscreen;
-    renderPDFReaderTab(container, tab, hooks);
+    rerender();
+  });
+  container.querySelector('#pr-native').addEventListener('click', () => {
+    ps.native = !ps.native;
+    rerender();
+  });
+  container.querySelector('#pr-toc-btn').addEventListener('click', () => {
+    ps.tocOpen = !ps.tocOpen;
+    rerender();
+  });
+  container.querySelector('#pr-dtab-toc').addEventListener('click', () => { ps.drawerTab = 'toc'; rerender(); });
+  container.querySelector('#pr-dtab-notes').addEventListener('click', () => { ps.drawerTab = 'notes'; rerender(); });
+  container.querySelectorAll('[data-ann-filter]').forEach((b) => {
+    b.addEventListener('click', () => { ps.annFilter = b.dataset.annFilter; rerender(); });
   });
   container.querySelector('#pr-add-lib')?.addEventListener('click', async () => {
     try {
@@ -1136,21 +1267,295 @@ export function renderPDFReaderTab(container, tab, hooks) {
       hooks.toast(`Could not add PDF: ${err}`);
     }
   });
+  container.querySelector('#pr-note-btn').addEventListener('click', async () => {
+    const text = window.prompt(`Note for page ${shown()[0]}:`, '');
+    if (text === null || !text.trim()) return;
+    try {
+      await api.addAnnotation({
+        projectPath: projectKey,
+        fileHref: `page:${shown()[0]}`,
+        selectedText: pageNoteSelectedText(shown()[0]),
+        note: text.trim(),
+        color: 'yellow',
+        resolved: false,
+      });
+      hooks.toast(`Saved note on page ${shown()[0]}`);
+      await refreshAnnotations();
+    } catch (err) {
+      hooks.toast(`Note save failed: ${err}`);
+    }
+  });
 
   tab._onKey = (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-      e.preventDefault();
-      ps.page += step;
-      renderPDFReaderTab(container, tab, hooks);
-    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-      e.preventDefault();
-      ps.page = Math.max(1, ps.page - step);
-      renderPDFReaderTab(container, tab, hooks);
-    } else if (e.key === 'Escape' && ps.fullscreen) {
-      ps.fullscreen = false;
-      renderPDFReaderTab(container, tab, hooks);
-    }
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goTo(pdfStep(ps, ps.page, total(), 1)); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goTo(pdfStep(ps, ps.page, total(), -1)); }
+    else if (e.key === 'Home') { e.preventDefault(); goTo(1); }
+    else if (e.key === 'End') { e.preventDefault(); goTo(total()); }
+    else if (e.key === 'Escape' && ps.fullscreen) { ps.fullscreen = false; rerender(); }
   };
+
+  // ---- Notes drawer ----
+  const pageOfAnn = (a) => {
+    const m = /^page:(\d+)$/.exec(a.fileHref || '');
+    return m ? Number(m[1]) : 0;
+  };
+
+  function renderNotesList() {
+    const cnt = container.querySelector('#pr-notes-count');
+    if (cnt) cnt.textContent = String(ps.annotations.length);
+    const listEl = container.querySelector('#pr-notes-list');
+    if (!listEl) return;
+    const filtered = (ps.annFilter === 'all' ? ps.annotations : ps.annotations.filter((a) => a.color === ps.annFilter))
+      .slice().sort((a, b) => pageOfAnn(a) - pageOfAnn(b) || a.id - b.id);
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="mini-card-sub" style="padding:8px">Select text on any page to look up definitions or add Red / Yellow / Blue / Green notes. Use “+ Note” for page-level notes. Everything is saved in SQLite.</div>';
+      return;
+    }
+    listEl.innerHTML = filtered.map((a) => `
+      <div class="ann-item" data-jump-ann="${a.id}">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+          <span class="pop-dot dot-${escapeHTML(a.color)}"></span>
+          <span class="mini-card-sub" style="flex:1">Page ${pageOfAnn(a) || '?'}${isPageNoteAnnotation(a) ? ' · page note' : ''}</span>
+          ${a.resolved ? '<span class="mini-card-sub">✓</span>' : ''}
+          <button type="button" class="icon-mini" data-edit-ann="${a.id}" title="Edit / resolve / delete">✎</button>
+        </div>
+        ${isPageNoteAnnotation(a) ? '' : `<div style="font-size:11.5px;font-style:italic;color:var(--fg-strong);margin-bottom:2px">“${escapeHTML(a.selectedText.slice(0, 75))}${a.selectedText.length > 75 ? '…' : ''}”</div>`}
+        ${a.note ? `<div class="mini-card-sub">${escapeHTML(a.note)}</div>` : ''}
+      </div>
+    `).join('');
+    listEl.querySelectorAll('[data-jump-ann]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-edit-ann]')) return;
+        const ann = ps.annotations.find((x) => x.id === Number(el.dataset.jumpAnn));
+        const pg = ann ? pageOfAnn(ann) : 0;
+        if (pg) goTo(pg);
+      });
+    });
+    listEl.querySelectorAll('[data-edit-ann]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const ann = ps.annotations.find((x) => x.id === Number(b.dataset.editAnn));
+        if (ann) showAnnotationDetailPopup(ann, e.clientX, e.clientY, () => refreshAnnotations());
+      });
+    });
+  }
+
+  async function refreshAnnotations() {
+    try {
+      ps.annotations = await api.listAnnotations(projectKey);
+    } catch (_) {
+      ps.annotations = [];
+    }
+    renderNotesList();
+    stage.querySelectorAll('.pdf-page-wrap').forEach((wrap) => decoratePage(wrap));
+  }
+
+  function decoratePage(wrap) {
+    const pg = Number(wrap.dataset.page);
+    const anns = ps.annotations.filter((a) => pageOfAnn(a) === pg);
+    applyHighlightsToRoot(wrap.querySelector('.pdf-text-layer'), anns, () => refreshAnnotations());
+    let chips = wrap.querySelector('.pdf-note-chips');
+    if (!chips) {
+      chips = document.createElement('div');
+      chips.className = 'pdf-note-chips';
+      wrap.appendChild(chips);
+    }
+    chips.innerHTML = '';
+    anns.filter(isPageNoteAnnotation).forEach((a) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `pdf-note-chip dot-${a.color}`;
+      chip.title = a.note || 'Page note';
+      chip.textContent = '📌';
+      chip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showAnnotationDetailPopup(a, e.clientX, e.clientY, () => refreshAnnotations());
+      });
+      chips.appendChild(chip);
+    });
+  }
+
+  // ---- Contents drawer ----
+  function renderOutline() {
+    const listEl = container.querySelector('#pr-toc-list');
+    if (!listEl) return;
+    if (ps.outline === null) return;
+    if (!ps.outline.length) {
+      listEl.innerHTML = `<div class="mini-card-sub" style="padding:8px;line-height:1.5">This PDF has no bookmarks. Use the page box above to jump to any of its ${ps.total} pages.</div>`;
+      return;
+    }
+    const fl = (ps.tocFilter || '').trim().toLowerCase();
+    const matches = (it) => !fl || it.title.toLowerCase().includes(fl) || it.children.some(matches);
+    const build = (items, prefix) => items.map((it, i) => {
+      if (!matches(it)) return '';
+      const key = `${prefix}-${i}`;
+      const kids = it.children.length > 0;
+      const collapsed = kids && !fl && ps.collapsedTOC.has(key);
+      const active = it.page && shown().includes(it.page);
+      return `
+        <div class="toc-tree-node">
+          <div class="toc-tree-row ${active ? 'active' : ''}">
+            ${kids ? `<button type="button" class="toc-caret" data-pr-toggle="${key}">${collapsed ? '▸' : '▾'}</button>` : '<span class="toc-leaf-dot">·</span>'}
+            <button type="button" class="reader-toc-item ${it.depth > 0 ? 'reader-toc-sub' : ''} ${active ? 'active' : ''}" data-pr-page="${it.page}" title="${escapeHTML(it.title)}">${escapeHTML(it.title)}</button>
+            <span class="pdf-toc-page">${it.page || ''}</span>
+          </div>
+          ${kids && !collapsed ? `<div class="toc-tree-children">${build(it.children, key)}</div>` : ''}
+        </div>`;
+    }).join('');
+    listEl.innerHTML = build(ps.outline, 'n') || '<div class="mini-card-sub" style="padding:8px">No matching bookmarks.</div>';
+    listEl.querySelectorAll('[data-pr-toggle]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const k = b.dataset.prToggle;
+        if (ps.collapsedTOC.has(k)) ps.collapsedTOC.delete(k); else ps.collapsedTOC.add(k);
+        renderOutline();
+      });
+    });
+    listEl.querySelectorAll('[data-pr-page]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const pg = Number(b.dataset.prPage);
+        if (pg) goTo(pg); else hooks.toast('This bookmark has no resolvable page destination');
+      });
+    });
+  }
+  container.querySelector('#pr-toc-filter')?.addEventListener('input', (e) => {
+    ps.tocFilter = e.target.value;
+    renderOutline();
+  });
+
+  renderNotesList();
+  if (ps.outline !== null) renderOutline();
+
+  if (ps.native) {
+    refreshAnnotations();
+    return;
+  }
+
+  // ---- PDF.js page rendering ----
+  const token = (tab._pdfRenderToken = (tab._pdfRenderToken || 0) + 1);
+  const stale = () => tab._pdfRenderToken !== token;
+
+  async function renderPages() {
+    let pdfjsDoc = tab._pdfjsDoc;
+    if (!pdfjsDoc) {
+      const lib = await loadPdfJs();
+      tab._pdfjsLib = lib;
+      pdfjsDoc = await lib.getDocument({ url: pdf.url }).promise;
+      tab._pdfjsDoc = pdfjsDoc;
+    }
+    if (stale()) return;
+    if (ps.total !== pdfjsDoc.numPages) {
+      ps.total = pdfjsDoc.numPages;
+      const badge = container.querySelector('#pr-total-badge');
+      if (badge) badge.textContent = `${ps.total} pages${sizeKB ? ` · ${sizeKB}` : ''}`;
+      const num = container.querySelector('#pr-page-num');
+      if (num) num.max = String(ps.total);
+      const of = container.querySelector('#pr-page-of');
+      if (of) of.textContent = `${ps.spread === 2 && shown().length === 2 ? `– ${shown()[1]} ` : ''}/ ${ps.total}`;
+      if (ps.page > ps.total) ps.page = ps.total;
+    }
+
+    if (ps.outline === null) {
+      resolvePdfOutline(pdfjsDoc).then((o) => { ps.outline = o; if (!stale()) renderOutline(); }).catch(() => { ps.outline = []; if (!stale()) renderOutline(); });
+    }
+
+    const pages = shown();
+    const loaded = await Promise.all(pages.map((n) => pdfjsDoc.getPage(n)));
+    if (stale()) return;
+    const base = loaded.map((p) => p.getViewport({ scale: 1 }));
+
+    const availW = Math.max(240, stage.clientWidth - 40);
+    const availH = Math.max(240, stage.clientHeight - 32);
+    const sumW = base.reduce((a, v) => a + v.width, 0);
+    const maxH = Math.max(...base.map((v) => v.height));
+    let scale;
+    if (ps.zoom === 'fit') scale = Math.min(availW / sumW, availH / maxH);
+    else if (ps.zoom === 'width') scale = availW / sumW;
+    else scale = (Number(ps.zoom) / 100) * (96 / 72);
+    scale = Math.max(0.2, Math.min(6, scale));
+
+    const surface = document.createElement('div');
+    surface.className = `pdf-book-surface ${pages.length === 2 ? 'is-spread' : ''}`;
+    const outputScale = window.devicePixelRatio || 1;
+
+    for (let i = 0; i < loaded.length; i++) {
+      const page = loaded[i];
+      const viewport = page.getViewport({ scale });
+      const wrap = document.createElement('div');
+      wrap.className = 'pdf-page-wrap';
+      wrap.dataset.page = String(pages[i]);
+      wrap.style.width = `${Math.floor(viewport.width)}px`;
+      wrap.style.height = `${Math.floor(viewport.height)}px`;
+      wrap.style.setProperty('--scale-factor', String(scale));
+      wrap.style.setProperty('--total-scale-factor', String(scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width * outputScale);
+      canvas.height = Math.floor(viewport.height * outputScale);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = `${Math.floor(viewport.height)}px`;
+      wrap.appendChild(canvas);
+
+      const textDiv = document.createElement('div');
+      textDiv.className = 'pdf-text-layer';
+      wrap.appendChild(textDiv);
+      surface.appendChild(wrap);
+
+      const ctx = canvas.getContext('2d');
+      const transform = outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null;
+      page.render({ canvasContext: ctx, viewport, transform }).promise
+        .then(() => {
+          if (stale()) return;
+          const lib = tab._pdfjsLib;
+          const tl = new lib.TextLayer({ textContentSource: page.streamTextContent(), container: textDiv, viewport });
+          return tl.render().then(() => { if (!stale()) decoratePage(wrap); });
+        })
+        .catch(() => {});
+    }
+
+    stage.innerHTML = '';
+    stage.appendChild(surface);
+    bindElementSelectionOverlay(surface, {
+      projectPath: projectKey,
+      getFileHref: (el) => {
+        const w = el.closest('.pdf-page-wrap');
+        return `page:${w ? w.dataset.page : shown()[0]}`;
+      },
+      onSaved: () => refreshAnnotations(),
+      toast: hooks.toast,
+    });
+  }
+
+  renderPages().catch((err) => {
+    if (stale()) return;
+    stage.innerHTML = `
+      <div class="mini-card" style="max-width:480px;margin:auto;padding:18px;text-align:center">
+        <strong>PDF.js could not render this file</strong>
+        <p class="mini-card-sub" style="margin:8px 0 12px">${escapeHTML(String(err && err.message ? err.message : err))}</p>
+        <button type="button" class="btn btn-primary" id="pr-fallback-native">Open in native viewer</button>
+      </div>`;
+    stage.querySelector('#pr-fallback-native')?.addEventListener('click', () => { ps.native = true; rerender(); });
+  });
+
+  refreshAnnotations();
+
+  // Re-fit when the stage is resized (window resize, drawer toggle, etc.)
+  if (typeof ResizeObserver !== 'undefined') {
+    if (tab._pdfResizeObserver) { try { tab._pdfResizeObserver.disconnect(); } catch (_) {} }
+    let lastW = 0;
+    let timer = null;
+    const ro = new ResizeObserver(() => {
+      const w = stage.clientWidth;
+      if (!lastW) { lastW = w; return; }
+      if (Math.abs(w - lastW) < 8 || (ps.zoom !== 'fit' && ps.zoom !== 'width')) return;
+      lastW = w;
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (!stale()) rerender(); }, 160);
+    });
+    ro.observe(stage);
+    tab._pdfResizeObserver = ro;
+  }
 }
 
 // =============================================================================
