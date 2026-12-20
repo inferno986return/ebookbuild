@@ -1,8 +1,34 @@
-# Wishlist.md for Ebookbuild Studio - the ultimate IDE / CRM for micropublishers that craft beautiful books
+# Wishlist.md for Ebookbuild Studio - the ultimate IDE / CRM for micropublishers that craft beautiful books for Windows, macOS and GNU/Linux
 
 **Ideally, all the work needed for an e-book can be carried out with Ebookbuild Studio!**
 
 All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Studio to replace ebookbuild as the definitive one-stop-shop for ebook production and micropublisher management:
+
+## Google Keep notes
+
+Syntax highlighting for .lyx and .latex, .tex - import alongisde the .rtf, .docx, .doc, .pdf, 
+
+EPUB Reader and PDF Collection search is really slow, and search by metadata categories with organisers. Deduplication which shows only 1 copy with the same filename and checksum. PDF rendering is also slow the dictionary should be available for PDFs at text and OCR level.
+
+Show MBs for over 1024 KBs, GBs for over 1024 MBs etc.
+
+Replace Arial with Roboto as the default sans-serif in XHTML Previewer and EPUB Reader.
+
+Scan is an ABBYY FineReader style experience (left vertical tab icon) with support for WIA/TWAIN/ICA/SANE/eSCL/WSD/UVC with similar func to Windows Scan and NAPS2 - Not Another Scanner with Acquire and Proof. TIFF supported, but JPG default with 300 DPI. Recreating the boxes, scanning and dictionary along with morphological 
+
+Plugins (also left vertical tab icon - puzzle piece) include drivers for Netumscan and Plustek OpticBook.
+
+The goal is to make the official Motley Press management software and help other micropublishers.
+
+The whole Crafting Beautiful Books with ebookbuild sample e-book which I've made notes on as the sample. Gemini can help with planning it.
+
+US and UK split, Esperanto, French, German,  Spanish, Italian, Koine Greek, Greek (both mono and polytonic) dictionaries with all the words from the Virginia Moroconi EPUBs added
+
+Guides on royalties, copyright, patents, royalties, literary agents, etc. Micropublishing 101 and I have so many Keep notes/GDocs/mayber a LaTeX file (or two) on this including "Content is like water"
+
+Jukebox built-in (musical note vertical tab) with Soma.fm and Spotify. We already have an audio player, so a local music folder too ~/music too.
+
+## Direct testing notes
 
 * EPUB Reader - larger more clear arrows for the nested contents, the nested headings can also be white text for clarity
 * EPUB Reader - 5x8 on fit is bugged and I can't see the top of the book as it's covered, I would check Fit for the other Device modes too
