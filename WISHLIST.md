@@ -6,9 +6,7 @@ All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Stu
 
 ## Google Keep notes
 
-Syntax highlighting for .lyx and .latex, .tex - import alongisde the .rtf, .docx, .doc, .pdf, 
-
-EPUB Reader and PDF Collection search is really slow, and search by metadata categories with organisers. Deduplication which shows only 1 copy with the same filename and checksum. PDF rendering is also slow the dictionary should be available for PDFs at text and OCR level.
+EPUB Reader and PDF Collection search is really slow, and search by metadata categories with organisers. Deduplication which shows only 1 copy with the same filename and checksum. PDF rendering is also slow the dictionary should be available for PDFs at text and OCR level. Page count is broken, but the plan is to try replacing with pdf.js
 
 Show MBs for over 1024 KBs, GBs for over 1024 MBs etc.
 
@@ -30,6 +28,10 @@ Jukebox built-in (musical note vertical tab) with Soma.fm and Spotify. We alread
 
 ## Direct testing notes
 
+* Curly vs straight quote marks being forced from the style guide along with ellipses character, and whether there is a space before it
+* pdftotext and Character Map for inserting Unicode characters built-in
+* The working folder doesn't refresh in real-time when the directory changes from elsewhere - also we should have buttons for create new file, rename, delete, copy, etc.
+* Syntax highlighting for .lyx and .latex, .tex - import alongisde the .rtf, .docx, .doc, .pdf, 
 * EPUB Reader - larger more clear arrows for the nested contents, the nested headings can also be white text for clarity
 * EPUB Reader - 5x8 on fit is bugged and I can't see the top of the book as it's covered, I would check Fit for the other Device modes too
 * EPUB Reader and PDF Collection dictionary needs more words. As a start, how about scanning the words used in my Virginia Moriconi EPUB collection?
