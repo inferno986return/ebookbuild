@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -103,33 +104,46 @@ type DictionaryEntry struct {
 
 // LibraryBook represents an EPUB or PDF cataloged in Ebookbuild Studio's built-in Library.
 type LibraryBook struct {
-	ID              int64  `json:"id"`
-	MediaType       string `json:"mediaType"` // "epub" or "pdf"
-	FilePath        string `json:"filePath"`
-	FileName        string `json:"fileName"`
-	Title           string `json:"title"`
-	Author          string `json:"author"`
-	Publisher       string `json:"publisher"`
-	ISBN            string `json:"isbn"`
-	Language        string `json:"language"`
-	Subject         string `json:"subject"`
-	EpubVersion     string `json:"epubVersion"`
-	Description     string `json:"description"`
-	Shelf           string `json:"shelf"` // Studio Builds, Proofs / ARCs, Published, Reference
-	CoverDataURL    string `json:"coverDataUrl"`
-	FileSize        int64  `json:"fileSize"`
-	ChapterCount    int    `json:"chapterCount"`
-	PageCount       int    `json:"pageCount"`
-	CompiledAt      string `json:"compiledAt"`
-	MD5             string `json:"md5"`
-	SHA256          string `json:"sha256"`
-	SHA512          string `json:"sha512"`
-	ErrorsCount     int    `json:"errorsCount"`
-	WarningsCount   int    `json:"warningsCount"`
-	DiagnosticsJSON string `json:"diagnosticsJson"`
-	ValidatedAt     string `json:"validatedAt"`
-	AddedAt         string `json:"addedAt"`
-	LastReadAt      string `json:"lastReadAt"`
+	ID              int64    `json:"id"`
+	MediaType       string   `json:"mediaType"` // "epub" or "pdf"
+	FilePath        string   `json:"filePath"`
+	FileName        string   `json:"fileName"`
+	ParentFolder    string   `json:"parentFolder"`
+	Title           string   `json:"title"`
+	Author          string   `json:"author"`
+	Publisher       string   `json:"publisher"`
+	ISBN            string   `json:"isbn"`
+	Language        string   `json:"language"`
+	Subject         string   `json:"subject"`
+	EpubVersion     string   `json:"epubVersion"`
+	Description     string   `json:"description"`
+	Shelf           string   `json:"shelf"` // Studio Builds, Proofs / ARCs, Published, Reference
+	CoverDataURL    string   `json:"coverDataUrl,omitempty"`
+	HasCover        bool     `json:"hasCover"`
+	CoverURL        string   `json:"coverUrl,omitempty"`
+	FileSize        int64    `json:"fileSize"`
+	ChapterCount    int      `json:"chapterCount"`
+	PageCount       int      `json:"pageCount"`
+	CompiledAt      string   `json:"compiledAt"`
+	MD5             string   `json:"md5"`
+	SHA256          string   `json:"sha256"`
+	SHA512          string   `json:"sha512"`
+	ErrorsCount     int      `json:"errorsCount"`
+	WarningsCount   int      `json:"warningsCount"`
+	DiagnosticsJSON string   `json:"diagnosticsJson"`
+	ValidatedAt     string   `json:"validatedAt"`
+	AddedAt         string   `json:"addedAt"`
+	LastReadAt      string   `json:"lastReadAt"`
+	DuplicateCount  int      `json:"duplicateCount"`
+	DuplicatePaths  []string `json:"duplicatePaths,omitempty"`
+}
+
+// LibrarySummary provides fast aggregate counts and distinct parent folders without loading rows or covers.
+type LibrarySummary struct {
+	EPUBCount   int      `json:"epubCount"`
+	PDFCount    int      `json:"pdfCount"`
+	EPUBFolders []string `json:"epubFolders"`
+	PDFFolders  []string `json:"pdfFolders"`
 }
 
 // DefaultDBPath returns the standard user-config location for Ebookbuild Studio's SQLite DB.
@@ -327,6 +341,15 @@ CREATE TABLE IF NOT EXISTS library_books (
 		_, _ = s.db.Exec(alter)
 	}
 
+	// Indexes for fast filtering, sorting, and deduplication across large libraries
+	for _, idx := range []string{
+		`CREATE INDEX IF NOT EXISTS idx_lib_media_shelf ON library_books(media_type, shelf)`,
+		`CREATE INDEX IF NOT EXISTS idx_lib_sha256 ON library_books(sha256)`,
+		`CREATE INDEX IF NOT EXISTS idx_lib_title ON library_books(title)`,
+	} {
+		_, _ = s.db.Exec(idx)
+	}
+
 	// Seed default settings and serif fonts mentioned in WISHLIST.md if fresh DB.
 	now := time.Now().UTC().Format(time.RFC3339)
 	defaults := map[string]string{
@@ -335,11 +358,12 @@ CREATE TABLE IF NOT EXISTS library_books (
 		"toolbarMode":       "toolbar",
 		"projectSort":       "recent",
 		"lastOpenedProject": "",
-		"editorFontFamily":  "Cascadia Code",
+		"editorFontFamily":  "Cascadia Mono",
 		"editorFontSize":    "13.5",
 		"editorFontWeight":  "400",
 		"editorLineHeight":  "1.55",
 		"editorLigatures":   "on",
+		"editorWordWrap":    "off",
 		"previewFontFamily": "serif",
 		"previewSerifFont":  "Source Serif 4",
 		"defaultFormFactor": "paperback",
@@ -853,22 +877,120 @@ func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
 	return s.GetLibraryBookByPath(b.FilePath)
 }
 
+func populateLibraryDerived(b *LibraryBook) {
+	b.ParentFolder = filepath.Dir(b.FilePath)
+	if b.HasCover {
+		b.CoverURL = fmt.Sprintf("/library-cover/%d", b.ID)
+	}
+	if b.DuplicateCount <= 0 {
+		b.DuplicateCount = 1
+	}
+}
+
 func (s *Store) GetLibraryBookByPath(filePath string) (LibraryBook, error) {
 	var b LibraryBook
+	var hasCoverInt int
 	err := s.db.QueryRow(`
 		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
-		       description, shelf, cover_data_url, file_size, chapter_count, page_count, compiled_at,
+		       description, shelf, CASE WHEN cover_data_url != '' THEN 1 ELSE 0 END, file_size, chapter_count, page_count, compiled_at,
 		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
 		FROM library_books WHERE file_path = ?
 	`, filePath).Scan(
 		&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.EpubVersion,
-		&b.Description, &b.Shelf, &b.CoverDataURL, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
+		&b.Description, &b.Shelf, &hasCoverInt, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
 		&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
 	)
+	if err == nil {
+		b.HasCover = hasCoverInt != 0
+		populateLibraryDerived(&b)
+	}
 	return b, err
 }
 
-func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]LibraryBook, error) {
+func (s *Store) GetLibraryBookByID(id int64) (LibraryBook, error) {
+	var b LibraryBook
+	var hasCoverInt int
+	err := s.db.QueryRow(`
+		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
+		       description, shelf, CASE WHEN cover_data_url != '' THEN 1 ELSE 0 END, file_size, chapter_count, page_count, compiled_at,
+		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
+		FROM library_books WHERE id = ?
+	`, id).Scan(
+		&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.EpubVersion,
+		&b.Description, &b.Shelf, &hasCoverInt, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
+		&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
+	)
+	if err == nil {
+		b.HasCover = hasCoverInt != 0
+		populateLibraryDerived(&b)
+	}
+	return b, err
+}
+
+// GetLibraryBookCover returns the stored data URL cover image for a single library book.
+func (s *Store) GetLibraryBookCover(id int64) (string, error) {
+	var dataURL string
+	err := s.db.QueryRow(`SELECT cover_data_url FROM library_books WHERE id = ?`, id).Scan(&dataURL)
+	return dataURL, err
+}
+
+// UpdateLibraryBookCover persists a generated cover thumbnail (e.g. rendered PDF page 1) for a book.
+func (s *Store) UpdateLibraryBookCover(id int64, coverDataURL string) error {
+	_, err := s.db.Exec(`UPDATE library_books SET cover_data_url = ? WHERE id = ?`, coverDataURL, id)
+	return err
+}
+
+// GetLibrarySummary returns fast counts and sorted distinct parent folders for EPUBs and PDFs.
+func (s *Store) GetLibrarySummary() (LibrarySummary, error) {
+	sum := LibrarySummary{
+		EPUBFolders: []string{},
+		PDFFolders:  []string{},
+	}
+	rows, err := s.db.Query(`SELECT media_type, file_path FROM library_books`)
+	if err != nil {
+		return sum, err
+	}
+	defer rows.Close()
+
+	epubDirs := make(map[string]struct{})
+	pdfDirs := make(map[string]struct{})
+	for rows.Next() {
+		var mt, fp string
+		if err := rows.Scan(&mt, &fp); err != nil {
+			return sum, err
+		}
+		dir := filepath.Dir(fp)
+		if mt == "pdf" {
+			sum.PDFCount++
+			if dir != "" && dir != "." {
+				pdfDirs[dir] = struct{}{}
+			}
+		} else {
+			sum.EPUBCount++
+			if dir != "" && dir != "." {
+				epubDirs[dir] = struct{}{}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return sum, err
+	}
+	for d := range epubDirs {
+		sum.EPUBFolders = append(sum.EPUBFolders, d)
+	}
+	for d := range pdfDirs {
+		sum.PDFFolders = append(sum.PDFFolders, d)
+	}
+	sort.Slice(sum.EPUBFolders, func(i, j int) bool {
+		return strings.ToLower(sum.EPUBFolders[i]) < strings.ToLower(sum.EPUBFolders[j])
+	})
+	sort.Slice(sum.PDFFolders, func(i, j int) bool {
+		return strings.ToLower(sum.PDFFolders[i]) < strings.ToLower(sum.PDFFolders[j])
+	})
+	return sum, nil
+}
+
+func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, folder, searchField, query string, dedupe bool) ([]LibraryBook, error) {
 	orderClause := "added_at DESC, id DESC"
 	switch sortBy {
 	case "title_asc":
@@ -883,6 +1005,8 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]Libr
 		orderClause = "CASE WHEN TRIM(language) = '' THEN 1 ELSE 0 END, LOWER(language) ASC, LOWER(title) ASC"
 	case "subject_asc":
 		orderClause = "CASE WHEN TRIM(subject) = '' THEN 1 ELSE 0 END, LOWER(subject) ASC, LOWER(title) ASC"
+	case "folder_asc":
+		orderClause = "LOWER(file_path) ASC, LOWER(title) ASC"
 	case "compiled_desc":
 		orderClause = "compiled_at DESC, id DESC"
 	case "size_desc":
@@ -893,8 +1017,8 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]Libr
 		orderClause = "errors_count DESC, warnings_count DESC, LOWER(title) ASC"
 	}
 
-	whereParts := make([]string, 0, 3)
-	args := make([]any, 0, 11)
+	whereParts := make([]string, 0, 4)
+	args := make([]any, 0, 12)
 	if mediaType == "epub" || mediaType == "pdf" {
 		whereParts = append(whereParts, "media_type = ?")
 		args = append(args, mediaType)
@@ -903,10 +1027,35 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]Libr
 		whereParts = append(whereParts, "shelf = ?")
 		args = append(args, shelf)
 	}
-	if query != "" {
-		q := "%" + query + "%"
-		whereParts = append(whereParts, `(LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(publisher) LIKE LOWER(?) OR LOWER(subject) LIKE LOWER(?) OR LOWER(language) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(file_name) LIKE LOWER(?) OR LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?))`)
-		args = append(args, q, q, q, q, q, q, q, q, q)
+	trimmedQuery := strings.TrimSpace(query)
+	if trimmedQuery != "" {
+		q := "%" + trimmedQuery + "%"
+		switch searchField {
+		case "title":
+			whereParts = append(whereParts, `LOWER(title) LIKE LOWER(?)`)
+			args = append(args, q)
+		case "author":
+			whereParts = append(whereParts, `LOWER(author) LIKE LOWER(?)`)
+			args = append(args, q)
+		case "publisher":
+			whereParts = append(whereParts, `LOWER(publisher) LIKE LOWER(?)`)
+			args = append(args, q)
+		case "subject":
+			whereParts = append(whereParts, `LOWER(subject) LIKE LOWER(?)`)
+			args = append(args, q)
+		case "language":
+			whereParts = append(whereParts, `LOWER(language) LIKE LOWER(?)`)
+			args = append(args, q)
+		case "folder":
+			whereParts = append(whereParts, `(LOWER(file_path) LIKE LOWER(?) OR LOWER(file_name) LIKE LOWER(?))`)
+			args = append(args, q, q)
+		case "checksum":
+			whereParts = append(whereParts, `(LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?) OR LOWER(sha512) LIKE LOWER(?))`)
+			args = append(args, q, q, q)
+		default:
+			whereParts = append(whereParts, `(LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(publisher) LIKE LOWER(?) OR LOWER(subject) LIKE LOWER(?) OR LOWER(language) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(file_name) LIKE LOWER(?) OR LOWER(file_path) LIKE LOWER(?) OR LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?))`)
+			args = append(args, q, q, q, q, q, q, q, q, q, q)
+		}
 	}
 	whereSQL := ""
 	if len(whereParts) > 0 {
@@ -915,7 +1064,7 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]Libr
 
 	rows, err := s.db.Query(`
 		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
-		       description, shelf, cover_data_url, file_size, chapter_count, page_count, compiled_at,
+		       description, shelf, CASE WHEN cover_data_url != '' THEN 1 ELSE 0 END, file_size, chapter_count, page_count, compiled_at,
 		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
 		FROM library_books`+whereSQL+` ORDER BY `+orderClause, args...)
 	if err != nil {
@@ -923,16 +1072,50 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]Libr
 	}
 	defer rows.Close()
 
+	wantFolder := strings.TrimSpace(folder)
+	if wantFolder == "All Folders" {
+		wantFolder = ""
+	}
+
 	out := make([]LibraryBook, 0)
+	dedupeIndex := make(map[string]int)
+
 	for rows.Next() {
 		var b LibraryBook
+		var hasCoverInt int
 		if err := rows.Scan(
 			&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.EpubVersion,
-			&b.Description, &b.Shelf, &b.CoverDataURL, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
+			&b.Description, &b.Shelf, &hasCoverInt, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
 			&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
 		); err != nil {
 			return nil, err
 		}
+		b.HasCover = hasCoverInt != 0
+		populateLibraryDerived(&b)
+
+		if wantFolder != "" && !strings.EqualFold(b.ParentFolder, wantFolder) {
+			continue
+		}
+
+		if dedupe {
+			key := ""
+			if b.SHA256 != "" {
+				key = "sha256:" + strings.ToLower(b.SHA256)
+			} else {
+				key = fmt.Sprintf("name:%s|%d", strings.ToLower(b.FileName), b.FileSize)
+			}
+			if idx, exists := dedupeIndex[key]; exists {
+				out[idx].DuplicateCount++
+				out[idx].DuplicatePaths = append(out[idx].DuplicatePaths, b.FilePath)
+				if !out[idx].HasCover && b.HasCover {
+					out[idx].HasCover = true
+					out[idx].CoverURL = b.CoverURL
+				}
+				continue
+			}
+			dedupeIndex[key] = len(out)
+		}
+
 		out = append(out, b)
 	}
 	return out, rows.Err()

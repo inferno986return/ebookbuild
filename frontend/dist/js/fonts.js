@@ -8,6 +8,7 @@ export const BUNDLED_FONT_NAMES = new Set([
   'vollkorn',
   'merriweather',
   'cascadia mono',
+  'roboto',
 ]);
 
 export function bundledFontFaceCSS(origin = '') {
@@ -83,6 +84,20 @@ export function bundledFontFaceCSS(origin = '') {
   font-style: italic;
   font-display: swap;
 }
+@font-face {
+  font-family: "Roboto";
+  src: url("${base}/fonts/Roboto-Roman.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("${base}/fonts/Roboto-Italic.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
 `;
 }
 
@@ -101,7 +116,7 @@ export const READER_FONT_STACKS = {
   'mono-cascadia': '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
   'mono-courier': '"Courier New", Courier, monospace',
   'mono-monaco': 'Monaco, "Cascadia Mono", Consolas, monospace',
-  'sans': '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif',
+  'sans': '"Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif',
   'math': '"Cambria Math", "STIX Two Math", Georgia, serif',
 };
 
@@ -139,7 +154,7 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
       items: [
         ['serif-source', 'Source Serif 4'],
         ['serif-garamontio', 'Garamontio'],
-        ['sans', 'Sans-Serif'],
+        ['sans', 'Sans-Serif (Roboto)'],
         ['math', 'Math / Cambria'],
       ],
     },

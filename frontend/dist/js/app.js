@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { escapeHTML, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, detectLanguageLabel } from './editor.js';
 import { createMenuModel, initMenuBar, renderCommandBar } from './chrome.js';
 import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab, renderSQLiteViewerTab, renderLibraryTab } from './studio-tabs.js';
+import { renderFontPreviewTab, renderImagePreviewTab } from './media-tabs.js';
 import { BUNDLED_FONT_NAMES, bundledFontFaceCSS, READER_FONT_STACKS, DEVICE_PRESETS, rewriteSerifFallback } from './fonts.js';
 import { getFileIconHTML } from './file-icons.js';
 import {
@@ -15,24 +16,29 @@ import {
 const DARK_THEMES = new Set(['motley-dark', 'dracula', 'solarized-dark']);
 
 const EDITOR_FONT_PRESETS = [
-  'Cascadia Mono',
-  'Literata',
-  'Sorts Mill Goudy',
-  'Vollkorn',
-  'Merriweather',
-  'Cascadia Code',
-  'Consolas',
-  'Courier New',
-  'Monaco',
-  'Times New Roman',
-  'Georgia',
-  'Iowan Old Style',
-  'JetBrains Mono',
-  'Fira Code',
-  'Source Serif 4',
-  'Garamontio',
-  'Segoe UI',
+  { name: 'Cascadia Mono', note: 'Bundled in Studio (SIL OFL) · Default' },
+  { name: 'Cascadia Code', note: 'Microsoft · Programming Ligatures' },
+  { name: 'Geist Mono', note: 'Vercel · Clean Geometric Mono' },
+  { name: 'Google Sans Code', note: 'Google · High-Legibility Mono' },
+  { name: 'Inconsolata', note: 'Raph Levien · Humanist Mono' },
+  { name: 'Reddit Mono', note: 'Reddit · Crisp UI & Code Mono' },
+  { name: 'Source Code Pro', note: 'Adobe · Classic Monospace' },
+  { name: 'Ubuntu Mono', note: 'Canonical · Compact Mono' },
+  { name: 'Atkinson Hyperlegible Mono', note: 'Braille Institute · Maximum Legibility' },
+  { name: 'Space Mono', note: 'Colophon · Editorial Geometric Mono' },
+  { name: 'JetBrains Mono', note: 'JetBrains · Tall x-Height Mono' },
+  { name: 'Consolas', note: 'Windows Built-In' },
+  { name: 'Courier New', note: 'Cross-Platform Classic' },
+  { name: 'Monaco', note: 'macOS Classic' },
 ];
+
+function formatFileSize(bytes) {
+  if (!bytes) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
 
 const WEIGHT_LABELS = {
   100: '100 — Thin',
@@ -85,6 +91,7 @@ const state = {
   previewFullscreen: false,
   panelVisible: true,
   activePanelTab: 'output',
+  wordWrap: false,
   previewTimer: null,
 };
 
@@ -108,6 +115,8 @@ async function init() {
     document.documentElement.setAttribute('data-theme', initialTheme);
     api.setNativeWindowTheme(DARK_THEMES.has(initialTheme)).catch(() => {});
     applyEditorTypographyFromSettings();
+    applyWordWrap(state.settings.editorWordWrap === 'on', false);
+    bindWorkspaceWatcher();
     if (state.settings.toolbarMode && ['toolbar', 'ribbon', 'none'].includes(state.settings.toolbarMode)) {
       state.toolbarMode = state.settings.toolbarMode;
     }
@@ -143,6 +152,66 @@ async function init() {
   renderProblems();
   renderChecksums();
   updateStatusBar();
+}
+
+// --- Real-Time Workspace Watcher & Word Wrap ---
+function bindWorkspaceWatcher() {
+  if (window.runtime && typeof window.runtime.EventsOn === 'function') {
+    let watchTimer = null;
+    window.runtime.EventsOn('workspace:changed', () => {
+      if (!state.project) return;
+      clearTimeout(watchTimer);
+      watchTimer = setTimeout(() => {
+        refreshWorkspaceInBackground();
+      }, 250);
+    });
+  }
+}
+
+async function refreshWorkspaceInBackground() {
+  if (!state.project) return;
+  try {
+    const ps = await api.refreshProject();
+    if (!ps) return;
+    state.project.tree = ps.tree;
+    state.project.stats = ps.stats;
+    state.project.metadata = ps.metadata;
+    state.project.hasMetadata = ps.hasMetadata;
+    state.diagnostics = ps.diagnostics || [];
+
+    // Silently refresh open clean (non-dirty) text tabs whose content changed on disk
+    let activeChanged = false;
+    for (const tab of state.openTabs) {
+      if (!tab.dirty && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
+        try {
+          const fc = await api.readFile(tab.path);
+          if (fc && fc.content !== tab.savedContent) {
+            tab.content = fc.content || '';
+            tab.savedContent = tab.content;
+            tab.wordCount = fc.wordCount || 0;
+            if (tab.path === state.activeTabPath) activeChanged = true;
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (activeChanged) renderActiveEditor();
+    if (state.activeView === 'explorer' || state.activeView === 'spine') renderSidebar();
+    renderProblems();
+    updateStatusBar();
+  } catch (_) {}
+}
+
+function applyWordWrap(enabled, persist = true) {
+  state.wordWrap = Boolean(enabled);
+  state.settings.editorWordWrap = state.wordWrap ? 'on' : 'off';
+  const wrapEl = $('code-editor-wrap');
+  if (wrapEl) wrapEl.classList.toggle('word-wrap', state.wordWrap);
+  const statusWrap = $('status-wrap');
+  if (statusWrap) statusWrap.textContent = state.wordWrap ? 'Wrap: On' : 'Wrap: Off';
+  if (persist) {
+    api.setSetting('editorWordWrap', state.wordWrap ? 'on' : 'off').catch(() => {});
+  }
 }
 
 // --- Logging & Toasts ---
@@ -220,6 +289,12 @@ async function openFile(relPath, jumpLine = 0) {
   }
   if (lower.endsWith('.pdf')) {
     return openPDFInReaderTab(relPath);
+  }
+  if (lower.endsWith('.ttf') || lower.endsWith('.otf') || lower.endsWith('.woff') || lower.endsWith('.woff2')) {
+    return openFontPreviewTab(relPath);
+  }
+  if (['.png', '.apng', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bmp', '.ico'].some((e) => lower.endsWith(e))) {
+    return openImagePreviewTab(relPath);
   }
   if (lower.endsWith('.db') || lower.endsWith('.sqlite') || lower.endsWith('.sqlite3') || lower.endsWith('.db3')) {
     // Verify genuine SQLite 3 magic header before assuming .db is SQLite (per GNOME Recipes lesson!)
@@ -402,6 +477,89 @@ function openMarkdownReaderTab(sourceTab = getActiveTab()) {
   updateStatusBar();
 }
 
+function openFontPreviewTab(pathOrRel, existingInfo = null) {
+  const openWithInfo = (info) => {
+    const tabKey = `font::${info.filePath}`;
+    const existing = state.openTabs.find((t) => t.path === tabKey);
+    if (existing) {
+      existing.fontInfo = info;
+    } else {
+      const ext = info.fileName.includes('.') ? '.' + info.fileName.split('.').pop().toLowerCase() : '.ttf';
+      state.openTabs.push({
+        kind: 'font-preview',
+        path: tabKey,
+        name: info.fileName,
+        ext,
+        dirty: false,
+        fontInfo: info,
+      });
+    }
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+    appendLog(`Opened Font Previewer: "${info.family || info.fileName}" (${info.format})`, 'ok');
+  };
+  if (existingInfo) {
+    openWithInfo(existingInfo);
+    return Promise.resolve();
+  }
+  return api.inspectFontFile(pathOrRel)
+    .then((info) => { if (info) openWithInfo(info); })
+    .catch((err) => toast(`Cannot open font: ${err}`));
+}
+
+async function openFontFileDialog() {
+  try {
+    const info = await api.openFontFileDialog();
+    if (info) openFontPreviewTab(info.filePath, info);
+  } catch (err) {
+    toast(`Cannot open font: ${err}`);
+  }
+}
+
+function openImagePreviewTab(pathOrRel, existingInfo = null) {
+  const openWithInfo = (info) => {
+    const tabKey = `image::${info.filePath}`;
+    const existing = state.openTabs.find((t) => t.path === tabKey);
+    if (existing) {
+      existing.imageInfo = info;
+    } else {
+      const ext = info.fileName.includes('.') ? '.' + info.fileName.split('.').pop().toLowerCase() : '.png';
+      state.openTabs.push({
+        kind: 'image-preview',
+        path: tabKey,
+        srcPath: pathOrRel || info.fileName,
+        name: info.fileName,
+        ext,
+        dirty: false,
+        imageInfo: info,
+      });
+    }
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+    appendLog(`Opened Image Previewer: "${info.fileName}" (${info.format} ${info.width}×${info.height})`, 'ok');
+  };
+  if (existingInfo) {
+    openWithInfo(existingInfo);
+    return Promise.resolve();
+  }
+  return api.inspectImageFile(pathOrRel)
+    .then((info) => { if (info) openWithInfo(info); })
+    .catch((err) => toast(`Cannot open image: ${err}`));
+}
+
+async function openImageFileDialog() {
+  try {
+    const info = await api.openImageFileDialog();
+    if (info) openImagePreviewTab(info.filePath, info);
+  } catch (err) {
+    toast(`Cannot open image: ${err}`);
+  }
+}
+
 function openLibraryTab(collection = null, shelf = null) {
   const tabKey = 'studio::library';
   let existing = state.openTabs.find((t) => t.path === tabKey);
@@ -423,13 +581,19 @@ function openLibraryTab(collection = null, shelf = null) {
         viewMode: 'grid',
         sortBy: 'added_desc',
         shelf: shelf || (collection === 'pdf' ? 'All PDFs' : 'All Books'),
+        folder: 'All Folders',
+        searchField: 'all',
         query: '',
+        dedupe: true,
         renderDescHTML: true,
         books: [],
         epubCount: 0,
         pdfCount: 0,
+        epubFolders: [],
+        pdfFolders: [],
         selectedId: null,
         loaded: false,
+        coverGenEpoch: 0,
       };
     } else {
       if (collection) existing.libState.collection = collection;
@@ -977,7 +1141,7 @@ function renderActiveEditor(jumpLine = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
@@ -987,15 +1151,21 @@ function renderActiveEditor(jumpLine = 0) {
       ? `EPUB Reader › ${tab.epubBook?.filePath || tab.name}`
       : tab.kind === 'pdf-reader'
         ? `PDF Reader › ${tab.pdfDoc?.filePath || tab.name}`
-        : tab.kind === 'library'
-          ? `Studio › Library › ${tab.libState?.collection === 'pdf' ? 'PDF Collection' : 'EPUB Library'}`
-          : tab.kind === 'sqlite'
-            ? `SQLite 3 Explorer (Read-Only) › ${tab.dbInfo?.filePath || tab.name}`
-            : tab.kind === 'md-reader'
-              ? `Markdown Reader (Sans-Serif) › ${tab.sourcePath || tab.name}`
-              : tab.kind === 'css-ref'
-                ? 'Studio › CSS Reference (W3C EPUB 3.3 & Mozilla MDN)'
-                : 'Studio › Go RE2 Regex Lab & Reference';
+        : tab.kind === 'font-preview'
+          ? `Font Previewer › ${tab.fontInfo?.filePath || tab.name}`
+          : tab.kind === 'font-studio'
+            ? 'Studio › Editor Font Studio (Monospace)'
+            : tab.kind === 'image-preview'
+              ? `Image Previewer › ${tab.imageInfo?.filePath || tab.name}`
+              : tab.kind === 'library'
+                ? `Studio › Library › ${tab.libState?.collection === 'pdf' ? 'PDF Collection' : 'EPUB Library'}`
+                : tab.kind === 'sqlite'
+                  ? `SQLite 3 Explorer (Read-Only) › ${tab.dbInfo?.filePath || tab.name}`
+                  : tab.kind === 'md-reader'
+                    ? `Markdown Reader (Sans-Serif) › ${tab.sourcePath || tab.name}`
+                    : tab.kind === 'css-ref'
+                      ? 'Studio › CSS Reference (W3C EPUB 3.3 & Mozilla MDN)'
+                      : 'Studio › Go RE2 Regex Lab & Reference';
 
     const hooks = {
       toast,
@@ -1046,6 +1216,9 @@ function renderActiveEditor(jumpLine = 0) {
 
     if (tab.kind === 'epub-reader') renderEPUBReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'pdf-reader') renderPDFReaderTab(specialView, tab, hooks);
+    else if (tab.kind === 'font-preview') renderFontPreviewTab(specialView, tab, hooks);
+    else if (tab.kind === 'font-studio') renderFontStudioTab(specialView, tab);
+    else if (tab.kind === 'image-preview') renderImagePreviewTab(specialView, tab, hooks);
     else if (tab.kind === 'library') renderLibraryTab(specialView, tab, hooks);
     else if (tab.kind === 'sqlite') renderSQLiteViewerTab(specialView, tab, hooks);
     else if (tab.kind === 'md-reader') renderMarkdownReaderTab(specialView, tab, hooks);
@@ -1061,7 +1234,7 @@ function renderActiveEditor(jumpLine = 0) {
     codeWrap.classList.add('hidden');
     binView.classList.remove('hidden');
     togglePreviewPane(false);
-    const sizeKB = tab.sizeBytes ? `${(tab.sizeBytes / 1024).toFixed(1)} KB` : '';
+    const sizeKB = tab.sizeBytes ? formatFileSize(tab.sizeBytes) : '';
 
     if (tab.mediaKind === 'audio' && tab.mediaUrl) {
       const snippet = `<audio controls="controls" src="${escapeHTML(tab.path.replace(/^OEBPS\//, ''))}">\n  <p>Audio fallback text.</p>\n</audio>`;
@@ -1489,6 +1662,7 @@ function renderWelcome() {
           <h3>Start</h3>
           <div class="welcome-action-list">
             <button class="welcome-btn" id="welcome-new"><span>New Book Project…</span><small>5×8" Starter</small></button>
+            <button class="welcome-btn" id="welcome-open-file"><span>Open Any File…</span><small>Ctrl+Shift+O</small></button>
             <button class="welcome-btn" id="welcome-open"><span>Open Project Folder…</span><small>metadata.json</small></button>
             ${sampleBtn}
             <button class="welcome-btn" id="welcome-reader"><span>Open EPUB / PDF in Reader…</span><small>1/2-Page + Full</small></button>
@@ -1509,6 +1683,7 @@ function renderWelcome() {
   `;
 
   $('welcome-new')?.addEventListener('click', showNewProjectModal);
+  $('welcome-open-file')?.addEventListener('click', handleOpenAnyFileDialog);
   $('welcome-open')?.addEventListener('click', handleOpenProjectDialog);
   $('welcome-sample')?.addEventListener('click', handleOpenSample);
   $('welcome-reader')?.addEventListener('click', openBookReaderDialog);
@@ -1683,10 +1858,12 @@ function renderExplorerView(actions, body) {
   }
 
   actions.innerHTML = `
-    <button class="icon-mini" id="act-new-file" title="New Chapter / File">+File</button>
+    <button class="icon-mini" id="act-new-file" title="New File">+File</button>
+    <button class="icon-mini" id="act-new-folder" title="New Folder">+Dir</button>
     <button class="icon-mini" id="act-refresh" title="Refresh Tree">↻</button>
   `;
-  $('act-new-file').addEventListener('click', showNewFileModal);
+  $('act-new-file').addEventListener('click', () => showNewFileModal('xhtml'));
+  $('act-new-folder').addEventListener('click', showNewFolderModal);
   $('act-refresh').addEventListener('click', async () => {
     const ps = await api.refreshProject();
     state.project.tree = ps.tree;
@@ -1708,14 +1885,61 @@ function renderExplorerView(actions, body) {
         ${getFileIconHTML(n.ext, n.isDir, expanded)}
         <span class="tree-name" title="${escapeHTML(n.path)}">${escapeHTML(n.name)}</span>
         ${n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : ''}
+        <span class="tree-row-actions">
+          <button type="button" class="tree-act-btn" data-tree-rename="${escapeHTML(n.path)}" title="Rename">✎</button>
+          <button type="button" class="tree-act-btn" data-tree-copy="${escapeHTML(n.path)}" title="Duplicate / Copy">⧉</button>
+          <button type="button" class="tree-act-btn danger" data-tree-delete="${escapeHTML(n.path)}" title="Delete">✕</button>
+        </span>
       `;
-      row.addEventListener('click', () => {
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('.tree-row-actions')) return;
         if (n.isDir) {
           if (state.expandedDirs.has(n.path)) state.expandedDirs.delete(n.path);
           else state.expandedDirs.add(n.path);
           renderSidebar();
         } else {
           openFile(n.path);
+        }
+      });
+      row.querySelector('[data-tree-rename]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showRenamePathModal(n.path, n.isDir);
+      });
+      row.querySelector('[data-tree-copy]')?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try {
+          const created = await api.copyPath(n.path, '');
+          const ps = await api.refreshProject();
+          state.project.tree = ps.tree;
+          state.project.stats = ps.stats;
+          renderSidebar();
+          updateStatusBar();
+          toast(`Copied to ${created}`);
+        } catch (err) {
+          toast(`Copy failed: ${err}`);
+        }
+      });
+      row.querySelector('[data-tree-delete]')?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const ok = window.confirm(`Delete ${n.isDir ? 'folder' : 'file'} "${n.path}" from disk?`);
+        if (!ok) return;
+        try {
+          await api.deletePath(n.path);
+          const prefix = n.path + '/';
+          state.openTabs = state.openTabs.filter((t) => t.path !== n.path && !t.path.startsWith(prefix));
+          if (state.activeTabPath === n.path || (state.activeTabPath && state.activeTabPath.startsWith(prefix))) {
+            state.activeTabPath = state.openTabs[0]?.path || null;
+          }
+          const ps = await api.refreshProject();
+          state.project.tree = ps.tree;
+          state.project.stats = ps.stats;
+          renderTabs();
+          renderActiveEditor();
+          renderSidebar();
+          updateStatusBar();
+          toast(`Deleted ${n.path}`);
+        } catch (err) {
+          toast(`Delete failed: ${err}`);
         }
       });
       frag.appendChild(row);
@@ -1999,7 +2223,7 @@ function renderBuildView(body) {
           <span>${escapeHTML(b.outputFile)}</span>
           <span class="mini-card-sub">EPUB ${escapeHTML(b.epubVersion)}</span>
         </div>
-        <div class="mini-card-sub">${(b.sizeBytes / 1024).toFixed(1)} KB · ${b.errorsCount} err / ${b.warningsCount} warn</div>
+        <div class="mini-card-sub">${formatFileSize(b.sizeBytes)} · ${b.errorsCount} err / ${b.warningsCount} warn</div>
         ${b.sha256 ? `<div class="mini-card-sub" style="font-family:monospace">SHA256: ${escapeHTML(b.sha256.slice(0, 20))}…</div>` : ''}
       </div>
     `).join('')
@@ -2309,10 +2533,10 @@ function renderSettingsView(body) {
     <div class="side-section">
       <h4>Editor Font &amp; Typography</h4>
       <div class="mini-card">
-        <div class="mini-card-head"><span>${escapeHTML(state.settings.editorFontFamily || 'Cascadia Code')}</span></div>
-        <div class="mini-card-sub">Size: ${escapeHTML(state.settings.editorFontSize || '13.5')}px · Weight: ${escapeHTML(state.settings.editorFontWeight || '400')} · Line Height: ${escapeHTML(state.settings.editorLineHeight || '1.55')}</div>
+        <div class="mini-card-head"><span>${escapeHTML(state.settings.editorFontFamily || 'Cascadia Mono')}</span></div>
+        <div class="mini-card-sub">Size: ${escapeHTML(state.settings.editorFontSize || '13.5')}px · Weight: ${escapeHTML(state.settings.editorFontWeight || '400')} · Line Height: ${escapeHTML(state.settings.editorLineHeight || '1.55')} · Wrap: ${state.wordWrap ? 'On' : 'Off'}</div>
       </div>
-      <button class="btn btn-primary btn-block" id="btn-open-font-studio">Open Dynamic Font Picker &amp; Preview…</button>
+      <button class="btn btn-primary btn-block" id="btn-open-font-studio">Open Editor Font Studio Tab…</button>
     </div>
     <div class="side-section">
       <h4>Workflow Mode</h4>
@@ -2336,7 +2560,7 @@ function renderSettingsView(body) {
   $('set-toolbar-mode').addEventListener('change', async (e) => {
     await setToolbarMode(e.target.value);
   });
-  $('btn-open-font-studio')?.addEventListener('click', showFontPickerModal);
+  $('btn-open-font-studio')?.addEventListener('click', openFontStudioTab);
   $('set-ai-mode').addEventListener('change', async (e) => {
     const val = e.target.value;
     state.settings.aiMode = val;
@@ -2387,7 +2611,7 @@ function renderChecksums() {
     return;
   }
   el.innerHTML = `
-    <div class="log-line log-ok">Output: ${escapeHTML(b.fileName)} (${(b.sizeBytes / 1024).toFixed(1)} KB, EPUB ${escapeHTML(b.epubVersion)})</div>
+    <div class="log-line log-ok">Output: ${escapeHTML(b.fileName)} (${formatFileSize(b.sizeBytes)}, EPUB ${escapeHTML(b.epubVersion)})</div>
     <div class="log-line">MD5:     ${escapeHTML(b.md5 || 'disabled')}</div>
     <div class="log-line">SHA-256: ${escapeHTML(b.sha256 || 'disabled')}</div>
     <div class="log-line">SHA-512: ${escapeHTML(b.sha512 || 'disabled')}</div>
@@ -2424,6 +2648,16 @@ function updateStatusBar() {
 }
 
 // --- Command Handlers ---
+async function handleOpenAnyFileDialog() {
+  try {
+    const filePath = await api.openAnyFileDialog();
+    if (!filePath) return;
+    await openFile(filePath);
+  } catch (err) {
+    toast(`Open file failed: ${err}`);
+  }
+}
+
 async function handleOpenProjectDialog() {
   try {
     const ps = await api.openProjectDialog();
@@ -2611,15 +2845,98 @@ function showNewFileModal(kind = 'xhtml') {
   });
 }
 
+function showNewFolderModal() {
+  const container = state.project?.metadata?.containerFolder || 'OEBPS';
+  openModal(`
+    <h2>New Folder</h2>
+    <p>Create a new directory inside the open project.</p>
+    <form id="new-folder-form">
+      <div class="field"><label>Relative Folder Path</label><input type="text" id="nd-path" name="relPath" required value="${escapeHTML(container)}/new-folder"/></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="modal-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Folder</button>
+      </div>
+    </form>
+  `);
+  $('modal-cancel').addEventListener('click', closeModal);
+  $('nd-path').focus();
+  $('nd-path').select();
+  $('new-folder-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const rel = new FormData(e.target).get('relPath');
+    try {
+      await api.createFolder(rel);
+      state.expandedDirs.add(rel);
+      closeModal();
+      const ps = await api.refreshProject();
+      state.project.tree = ps.tree;
+      renderSidebar();
+      toast(`Created folder ${rel}`);
+    } catch (err) {
+      toast(`Create folder failed: ${err}`);
+    }
+  });
+}
+
+function showRenamePathModal(oldRel, isDir) {
+  openModal(`
+    <h2>Rename ${isDir ? 'Folder' : 'File'}</h2>
+    <p>Enter a new relative path for <code>${escapeHTML(oldRel)}</code>.</p>
+    <form id="rename-path-form">
+      <div class="field"><label>New Path</label><input type="text" id="rn-path" name="newPath" required value="${escapeHTML(oldRel)}"/></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="modal-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Rename</button>
+      </div>
+    </form>
+  `);
+  $('modal-cancel').addEventListener('click', closeModal);
+  $('rn-path').focus();
+  $('rn-path').select();
+  $('rename-path-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nextRel = String(new FormData(e.target).get('newPath') || '').trim();
+    if (!nextRel || nextRel === oldRel) {
+      closeModal();
+      return;
+    }
+    try {
+      await api.renamePath(oldRel, nextRel);
+      closeModal();
+      // Update any open tab references
+      const oldPrefix = oldRel + '/';
+      for (const tab of state.openTabs) {
+        if (tab.path === oldRel) {
+          tab.path = nextRel;
+          tab.name = nextRel.split('/').pop();
+          if (state.activeTabPath === oldRel) state.activeTabPath = nextRel;
+        } else if (isDir && tab.path.startsWith(oldPrefix)) {
+          const updated = nextRel + '/' + tab.path.slice(oldPrefix.length);
+          if (state.activeTabPath === tab.path) state.activeTabPath = updated;
+          tab.path = updated;
+        }
+      }
+      const ps = await api.refreshProject();
+      state.project.tree = ps.tree;
+      state.project.stats = ps.stats;
+      renderTabs();
+      renderActiveEditor();
+      renderSidebar();
+      updateStatusBar();
+      toast(`Renamed to ${nextRel}`);
+    } catch (err) {
+      toast(`Rename failed: ${err}`);
+    }
+  });
+}
+
 function buildFontStack(family) {
   const cleaned = String(family || '').trim().replace(/^["']+|["']+$/g, '');
-  if (!cleaned) return '"Cascadia Code", Consolas, "Courier New", monospace';
+  if (!cleaned) return '"Cascadia Mono", Consolas, "Courier New", monospace';
   if (cleaned.includes(',')) return cleaned;
-  const generic = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui'];
+  const generic = ['monospace', 'ui-monospace', 'system-ui'];
   if (generic.includes(cleaned.toLowerCase())) return cleaned;
-  const isSerif = /literata|serif|garamond|garamontio|georgia|times|palatino|baskerville|caslon/i.test(cleaned);
-  const fallback = isSerif ? '"Literata", Georgia, serif' : '"Cascadia Code", Consolas, "Courier New", monospace';
-  return `"${cleaned.replace(/"/g, '')}", ${fallback}`;
+  return `"${cleaned.replace(/"/g, '')}", "Cascadia Mono", Consolas, "Courier New", monospace`;
 }
 
 function applyEditorTypography(family, size, weight, lineHeight, ligatures) {
@@ -2634,7 +2951,7 @@ function applyEditorTypography(family, size, weight, lineHeight, ligatures) {
 
 function applyEditorTypographyFromSettings() {
   applyEditorTypography(
-    state.settings.editorFontFamily || 'Cascadia Code',
+    state.settings.editorFontFamily || 'Cascadia Mono',
     state.settings.editorFontSize || '13.5',
     state.settings.editorFontWeight || '400',
     state.settings.editorLineHeight || '1.55',
@@ -2642,164 +2959,232 @@ function applyEditorTypographyFromSettings() {
   );
 }
 
-function showFontPickerModal() {
-  const curFamily = state.settings.editorFontFamily || 'Cascadia Code';
-  const curSize = parseFloat(state.settings.editorFontSize || '13.5');
-  const curWeight = parseInt(state.settings.editorFontWeight || '400', 10);
-  const curLH = parseFloat(state.settings.editorLineHeight || '1.55');
-  const curLig = (state.settings.editorLigatures || 'on') !== 'off';
+function isSystemFontAvailable(fontName) {
+  if (!fontName) return false;
+  try {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const testStr = "Josh's height was 5'7''. mmmmmmmmmmlli 0O1lI";
+    ctx.font = '72px monospace';
+    const baseMono = ctx.measureText(testStr).width;
+    ctx.font = '72px sans-serif';
+    const baseSans = ctx.measureText(testStr).width;
+    ctx.font = `72px "${fontName}", monospace`;
+    const wMono = ctx.measureText(testStr).width;
+    ctx.font = `72px "${fontName}", sans-serif`;
+    const wSans = ctx.measureText(testStr).width;
+    return wMono !== baseMono || wSans !== baseSans;
+  } catch (_) {
+    return true;
+  }
+}
 
-  const presetMatched = EDITOR_FONT_PRESETS.includes(curFamily);
+function openFontStudioTab() {
+  const tabKey = 'studio::font-studio';
+  let existing = state.openTabs.find((t) => t.path === tabKey);
+  if (!existing) {
+    existing = {
+      kind: 'font-studio',
+      badge: 'FONT',
+      path: tabKey,
+      name: 'Editor Font Studio',
+      ext: '.fontstudio',
+      dirty: false,
+    };
+    state.openTabs.push(existing);
+  }
+  state.activeTabPath = tabKey;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
 
-  openModal(`
-    <h2>Editor Font &amp; Typography Studio</h2>
-    <p>Dynamically preview and tune font family, size, variable/standard weight, line height, and ligatures in real time — changes update both the specimen below and the live editor.</p>
+function renderFontStudioTab(container, tab) {
+  if (!tab.fsState) {
+    tab.fsState = {
+      family: state.settings.editorFontFamily || 'Cascadia Mono',
+      size: parseFloat(state.settings.editorFontSize || '13.5'),
+      weight: parseInt(state.settings.editorFontWeight || '400', 10),
+      lineHeight: parseFloat(state.settings.editorLineHeight || '1.55'),
+      ligatures: (state.settings.editorLigatures || 'on') !== 'off',
+    };
+  }
+  const st = tab.fsState;
 
-    <div class="field-row">
-      <div class="field">
-        <label>Font Family Preset</label>
-        <select id="fp-preset">
-          ${EDITOR_FONT_PRESETS.map((f) => `<option value="${escapeHTML(f)}" ${curFamily === f ? 'selected' : ''}>${escapeHTML(f)}</option>`).join('')}
-          <option value="__custom__" ${!presetMatched ? 'selected' : ''}>Custom System Font…</option>
-        </select>
-      </div>
-      <div class="field">
-        <div class="range-header"><label>Active / Custom Font Family</label><span class="range-value" id="fp-font-status">Ready</span></div>
-        <input type="text" id="fp-family" value="${escapeHTML(curFamily)}" placeholder="Type any installed Windows font name (e.g. Literata, Georgia, Consolas)"/>
-      </div>
-    </div>
-
-    <div class="field-row">
-      <div class="field">
-        <div class="range-header"><label>Font Size</label><span class="range-value" id="fp-size-val">${curSize} px</span></div>
-        <input type="range" id="fp-size" min="10" max="28" step="0.5" value="${curSize}"/>
-      </div>
-      <div class="field">
-        <div class="range-header"><label>Font Weight</label><span class="range-value" id="fp-weight-val">${WEIGHT_LABELS[curWeight] || curWeight}</span></div>
-        <input type="range" id="fp-weight" min="100" max="900" step="50" value="${curWeight}"/>
-      </div>
-    </div>
-
-    <div class="field-row">
-      <div class="field">
-        <div class="range-header"><label>Line Height</label><span class="range-value" id="fp-lh-val">${curLH.toFixed(2)}</span></div>
-        <input type="range" id="fp-lh" min="1.2" max="2.2" step="0.05" value="${curLH}"/>
-      </div>
-      <div class="field" style="justify-content:center">
-        <label class="check-row" style="margin-top:12px">
-          <input type="checkbox" id="fp-lig" ${curLig ? 'checked' : ''}/> Enable Programming Ligatures (=&gt;, !=, &lt;=)
-        </label>
-      </div>
-    </div>
-
-    <div class="font-specimen" id="fp-specimen">
-      <div class="font-specimen-label">Pangram &amp; Quote / Prime Mark Specimen</div>
-      <div class="font-specimen-line">The quick brown fox jumps over the lazy dog. 0123456789</div>
-      <div class="font-specimen-line">Sphinx of black quartz, judge my vow. — ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
-      <div class="font-specimen-line"><strong>Straight quotes &amp; primes:</strong> "Josh's height was 5'7''."</div>
-      <div class="font-specimen-line"><strong>Typographic quotes &amp; primes:</strong> “Josh’s height was 5′7″.”</div>
-      <div class="font-specimen-line"><strong>Glyph &amp; code clarity:</strong> 0O 1lI | {} [] () =&gt; !== &gt;= &lt;= &lt;em xml:lang="fr"&gt;café&lt;/em&gt;</div>
-    </div>
-
-    <div class="modal-footer">
-      <button type="button" class="btn" id="fp-reset">Reset Defaults</button>
-      <button type="button" class="btn" id="modal-cancel">Cancel</button>
-      <button type="button" class="btn btn-primary" id="fp-save">Save to SQLite</button>
-    </div>
-  `);
-  $('modal-card').classList.add('modal-card-wide');
-
-  const syncSpecimen = () => {
-    const fam = $('fp-family').value.trim() || 'Cascadia Code';
-    const sz = parseFloat($('fp-size').value);
-    const wt = parseInt($('fp-weight').value, 10);
-    const lh = parseFloat($('fp-lh').value);
-    const lig = $('fp-lig').checked ? 'on' : 'off';
-
-    $('fp-size-val').textContent = `${sz} px`;
-    $('fp-weight-val').textContent = WEIGHT_LABELS[wt] || `${wt}`;
-    $('fp-lh-val').textContent = lh.toFixed(2);
-
-    const spec = $('fp-specimen');
-    const stack = buildFontStack(fam);
-    spec.style.fontFamily = stack;
-    spec.style.fontSize = `${sz}px`;
-    spec.style.fontWeight = String(wt);
-    spec.style.lineHeight = String(lh);
-    spec.style.fontVariantLigatures = lig === 'off' ? 'none' : 'normal';
-
-    // Check if the font is bundled or locally installed on the OS
-    const statusEl = $('fp-font-status');
-    if (statusEl) {
-      const cleanName = fam.replace(/^["']+|["']+$/g, '');
-      if (BUNDLED_FONT_NAMES.has(cleanName.toLowerCase())) {
-        statusEl.textContent = 'Bundled in Studio (SIL OFL)';
-        statusEl.style.color = 'var(--success)';
-      } else {
-        const available = isSystemFontAvailable(cleanName);
-        statusEl.textContent = available ? 'Available on System' : 'Not detected (using fallback)';
-        statusEl.style.color = available ? 'var(--success)' : 'var(--warning)';
-      }
+  const fontStatusOf = (name) => {
+    const clean = String(name || '').replace(/^["']+|["']+$/g, '');
+    if (BUNDLED_FONT_NAMES.has(clean.toLowerCase())) {
+      return { text: 'Bundled (SIL OFL)', cls: 'clean' };
     }
-
-    // Also live-update the background editor behind the modal!
-    applyEditorTypography(fam, sz, wt, lh, lig);
+    if (isSystemFontAvailable(clean)) {
+      return { text: 'Installed', cls: 'clean' };
+    }
+    return { text: 'Fallback', cls: 'muted' };
   };
 
-  function isSystemFontAvailable(fontName) {
-    if (!fontName) return false;
-    try {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      const testStr = "Josh's height was 5'7''. mmmmmmmmmmlli";
-      ctx.font = '72px monospace';
-      const baseMono = ctx.measureText(testStr).width;
-      ctx.font = '72px serif';
-      const baseSerif = ctx.measureText(testStr).width;
-      ctx.font = `72px "${fontName}", monospace`;
-      const wMono = ctx.measureText(testStr).width;
-      ctx.font = `72px "${fontName}", serif`;
-      const wSerif = ctx.measureText(testStr).width;
-      return wMono !== baseMono || wSerif !== baseSerif;
-    } catch (_) {
-      return true;
+  container.className = 'special-tab-view reader-shell';
+  container.innerHTML = `
+    <div class="reader-toolbar">
+      <div class="reader-tb-group">
+        <span class="reader-book-title">Editor Font Studio (Monospace Only)</span>
+        <span class="reader-book-sub">Live code editor typography, prime/quote legibility &amp; custom monospace families</span>
+      </div>
+      <div class="reader-tb-group">
+        <button type="button" class="small-btn" id="fst-reset">Reset to Cascadia Mono</button>
+        <button type="button" class="btn btn-primary" style="padding:3px 10px" id="fst-save">Save to SQLite</button>
+      </div>
+    </div>
+
+    <div class="font-studio-layout">
+      <aside class="font-studio-list">
+        <div class="field" style="margin-bottom:6px">
+          <label>Custom Monospace Font Name</label>
+          <input type="text" id="fst-custom" value="${escapeHTML(st.family)}" placeholder="Type any installed monospace font…"/>
+        </div>
+        <div class="reader-toc-head" style="margin:4px -12px 4px;padding:6px 12px">Curated Monospace Fonts (${EDITOR_FONT_PRESETS.length})</div>
+        ${EDITOR_FONT_PRESETS.map((p) => {
+          const badge = fontStatusOf(p.name);
+          const active = st.family.toLowerCase() === p.name.toLowerCase();
+          return `
+            <button type="button" class="font-studio-card ${active ? 'active' : ''}" data-fst-font="${escapeHTML(p.name)}">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                <strong style="font-family:${escapeHTML(buildFontStack(p.name))};font-size:13px">${escapeHTML(p.name)}</strong>
+                <span class="lib-val-pill ${badge.cls}">${badge.text}</span>
+              </div>
+              <span class="mini-card-sub">${escapeHTML(p.note)}</span>
+            </button>
+          `;
+        }).join('')}
+      </aside>
+
+      <div class="font-studio-main">
+        <div class="field-row" style="margin-bottom:10px">
+          <div class="field">
+            <div class="range-header"><label>Font Size</label><span class="range-value" id="fst-size-val">${st.size} px</span></div>
+            <input type="range" id="fst-size" min="10" max="28" step="0.5" value="${st.size}"/>
+          </div>
+          <div class="field">
+            <div class="range-header"><label>Font Weight</label><span class="range-value" id="fst-weight-val">${WEIGHT_LABELS[st.weight] || st.weight}</span></div>
+            <input type="range" id="fst-weight" min="100" max="900" step="50" value="${st.weight}"/>
+          </div>
+        </div>
+
+        <div class="field-row" style="margin-bottom:14px">
+          <div class="field">
+            <div class="range-header"><label>Line Height</label><span class="range-value" id="fst-lh-val">${st.lineHeight.toFixed(2)}</span></div>
+            <input type="range" id="fst-lh" min="1.2" max="2.2" step="0.05" value="${st.lineHeight}"/>
+          </div>
+          <div class="field" style="justify-content:center">
+            <label class="check-row" style="margin-top:12px">
+              <input type="checkbox" id="fst-lig" ${st.ligatures ? 'checked' : ''}/> Enable Programming Ligatures (=&gt;, !=, &lt;=, ===)
+            </label>
+          </div>
+        </div>
+
+        <div class="mini-card" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span>Active Stack: <code id="fst-stack-preview">${escapeHTML(buildFontStack(st.family))}</code></span>
+          <span class="lib-val-pill ${fontStatusOf(st.family).cls}" id="fst-status-pill">${fontStatusOf(st.family).text}</span>
+        </div>
+
+        <div class="font-specimen" id="fst-specimen">
+          <div class="font-specimen-label">Prime, Apostrophe &amp; Quotation Mark Clarity</div>
+          <div class="font-specimen-line"><strong>Straight quotes &amp; primes:</strong> "Josh's height was 5'7''."</div>
+          <div class="font-specimen-line"><strong>Typographic quotes &amp; primes:</strong> “Josh’s height was 5′7″.”</div>
+          <div class="font-specimen-line" style="margin-top:10px">The quick brown fox jumps over the lazy dog. 0123456789</div>
+          <div class="font-specimen-line">Sphinx of black quartz, judge my vow. — ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
+          <div class="font-specimen-line">0O 1lI | {} [] () =&gt; !== &gt;= &lt;= :: -&gt; /* comment */</div>
+        </div>
+
+        <div class="font-specimen" id="fst-code-specimen">
+          <div class="font-specimen-label">Live EPUB XHTML &amp; CSS Sample</div>
+          <pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:inherit;font-weight:inherit;line-height:inherit;font-variant-ligatures:inherit">&lt;h1 class="heading"&gt;Chapter I — “The Mark of St. Crispin”&lt;/h1&gt;
+&lt;p class="noindent"&gt;&lt;span class="initial"&gt;J&lt;/span&gt;osh's height was 5'7'' — or 5′7″ in proper primes.&lt;/p&gt;
+&lt;p&gt;He murmured &lt;em xml:lang="fr"&gt;au revoir&lt;/em&gt; and stepped into the fog.&lt;/p&gt;
+
+/* Motley Press 5×8" Paperback Stylesheet */
+@page { size: 5in 8in; margin: 0.75in 0.65in; }
+body { font-family: "Literata", Georgia, serif; line-height: 1.55; }</pre>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const syncLive = () => {
+    const stack = buildFontStack(st.family);
+    const lig = st.ligatures ? 'on' : 'off';
+    const szEl = container.querySelector('#fst-size-val');
+    const wtEl = container.querySelector('#fst-weight-val');
+    const lhEl = container.querySelector('#fst-lh-val');
+    const stackEl = container.querySelector('#fst-stack-preview');
+    const statusEl = container.querySelector('#fst-status-pill');
+
+    if (szEl) szEl.textContent = `${st.size} px`;
+    if (wtEl) wtEl.textContent = WEIGHT_LABELS[st.weight] || String(st.weight);
+    if (lhEl) lhEl.textContent = st.lineHeight.toFixed(2);
+    if (stackEl) stackEl.textContent = stack;
+    if (statusEl) {
+      const b = fontStatusOf(st.family);
+      statusEl.textContent = b.text;
+      statusEl.className = `lib-val-pill ${b.cls}`;
     }
-  }
 
-  $('fp-preset').addEventListener('change', (e) => {
-    if (e.target.value !== '__custom__') {
-      $('fp-family').value = e.target.value;
-    }
-    syncSpecimen();
+    container.querySelectorAll('#fst-specimen, #fst-code-specimen').forEach((spec) => {
+      spec.style.fontFamily = stack;
+      spec.style.fontSize = `${st.size}px`;
+      spec.style.fontWeight = String(st.weight);
+      spec.style.lineHeight = String(st.lineHeight);
+      spec.style.fontVariantLigatures = lig === 'off' ? 'none' : 'normal';
+    });
+
+    container.querySelectorAll('[data-fst-font]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.fstFont.toLowerCase() === st.family.toLowerCase());
+    });
+
+    applyEditorTypography(st.family, st.size, st.weight, st.lineHeight, lig);
+  };
+
+  container.querySelectorAll('[data-fst-font]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      st.family = btn.dataset.fstFont;
+      const inp = container.querySelector('#fst-custom');
+      if (inp) inp.value = st.family;
+      syncLive();
+    });
   });
-  $('fp-family').addEventListener('input', syncSpecimen);
-  $('fp-size').addEventListener('input', syncSpecimen);
-  $('fp-weight').addEventListener('input', syncSpecimen);
-  $('fp-lh').addEventListener('input', syncSpecimen);
-  $('fp-lig').addEventListener('change', syncSpecimen);
-
-  $('fp-reset').addEventListener('click', () => {
-    $('fp-preset').value = 'Cascadia Code';
-    $('fp-family').value = 'Cascadia Code';
-    $('fp-size').value = '13.5';
-    $('fp-weight').value = '400';
-    $('fp-lh').value = '1.55';
-    $('fp-lig').checked = true;
-    syncSpecimen();
+  container.querySelector('#fst-custom').addEventListener('input', (e) => {
+    st.family = e.target.value.trim() || 'Cascadia Mono';
+    syncLive();
   });
-
-  $('modal-cancel').addEventListener('click', () => {
-    $('modal-card').classList.remove('modal-card-wide');
-    applyEditorTypographyFromSettings();
-    closeModal();
+  container.querySelector('#fst-size').addEventListener('input', (e) => {
+    st.size = parseFloat(e.target.value);
+    syncLive();
   });
-
-  $('fp-save').addEventListener('click', async () => {
-    const fam = $('fp-family').value.trim() || 'Cascadia Code';
-    const sz = $('fp-size').value;
-    const wt = $('fp-weight').value;
-    const lh = $('fp-lh').value;
-    const lig = $('fp-lig').checked ? 'on' : 'off';
+  container.querySelector('#fst-weight').addEventListener('input', (e) => {
+    st.weight = parseInt(e.target.value, 10);
+    syncLive();
+  });
+  container.querySelector('#fst-lh').addEventListener('input', (e) => {
+    st.lineHeight = parseFloat(e.target.value);
+    syncLive();
+  });
+  container.querySelector('#fst-lig').addEventListener('change', (e) => {
+    st.ligatures = Boolean(e.target.checked);
+    syncLive();
+  });
+  container.querySelector('#fst-reset').addEventListener('click', () => {
+    st.family = 'Cascadia Mono';
+    st.size = 13.5;
+    st.weight = 400;
+    st.lineHeight = 1.55;
+    st.ligatures = true;
+    renderFontStudioTab(container, tab);
+  });
+  container.querySelector('#fst-save').addEventListener('click', async () => {
+    const fam = st.family || 'Cascadia Mono';
+    const sz = String(st.size);
+    const wt = String(st.weight);
+    const lh = String(st.lineHeight);
+    const lig = st.ligatures ? 'on' : 'off';
     state.settings.editorFontFamily = fam;
     state.settings.editorFontSize = sz;
     state.settings.editorFontWeight = wt;
@@ -2813,13 +3198,11 @@ function showFontPickerModal() {
       await api.setSetting('editorLineHeight', lh);
       await api.setSetting('editorLigatures', lig);
     } catch (_) {}
-    $('modal-card').classList.remove('modal-card-wide');
-    closeModal();
     if (state.activeView === 'settings') renderSidebar();
     toast(`Saved editor font: ${fam} ${sz}px (${wt})`);
   });
 
-  syncSpecimen();
+  syncLive();
 }
 
 function showDraculaProModal() {
@@ -3060,10 +3443,12 @@ function showShortcutsModal() {
     <div class="mini-card">
       <div class="mini-card-sub" style="line-height:1.85">
         <strong>Ctrl+N</strong> — New Book Project<br/>
+        <strong>Ctrl+Shift+O</strong> — Open Any File<br/>
         <strong>Ctrl+O</strong> — Open Project Folder<br/>
         <strong>Ctrl+S</strong> — Save Active File<br/>
         <strong>Ctrl+Shift+S</strong> — Save All Modified Files<br/>
         <strong>Ctrl+W</strong> — Close Active Tab<br/>
+        <strong>Alt+Z</strong> — Toggle Word Wrap<br/>
         <strong>Ctrl+Shift+B</strong> — Build EPUB &amp; Run Go Validator<br/>
         <strong>Ctrl+Shift+F</strong> — Search in Book<br/>
         <strong>Ctrl+B</strong> — Toggle Primary Side Bar<br/>
@@ -3131,13 +3516,17 @@ function buildChromeContext() {
     isSidebarVisible: () => !$('sidebar').classList.contains('hidden'),
     isPreviewVisible: () => state.previewVisible,
     isPanelVisible: () => state.panelVisible,
+    isWordWrapEnabled: () => state.wordWrap,
     getToolbarMode: () => state.toolbarMode,
     getTheme: () => document.documentElement.getAttribute('data-theme') || 'motley-dark',
 
     newProject: () => showNewProjectModal(),
     newFile: (kind) => showNewFileModal(kind || 'xhtml'),
+    openAnyFileDialog: () => handleOpenAnyFileDialog(),
     openProjectDialog: () => handleOpenProjectDialog(),
     openBookReaderDialog: () => openBookReaderDialog(),
+    openFontFileDialog: () => openFontFileDialog(),
+    openImageFileDialog: () => openImageFileDialog(),
     openLibraryTab: (col) => openLibraryTab(col || null),
     openSQLiteDialog: () => openSQLiteDialog(),
     openStudioDB: () => openStudioDB(),
@@ -3162,7 +3551,11 @@ function buildChromeContext() {
     transformCSS: (m) => transformActiveCSS(m),
     formatMotleyXHTML: () => formatMotleyXHTML(),
     showDraculaProModal: () => showDraculaProModal(),
-    showFontPicker: () => showFontPickerModal(),
+    showFontPicker: () => openFontStudioTab(),
+    toggleWordWrap: () => {
+      applyWordWrap(!state.wordWrap, true);
+      toast(`Word Wrap ${state.wordWrap ? 'enabled' : 'disabled'}`);
+    },
     windowClose: () => api.windowClose(),
     toggleFullscreen: () => api.windowToggleFullscreen(),
 
@@ -3254,7 +3647,12 @@ function bindTopBar() {
     $('panel-resizer').classList.toggle('hidden', !state.panelVisible);
   });
 
-  $('status-language')?.addEventListener('click', showFontPickerModal);
+  $('status-wrap')?.addEventListener('click', () => {
+    applyWordWrap(!state.wordWrap, true);
+    toast(`Word Wrap ${state.wordWrap ? 'enabled' : 'disabled'}`);
+  });
+
+  $('status-language')?.addEventListener('click', openFontStudioTab);
 
   $('modal-backdrop').addEventListener('click', (e) => {
     if (e.target === $('modal-backdrop')) {
@@ -3358,6 +3756,12 @@ function bindKeyboardShortcuts() {
       api.windowToggleFullscreen().catch(() => {});
       return;
     }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      applyWordWrap(!state.wordWrap, true);
+      toast(`Word Wrap ${state.wordWrap ? 'enabled' : 'disabled'}`);
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
     if (e.code === 'Space') {
@@ -3381,6 +3785,9 @@ function bindKeyboardShortcuts() {
     } else if (k === 'n' && !e.shiftKey) {
       e.preventDefault();
       showNewProjectModal();
+    } else if (k === 'o' && e.shiftKey) {
+      e.preventDefault();
+      handleOpenAnyFileDialog();
     } else if (k === 'o' && !e.shiftKey) {
       e.preventDefault();
       handleOpenProjectDialog();

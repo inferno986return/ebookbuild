@@ -36,7 +36,10 @@ export const api = {
   saveFile: (relPath, content) => backend().SaveFile(relPath, content),
   createFile: (relPath, content) => backend().CreateFile(relPath, content),
   createFolder: (relPath) => backend().CreateFolder(relPath),
+  renamePath: (oldRel, newRel) => backend().RenamePath(oldRel, newRel),
+  copyPath: (srcRel, dstRel = '') => backend().CopyPath(srcRel, dstRel),
   deletePath: (relPath) => backend().DeletePath(relPath),
+  openAnyFileDialog: () => backend().OpenAnyFileDialog(),
   searchProject: (query) => backend().SearchProject(query),
   searchProjectRegex: (pattern, isRegex, caseSensitive, wholeWord) =>
     backend().SearchProjectRegex(pattern, Boolean(isRegex), Boolean(caseSensitive), Boolean(wholeWord)),
@@ -62,8 +65,10 @@ export const api = {
     backend().QuerySQLiteTable(dbPath, tableName, limit, offset, sortCol, sortDir, filter),
   runSQLiteQuery: (dbPath, query) => backend().RunSQLiteQuery(dbPath, query),
 
-  listLibraryBooks: (mediaType, sortBy, shelf, query) =>
-    backend().ListLibraryBooks(mediaType || 'epub', sortBy || 'added_desc', shelf || 'All Books', query || ''),
+  getLibrarySummary: () => backend().GetLibrarySummary(),
+  listLibraryBooks: (mediaType, sortBy, shelf, folder = '', searchField = 'all', query = '', dedupe = true) =>
+    backend().ListLibraryBooks(mediaType || 'epub', sortBy || 'added_desc', shelf || 'All Books', folder || '', searchField || 'all', query || '', Boolean(dedupe)),
+  saveLibraryBookCover: (id, coverDataUrl) => backend().SaveLibraryBookCover(Number(id), coverDataUrl || ''),
   addEPUBToLibrary: (epubPath, shelf) => backend().AddEPUBToLibrary(epubPath, shelf || 'Proofs / ARCs'),
   addEPUBFilesDialog: (shelf) => backend().AddEPUBFilesDialog(shelf || 'Proofs / ARCs'),
   scanFolderToLibraryDialog: (shelf) => backend().ScanFolderToLibraryDialog(shelf || 'Reference'),

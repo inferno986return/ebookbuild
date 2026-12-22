@@ -15,8 +15,11 @@ export function createMenuModel(ctx) {
         { label: 'New SVG Graphic (.svg)…', action: () => ctx.newFile('svg'), enabled: () => Boolean(ctx.getProject()) },
         { label: 'New Script (Go / V / JS / Python / Perl / VBA / Batch)…', action: () => ctx.newFile('script'), enabled: () => Boolean(ctx.getProject()) },
         { type: 'sep' },
+        { label: 'Open File…', shortcut: 'Ctrl+Shift+O', action: () => ctx.openAnyFileDialog() },
         { label: 'Open Project Folder…', shortcut: 'Ctrl+O', action: () => ctx.openProjectDialog() },
         { label: 'Open EPUB / PDF in Reader Tab…', action: () => ctx.openBookReaderDialog() },
+        { label: 'Open Font in Font Previewer…', action: () => ctx.openFontFileDialog() },
+        { label: 'Open Image in Image Previewer…', action: () => ctx.openImageFileDialog() },
         { label: 'Open SQLite Database (.db / .sqlite)…', action: () => ctx.openSQLiteDialog() },
         { label: 'Open Repository Sample Book (e-book/)', action: () => ctx.openSample(), enabled: () => Boolean(ctx.getAppInfo()?.hasSample) },
         { type: 'sep' },
@@ -70,6 +73,7 @@ export function createMenuModel(ctx) {
       items: [
         { label: 'Primary Side Bar', shortcut: 'Ctrl+B', checked: () => ctx.isSidebarVisible(), action: () => ctx.toggleSidebar() },
         { label: 'XHTML Preview', shortcut: 'Ctrl+Shift+V', checked: () => ctx.isPreviewVisible(), action: () => ctx.togglePreview() },
+        { label: 'Word Wrap', shortcut: 'Alt+Z', checked: () => ctx.isWordWrapEnabled(), action: () => ctx.toggleWordWrap() },
         { label: 'Open Active File in Markdown Reader Tab', action: () => ctx.openMarkdownReaderTab(), enabled: () => ctx.isMarkdownActive() },
         { label: 'Bottom Panel', shortcut: 'Ctrl+J', checked: () => ctx.isPanelVisible(), action: () => ctx.togglePanel() },
         { type: 'sep' },
@@ -147,7 +151,7 @@ export function createMenuModel(ctx) {
         { label: 'Preview Font: Iowan Old Style (macOS)', action: () => ctx.setPreviewFont('serif-iowan') },
         { label: 'Preview Font: Courier New', action: () => ctx.setPreviewFont('mono-courier') },
         { label: 'Preview Font: Monaco (macOS)', action: () => ctx.setPreviewFont('mono-monaco') },
-        { label: 'Preview Font: Sans-Serif', action: () => ctx.setPreviewFont('sans') },
+        { label: 'Preview Font: Sans-Serif (Roboto)', action: () => ctx.setPreviewFont('sans') },
         { label: 'Preview Font: Math', action: () => ctx.setPreviewFont('math') },
       ],
     },
@@ -286,7 +290,8 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
     hostEl.innerHTML = `
       <div class="tb-group">
         <button class="tb-btn" data-act="new-book" title="New Book Project (Ctrl+N)">New Book</button>
-        <button class="tb-btn" data-act="open" title="Open Project Folder (Ctrl+O)">Open</button>
+        <button class="tb-btn" data-act="open-file" title="Open Any File (Ctrl+Shift+O)">Open File</button>
+        <button class="tb-btn" data-act="open" title="Open Project Folder (Ctrl+O)">Open Folder</button>
         <button class="tb-btn" data-act="save" title="Save Active File (Ctrl+S)">Save</button>
         <button class="tb-btn ${dirtyCount > 0 ? 'tb-btn-dirty' : ''}" data-act="save-all" title="Save All Open Modified Files (Ctrl+Shift+S — Notepad++ style)">Save All${dirtyCount > 0 ? ` (${dirtyCount})` : ''}</button>
         <button class="tb-btn" data-act="import" title="Import Manuscript (.docx, .md, .pdf)">Import</button>
@@ -554,6 +559,7 @@ function bindCommandActions(root, ctx) {
     'audio-tag': () => ctx.insertSnippet('<audio controls="controls" src="audio/narration.mp3">\n  <p>Your reading system does not support EPUB 3 audio playback.</p>\n</audio>'),
     'video-tag': () => ctx.insertSnippet('<video controls="controls" width="480" src="video/clip.mp4">\n  <p>Your reading system does not support EPUB 3 video playback.</p>\n</video>'),
     'font-picker': () => ctx.showFontPicker(),
+    'open-file': () => ctx.openAnyFileDialog(),
     'open': () => ctx.openProjectDialog(),
     'save': () => ctx.saveActive(),
     'save-all': () => ctx.saveAll(),

@@ -83,6 +83,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
       device: 'fluid',        // fluid | min | phone | ereader | 5x8 | ipad-mini | ipad | ipad-pro
       landscape: false,
       zoom: 'fit',            // 'fit' | 50..200
+      otFeatures: { liga: true, smcp: false, onum: false, lnum: false, tnum: false },
       tocOpen: true,          // show TOC & landmarks cleanly by default
       tocFilter: '',
       collapsedTOC: new Set(),
@@ -218,6 +219,14 @@ export function renderEPUBReaderTab(container, tab, hooks) {
           <button class="seg-btn" id="er-zoom-in" title="Zoom In">+</button>
         </div>
       </div>
+      <div class="reader-tb-group reader-ot-group" title="OpenType Typography Features">
+        <span class="reader-book-sub">OpenType:</span>
+        <button type="button" class="small-btn ${rs.otFeatures?.liga !== false ? 'active-btn' : ''}" data-er-ot="liga" title="Standard Ligatures (fi, fl)">Liga</button>
+        <button type="button" class="small-btn ${rs.otFeatures?.smcp ? 'active-btn' : ''}" data-er-ot="smcp" title="Small Capitals (smcp)">SmCp</button>
+        <button type="button" class="small-btn ${rs.otFeatures?.onum ? 'active-btn' : ''}" data-er-ot="onum" title="Oldstyle Figures (onum)">Oldstyle</button>
+        <button type="button" class="small-btn ${rs.otFeatures?.lnum ? 'active-btn' : ''}" data-er-ot="lnum" title="Lining Figures (lnum)">Lining</button>
+        <button type="button" class="small-btn ${rs.otFeatures?.tnum ? 'active-btn' : ''}" data-er-ot="tnum" title="Tabular Figures (tnum)">Tabular</button>
+      </div>
       <span class="reader-device-readout" id="er-device-readout">Fluid Viewport</span>
     </div>
 
@@ -294,6 +303,8 @@ export function renderEPUBReaderTab(container, tab, hooks) {
       surface.style.width = '100%';
       surface.style.height = '100%';
       surface.style.maxWidth = '';
+      surface.style.transformOrigin = '';
+      surface.style.transform = '';
       if (rs.zoom !== 'fit' && Number(rs.zoom) !== 100) {
         const sc = Number(rs.zoom) / 100;
         shell.style.transform = `scale(${sc})`;
@@ -308,6 +319,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
 
     vp.classList.add('device-emulated');
     shell.classList.remove('fluid-shell');
+    shell.style.transform = '';
 
     // For 5×8" Print Page in 2-Page Spread mode, emulate two facing 5×8" pages side by side!
     let baseW = preset.w;
@@ -324,13 +336,13 @@ export function renderEPUBReaderTab(container, tab, hooks) {
 
     const vpRect = vp.getBoundingClientRect();
     const availW = Math.max(200, vpRect.width - 36);
-    const availH = Math.max(200, vpRect.height - 28);
+    const availH = Math.max(200, vpRect.height - 32);
 
     let scale = 1;
     let zoomLabel = '100%';
     if (rs.zoom === 'fit') {
       scale = Math.min(1, availW / w, availH / h);
-      scale = Math.max(0.25, Math.round(scale * 100) / 100);
+      scale = Math.max(0.25, Math.floor(scale * 100) / 100);
       zoomLabel = `Fit ${Math.round(scale * 100)}%`;
       if (zoomBtn) zoomBtn.textContent = 'Fit';
     } else {
@@ -339,8 +351,8 @@ export function renderEPUBReaderTab(container, tab, hooks) {
       if (zoomBtn) zoomBtn.textContent = zoomLabel;
     }
 
-    shell.style.width = `${Math.round(w * scale)}px`;
-    shell.style.height = `${Math.round(h * scale)}px`;
+    shell.style.width = `${Math.floor(w * scale)}px`;
+    shell.style.height = `${Math.floor(h * scale)}px`;
     surface.style.transformOrigin = 'top left';
     surface.style.transform = scale === 1 ? '' : `scale(${scale})`;
 
@@ -544,6 +556,16 @@ export function renderEPUBReaderTab(container, tab, hooks) {
       (doc.head || doc.documentElement).appendChild(styleEl);
     }
 
+    const ot = rs.otFeatures || {};
+    const otSettings = [
+      `"liga" ${ot.liga !== false ? 1 : 0}`,
+      `"clig" ${ot.liga !== false ? 1 : 0}`,
+      ot.smcp ? '"smcp" 1' : '',
+      ot.onum ? '"onum" 1' : '',
+      ot.lnum ? '"lnum" 1' : '',
+      ot.tnum ? '"tnum" 1' : '',
+    ].filter(Boolean).join(', ');
+
     styleEl.textContent = `
       ${bundledFontFaceCSS()}
       ${ANNOTATION_HIGHLIGHT_CSS}
@@ -574,6 +596,8 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         font-size: ${rs.fontSize}px !important;
         line-height: 1.62 !important;
         color: ${pal.fg} !important;
+        font-variant-ligatures: ${ot.liga !== false ? 'common-ligatures contextual' : 'none'};
+        font-feature-settings: ${otSettings};
         will-change: transform;
       }
       ${fontRule}
@@ -886,6 +910,19 @@ export function renderEPUBReaderTab(container, tab, hooks) {
     rs.zoom = rs.zoom === 'fit' ? 100 : 'fit';
     applyPaginationAndStyle();
   });
+  container.querySelectorAll('[data-er-ot]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (!rs.otFeatures) rs.otFeatures = { liga: true, smcp: false, onum: false, lnum: false, tnum: false };
+      const tag = b.dataset.erOt;
+      rs.otFeatures[tag] = !rs.otFeatures[tag];
+      if (tag === 'onum' && rs.otFeatures.onum) rs.otFeatures.lnum = false;
+      if (tag === 'lnum' && rs.otFeatures.lnum) rs.otFeatures.onum = false;
+      container.querySelectorAll('[data-er-ot]').forEach((btn) => {
+        btn.classList.toggle('active-btn', Boolean(rs.otFeatures[btn.dataset.erOt]));
+      });
+      applyPaginationAndStyle();
+    });
+  });
   container.querySelector('#er-font').addEventListener('change', (e) => {
     rs.font = e.target.value;
     renderEPUBReaderTab(container, tab, hooks);
@@ -1135,7 +1172,7 @@ export function renderPDFReaderTab(container, tab, hooks) {
   }
   const ps = tab.pdfState;
   const projectKey = pdf.filePath;
-  const sizeKB = pdf.sizeBytes ? (pdf.sizeBytes < 1024 * 1024 ? `${(pdf.sizeBytes / 1024).toFixed(0)} KB` : `${(pdf.sizeBytes / (1024 * 1024)).toFixed(1)} MB`) : '';
+  const sizeKB = pdf.sizeBytes ? formatSize(pdf.sizeBytes) : '';
   const total = () => ps.total || 1;
   const shown = () => pdfSpreadFor(ps, ps.page, total());
   const pageLabel = () => {
@@ -2317,7 +2354,16 @@ function formatSize(bytes) {
   if (!bytes) return '0 B';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  return `${(bytes / (1024 * 1024 * 1024 * 1024)).toFixed(2)} TB`;
+}
+
+function shortFolderLabel(dirPath) {
+  if (!dirPath) return '—';
+  const parts = String(dirPath).replace(/\\/g, '/').split('/').filter(Boolean);
+  if (parts.length <= 2) return dirPath;
+  return `…/${parts.slice(-2).join('/')}`;
 }
 
 export async function renderLibraryTab(container, tab, hooks) {
@@ -2327,15 +2373,22 @@ export async function renderLibraryTab(container, tab, hooks) {
       viewMode: 'grid',   // 'grid' | 'list' | 'compact'
       sortBy: 'added_desc',
       shelf: 'All Books',
+      folder: 'All Folders',
+      searchField: 'all',
       query: '',
+      dedupe: true,
       renderDescHTML: true,
       books: [],
       epubCount: 0,
       pdfCount: 0,
+      epubFolders: [],
+      pdfFolders: [],
       selectedId: null,
       loaded: false,
+      coverGenEpoch: 0,
     };
   }
+  if (!tab._pdfCoverFailed) tab._pdfCoverFailed = new Set();
   const st = tab.libState;
   const isPDF = st.collection === 'pdf';
   const shelves = isPDF ? PDF_SHELVES : EPUB_SHELVES;
@@ -2345,14 +2398,15 @@ export async function renderLibraryTab(container, tab, hooks) {
 
   if (!st.loaded) {
     try {
-      const [items, allEpubs, allPdfs] = await Promise.all([
-        api.listLibraryBooks(st.collection, st.sortBy, st.shelf, st.query),
-        api.listLibraryBooks('epub', 'added_desc', 'All Books', ''),
-        api.listLibraryBooks('pdf', 'added_desc', 'All PDFs', ''),
+      const [items, summary] = await Promise.all([
+        api.listLibraryBooks(st.collection, st.sortBy, st.shelf, st.folder, st.searchField, st.query, st.dedupe),
+        api.getLibrarySummary(),
       ]);
       st.books = items || [];
-      st.epubCount = (allEpubs || []).length;
-      st.pdfCount = (allPdfs || []).length;
+      st.epubCount = summary?.epubCount || 0;
+      st.pdfCount = summary?.pdfCount || 0;
+      st.epubFolders = summary?.epubFolders || [];
+      st.pdfFolders = summary?.pdfFolders || [];
       st.loaded = true;
       if (!st.books.some((b) => b.id === st.selectedId)) {
         st.selectedId = st.books.length ? st.books[0].id : null;
@@ -2360,6 +2414,11 @@ export async function renderLibraryTab(container, tab, hooks) {
     } catch (_) {
       st.books = [];
     }
+  }
+
+  const folders = isPDF ? st.pdfFolders : st.epubFolders;
+  if (st.folder !== 'All Folders' && !folders.includes(st.folder)) {
+    st.folder = 'All Folders';
   }
 
   const selectedBook = st.books.find((b) => b.id === st.selectedId) || st.books[0] || null;
@@ -2387,8 +2446,8 @@ export async function renderLibraryTab(container, tab, hooks) {
   };
 
   const coverMarkup = (b) => {
-    if (b.coverDataUrl) {
-      return `<img src="${b.coverDataUrl}" alt="${escapeHTML(b.title)}" />`;
+    if (b.hasCover && b.coverUrl) {
+      return `<img loading="lazy" src="${b.coverUrl}" alt="${escapeHTML(b.title)}" />`;
     }
     if (b.mediaType === 'pdf') {
       return `<div class="lib-cover-fallback lib-cover-pdf">
@@ -2403,15 +2462,19 @@ export async function renderLibraryTab(container, tab, hooks) {
        </div>`;
   };
 
+  const dupBadgeMarkup = (b) => (b.duplicateCount > 1
+    ? `<span class="lib-dup-badge" title="${b.duplicateCount} duplicate copies collapsed">×${b.duplicateCount}</span>`
+    : '');
+
   let bodyMarkup = '';
   if (!st.books.length) {
     bodyMarkup = isPDF
       ? `
       <div class="lib-grid-scroll">
         <div class="mini-card" style="max-width:520px;margin:32px auto;padding:22px;text-align:center">
-          <strong style="font-size:15px;color:var(--fg-strong)">Your PDF Collection is Empty</strong>
+          <strong style="font-size:15px;color:var(--fg-strong)">${st.query || st.folder !== 'All Folders' ? 'No Matching PDFs' : 'Your PDF Collection is Empty'}</strong>
           <p class="mini-card-sub" style="margin:8px 0 14px;line-height:1.55">
-            Organize print proofs, typography manuals, manuscripts, and reference <code>.pdf</code> files separately from your EPUB Library — complete with page counts, metadata, subjects, and ARC checksums.
+            Organize print proofs, typography manuals, manuscripts, and reference <code>.pdf</code> files separately from your EPUB Library — complete with first-page covers, page counts, folder organiser, deduplication, and ARC checksums.
           </p>
           <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-primary" id="lib-empty-add">+ Add PDF File(s)…</button>
@@ -2423,7 +2486,7 @@ export async function renderLibraryTab(container, tab, hooks) {
       : `
       <div class="lib-grid-scroll">
         <div class="mini-card" style="max-width:520px;margin:32px auto;padding:22px;text-align:center">
-          <strong style="font-size:15px;color:var(--fg-strong)">Your EPUB Library is Ready</strong>
+          <strong style="font-size:15px;color:var(--fg-strong)">${st.query || st.folder !== 'All Folders' ? 'No Matching EPUBs' : 'Your EPUB Library is Ready'}</strong>
           <p class="mini-card-sub" style="margin:8px 0 14px;line-height:1.55">
             Replace Adobe Digital Editions: add any <code>.epub</code> files, scan an entire folder of e-books, or build a book in Ebookbuild Studio (freshly compiled EPUBs are added automatically with compile date, validation status &amp; checksums).
           </p>
@@ -2440,12 +2503,13 @@ export async function renderLibraryTab(container, tab, hooks) {
         <div class="lib-cover-grid">
           ${st.books.map((b) => `
             <div class="lib-book-card ${selectedBook && b.id === selectedBook.id ? 'selected' : ''}" data-lib-id="${b.id}" data-lib-path="${escapeHTML(b.filePath)}">
-              <div class="lib-cover-box">
+              <div class="lib-cover-box" data-lib-cover-id="${b.id}">
                 ${coverMarkup(b)}
                 <span class="lib-cover-badge">${b.mediaType === 'pdf' ? escapeHTML(b.epubVersion || 'PDF') : `EPUB ${escapeHTML(b.epubVersion || '3')}`}</span>
+                ${dupBadgeMarkup(b)}
               </div>
               <div class="lib-card-title" title="${escapeHTML(b.title)}">${escapeHTML(b.title)}</div>
-              <div class="lib-card-author" title="${escapeHTML(b.author)}">${escapeHTML(b.author || (b.mediaType === 'pdf' ? (b.pageCount ? `${b.pageCount} pages` : 'PDF Document') : 'Unknown Author'))}</div>
+              <div class="lib-card-author" title="${escapeHTML(b.author || b.parentFolder || '')}">${escapeHTML(b.author || (b.mediaType === 'pdf' ? (b.pageCount ? `${b.pageCount} pages` : 'PDF Document') : 'Unknown Author'))}</div>
             </div>
           `).join('')}
         </div>
@@ -2461,6 +2525,7 @@ export async function renderLibraryTab(container, tab, hooks) {
               <th>Title</th>
               <th>Author</th>
               <th>Publisher</th>
+              <th>Folder</th>
               <th>Language</th>
               <th>Subject</th>
               <th>${isPDF ? 'Format' : 'EPUB'}</th>
@@ -2474,10 +2539,11 @@ export async function renderLibraryTab(container, tab, hooks) {
           <tbody>
             ${st.books.map((b) => `
               <tr class="${selectedBook && b.id === selectedBook.id ? 'active' : ''}" data-lib-id="${b.id}" data-lib-path="${escapeHTML(b.filePath)}" style="cursor:pointer;${selectedBook && b.id === selectedBook.id ? 'background:var(--accent-soft)' : ''}">
-                <td>${b.coverDataUrl ? `<img class="lib-thumb" src="${b.coverDataUrl}" alt=""/>` : `<span class="tab-badge">${b.mediaType === 'pdf' ? 'PDF' : 'EPUB'}</span>`}</td>
-                <td style="font-family:inherit;font-weight:600;color:var(--fg-strong)">${escapeHTML(b.title)}</td>
+                <td data-lib-thumb-id="${b.id}">${b.hasCover && b.coverUrl ? `<img loading="lazy" class="lib-thumb" src="${b.coverUrl}" alt=""/>` : `<span class="tab-badge">${b.mediaType === 'pdf' ? 'PDF' : 'EPUB'}</span>`}</td>
+                <td style="font-family:inherit;font-weight:600;color:var(--fg-strong)">${escapeHTML(b.title)}${b.duplicateCount > 1 ? ` <span class="lib-dup-inline">×${b.duplicateCount}</span>` : ''}</td>
                 <td style="font-family:inherit">${escapeHTML(b.author || '—')}</td>
                 <td style="font-family:inherit">${escapeHTML(b.publisher || '—')}</td>
+                <td style="font-family:inherit;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHTML(b.parentFolder || '')}">${escapeHTML(shortFolderLabel(b.parentFolder))}</td>
                 <td>${escapeHTML(b.language || '—')}</td>
                 <td style="font-family:inherit;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHTML(b.subject || '')}">${escapeHTML(b.subject || '—')}</td>
                 <td>${escapeHTML(b.epubVersion || '—')}</td>
@@ -2497,10 +2563,10 @@ export async function renderLibraryTab(container, tab, hooks) {
       <div class="lib-grid-scroll">
         ${st.books.map((b) => `
           <div class="lib-compact-row ${selectedBook && b.id === selectedBook.id ? 'selected' : ''}" data-lib-id="${b.id}" data-lib-path="${escapeHTML(b.filePath)}">
-            ${b.coverDataUrl ? `<img class="lib-thumb" src="${b.coverDataUrl}" alt=""/>` : `<span class="tab-badge">${b.mediaType === 'pdf' ? 'PDF' : 'EPUB'}</span>`}
+            <span data-lib-thumb-id="${b.id}">${b.hasCover && b.coverUrl ? `<img loading="lazy" class="lib-thumb" src="${b.coverUrl}" alt=""/>` : `<span class="tab-badge">${b.mediaType === 'pdf' ? 'PDF' : 'EPUB'}</span>`}</span>
             <div style="flex:1;min-width:0">
-              <div class="lib-card-title">${escapeHTML(b.title)}</div>
-              <div class="lib-card-author">${escapeHTML(b.author || 'Unknown Author')} · ${escapeHTML(b.publisher || '—')}${b.language ? ` · ${escapeHTML(b.language)}` : ''}${b.subject ? ` · ${escapeHTML(b.subject)}` : ''} · ${formatSize(b.fileSize)}</div>
+              <div class="lib-card-title">${escapeHTML(b.title)}${b.duplicateCount > 1 ? ` <span class="lib-dup-inline">×${b.duplicateCount}</span>` : ''}</div>
+              <div class="lib-card-author">${escapeHTML(b.author || 'Unknown Author')} · ${escapeHTML(b.publisher || '—')} · ${escapeHTML(shortFolderLabel(b.parentFolder))}${b.language ? ` · ${escapeHTML(b.language)}` : ''} · ${formatSize(b.fileSize)}</div>
             </div>
             ${validationBadgeMarkup(b)}
             <button type="button" class="small-btn" data-quick-read="${escapeHTML(b.filePath)}">Read</button>
@@ -2513,7 +2579,7 @@ export async function renderLibraryTab(container, tab, hooks) {
   const inspectorHTML = selectedBook
     ? `
       <aside class="lib-inspector">
-        <div class="lib-inspector-cover">${coverMarkup(selectedBook)}</div>
+        <div class="lib-inspector-cover" data-lib-inspector-cover-id="${selectedBook.id}">${coverMarkup(selectedBook)}</div>
         <div style="text-align:center;margin-bottom:10px">
           <div style="font-size:15px;font-weight:700;color:var(--fg-strong)">${escapeHTML(selectedBook.title)}</div>
           <div class="mini-card-sub">${escapeHTML(selectedBook.author || (selectedBook.mediaType === 'pdf' ? 'PDF Document' : 'Unknown Author'))}</div>
@@ -2535,6 +2601,7 @@ export async function renderLibraryTab(container, tab, hooks) {
           ${selectedBook.mediaType !== 'pdf' ? `<tr><td>ISBN / ID</td><td><code>${escapeHTML(selectedBook.isbn || '—')}</code></td></tr>` : ''}
           <tr><td>Subject</td><td>${escapeHTML(selectedBook.subject || '—')}</td></tr>
           <tr><td>Language</td><td>${escapeHTML(selectedBook.language || '—')}</td></tr>
+          <tr><td>Folder</td><td style="word-break:break-all;font-size:10.5px" title="${escapeHTML(selectedBook.parentFolder || '')}">${escapeHTML(selectedBook.parentFolder || '—')}</td></tr>
           <tr><td>${selectedBook.mediaType === 'pdf' ? 'Format' : 'EPUB Ver'}</td><td>${escapeHTML(selectedBook.epubVersion || '—')} · ${selectedBook.mediaType === 'pdf' ? `${selectedBook.pageCount || 0} pages` : `${selectedBook.chapterCount || 0} chapters`}</td></tr>
           <tr><td>File Size</td><td>${formatSize(selectedBook.fileSize)}</td></tr>
           <tr><td>${selectedBook.mediaType === 'pdf' ? 'Modified' : 'Compiled'}</td><td>${escapeHTML(formatDateShort(selectedBook.compiledAt))}</td></tr>
@@ -2542,6 +2609,19 @@ export async function renderLibraryTab(container, tab, hooks) {
           <tr><td>Last Read</td><td>${selectedBook.lastReadAt ? escapeHTML(formatDateShort(selectedBook.lastReadAt)) : 'Not yet'}</td></tr>
           <tr><td>File</td><td style="word-break:break-all;font-size:10.5px">${escapeHTML(selectedBook.filePath)}</td></tr>
         </table>
+
+        ${selectedBook.duplicateCount > 1 && selectedBook.duplicatePaths && selectedBook.duplicatePaths.length ? `
+          <div class="mini-card">
+            <div class="mini-card-head">
+              <span>Duplicate Copies (${selectedBook.duplicateCount})</span>
+              <span class="lib-dup-inline">Same File</span>
+            </div>
+            <div class="mini-card-sub" style="line-height:1.45;word-break:break-all;max-height:110px;overflow-y:auto">
+              <div>• ${escapeHTML(selectedBook.filePath)}</div>
+              ${selectedBook.duplicatePaths.map((dp) => `<div>• ${escapeHTML(dp)}</div>`).join('')}
+            </div>
+          </div>
+        ` : ''}
 
         <div class="mini-card">
           <div class="mini-card-head"><span>ARC Checksums</span></div>
@@ -2613,7 +2693,21 @@ export async function renderLibraryTab(container, tab, hooks) {
           <button class="seg-btn ${!isPDF ? 'active' : ''}" data-lib-col="epub">📚 EPUB Library (${st.epubCount})</button>
           <button class="seg-btn ${isPDF ? 'active' : ''}" data-lib-col="pdf">📄 PDF Collection (${st.pdfCount})</button>
         </div>
-        <input type="text" id="lib-search" value="${escapeHTML(st.query)}" placeholder="Search title, author, publisher, subject, language…" style="width:250px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
+        <select id="lib-search-field" class="reader-select" title="Search Metadata Category">
+          <option value="all" ${st.searchField === 'all' ? 'selected' : ''}>All Fields</option>
+          <option value="title" ${st.searchField === 'title' ? 'selected' : ''}>Title</option>
+          <option value="author" ${st.searchField === 'author' ? 'selected' : ''}>Author</option>
+          <option value="publisher" ${st.searchField === 'publisher' ? 'selected' : ''}>Publisher</option>
+          <option value="subject" ${st.searchField === 'subject' ? 'selected' : ''}>Subject</option>
+          <option value="language" ${st.searchField === 'language' ? 'selected' : ''}>Language</option>
+          <option value="folder" ${st.searchField === 'folder' ? 'selected' : ''}>Folder / Path</option>
+          <option value="checksum" ${st.searchField === 'checksum' ? 'selected' : ''}>Checksum</option>
+        </select>
+        <input type="text" id="lib-search" value="${escapeHTML(st.query)}" placeholder="Search library…" style="width:210px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
+        <select id="lib-folder" class="reader-select" style="max-width:175px" title="Filter by Parent Folder">
+          <option value="All Folders" ${st.folder === 'All Folders' ? 'selected' : ''}>All Folders (${folders.length})</option>
+          ${folders.map((dir) => `<option value="${escapeHTML(dir)}" title="${escapeHTML(dir)}" ${st.folder === dir ? 'selected' : ''}>${escapeHTML(shortFolderLabel(dir))}</option>`).join('')}
+        </select>
         <select id="lib-sort" class="reader-select" title="Sort Library">
           <option value="added_desc" ${st.sortBy === 'added_desc' ? 'selected' : ''}>Recently Added</option>
           <option value="recent_read" ${st.sortBy === 'recent_read' ? 'selected' : ''}>Recently Read</option>
@@ -2623,6 +2717,7 @@ export async function renderLibraryTab(container, tab, hooks) {
           <option value="publisher_asc" ${st.sortBy === 'publisher_asc' ? 'selected' : ''}>Publisher (A → Z)</option>
           <option value="language_asc" ${st.sortBy === 'language_asc' ? 'selected' : ''}>Language (A → Z)</option>
           <option value="subject_asc" ${st.sortBy === 'subject_asc' ? 'selected' : ''}>Subject (A → Z)</option>
+          <option value="folder_asc" ${st.sortBy === 'folder_asc' ? 'selected' : ''}>Parent Folder (A → Z)</option>
           <option value="compiled_desc" ${st.sortBy === 'compiled_desc' ? 'selected' : ''}>${isPDF ? 'Modified Date (Newest)' : 'Compile Date (Newest)'}</option>
           <option value="size_desc" ${st.sortBy === 'size_desc' ? 'selected' : ''}>File Size (Largest)</option>
           ${!isPDF ? `<option value="errors_desc" ${st.sortBy === 'errors_desc' ? 'selected' : ''}>Validation Issues First</option>` : ''}
@@ -2646,7 +2741,10 @@ export async function renderLibraryTab(container, tab, hooks) {
           ${shelves.map((sh) => `
             <button type="button" class="pill-tab ${st.shelf === sh ? 'active' : ''}" data-lib-shelf="${escapeHTML(sh)}">${escapeHTML(sh)}</button>
           `).join('')}
-          <span class="mini-card-sub" style="margin-left:auto">${st.books.length} ${isPDF ? (st.books.length === 1 ? 'PDF' : 'PDFs') : (st.books.length === 1 ? 'book' : 'books')}</span>
+          <label class="lib-desc-toggle" style="margin-left:auto" title="Collapse duplicate files with identical SHA-256 checksum (or filename &amp; size)">
+            <input type="checkbox" id="lib-dedupe-chk" ${st.dedupe ? 'checked' : ''}/> Deduplicate
+          </label>
+          <span class="mini-card-sub" style="margin-left:8px">${st.books.length} ${isPDF ? (st.books.length === 1 ? 'PDF' : 'PDFs') : (st.books.length === 1 ? 'book' : 'books')}</span>
         </div>
         ${bodyMarkup}
       </div>
@@ -2655,6 +2753,8 @@ export async function renderLibraryTab(container, tab, hooks) {
   `;
 
   async function reloadAndRender(keepSearchFocus = false) {
+    if (tab._libSearchTimer) { clearTimeout(tab._libSearchTimer); tab._libSearchTimer = null; }
+    st.coverGenEpoch++;
     st.loaded = false;
     await renderLibraryTab(container, tab, hooks);
     if (keepSearchFocus) {
@@ -2671,12 +2771,89 @@ export async function renderLibraryTab(container, tab, hooks) {
     }
   }
 
+  // Background lazy first-page PDF cover generator (renders 1 at a time, persisted to SQLite)
+  const epoch = ++st.coverGenEpoch;
+  if (isPDF && st.books.length) {
+    const queue = [];
+    if (selectedBook && !selectedBook.hasCover && !tab._pdfCoverFailed.has(selectedBook.id)) {
+      queue.push(selectedBook);
+    }
+    for (const b of st.books) {
+      if (!b.hasCover && !tab._pdfCoverFailed.has(b.id) && (!selectedBook || b.id !== selectedBook.id)) {
+        queue.push(b);
+      }
+      if (queue.length >= 24) break;
+    }
+    if (queue.length) {
+      (async () => {
+        let lib;
+        try {
+          lib = await loadPdfJs();
+        } catch (_) {
+          return;
+        }
+        for (const book of queue) {
+          if (st.coverGenEpoch !== epoch || !container.isConnected) return;
+          let doc = null;
+          try {
+            doc = await lib.getDocument({ url: `/library-pdf/${book.id}` }).promise;
+            if (st.coverGenEpoch !== epoch) { await doc.destroy(); return; }
+            const page = await doc.getPage(1);
+            const baseVp = page.getViewport({ scale: 1 });
+            const targetW = 200;
+            const scale = Math.min(targetW / Math.max(1, baseVp.width), 300 / Math.max(1, baseVp.height));
+            const vp = page.getViewport({ scale: Math.max(0.15, scale) });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(vp.width));
+            canvas.height = Math.max(1, Math.round(vp.height));
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            await doc.destroy();
+            doc = null;
+            if (st.coverGenEpoch !== epoch) return;
+            await api.saveLibraryBookCover(book.id, dataUrl);
+            book.hasCover = true;
+            book.coverUrl = `/library-cover/${book.id}?v=${Date.now()}`;
+
+            const cardCover = container.querySelector(`[data-lib-cover-id="${book.id}"]`);
+            if (cardCover) {
+              const oldFallback = cardCover.querySelector('.lib-cover-fallback');
+              if (oldFallback) {
+                const img = document.createElement('img');
+                img.loading = 'lazy';
+                img.src = book.coverUrl;
+                img.alt = book.title || '';
+                oldFallback.replaceWith(img);
+              }
+            }
+            const thumbHost = container.querySelector(`[data-lib-thumb-id="${book.id}"]`);
+            if (thumbHost) {
+              thumbHost.innerHTML = `<img loading="lazy" class="lib-thumb" src="${book.coverUrl}" alt=""/>`;
+            }
+            const insCover = container.querySelector(`[data-lib-inspector-cover-id="${book.id}"]`);
+            if (insCover) {
+              insCover.innerHTML = `<img src="${book.coverUrl}" alt="${escapeHTML(book.title)}"/>`;
+            }
+          } catch (_) {
+            tab._pdfCoverFailed.add(book.id);
+            if (doc) { try { await doc.destroy(); } catch (__) {} }
+          }
+          await new Promise((r) => setTimeout(r, 40));
+        }
+      })();
+    }
+  }
+
   container.querySelectorAll('[data-lib-col]').forEach((b) => {
     b.addEventListener('click', () => {
       const nextCol = b.dataset.libCol;
       if (st.collection === nextCol) return;
       st.collection = nextCol;
       st.shelf = nextCol === 'pdf' ? PDF_SHELVES[0] : EPUB_SHELVES[0];
+      st.folder = 'All Folders';
       if (nextCol === 'pdf' && st.sortBy === 'errors_desc') st.sortBy = 'added_desc';
       st.selectedId = null;
       reloadAndRender();
@@ -2685,10 +2862,27 @@ export async function renderLibraryTab(container, tab, hooks) {
 
   container.querySelector('#lib-search').addEventListener('input', (e) => {
     st.query = e.target.value;
+    st.coverGenEpoch++;
+    if (tab._libSearchTimer) clearTimeout(tab._libSearchTimer);
+    tab._libSearchTimer = setTimeout(() => {
+      tab._libSearchTimer = null;
+      reloadAndRender(true);
+    }, 180);
+  });
+  container.querySelector('#lib-search-field').addEventListener('change', (e) => {
+    st.searchField = e.target.value;
     reloadAndRender(true);
+  });
+  container.querySelector('#lib-folder').addEventListener('change', (e) => {
+    st.folder = e.target.value;
+    reloadAndRender();
   });
   container.querySelector('#lib-sort').addEventListener('change', (e) => {
     st.sortBy = e.target.value;
+    reloadAndRender();
+  });
+  container.querySelector('#lib-dedupe-chk').addEventListener('change', (e) => {
+    st.dedupe = Boolean(e.target.checked);
     reloadAndRender();
   });
   container.querySelectorAll('[data-lib-view]').forEach((b) => {

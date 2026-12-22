@@ -26,6 +26,8 @@ export function getFileIconHTML(ext = '', isDir = false, isOpen = false, kind = 
       return docBadge('#F44747', 'PDF', 'PDF Reader');
     case 'font-preview':
       return svgWrap('#C586C0', '<path d="M2.2 12.5L5.4 3.5h.7l3.2 9M3.4 9.6h4.7M10.4 8.4c.4-.5 1-.8 1.8-.8 1.2 0 1.8.6 1.8 1.8v3.1m0-2.1h-1.8c-1 0-1.7.4-1.7 1.1s.6 1.1 1.5 1.1c.9 0 1.7-.4 2-1.1"/>', 'Font Previewer');
+    case 'font-studio':
+      return svgWrap('#D31F26', '<path d="M2.2 12.5L5.4 3.5h.7l3.2 9M3.4 9.6h4.7M10.4 8.4c.4-.5 1-.8 1.8-.8 1.2 0 1.8.6 1.8 1.8v3.1m0-2.1h-1.8c-1 0-1.7.4-1.7 1.1s.6 1.1 1.5 1.1c.9 0 1.7-.4 2-1.1"/>', 'Editor Font Studio');
     case 'image-preview':
       return svgWrap('#4EC9B0', '<rect x="2" y="2.5" width="12" height="11" rx="1.4" fill="currentColor" fill-opacity="0.14"/><circle cx="5.5" cy="6" r="1.1" fill="currentColor"/><path d="M2.5 11.5l3.2-3.2 2.4 2.4 2-1.8 3.4 2.6"/>', 'Image Previewer');
     case 'sqlite':

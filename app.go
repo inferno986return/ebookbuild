@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
+	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
@@ -14,9 +17,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -32,14 +37,16 @@ import (
 
 // App holds the Wails desktop application state and exposes bound methods to the frontend.
 type App struct {
-	ctx          context.Context
-	store        *db.Store
-	projectDir   string
-	mu           sync.RWMutex
-	sessionSeq   atomic.Uint64
+	ctx           context.Context
+	store         *db.Store
+	projectDir    string
+	mu            sync.RWMutex
+	sessionSeq    atomic.Uint64
 	epubSessions  map[string]*epub.ReaderBook
 	pdfSessions   map[string]string
 	assetSessions map[string]string
+	watchCancel   context.CancelFunc
+	watchSig      atomic.Uint64
 }
 
 // PDFDocumentInfo describes an opened PDF file for the built-in lean PDF Reader tab.
@@ -119,8 +126,82 @@ func (a *App) domReady(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.stopWorkspaceWatcher()
 	if a.store != nil {
 		_ = a.store.Close()
+	}
+}
+
+func (a *App) stopWorkspaceWatcher() {
+	a.mu.Lock()
+	cancel := a.watchCancel
+	a.watchCancel = nil
+	a.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func computeWorkspaceSignature(rootDir string) uint64 {
+	h := fnv.New64a()
+	_ = filepath.WalkDir(rootDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		name := d.Name()
+		if p != rootDir && (strings.HasPrefix(name, ".") || name == "node_modules" || name == "__pycache__") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, rerr := filepath.Rel(rootDir, p)
+		if rerr != nil {
+			return nil
+		}
+		_, _ = io.WriteString(h, filepath.ToSlash(rel))
+		if info, ierr := d.Info(); ierr == nil {
+			_, _ = fmt.Fprintf(h, "|%t|%d|%d\n", d.IsDir(), info.Size(), info.ModTime().UnixNano())
+		}
+		return nil
+	})
+	return h.Sum64()
+}
+
+func (a *App) startWorkspaceWatcher(dir string) {
+	a.stopWorkspaceWatcher()
+	if dir == "" {
+		return
+	}
+	wctx, cancel := context.WithCancel(context.Background())
+	a.mu.Lock()
+	a.watchCancel = cancel
+	a.mu.Unlock()
+
+	sig := computeWorkspaceSignature(dir)
+	a.watchSig.Store(sig)
+
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-wctx.Done():
+				return
+			case <-ticker.C:
+				nextSig := computeWorkspaceSignature(dir)
+				prevSig := a.watchSig.Swap(nextSig)
+				if nextSig != prevSig && a.ctx != nil {
+					wailsRuntime.EventsEmit(a.ctx, "workspace:changed", dir)
+				}
+			}
+		}
+	}()
+}
+
+func (a *App) refreshWatcherSignature() {
+	if a.projectDir != "" {
+		a.watchSig.Store(computeWorkspaceSignature(a.projectDir))
 	}
 }
 
@@ -287,6 +368,7 @@ func (a *App) OpenProject(dirPath string) (*ProjectState, error) {
 		return nil, fmt.Errorf("folder does not exist: %s", absDir)
 	}
 	a.projectDir = absDir
+	a.startWorkspaceWatcher(absDir)
 
 	tree, err := workspace.BuildTree(absDir)
 	if err != nil {
@@ -418,6 +500,63 @@ func (a *App) projectMediaHandler() http.Handler {
 			w.Header().Set("Content-Type", "application/pdf")
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			http.ServeFile(w, r, full)
+			return
+
+		case strings.HasPrefix(r.URL.Path, "/library-cover/"):
+			idStr := strings.TrimPrefix(r.URL.Path, "/library-cover/")
+			id, err := strconv.ParseInt(idStr, 10, 64)
+			if err != nil || id <= 0 || a.store == nil {
+				http.NotFound(w, r)
+				return
+			}
+			dataURL, err := a.store.GetLibraryBookCover(id)
+			if err != nil || dataURL == "" {
+				http.NotFound(w, r)
+				return
+			}
+			if !strings.HasPrefix(dataURL, "data:") {
+				http.NotFound(w, r)
+				return
+			}
+			comma := strings.IndexByte(dataURL, ',')
+			if comma <= 5 {
+				http.NotFound(w, r)
+				return
+			}
+			header := dataURL[5:comma]
+			payload := dataURL[comma+1:]
+			mimeType := "image/jpeg"
+			if semi := strings.IndexByte(header, ';'); semi > 0 {
+				mimeType = header[:semi]
+			} else if header != "" {
+				mimeType = header
+			}
+			raw, err := base64.StdEncoding.DecodeString(payload)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", mimeType)
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			_, _ = w.Write(raw)
+			return
+
+		case strings.HasPrefix(r.URL.Path, "/library-pdf/"):
+			idStr := strings.TrimPrefix(r.URL.Path, "/library-pdf/")
+			id, err := strconv.ParseInt(idStr, 10, 64)
+			if err != nil || id <= 0 || a.store == nil {
+				http.NotFound(w, r)
+				return
+			}
+			book, err := a.store.GetLibraryBookByID(id)
+			if err != nil || book.MediaType != "pdf" || book.FilePath == "" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/pdf")
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			http.ServeFile(w, r, book.FilePath)
 			return
 
 		case strings.HasPrefix(r.URL.Path, "/studio-asset/"):
@@ -585,6 +724,21 @@ func (a *App) OpenImageFileDialog() (*mediaview.ImageInfo, error) {
 		return nil, err
 	}
 	return a.InspectImageFile(src)
+}
+
+// OpenAnyFileDialog lets the user open any file on disk (EPUB, PDF, Font, Image, SQLite, XHTML, Markdown, Code, Text).
+func (a *App) OpenAnyFileDialog() (string, error) {
+	return wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Open File in Ebookbuild Studio",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "All Supported Files", Pattern: "*.xhtml;*.html;*.htm;*.css;*.md;*.markdown;*.txt;*.json;*.xml;*.opf;*.ncx;*.svg;*.epub;*.pdf;*.ttf;*.otf;*.woff;*.woff2;*.png;*.apng;*.jpg;*.jpeg;*.gif;*.webp;*.avif;*.bmp;*.ico;*.db;*.sqlite;*.sqlite3;*.go;*.js;*.py;*.pl;*.v;*.vba;*.bat;*.cmd;*.sh"},
+			{DisplayName: "E-Books & PDFs (*.epub, *.pdf)", Pattern: "*.epub;*.pdf"},
+			{DisplayName: "Manuscripts & Code (*.xhtml, *.css, *.md, *.json, *.txt)", Pattern: "*.xhtml;*.html;*.css;*.md;*.markdown;*.json;*.xml;*.txt;*.svg;*.go;*.js;*.py"},
+			{DisplayName: "Fonts & Images", Pattern: "*.ttf;*.otf;*.woff;*.woff2;*.png;*.apng;*.jpg;*.jpeg;*.gif;*.webp;*.avif;*.bmp;*.ico"},
+			{DisplayName: "SQLite Databases (*.db, *.sqlite, *.sqlite3)", Pattern: "*.db;*.sqlite;*.sqlite3;*.db3"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
 }
 
 // OpenBookFileDialog lets the user open any EPUB or PDF file directly inside Studio's Reader tab.
@@ -767,26 +921,42 @@ func encodeMediaURL(relPath string) string {
 
 // --- File Operations ---
 
-func (a *App) ReadFile(relPath string) (*FileContent, error) {
-	if a.projectDir == "" {
-		return nil, fmt.Errorf("no project open")
-	}
-	full, err := workspace.SafeJoin(a.projectDir, relPath)
-	if err != nil {
-		return nil, err
+func (a *App) ReadFile(relOrAbsPath string) (*FileContent, error) {
+	var full string
+	var displayPath string
+	isExternal := filepath.IsAbs(relOrAbsPath)
+	if isExternal {
+		full = filepath.Clean(relOrAbsPath)
+		displayPath = full
+	} else {
+		if a.projectDir == "" {
+			return nil, fmt.Errorf("no project open")
+		}
+		var err error
+		full, err = workspace.SafeJoin(a.projectDir, relOrAbsPath)
+		if err != nil {
+			return nil, err
+		}
+		displayPath = filepath.ToSlash(relOrAbsPath)
 	}
 	info, err := os.Stat(full)
 	if err != nil {
 		return nil, err
 	}
 	ext := strings.ToLower(filepath.Ext(full))
-	relSlash := filepath.ToSlash(relPath)
 	fc := &FileContent{
-		Path:      relSlash,
+		Path:      displayPath,
 		Name:      filepath.Base(full),
 		Ext:       ext,
 		SizeBytes: info.Size(),
 		MimeType:  epubMediaMime(ext),
+	}
+
+	mediaURLFor := func() string {
+		if isExternal {
+			return a.registerAssetSession(full)
+		}
+		return encodeMediaURL(displayPath)
 	}
 
 	switch ext {
@@ -807,19 +977,19 @@ func (a *App) ReadFile(relPath string) (*FileContent, error) {
 	case ".mp3", ".m4a", ".opus", ".ogg", ".oga", ".wav":
 		fc.IsBinary = true
 		fc.MediaKind = "audio"
-		fc.MediaURL = encodeMediaURL(relSlash)
+		fc.MediaURL = mediaURLFor()
 		return fc, nil
 
 	case ".mp4", ".m4v", ".webm", ".ogv":
 		fc.IsBinary = true
 		fc.MediaKind = "video"
-		fc.MediaURL = encodeMediaURL(relSlash)
+		fc.MediaURL = mediaURLFor()
 		return fc, nil
 
 	case ".pdf":
 		fc.IsBinary = true
 		fc.MediaKind = "pdf"
-		fc.MediaURL = encodeMediaURL(relSlash)
+		fc.MediaURL = mediaURLFor()
 		return fc, nil
 
 	case ".epub":
@@ -841,16 +1011,28 @@ func (a *App) ReadFile(relPath string) (*FileContent, error) {
 	return fc, nil
 }
 
-func (a *App) SaveFile(relPath, content string) (workspace.ProjectStats, error) {
-	if a.projectDir == "" {
-		return workspace.ProjectStats{}, fmt.Errorf("no project open")
-	}
-	full, err := workspace.SafeJoin(a.projectDir, relPath)
-	if err != nil {
-		return workspace.ProjectStats{}, err
+func (a *App) SaveFile(relOrAbsPath, content string) (workspace.ProjectStats, error) {
+	isExternal := filepath.IsAbs(relOrAbsPath)
+	var full string
+	if isExternal {
+		full = filepath.Clean(relOrAbsPath)
+	} else {
+		if a.projectDir == "" {
+			return workspace.ProjectStats{}, fmt.Errorf("no project open")
+		}
+		var err error
+		full, err = workspace.SafeJoin(a.projectDir, relOrAbsPath)
+		if err != nil {
+			return workspace.ProjectStats{}, err
+		}
 	}
 	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
 		return workspace.ProjectStats{}, err
+	}
+	a.refreshWatcherSignature()
+
+	if a.projectDir == "" {
+		return workspace.ProjectStats{}, nil
 	}
 
 	trimW, trimH, ff := 5.0, 8.0, "paperback"
@@ -921,7 +1103,11 @@ func (a *App) CreateFile(relPath, content string) error {
 `, title, title)
 		}
 	}
-	return os.WriteFile(full, []byte(content), 0o644)
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		return err
+	}
+	a.refreshWatcherSignature()
+	return nil
 }
 
 func (a *App) CreateFolder(relPath string) error {
@@ -932,7 +1118,119 @@ func (a *App) CreateFolder(relPath string) error {
 	if err != nil {
 		return err
 	}
-	return os.MkdirAll(full, 0o755)
+	if err := os.MkdirAll(full, 0o755); err != nil {
+		return err
+	}
+	a.refreshWatcherSignature()
+	return nil
+}
+
+func (a *App) RenamePath(oldRel, newRel string) error {
+	if a.projectDir == "" {
+		return fmt.Errorf("no project open")
+	}
+	oldFull, err := workspace.SafeJoin(a.projectDir, oldRel)
+	if err != nil {
+		return err
+	}
+	newFull, err := workspace.SafeJoin(a.projectDir, newRel)
+	if err != nil {
+		return err
+	}
+	if oldFull == newFull {
+		return nil
+	}
+	if _, err := os.Stat(newFull); err == nil {
+		return fmt.Errorf("destination %q already exists", newRel)
+	}
+	if err := os.MkdirAll(filepath.Dir(newFull), 0o755); err != nil {
+		return err
+	}
+	if err := os.Rename(oldFull, newFull); err != nil {
+		return err
+	}
+	a.refreshWatcherSignature()
+	return nil
+}
+
+func copyRecursive(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return err
+		}
+		entries, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if err := copyRecursive(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	_, err = io.Copy(out, in)
+	return err
+}
+
+func (a *App) CopyPath(srcRel, dstRel string) (string, error) {
+	if a.projectDir == "" {
+		return "", fmt.Errorf("no project open")
+	}
+	srcFull, err := workspace.SafeJoin(a.projectDir, srcRel)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(dstRel) == "" {
+		dir := path.Dir(filepath.ToSlash(srcRel))
+		base := path.Base(filepath.ToSlash(srcRel))
+		ext := path.Ext(base)
+		stem := strings.TrimSuffix(base, ext)
+		for i := 1; i < 1000; i++ {
+			suffix := " copy"
+			if i > 1 {
+				suffix = fmt.Sprintf(" copy %d", i)
+			}
+			cand := stem + suffix + ext
+			if dir != "." && dir != "" {
+				cand = dir + "/" + cand
+			}
+			candFull, jerr := workspace.SafeJoin(a.projectDir, cand)
+			if jerr != nil {
+				return "", jerr
+			}
+			if _, serr := os.Stat(candFull); os.IsNotExist(serr) {
+				dstRel = cand
+				break
+			}
+		}
+	}
+	dstFull, err := workspace.SafeJoin(a.projectDir, dstRel)
+	if err != nil {
+		return "", err
+	}
+	if err := copyRecursive(srcFull, dstFull); err != nil {
+		return "", err
+	}
+	a.refreshWatcherSignature()
+	return filepath.ToSlash(dstRel), nil
 }
 
 func (a *App) DeletePath(relPath string) error {
@@ -943,7 +1241,11 @@ func (a *App) DeletePath(relPath string) error {
 	if err != nil {
 		return err
 	}
-	return os.RemoveAll(full)
+	if err := os.RemoveAll(full); err != nil {
+		return err
+	}
+	a.refreshWatcherSignature()
+	return nil
 }
 
 func (a *App) SearchProject(query string) ([]workspace.SearchMatch, error) {
@@ -1139,8 +1441,16 @@ func (a *App) BuildEPUB() (*epub.BuildResult, error) {
 
 // --- Library (EPUB Library & PDF Collection) ---
 
-func (a *App) ListLibraryBooks(mediaType, sortBy, shelf, query string) ([]db.LibraryBook, error) {
-	return a.store.ListLibraryBooks(mediaType, sortBy, shelf, query)
+func (a *App) GetLibrarySummary() (db.LibrarySummary, error) {
+	return a.store.GetLibrarySummary()
+}
+
+func (a *App) ListLibraryBooks(mediaType, sortBy, shelf, folder, searchField, query string, dedupe bool) ([]db.LibraryBook, error) {
+	return a.store.ListLibraryBooks(mediaType, sortBy, shelf, folder, searchField, query, dedupe)
+}
+
+func (a *App) SaveLibraryBookCover(id int64, coverDataURL string) error {
+	return a.store.UpdateLibraryBookCover(id, coverDataURL)
 }
 
 func (a *App) AddEPUBToLibrary(epubPath, shelf string) (db.LibraryBook, error) {

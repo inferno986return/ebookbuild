@@ -2,7 +2,75 @@
 
 **Ideally, all the work needed for an e-book can be carried out with Ebookbuild Studio!**
 
-All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Studio to replace ebookbuild as the definitive one-stop-shop for ebook production and micropublisher management:
+All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Studio to replace ebookbuild as the definitive one-stop-shop for ebook production and micropublisher management. I aim to replace either fully or in-part:
+
+* ABBYY FineReader (for OCRing images and correcting the source text before being converted to and split into XHTML files)
+* Adobe Digital Editions (for testing the EPUB file)
+* Visual Studio Code
+* Notepad++
+* GitHub Desktop
+* Brave, Chrome, Firefox, etc. (for testing the XHTML/CSS files)
+* Microsoft Excel (defining metadata, tracking ISBNs, etc.)
+
+## Google Keep notes v2
+
+Ebookbuild Studio - the ultimate IDE / CRM for micropublishers like Motley Press, Oxford eBooks and BB eBooks that craft beautiful books for Windows, macOS and GNU/Linux 
+
+Similar search and replace to VS Code with the option (produces a warning) to apply to all the files open matching that string.
+
+NFO support with pretty ASCII
+
+Word count especially for size 11/12pt for a 5x8 to estimate page count.
+
+CSS class intellisense prediction with the class definition overlayed and a red line if the class is undefined. Also for id attributes too
+
+Esperanto 101 including the rules, basic vortaro etc.
+
+Promote Bibis-Go and Bibisco for novelwriting
+
+1 Page Marketing Plan, leads, prospects, customers, niche - 90 Day Business Builder
+
+Business management – Cyber Essentials, ISO 9001, Hospitality Mindset, Operational Excellence, ITILv5 including Service and Request Catalogs, SLAs, OLAs etc.
+
+Unicode Character Map with the HTML references and emoji.
+
+Toggle typography features in EPUB Reader like the figures, small caps, etc
+
+Image previewer has some editing options like resize and crop with the ability to test it in an XHTML file before committing (using a temp, I guess).
+
+Pdf.js for the PDF Reader, error the encrypted PDFs or unsupported.
+
+Atkinson Hyperlegible Mono, Space Mono, Drafting Mono?
+
+San Francisco, New York for more realistic Apple Books testing - https://developer.apple.com/fonts/
+
+Bookerly and Ember and monospaced for more realistic Kindle testing with links to the Amazon fonts with guidelines: https://developer.amazon.com/en-US/alexa/branding/echo-guidelines/identity-guidelines/typography
+
+Adobe Acrobat and ilovepdf replacement func too including e-signature, PDF editing, splitting, compressing, encrypting, conversion from Markdown etc.
+
+Syntax highlighting for PHP too and WordPress-specific files.
+
+I have 151 EPUBs and 595 PDFs
+
+EPUB Reader and PDF Collection search is really slow, and search by metadata categories with organisers. Deduplication which shows only 1 copy with the same filename and checksum. PDF rendering is also slow the dictionary should be available for PDFs at text and OCR level.
+
+Show MBs for over 1024 KBs, GBs for over 1024 MBs etc.
+
+Replace Arial with Roboto as the default sans-serif in XHTML Previewer and EPUB Reader.
+
+Scan is an ABBYY FineReader style experience (left vertical tab icon) with support for WIA/TWAIN/ICA/SANE/eSCL/WSD/UVC with similar func to Windows Scan and NAPS2 - Not Another Scanner with Acquire and Proof. TIFF supported, but JPG default with 300 DPI. Recreating the boxes, scanning and dictionary along with morphological 
+
+Plugins (also left vertical tab icon - puzzle piece) include drivers for Netumscan and Plustek OpticBook.
+
+The goal is to make the official Motley Press management software and help other micropublishers.
+
+The whole Crafting Beautiful Books with ebookbuild sample e-book which I've made notes on as the sample over the last decade. Gemini can help with planning it. - languages and writing systems including Latin, Greek (polytonic and monotonic - Koine), Cyrillic (local forms and pre-1918 still used by the litrugy), Hebrew, Arabic (different forms including naskh, Kufic, etc. and kashida), CJKV with Hanzi (and it's localised counterparts), katakana, Hiragana and Hangul with common characters. Tetragamma and Yod which looks like an apostrophe is the starting point for Hebrew letters, Christian and Esperanto publishing with the major and minor players, Esperanto sub culture too, distribution on Kindle Vs Google Play Books especially for languages and public domain policies, Bible 101 including its textual origins, translations, 4 types of translations, copyright of popular translations and Crown copyright on KJV and BCP, Islamic sources including the Qur'an (and it's translations from the Clear Qur'an to Sahih International), surahs and ayats, and 6 Kitub with the reliance hierarchy from Sahih al Bukhari to the dime novel Sirah, Jewish scriptures including the Tanakh, Zohar, and Talmud. Arabic has the 3 consonants and also the numbers.
+
+US and UK split, Esperanto, French, German,  Spanish, Italian, Koine Greek, Greek (both mono and polytonic) dictionaries with all the words from the Virginia Moroconi EPUBs added
+
+Guides on royalties, copyright, patents, royalties, literary agents, etc. Micropublishing 101
+
+Jukebox built-in (musical note vertical tab) with Soma.fm and Spotify. We already have an audio player, so a local music folder too ~/music too.
 
 ## Google Keep notes
 

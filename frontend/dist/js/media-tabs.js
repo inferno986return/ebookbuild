@@ -101,7 +101,7 @@ export function renderFontPreviewTab(container, tab, hooks) {
     ['Glyph Count', fi.glyphCount ? fi.glyphCount.toLocaleString() : ''], ['Units per Em', fi.unitsPerEm],
     ['Weight Class', fi.weightClass], ['Italic', fi.isItalic ? 'Yes' : 'No'], ['Monospaced', fi.isMonospace ? 'Yes' : 'No'],
     ['Variable Font', fi.isVariable ? `Yes (${fi.axes.length} axes)` : 'No'], ['SFNT Tables', fi.tableCount || ''],
-    ['File Size', fi.sizeBytes < 1024 * 1024 ? `${(fi.sizeBytes / 1024).toFixed(1)} KB` : `${(fi.sizeBytes / (1024 * 1024)).toFixed(2)} MB`],
+    ['File Size', fmtBytes(fi.sizeBytes)],
     ['File', fi.filePath],
   ].filter(([, v]) => v !== '' && v !== undefined && v !== null);
 
@@ -282,7 +282,8 @@ function fmtBytes(n) {
   if (!n) return '0 B';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export function renderImagePreviewTab(container, tab, hooks) {

@@ -215,9 +215,9 @@ export function renderMarkdownToHTML(md, opts = {}) {
   const fontSize = opts.fontSize || 15;
 
   const fontStackMap = {
-    sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif',
+    sans: '"Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, sans-serif',
     serif: '"Literata", Georgia, "Times New Roman", serif',
-    mono: '"Cascadia Code", Consolas, "Courier New", monospace',
+    mono: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
   };
   const paperMap = {
     light: { bg: '#FFFFFF', fg: '#1F2328', muted: '#59636E', border: '#D1D9E0', codeBg: '#F6F8FA' },
@@ -252,7 +252,27 @@ export function renderMarkdownToHTML(md, opts = {}) {
     }
   };
 
-  for (const raw of lines) {
+  const splitTableCells = (rowLine) => {
+    let s = rowLine.trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|')) s = s.slice(0, -1);
+    return s.split('|').map((c) => c.trim());
+  };
+  const isTableSep = (rowLine) => {
+    const t = rowLine.trim();
+    if (!t.includes('-')) return false;
+    const cells = splitTableCells(t);
+    return cells.length >= 1 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+  };
+  const parseTableAligns = (rowLine) => splitTableCells(rowLine).map((c) => {
+    if (c.startsWith(':') && c.endsWith(':')) return 'center';
+    if (c.endsWith(':')) return 'right';
+    if (c.startsWith(':')) return 'left';
+    return '';
+  });
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const raw = lines[idx];
     const t = raw.trim();
     if (t.startsWith('```')) {
       flushPara();
@@ -273,6 +293,40 @@ export function renderMarkdownToHTML(md, opts = {}) {
     if (!t) {
       flushPara();
       closeList();
+      continue;
+    }
+    // GFM Pipe Table: header row followed by | --- | --- | separator row
+    if (t.includes('|') && idx + 1 < lines.length && isTableSep(lines[idx + 1])) {
+      flushPara();
+      closeList();
+      const headers = splitTableCells(t);
+      const aligns = parseTableAligns(lines[idx + 1]);
+      idx += 2;
+      const bodyRows = [];
+      while (idx < lines.length) {
+        const rowT = lines[idx].trim();
+        if (!rowT || !rowT.includes('|')) {
+          idx--;
+          break;
+        }
+        bodyRows.push(splitTableCells(rowT));
+        idx++;
+      }
+      html += '<table class="md-table"><thead><tr>';
+      headers.forEach((h, ci) => {
+        const al = aligns[ci] ? ` style="text-align:${aligns[ci]}"` : '';
+        html += `<th${al}>${inline(h)}</th>`;
+      });
+      html += '</tr></thead><tbody>\n';
+      for (const r of bodyRows) {
+        html += '<tr>';
+        for (let ci = 0; ci < headers.length; ci++) {
+          const al = aligns[ci] ? ` style="text-align:${aligns[ci]}"` : '';
+          html += `<td${al}>${inline(r[ci] || '')}</td>`;
+        }
+        html += '</tr>\n';
+      }
+      html += '</tbody></table>\n';
       continue;
     }
     const hMatch = t.match(/^(#{1,6})\s+(.*)$/);
@@ -344,10 +398,42 @@ export function renderMarkdownToHTML(md, opts = {}) {
   <meta charset="utf-8"/>
   <style>
     @font-face {
+      font-family: "Roboto";
+      src: url("${origin}/fonts/Roboto-Roman.ttf") format("truetype");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Roboto";
+      src: url("${origin}/fonts/Roboto-Italic.ttf") format("truetype");
+      font-weight: 100 900;
+      font-style: italic;
+    }
+    @font-face {
       font-family: "Literata";
       src: url("${origin}/fonts/Literata-Roman.ttf") format("truetype");
       font-weight: 200 900;
       font-style: normal;
+    }
+    table.md-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 0.94em;
+    }
+    table.md-table th,
+    table.md-table td {
+      border: 1px solid ${pal.border};
+      padding: 7px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.md-table thead th {
+      background: ${pal.codeBg};
+      font-weight: 600;
+    }
+    table.md-table tbody tr:nth-child(even) td {
+      background: rgba(127, 127, 127, 0.05);
     }
     html, body {
       margin: 0;

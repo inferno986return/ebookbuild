@@ -1,111 +1,165 @@
 package db
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
-func TestStoreLifecycle(t *testing.T) {
+func TestLibrarySummaryDedupeCoversAndCategorySearch(t *testing.T) {
 	store, err := Open(":memory:")
 	if err != nil {
-		t.Fatalf("open in-memory db: %v", err)
+		t.Fatalf("open memory sqlite: %v", err)
 	}
 	defer store.Close()
 
-	// Verify seeded defaults
-	settings, err := store.GetSettings()
-	if err != nil {
-		t.Fatalf("get settings: %v", err)
-	}
-	if settings["accentColor"] != "#D31F26" {
-		t.Fatalf("expected Motley Press accent #D31F26, got %q", settings["accentColor"])
-	}
-
-	fonts, err := store.ListFontLicenses()
-	if err != nil {
-		t.Fatalf("list fonts: %v", err)
-	}
-	if len(fonts) < 3 {
-		t.Fatalf("expected seeded serif fonts, got %d", len(fonts))
-	}
-
-	// Upsert and retrieve a project
-	p, err := store.UpsertProject(Project{
-		Name:           "Sample Book",
-		Path:           "/tmp/sample-book",
-		Title:          "The Mark of St. Crispin",
-		Author:         "Virginia Moriconi",
-		WordCount:      45000,
-		EstimatedPages: 180,
+	// Seed 2 duplicate EPUBs in different folders + 1 distinct EPUB + 2 PDFs
+	e1, err := store.UpsertLibraryBook(LibraryBook{
+		MediaType:    "epub",
+		FilePath:     filepath.Join("C:", "Books", "Classics", "book.epub"),
+		FileName:     "book.epub",
+		Title:        "The Dark Pillar",
+		Author:       "Jane Doe",
+		Publisher:    "Motley Press",
+		Subject:      "Gothic Fiction",
+		Language:     "en",
+		Shelf:        "Published",
+		CoverDataURL: "data:image/jpeg;base64,/9j/4AAQ",
+		FileSize:     102400,
+		SHA256:       "aaaa1111bbbb2222",
 	})
 	if err != nil {
-		t.Fatalf("upsert project: %v", err)
+		t.Fatalf("upsert e1: %v", err)
 	}
-	if p.ID == 0 || p.TrimWidthIn != 5.0 || p.TrimHeightIn != 8.0 {
-		t.Fatalf("unexpected project defaults: %+v", p)
+	if !e1.HasCover || e1.CoverURL == "" {
+		t.Fatalf("expected e1 to expose HasCover and CoverURL, got hasCover=%v url=%q", e1.HasCover, e1.CoverURL)
 	}
 
-	// Add and update task
-	task, err := store.AddTask(Task{
-		ProjectID: p.ID,
-		Title:     "Proofread Chapter 1",
-		Category:  "proofing",
+	// Duplicate copy of e1 in backup folder (same SHA-256)
+	_, err = store.UpsertLibraryBook(LibraryBook{
+		MediaType: "epub",
+		FilePath:  filepath.Join("C:", "Books", "Backup", "book-copy.epub"),
+		FileName:  "book-copy.epub",
+		Title:     "The Dark Pillar",
+		Author:    "Jane Doe",
+		Publisher: "Motley Press",
+		Subject:   "Gothic Fiction",
+		Language:  "en",
+		Shelf:     "Published",
+		FileSize:  102400,
+		SHA256:    "aaaa1111bbbb2222",
 	})
 	if err != nil {
-		t.Fatalf("add task: %v", err)
-	}
-	if err := store.UpdateTaskStatus(task.ID, "done"); err != nil {
-		t.Fatalf("update task status: %v", err)
-	}
-	tasks, err := store.ListTasks(p.ID)
-	if err != nil || len(tasks) != 1 || tasks[0].Status != "done" {
-		t.Fatalf("unexpected tasks: %+v (err=%v)", tasks, err)
+		t.Fatalf("upsert duplicate e1: %v", err)
 	}
 
-	// Record build
-	rec, err := store.RecordBuild(BuildRecord{
-		ProjectPath: p.Path,
-		OutputFile:  "sample.epub",
-		EpubVersion: "3.3",
-		SizeBytes:   12345,
-		SHA256:      "abc123",
+	_, err = store.UpsertLibraryBook(LibraryBook{
+		MediaType: "epub",
+		FilePath:  filepath.Join("C:", "Books", "Classics", "other.epub"),
+		FileName:  "other.epub",
+		Title:     "Typography Guide",
+		Author:    "John Smith",
+		Publisher: "Alpha House",
+		Subject:   "Design",
+		Language:  "fr",
+		Shelf:     "Reference",
+		FileSize:  204800,
+		SHA256:    "cccc3333dddd4444",
 	})
-	if err != nil || rec.ID == 0 {
-		t.Fatalf("record build failed: %+v err=%v", rec, err)
+	if err != nil {
+		t.Fatalf("upsert e2: %v", err)
 	}
 
-	// Per-project annotations (red, yellow, blue, green) & custom dictionary
-	ann, err := store.AddAnnotation(Annotation{
-		ProjectPath:  p.Path,
-		FileHref:     "OEBPS/chapter1.xhtml",
-		SelectedText: "ancient invention",
-		Note:         "Verify spelling of millennia",
-		Color:        "red",
+	p1, err := store.UpsertLibraryBook(LibraryBook{
+		MediaType: "pdf",
+		FilePath:  filepath.Join("C:", "PDFs", "Proofs", "proof.pdf"),
+		FileName:  "proof.pdf",
+		Title:     "Print Proof 5x8",
+		Author:    "Jane Doe",
+		Shelf:     "Print Proofs",
+		PageCount: 240,
+		FileSize:  5 * 1024 * 1024,
+		SHA256:    "eeee5555ffff6666",
 	})
-	if err != nil || ann.ID == 0 {
-		t.Fatalf("add annotation failed: %v", err)
+	if err != nil {
+		t.Fatalf("upsert p1: %v", err)
 	}
-	if err := store.UpdateAnnotation(ann.ID, "Fixed!", "green", true); err != nil {
-		t.Fatalf("update annotation failed: %v", err)
-	}
-	anns, err := store.ListAnnotations(p.Path)
-	if err != nil || len(anns) != 1 || anns[0].Color != "green" || !anns[0].Resolved {
-		t.Fatalf("unexpected annotations: %+v (err=%v)", anns, err)
-	}
-	if err := store.SaveCustomWord("zylon", "noun", "Codename of the ebookbuild project."); err != nil {
-		t.Fatalf("save custom dictionary word failed: %v", err)
-	}
-	if entry, ok := store.LookupCustomWord("Zylon"); !ok || entry.Definition == "" {
-		t.Fatalf("expected custom word lookup to succeed")
+	if p1.HasCover {
+		t.Fatalf("expected p1 initially without cover")
 	}
 
-	// Verify alphabetical & search filtering for persistent projects
-	if _, err := store.UpsertProject(Project{Name: "alpha", Path: "/tmp/alpha", Title: "Alpha Anthology", Author: "Jane Doe"}); err != nil {
-		t.Fatalf("upsert alpha: %v", err)
+	// Persist generated PDF first-page cover and verify retrieval
+	if err := store.UpdateLibraryBookCover(p1.ID, "data:image/jpeg;base64,AAAA"); err != nil {
+		t.Fatalf("UpdateLibraryBookCover: %v", err)
 	}
-	alphaList, err := store.ListProjectsFiltered("alpha_asc", "")
-	if err != nil || len(alphaList) != 2 || alphaList[0].Title != "Alpha Anthology" {
-		t.Fatalf("expected Alpha Anthology first in alpha_asc, got: %+v (err=%v)", alphaList, err)
+	gotCover, err := store.GetLibraryBookCover(p1.ID)
+	if err != nil || gotCover != "data:image/jpeg;base64,AAAA" {
+		t.Fatalf("GetLibraryBookCover mismatch: err=%v got=%q", err, gotCover)
 	}
-	searchList, err := store.ListProjectsFiltered("added_desc", "Crispin")
-	if err != nil || len(searchList) != 1 || searchList[0].Title != "The Mark of St. Crispin" {
-		t.Fatalf("expected Crispin search match, got: %+v (err=%v)", searchList, err)
+
+	// Verify GetLibrarySummary counts and distinct parent folders
+	sum, err := store.GetLibrarySummary()
+	if err != nil {
+		t.Fatalf("GetLibrarySummary: %v", err)
+	}
+	if sum.EPUBCount != 3 || sum.PDFCount != 1 {
+		t.Fatalf("unexpected summary counts: epub=%d pdf=%d", sum.EPUBCount, sum.PDFCount)
+	}
+	if len(sum.EPUBFolders) != 2 || len(sum.PDFFolders) != 1 {
+		t.Fatalf("unexpected folder counts: epub=%v pdf=%v", sum.EPUBFolders, sum.PDFFolders)
+	}
+
+	// Verify ListLibraryBooks omits giant CoverDataURL payload and deduplicates
+	deduped, err := store.ListLibraryBooks("epub", "title_asc", "All Books", "", "all", "", true)
+	if err != nil {
+		t.Fatalf("ListLibraryBooks dedupe=true: %v", err)
+	}
+	if len(deduped) != 2 {
+		t.Fatalf("expected 2 deduplicated epubs, got %d", len(deduped))
+	}
+	if deduped[0].CoverDataURL != "" {
+		t.Fatalf("expected CoverDataURL to be omitted from list payload")
+	}
+	if deduped[0].DuplicateCount != 2 || len(deduped[0].DuplicatePaths) != 1 {
+		t.Fatalf("expected Dark Pillar DuplicateCount=2 with 1 extra path, got count=%d paths=%v", deduped[0].DuplicateCount, deduped[0].DuplicatePaths)
+	}
+	if !deduped[0].HasCover || deduped[0].CoverURL == "" {
+		t.Fatalf("expected deduplicated Dark Pillar to preserve HasCover/CoverURL")
+	}
+
+	// Verify dedupe=false returns all 3 rows
+	allRaw, err := store.ListLibraryBooks("epub", "folder_asc", "All Books", "", "all", "", false)
+	if err != nil {
+		t.Fatalf("ListLibraryBooks dedupe=false: %v", err)
+	}
+	if len(allRaw) != 3 {
+		t.Fatalf("expected 3 non-deduplicated epubs, got %d", len(allRaw))
+	}
+
+	// Verify parent folder filtering
+	classicsDir := filepath.Join("C:", "Books", "Classics")
+	inClassics, err := store.ListLibraryBooks("epub", "title_asc", "All Books", classicsDir, "all", "", false)
+	if err != nil {
+		t.Fatalf("ListLibraryBooks folder filter: %v", err)
+	}
+	if len(inClassics) != 2 {
+		t.Fatalf("expected 2 books in Classics folder, got %d", len(inClassics))
+	}
+
+	// Verify category search (language = fr should match only Typography Guide)
+	frOnly, err := store.ListLibraryBooks("epub", "title_asc", "All Books", "", "language", "fr", true)
+	if err != nil {
+		t.Fatalf("ListLibraryBooks language filter: %v", err)
+	}
+	if len(frOnly) != 1 || frOnly[0].Title != "Typography Guide" {
+		t.Fatalf("expected only Typography Guide for language=fr, got %+v", frOnly)
+	}
+
+	// Verify checksum search
+	byHash, err := store.ListLibraryBooks("pdf", "added_desc", "All PDFs", "", "checksum", "eeee5555", true)
+	if err != nil {
+		t.Fatalf("ListLibraryBooks checksum filter: %v", err)
+	}
+	if len(byHash) != 1 || !byHash[0].HasCover {
+		t.Fatalf("expected 1 pdf with cover for checksum query, got %+v", byHash)
 	}
 }

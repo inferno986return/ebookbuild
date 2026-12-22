@@ -74,7 +74,7 @@ func TestBuildAndValidateStarterEPUB(t *testing.T) {
 	if err != nil || savedBook.ID == 0 {
 		t.Fatalf("upsert library book: %v", err)
 	}
-	found, err := store.ListLibraryBooks("epub", "title_asc", "Studio Builds", "Motley")
+	found, err := store.ListLibraryBooks("epub", "title_asc", "Studio Builds", "", "all", "Motley", true)
 	if err != nil || len(found) != 1 || found[0].SHA256 != res.SHA256 {
 		t.Fatalf("list library books: err=%v found=%+v", err, found)
 	}
@@ -260,23 +260,24 @@ func TestNestedTOCSpanLabelsHTMLDescAndPDFCollection(t *testing.T) {
 	epubLib2.Language = "fr"
 	epubLib2.Publisher = "Atelier Press"
 	epubLib2.Subject = "Art History"
+	epubLib2.SHA256 = "distinct-sha256-alpha-fr"
 	if _, err := store.UpsertLibraryBook(epubLib2); err != nil {
 		t.Fatalf("upsert epub2: %v", err)
 	}
 
-	epubs, err := store.ListLibraryBooks("epub", "subject_asc", "All Books", "")
+	epubs, err := store.ListLibraryBooks("epub", "subject_asc", "All Books", "", "all", "", true)
 	if err != nil || len(epubs) != 2 || epubs[0].Subject != "Art History" {
 		t.Fatalf("expected 2 epubs sorted by subject, got err=%v items=%+v", err, epubs)
 	}
-	epubsByPub, err := store.ListLibraryBooks("epub", "publisher_asc", "All Books", "")
+	epubsByPub, err := store.ListLibraryBooks("epub", "publisher_asc", "All Books", "", "all", "", true)
 	if err != nil || len(epubsByPub) != 2 || epubsByPub[0].Publisher != "Atelier Press" {
 		t.Fatalf("expected publisher sort, got err=%v items=%+v", err, epubsByPub)
 	}
-	epubsByLang, err := store.ListLibraryBooks("epub", "language_asc", "All Books", "")
+	epubsByLang, err := store.ListLibraryBooks("epub", "language_asc", "All Books", "", "all", "", true)
 	if err != nil || len(epubsByLang) != 2 || epubsByLang[0].Language != "en-GB" {
 		t.Fatalf("expected language sort, got err=%v items=%+v", err, epubsByLang)
 	}
-	pdfs, err := store.ListLibraryBooks("pdf", "title_asc", "All PDFs", "")
+	pdfs, err := store.ListLibraryBooks("pdf", "title_asc", "All PDFs", "", "all", "", true)
 	if err != nil || len(pdfs) != 1 || pdfs[0].Title != "Typesetting Manual" {
 		t.Fatalf("expected 1 pdf in PDF Collection, got err=%v items=%+v", err, pdfs)
 	}
