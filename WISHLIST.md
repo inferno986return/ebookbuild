@@ -1,4 +1,4 @@
-# Wishlist.md for Ebookbuild Studio - the ultimate IDE / CRM for micropublishers that craft beautiful books for Windows, macOS and GNU/Linux
+# Wishlist.md for Ebookbuild Studio - the ultimate IDE / CRM for micropublishers like Motley Press, Oxford eBooks and BB eBooks that craft beautiful books for Windows, macOS and GNU/Linux 
 
 **Ideally, all the work needed for an e-book can be carried out with Ebookbuild Studio!**
 
@@ -14,10 +14,21 @@ I aim to replace either fully or in-part:
 * Microsoft Excel (defining metadata, tracking ISBNs, etc.)
 * ONIXEDIT (for managing ONIX 3.0 and 3.1.3 metadata across titles)
 * Microsoft Word (for spelling and grammar checking)
+* Adobe Acrobat Pro/DC, along with IlovePDF and the plethora of paid SaaS PDF apps like PDF Architect and PDF Sam and the FOSS Paperbat
 
 ## Google Keep notes v2
 
-Ebookbuild Studio - the ultimate IDE / CRM for micropublishers like Motley Press, Oxford eBooks and BB eBooks that craft beautiful books for Windows, macOS and GNU/Linux 
+CRM has customers connected to a Service/Request Catalog (ITILv5-style) for services such as e-book production (from a default price - £50), book scanning and OCR, typesetting, etc. 
+
+Publishing on Kindle (Kindle Unlimited/Kindle+ terms), Google Play, Kobo, Apple Books (formerly iBooks), etc.
+
+Default folders for eBooks like Calibre, My Digital Editions etc.
+
+Adobe Acrobat and Bates numbering on Paperbat, all the PDF editor apps and ilovepdf
+
+Bash, Lua, PowerShell, Perl, JSON
+
+Common foreign words and Hanzi across the CJKV languages.
 
 Easy downloader using Go's native counterpart to `curl` which downloads Tesseract and sets it up appropriately with a wizard to follow like how Redot shows how much space compilers take up
 

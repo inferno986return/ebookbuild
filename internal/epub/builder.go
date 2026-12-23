@@ -372,6 +372,13 @@ func generateOPF(oebpsDir string, meta *Metadata, logf func(string, ...any)) ([]
 		}
 	}
 	writeDC("subject", meta.Subject)
+	if ddc := strings.TrimSpace(meta.DeweyDecimal); ddc != "" {
+		fmt.Fprintf(&buf, "    <dc:subject id=\"ddc-subject\">DDC: %s</dc:subject>\n", xmlEscape(ddc))
+		if !isEPUB2 {
+			fmt.Fprintf(&buf, "    <meta refines=\"#ddc-subject\" property=\"authority\">DDC</meta>\n")
+			fmt.Fprintf(&buf, "    <meta refines=\"#ddc-subject\" property=\"term\">%s</meta>\n", xmlEscape(ddc))
+		}
+	}
 	writeDC("publisher", meta.Publisher)
 	writeDC("language", meta.Language)
 	writeDC("rights", meta.Rights)

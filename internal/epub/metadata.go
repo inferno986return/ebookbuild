@@ -157,6 +157,7 @@ type Metadata struct {
 	Contributor1     string      `json:"contributor1,omitempty"`
 	Contributor1Role string      `json:"contributor1Role,omitempty"`
 	Subject          string      `json:"subject,omitempty"`
+	DeweyDecimal     string      `json:"deweyDecimal,omitempty"`
 	Publisher        string      `json:"publisher,omitempty"`
 	ISBN             string      `json:"ISBN,omitempty"`
 	ASIN             string      `json:"ASIN,omitempty"`

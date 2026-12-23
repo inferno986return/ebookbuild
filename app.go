@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -30,12 +31,14 @@ import (
 
 	"github.com/inferno986return/ebookbuild/internal/db"
 	"github.com/inferno986return/ebookbuild/internal/dictionary"
+	"github.com/inferno986return/ebookbuild/internal/docreaders"
 	"github.com/inferno986return/ebookbuild/internal/epub"
 	"github.com/inferno986return/ebookbuild/internal/gitclient"
 	"github.com/inferno986return/ebookbuild/internal/importer"
 	"github.com/inferno986return/ebookbuild/internal/jukebox"
 	"github.com/inferno986return/ebookbuild/internal/mediaview"
 	"github.com/inferno986return/ebookbuild/internal/onix"
+	"github.com/inferno986return/ebookbuild/internal/pdfium"
 	"github.com/inferno986return/ebookbuild/internal/pdftools"
 	"github.com/inferno986return/ebookbuild/internal/regexlab"
 	"github.com/inferno986return/ebookbuild/internal/scanocr"
@@ -50,22 +53,44 @@ type App struct {
 	projectDir    string
 	mu            sync.RWMutex
 	sessionSeq    atomic.Uint64
-	epubSessions  map[string]*epub.ReaderBook
-	pdfSessions   map[string]string
-	assetSessions map[string]string
-	fileHashCache map[string][2]string
+	epubSessions   map[string]*epub.ReaderBook
+	pdfSessions    map[string]string
+	pdfiumSessions map[string]*pdfium.Session
+	cbzSessions    map[string]*docreaders.CBZSession
+	assetSessions  map[string]string
+	radioProxy     *jukebox.RadioProxy
+	portableMode   bool
+	fileHashCache  map[string][2]string
 	watchCancel   context.CancelFunc
 	watchSig      atomic.Uint64
 }
 
-// PDFDocumentInfo describes an opened PDF file for the built-in lean PDF Reader tab.
+// PDFDocumentInfo describes an opened PDF file powered by native in-process PDFium (zero PDF.js).
 type PDFDocumentInfo struct {
-	SessionID string `json:"sessionId"`
-	FilePath  string `json:"filePath"`
-	FileName  string `json:"fileName"`
-	SizeBytes int64  `json:"sizeBytes"`
-	PageCount int    `json:"pageCount"`
-	URL       string `json:"url"`
+	SessionID    string               `json:"sessionId"`
+	FilePath     string               `json:"filePath"`
+	FileName     string               `json:"fileName"`
+	SizeBytes    int64                `json:"sizeBytes"`
+	PageCount    int                  `json:"pageCount"`
+	URL          string               `json:"url"`
+	Engine       string               `json:"engine"`
+	NativePDFium bool                 `json:"nativePdfium"`
+	Title        string               `json:"title"`
+	Author       string               `json:"author"`
+	Subject      string               `json:"subject"`
+	Pages        []pdfium.PageDim     `json:"pages"`
+	Outline      []pdfium.OutlineItem `json:"outline"`
+}
+
+// CBZDocumentInfo describes an opened CBZ comic archive for the dedicated CBZ Reader tab.
+type CBZDocumentInfo struct {
+	SessionID string               `json:"sessionId"`
+	FilePath  string               `json:"filePath"`
+	FileName  string               `json:"fileName"`
+	SizeBytes int64                `json:"sizeBytes"`
+	PageCount int                  `json:"pageCount"`
+	Meta      docreaders.ComicInfo `json:"meta"`
+	Pages     []docreaders.CBZPage `json:"pages"`
 }
 
 // ReaderOpenResult is returned when picking an EPUB or PDF to read in a Studio tab.
@@ -84,9 +109,10 @@ type AppInfo struct {
 	Arch        string `json:"arch"`
 	License     string `json:"license"`
 	Publisher   string `json:"publisher"`
-	DBPath      string `json:"dbPath"`
-	SamplePath  string `json:"samplePath"`
-	HasSample   bool   `json:"hasSample"`
+	DBPath       string `json:"dbPath"`
+	PortableMode bool   `json:"portableMode"`
+	SamplePath   string `json:"samplePath"`
+	HasSample    bool   `json:"hasSample"`
 }
 
 // ProjectState is returned whenever a project is opened or refreshed.
@@ -119,16 +145,23 @@ type FileContent struct {
 // NewApp constructs an App backed by SQLite.
 func NewApp(store *db.Store) *App {
 	return &App{
-		store:         store,
-		epubSessions:  make(map[string]*epub.ReaderBook),
-		pdfSessions:   make(map[string]string),
-		assetSessions: make(map[string]string),
-		fileHashCache: make(map[string][2]string),
+		store:          store,
+		epubSessions:   make(map[string]*epub.ReaderBook),
+		pdfSessions:    make(map[string]string),
+		pdfiumSessions: make(map[string]*pdfium.Session),
+		cbzSessions:    make(map[string]*docreaders.CBZSession),
+		assetSessions:  make(map[string]string),
+		fileHashCache:  make(map[string][2]string),
 	}
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if rp, err := jukebox.StartRadioProxy(); err == nil {
+		a.mu.Lock()
+		a.radioProxy = rp
+		a.mu.Unlock()
+	}
 }
 
 func (a *App) domReady(ctx context.Context) {
@@ -137,6 +170,18 @@ func (a *App) domReady(ctx context.Context) {
 
 func (a *App) shutdown(ctx context.Context) {
 	a.stopWorkspaceWatcher()
+	a.mu.Lock()
+	rp := a.radioProxy
+	a.radioProxy = nil
+	pSess := a.pdfiumSessions
+	a.pdfiumSessions = make(map[string]*pdfium.Session)
+	a.mu.Unlock()
+	for _, s := range pSess {
+		s.Close()
+	}
+	if rp != nil {
+		_ = rp.Close()
+	}
 	if a.store != nil {
 		_ = a.store.Close()
 	}
@@ -280,9 +325,10 @@ func (a *App) GetAppInfo() AppInfo {
 		Arch:       runtime.GOARCH,
 		License:    "GNU General Public License v3.0 (GPLv3)",
 		Publisher:  "Motley Press",
-		DBPath:     dbPath,
-		SamplePath: sample,
-		HasSample:  sample != "",
+		DBPath:       dbPath,
+		PortableMode: a.portableMode,
+		SamplePath:   sample,
+		HasSample:    sample != "",
 	}
 }
 
@@ -426,7 +472,7 @@ func (a *App) OpenProject(dirPath string) (*ProjectState, error) {
 
 	diags := []epub.Diagnostic{}
 	if hasMeta {
-		diags = epub.ValidateProject(absDir)
+		diags = epub.RunProjectPreflight(absDir, a.loadPreflightRuleConfig())
 	}
 
 	return &ProjectState{
@@ -528,6 +574,99 @@ func (a *App) projectMediaHandler() http.Handler {
 			w.Header().Set("Content-Type", "application/pdf")
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			http.ServeFile(w, r, full)
+			return
+
+		case strings.HasPrefix(r.URL.Path, "/pdfium-page/"):
+			rest := strings.TrimPrefix(r.URL.Path, "/pdfium-page/")
+			parts := strings.SplitN(rest, "/", 2)
+			if len(parts) != 2 {
+				http.NotFound(w, r)
+				return
+			}
+			sessID := parts[0]
+			pageNum, err := strconv.Atoi(parts[1])
+			if err != nil || pageNum < 1 {
+				http.Error(w, "invalid page", http.StatusBadRequest)
+				return
+			}
+			a.mu.RLock()
+			sess := a.pdfiumSessions[sessID]
+			a.mu.RUnlock()
+			if sess == nil {
+				http.NotFound(w, r)
+				return
+			}
+			wPx, _ := strconv.Atoi(r.URL.Query().Get("w"))
+			if wPx <= 0 {
+				wPx = 1100
+			}
+			asJPEG := strings.EqualFold(r.URL.Query().Get("fmt"), "jpg") || strings.EqualFold(r.URL.Query().Get("fmt"), "jpeg")
+			data, ct, err := sess.RenderPage(pageNum, wPx, asJPEG)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Cache-Control", "public, max-age=120")
+			_, _ = w.Write(data)
+			return
+
+		case strings.HasPrefix(r.URL.Path, "/library-pdf-cover/"):
+			idStr := strings.TrimPrefix(r.URL.Path, "/library-pdf-cover/")
+			id, err := strconv.ParseInt(idStr, 10, 64)
+			if err != nil || id <= 0 || a.store == nil {
+				http.NotFound(w, r)
+				return
+			}
+			book, err := a.store.GetLibraryBookByID(id)
+			if err != nil || book.FilePath == "" {
+				http.NotFound(w, r)
+				return
+			}
+			sess, err := pdfium.Open(book.FilePath, "")
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			data, ct, rerr := sess.RenderPage(1, 240, true)
+			sess.Close()
+			if rerr != nil || len(data) == 0 {
+				http.NotFound(w, r)
+				return
+			}
+			dataURL := "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(data)
+			_ = a.store.UpdateLibraryBookCover(id, dataURL)
+			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			_, _ = w.Write(data)
+			return
+
+		case strings.HasPrefix(r.URL.Path, "/cbz-page/"):
+			rest := strings.TrimPrefix(r.URL.Path, "/cbz-page/")
+			parts := strings.SplitN(rest, "/", 2)
+			if len(parts) != 2 {
+				http.NotFound(w, r)
+				return
+			}
+			pageNum, err := strconv.Atoi(parts[1])
+			if err != nil || pageNum < 1 {
+				http.NotFound(w, r)
+				return
+			}
+			a.mu.RLock()
+			sess := a.cbzSessions[parts[0]]
+			a.mu.RUnlock()
+			data, ct, ok := sess.PageData(pageNum)
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			_, _ = w.Write(data)
 			return
 
 		case strings.HasPrefix(r.URL.Path, "/library-cover/"):
@@ -661,7 +800,7 @@ func (a *App) OpenEPUBReader(relOrAbsPath string) (*epub.ReaderBook, error) {
 	return book, nil
 }
 
-// OpenPDFReader registers a .pdf file for streaming inside the built-in lean PDF Reader tab.
+// OpenPDFReader loads a .pdf into native in-process PDFium (zero file locking, zero PDF.js).
 func (a *App) OpenPDFReader(relOrAbsPath string) (*PDFDocumentInfo, error) {
 	full, err := a.resolveProjectOrAbs(relOrAbsPath)
 	if err != nil {
@@ -676,18 +815,190 @@ func (a *App) OpenPDFReader(relOrAbsPath string) (*PDFDocumentInfo, error) {
 	a.pdfSessions[sessID] = full
 	a.mu.Unlock()
 	_ = a.store.TouchLibraryBookRead(full)
-	pageCount := 0
-	if meta, merr := epub.ExtractLibraryPDF(full, "Reference"); merr == nil {
-		pageCount = meta.PageCount
-	}
-	return &PDFDocumentInfo{
+
+	res := &PDFDocumentInfo{
 		SessionID: sessID,
 		FilePath:  full,
 		FileName:  filepath.Base(full),
 		SizeBytes: info.Size(),
-		PageCount: pageCount,
 		URL:       "/external-pdf/" + sessID,
+		Engine:    pdfium.EngineName(),
+	}
+
+	if pSess, perr := pdfium.Open(full, ""); perr == nil {
+		a.mu.Lock()
+		a.pdfiumSessions[sessID] = pSess
+		a.mu.Unlock()
+		di := pSess.Info()
+		res.PageCount = di.PageCount
+		res.Engine = di.Engine
+		res.NativePDFium = pdfium.Available()
+		res.Title = di.Title
+		res.Author = di.Author
+		res.Subject = di.Subject
+		res.Pages = di.Pages
+		res.Outline = di.Outline
+	} else if meta, merr := epub.ExtractLibraryPDF(full, "Reference"); merr == nil {
+		res.PageCount = meta.PageCount
+	}
+	return res, nil
+}
+
+func (a *App) ReloadPDFSession(sessionID string) (*PDFDocumentInfo, error) {
+	a.mu.Lock()
+	filePath := a.pdfSessions[sessionID]
+	old := a.pdfiumSessions[sessionID]
+	delete(a.pdfiumSessions, sessionID)
+	a.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	if filePath == "" {
+		return nil, fmt.Errorf("PDF session not found")
+	}
+	return a.OpenPDFReader(filePath)
+}
+
+func (a *App) PDFGetPageText(sessionID string, page int) (*pdfium.PageText, error) {
+	a.mu.RLock()
+	sess := a.pdfiumSessions[sessionID]
+	a.mu.RUnlock()
+	if sess == nil {
+		return &pdfium.PageText{Page: page, Spans: []pdfium.TextSpan{}}, nil
+	}
+	return sess.ExtractPageText(page)
+}
+
+func (a *App) PDFSearchText(sessionID, query string) ([]pdfium.SearchHit, error) {
+	a.mu.RLock()
+	sess := a.pdfiumSessions[sessionID]
+	a.mu.RUnlock()
+	if sess == nil {
+		return []pdfium.SearchHit{}, nil
+	}
+	return sess.Search(query, 200)
+}
+
+// --- Dedicated Native CBZ Comic Reader & XPS Reader ---
+
+func (a *App) OpenCBZReader(relOrAbsPath string) (*CBZDocumentInfo, error) {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := docreaders.OpenCBZ(full)
+	if err != nil {
+		return nil, err
+	}
+	sessID := fmt.Sprintf("cbz-%d", a.sessionSeq.Add(1))
+	a.mu.Lock()
+	a.cbzSessions[sessID] = sess
+	a.mu.Unlock()
+	pages := make([]docreaders.CBZPage, len(sess.Pages))
+	for i := range sess.Pages {
+		pages[i] = docreaders.CBZPage{
+			Index: i + 1,
+			Name:  fmt.Sprintf("Page %d", i+1),
+			URL:   fmt.Sprintf("/cbz-page/%s/%d", sessID, i+1),
+		}
+	}
+	return &CBZDocumentInfo{
+		SessionID: sessID,
+		FilePath:  sess.FilePath,
+		FileName:  sess.FileName,
+		SizeBytes: sess.SizeBytes,
+		PageCount: len(sess.Pages),
+		Meta:      sess.Meta,
+		Pages:     pages,
 	}, nil
+}
+
+func (a *App) OpenCBZFileDialog() (*CBZDocumentInfo, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Open Comic Archive (.cbz)",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "CBZ Comic Archive (*.cbz)", Pattern: "*.cbz"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	return a.OpenCBZReader(src)
+}
+
+func (a *App) OpenXPSReader(relOrAbsPath string) (*docreaders.XPSSession, error) {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	return docreaders.OpenXPS(full)
+}
+
+func (a *App) OpenXPSFileDialog() (*docreaders.XPSSession, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Open XPS / OpenXPS Document (.xps, .oxps)",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "XPS Documents (*.xps, *.oxps)", Pattern: "*.xps;*.oxps"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	return a.OpenXPSReader(src)
+}
+
+// --- Portable SQLite Backup / Restore / Merge & Portable Mode ---
+
+func (a *App) BackupStudioDBDialog() (*db.BackupSummary, error) {
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Export Clean Portable Studio Backup (studio.db)",
+		DefaultFilename: fmt.Sprintf("ebookbuild-studio-backup-%s.db", time.Now().Format("20060102")),
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "SQLite Database (*.db)", Pattern: "*.db"}},
+	})
+	if err != nil || dest == "" {
+		return nil, err
+	}
+	return a.store.BackupToFile(dest)
+}
+
+func (a *App) RestoreStudioDBDialog(merge bool) (*db.BackupSummary, error) {
+	title := "Restore Full Studio Backup (Replaces studio.db)"
+	if merge {
+		title = "Smart Merge Portable Studio Backup (Keeps Local Paths)"
+	}
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title:   title,
+		Filters: []wailsRuntime.FileFilter{{DisplayName: "SQLite Backup (*.db, *.sqlite)", Pattern: "*.db;*.sqlite"}},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	return a.store.RestoreFromFile(src, merge)
+}
+
+func (a *App) EnablePortableMode() (*db.BackupSummary, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	exeDir := filepath.Dir(exe)
+	portDB := filepath.Join(exeDir, "studio.db")
+	sum, err := a.store.BackupToFile(portDB)
+	if err != nil {
+		return nil, err
+	}
+	_ = os.WriteFile(filepath.Join(exeDir, "portable.txt"), []byte("Ebookbuild Studio Portable Mode enabled — studio.db lives beside ebookbuild-studio.exe\n"), 0o644)
+	sum.Message = fmt.Sprintf("Portable Mode enabled! Restart Studio to use %s (copy entire folder to USB/OneDrive/any PC).", portDB)
+	return sum, nil
+}
+
+func (a *App) RevealStudioDB() error {
+	if a.store == nil || a.store.Path() == "" {
+		return fmt.Errorf("database path unavailable")
+	}
+	return a.RevealInFileExplorer(a.store.Path())
 }
 
 func (a *App) registerAssetSession(fullPath string) string {
@@ -1718,8 +2029,151 @@ func (a *App) UpdateLibraryBookShelf(id int64, shelf string) error {
 	return a.store.UpdateLibraryBookShelf(id, shelf)
 }
 
+func (a *App) UpdateLibraryBookDewey(id int64, dewey string) error {
+	return a.store.UpdateLibraryBookDewey(id, dewey)
+}
+
+// ScanLibraryEPUBsIntoDictionary extracts unique vocabulary across EVERY EPUB in the EPUB Library into custom_dictionary.
+func (a *App) ScanLibraryEPUBsIntoDictionary() (map[string]int, error) {
+	books, err := a.store.ListLibraryBooks("epub", "added_desc", "All Books", "All Folders", "all", "", true)
+	if err != nil {
+		return nil, err
+	}
+	totalBooks := 0
+	totalWords := 0
+	for _, b := range books {
+		if _, err := os.Stat(b.FilePath); err != nil {
+			continue
+		}
+		_, added, ierr := dictionary.ImportEPUBVocabulary(a.store, b.FilePath, 2000)
+		if ierr == nil {
+			totalBooks++
+			totalWords += added
+		}
+	}
+	return map[string]int{"books": totalBooks, "words": totalWords}, nil
+}
+
 func (a *App) RemoveLibraryBook(id int64) error {
 	return a.store.DeleteLibraryBook(id)
+}
+
+// ReloadLibraryBook re-reads an EPUB or PDF directly from disk to refresh metadata, cover, validation, size & checksums.
+func (a *App) ReloadLibraryBook(id int64) (*db.LibraryBook, error) {
+	existing, err := a.store.GetLibraryBookByID(id)
+	if err != nil {
+		return nil, fmt.Errorf("book not found in library: %w", err)
+	}
+	if _, err := os.Stat(existing.FilePath); err != nil {
+		return nil, fmt.Errorf("file no longer exists on disk: %s", existing.FilePath)
+	}
+	var refreshed db.LibraryBook
+	if existing.MediaType == "pdf" || strings.EqualFold(filepath.Ext(existing.FilePath), ".pdf") {
+		refreshed, err = epub.ExtractLibraryPDF(existing.FilePath, existing.Shelf)
+	} else {
+		refreshed, err = epub.ExtractLibraryBook(existing.FilePath, existing.Shelf)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reload failed for %s: %w", existing.FileName, err)
+	}
+	saved, err := a.store.UpsertLibraryBook(refreshed)
+	if err != nil {
+		return nil, err
+	}
+	return &saved, nil
+}
+
+// ReloadAllLibraryBooks re-indexes every book in the given collection ("epub" or "pdf") whose file still exists on disk.
+func (a *App) ReloadAllLibraryBooks(mediaType string) (int, error) {
+	books, err := a.store.ListLibraryBooks(mediaType, "added_desc", "All Books", "All Folders", "all", "", false)
+	if err != nil {
+		return 0, err
+	}
+	reloaded := 0
+	for _, b := range books {
+		if _, err := os.Stat(b.FilePath); err != nil {
+			continue
+		}
+		var refreshed db.LibraryBook
+		var rerr error
+		if b.MediaType == "pdf" || strings.EqualFold(filepath.Ext(b.FilePath), ".pdf") {
+			refreshed, rerr = epub.ExtractLibraryPDF(b.FilePath, b.Shelf)
+		} else {
+			refreshed, rerr = epub.ExtractLibraryBook(b.FilePath, b.Shelf)
+		}
+		if rerr != nil {
+			continue
+		}
+		if _, uerr := a.store.UpsertLibraryBook(refreshed); uerr == nil {
+			reloaded++
+		}
+	}
+	return reloaded, nil
+}
+
+// DetectBookDirectories auto-detects Calibre Library, Adobe Digital Editions, and local Books directories on disk.
+func (a *App) DetectBookDirectories() []epub.SuggestedBookDir {
+	return epub.DetectBookDirectories()
+}
+
+// ScanSpecificFolderToLibrary scans a known folder (e.g. Calibre Library or Adobe Digital Editions) directly into the library.
+// mediaType may be "epub", "pdf", or "both".
+func (a *App) ScanSpecificFolderToLibrary(dir, mediaType, shelf string) (int, error) {
+	if strings.TrimSpace(dir) == "" {
+		return 0, fmt.Errorf("folder path is required")
+	}
+	if shelf == "" || shelf == "All Books" || shelf == "All PDFs" {
+		shelf = "Reference"
+	}
+	mode := strings.ToLower(strings.TrimSpace(mediaType))
+	count := 0
+	if mode == "epub" || mode == "both" || mode == "" {
+		files, err := epub.ScanFolderForEPUBs(dir)
+		if err != nil && mode == "epub" {
+			return 0, err
+		}
+		for _, f := range files {
+			if b, berr := epub.ExtractLibraryBook(f, shelf); berr == nil {
+				if _, serr := a.store.UpsertLibraryBook(b); serr == nil {
+					count++
+				}
+			}
+		}
+	}
+	if mode == "pdf" || mode == "both" {
+		files, err := epub.ScanFolderForPDFs(dir)
+		if err != nil && mode == "pdf" {
+			return 0, err
+		}
+		for _, f := range files {
+			if b, berr := epub.ExtractLibraryPDF(f, shelf); berr == nil {
+				if _, serr := a.store.UpsertLibraryBook(b); serr == nil {
+					count++
+				}
+			}
+		}
+	}
+	return count, nil
+}
+
+// RevealInFileExplorer highlights targetPath in Windows Explorer, macOS Finder, or Linux file manager.
+func (a *App) RevealInFileExplorer(targetPath string) error {
+	clean := filepath.Clean(strings.TrimSpace(targetPath))
+	if clean == "" {
+		return fmt.Errorf("empty path")
+	}
+	switch runtime.GOOS {
+	case "windows":
+		return exec.Command("explorer.exe", "/select,"+clean).Start()
+	case "darwin":
+		return exec.Command("open", "-R", clean).Start()
+	default:
+		dir := clean
+		if st, err := os.Stat(clean); err == nil && !st.IsDir() {
+			dir = filepath.Dir(clean)
+		}
+		return exec.Command("xdg-open", dir).Start()
+	}
 }
 
 func (a *App) ValidateEPUBFile(filePath string) []epub.Diagnostic {
@@ -1731,11 +2185,97 @@ func (a *App) ValidateEPUBFile(filePath string) []epub.Diagnostic {
 	return diags
 }
 
+func (a *App) loadPreflightRuleConfig() epub.PreflightRuleConfig {
+	var cfg epub.PreflightRuleConfig
+	if a.store == nil {
+		return cfg
+	}
+	settings, err := a.store.GetSettings()
+	if err != nil {
+		return cfg
+	}
+	raw := strings.TrimSpace(settings["preflightRuleConfig"])
+	if raw == "" {
+		return cfg
+	}
+	_ = json.Unmarshal([]byte(raw), &cfg)
+	return cfg
+}
+
+// GetPreflightRules returns the separate Pre-Flight Rulelist with current enabled & severity state.
+func (a *App) GetPreflightRules() []epub.PreflightRule {
+	cfg := epub.MergeProjectRuleConfig(a.projectDir, a.loadPreflightRuleConfig())
+	return epub.DefaultPreflightRules(cfg)
+}
+
+// SavePreflightRuleConfig persists user customizations for the separate Pre-Flight Rulelist.
+func (a *App) SavePreflightRuleConfig(cfg epub.PreflightRuleConfig) ([]epub.PreflightRule, error) {
+	if a.store != nil {
+		b, err := json.Marshal(cfg)
+		if err != nil {
+			return nil, err
+		}
+		if err := a.store.SetSetting("preflightRuleConfig", string(b)); err != nil {
+			return nil, err
+		}
+	}
+	return a.GetPreflightRules(), nil
+}
+
+// ResetPreflightRuleConfig restores all separate Pre-Flight rules to defaults.
+func (a *App) ResetPreflightRuleConfig() ([]epub.PreflightRule, error) {
+	if a.store != nil {
+		if err := a.store.SetSetting("preflightRuleConfig", ""); err != nil {
+			return nil, err
+		}
+	}
+	return a.GetPreflightRules(), nil
+}
+
+// ExportProjectRulelist writes the current separate rulelist config to preflight-rules.json in the open project.
+func (a *App) ExportProjectRulelist() (string, error) {
+	if a.projectDir == "" {
+		return "", fmt.Errorf("open a project first")
+	}
+	cfg := epub.MergeProjectRuleConfig(a.projectDir, a.loadPreflightRuleConfig())
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	outPath := filepath.Join(a.projectDir, epub.ProjectRulelistFilename)
+	if err := os.WriteFile(outPath, append(b, '\n'), 0o644); err != nil {
+		return "", err
+	}
+	return epub.ProjectRulelistFilename, nil
+}
+
+// PreflightBuffer runs the separate Pre-Flight Rulelist on a single open buffer (exact line & column).
+func (a *App) PreflightBuffer(relPath, content string) []epub.Diagnostic {
+	return epub.PreflightBuffer(a.projectDir, relPath, content, a.loadPreflightRuleConfig())
+}
+
+// RunProjectPreflight evaluates the full separate Pre-Flight Rulelist across the open project.
+func (a *App) RunProjectPreflight() ([]epub.Diagnostic, error) {
+	if a.projectDir == "" {
+		return []epub.Diagnostic{}, nil
+	}
+	return epub.RunProjectPreflight(a.projectDir, a.loadPreflightRuleConfig()), nil
+}
+
+// RunEPUBCheck invokes external W3C EPUBCheck (if installed) or native Go OCF/OPF validation.
+func (a *App) RunEPUBCheck(epubPath string) (epub.EPUBCheckRunResult, error) {
+	p := strings.TrimSpace(epubPath)
+	if p == "" {
+		return epub.EPUBCheckRunResult{}, fmt.Errorf("build an EPUB first or specify an .epub file path")
+	}
+	return epub.RunExternalEPUBCheck(p), nil
+}
+
 func (a *App) ValidateProject() ([]epub.Diagnostic, error) {
 	if a.projectDir == "" {
 		return []epub.Diagnostic{}, nil
 	}
-	return epub.ValidateProject(a.projectDir), nil
+	return epub.RunProjectPreflight(a.projectDir, a.loadPreflightRuleConfig()), nil
 }
 
 func (a *App) ListBuildHistory() ([]db.BuildRecord, error) {
@@ -2075,6 +2615,124 @@ func (a *App) PDFCreateSignedProof(title, signerName, reason, bodyText, outputPa
 	return pdftools.GeneratePureGoSignedPDF(title, signerName, reason, bodyText, outputPath)
 }
 
+// --- Pro PDF Studio Bindings (iLovePDF Split, Page Organizer, Bates, Stamps, Visual E-Sign, Redact, Preflight) ---
+
+func (a *App) PickMultiplePDFsDialog() ([]string, error) {
+	return wailsRuntime.OpenMultipleFilesDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title:   "Select PDF Files",
+		Filters: []wailsRuntime.FileFilter{{DisplayName: "PDF Documents (*.pdf)", Pattern: "*.pdf"}},
+	})
+}
+
+func (a *App) PDFSplitByRangesDialog(inputPath string, ranges []string, mergeIntoOne bool) (*pdftools.BatchResult, error) {
+	outDir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Choose Output Folder for Split PDF Subset(s)",
+	})
+	if err != nil || outDir == "" {
+		return nil, err
+	}
+	return pdftools.SplitPDFByRanges(inputPath, outDir, ranges, mergeIntoOne)
+}
+
+func (a *App) PDFSplitEveryNDialog(inputPath string, span int) (*pdftools.BatchResult, error) {
+	outDir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Choose Output Folder for Fixed-Span Split PDFs",
+	})
+	if err != nil || outDir == "" {
+		return nil, err
+	}
+	return pdftools.SplitPDFEveryN(inputPath, outDir, span)
+}
+
+func (a *App) PDFSplitAtPagesDialog(inputPath string, pages []int) (*pdftools.BatchResult, error) {
+	outDir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Choose Output Folder for Chapter/Break Split PDFs",
+	})
+	if err != nil || outDir == "" {
+		return nil, err
+	}
+	return pdftools.SplitPDFAtPages(inputPath, outDir, pages)
+}
+
+func (a *App) PDFOrganizePagesDialog(inputPath string, pageOrder []int, rotations map[int]int) (*pdftools.OperationResult, error) {
+	base := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Save Organized PDF",
+		DefaultFilename: base + "_organized.pdf",
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "PDF (*.pdf)", Pattern: "*.pdf"}},
+	})
+	if err != nil || dest == "" {
+		return nil, err
+	}
+	return pdftools.OrganizePDFPages(inputPath, dest, pageOrder, rotations)
+}
+
+func (a *App) PDFApplyBatesDialog(inputs []string, opts pdftools.BatesOptions) (*pdftools.BatchResult, error) {
+	outDir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Choose Output Folder for Bates-Numbered PDF(s)",
+	})
+	if err != nil || outDir == "" {
+		return nil, err
+	}
+	return pdftools.ApplyBatesNumbering(inputs, outDir, opts)
+}
+
+func (a *App) PDFApplyStampDialog(inputPath string, opts pdftools.StampOptions) (*pdftools.OperationResult, error) {
+	base := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Save Stamped / Watermarked PDF",
+		DefaultFilename: base + "_stamped.pdf",
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "PDF (*.pdf)", Pattern: "*.pdf"}},
+	})
+	if err != nil || dest == "" {
+		return nil, err
+	}
+	return pdftools.ApplyWatermarkOrStamp(inputPath, dest, opts)
+}
+
+func (a *App) PDFApplyVisualSignatureDialog(inputPath string, opts pdftools.VisualSignOptions) (*pdftools.OperationResult, error) {
+	base := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Save Visually E-Signed PDF",
+		DefaultFilename: base + "_signed.pdf",
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "PDF (*.pdf)", Pattern: "*.pdf"}},
+	})
+	if err != nil || dest == "" {
+		return nil, err
+	}
+	return pdftools.ApplyVisualSignature(inputPath, dest, opts)
+}
+
+func (a *App) PDFApplyRedactionsDialog(inputPath string, boxes []pdftools.RedactionBox) (*pdftools.OperationResult, error) {
+	base := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Save Permanently Redacted PDF",
+		DefaultFilename: base + "_redacted.pdf",
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "PDF (*.pdf)", Pattern: "*.pdf"}},
+	})
+	if err != nil || dest == "" {
+		return nil, err
+	}
+	return pdftools.ApplyRedactionBoxes(inputPath, dest, boxes)
+}
+
+func (a *App) PDFPreflight(inputPath string) (*pdftools.PreflightReport, error) {
+	return pdftools.PreflightPDF(inputPath)
+}
+
+func (a *App) PDFDecryptDialog(inputPath, password string) (*pdftools.OperationResult, error) {
+	base := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Save Decrypted PDF",
+		DefaultFilename: base + "_decrypted.pdf",
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "PDF (*.pdf)", Pattern: "*.pdf"}},
+	})
+	if err != nil || dest == "" {
+		return nil, err
+	}
+	return pdftools.DecryptPDFPureGo(inputPath, dest, password)
+}
+
 // --- Wave C: Scan & OCR (ABBYY FineReader / NAPS2 Acquire & Proof + Tesseract OCR) ---
 
 func (a *App) DetectScanEnvironment() scanocr.ScanEnvironment {
@@ -2309,17 +2967,38 @@ func (a *App) DeleteCRMCompliance(id int64) error { return a.store.DeleteCRMComp
 type JukeboxLibrary struct {
 	MusicDir string                 `json:"musicDir"`
 	Stations []jukebox.RadioStation `json:"stations"`
+	Mixes    []jukebox.EmbeddedMix  `json:"mixes"`
 	Tracks   []jukebox.LocalTrack   `json:"tracks"`
 }
 
 func (a *App) LoadJukebox(customDir string) JukeboxLibrary {
+	a.mu.Lock()
+	if a.radioProxy == nil {
+		if rp, err := jukebox.StartRadioProxy(); err == nil {
+			a.radioProxy = rp
+		}
+	}
+	radioBase := ""
+	if a.radioProxy != nil {
+		radioBase = a.radioProxy.BaseURL()
+	}
+	a.mu.Unlock()
+
+	stations := jukebox.SomaFMStations()
+	if radioBase != "" {
+		for i := range stations {
+			stations[i].StreamURL = fmt.Sprintf("%s/radio/%s", radioBase, stations[i].ID)
+		}
+	}
+
 	dir, tracks, _ := jukebox.ScanLocalMusic(customDir, 500)
 	for i := range tracks {
 		tracks[i].StreamURL = a.registerAssetSession(tracks[i].FilePath)
 	}
 	return JukeboxLibrary{
 		MusicDir: dir,
-		Stations: jukebox.SomaFMStations(),
+		Stations: stations,
+		Mixes:    jukebox.FeaturedMixes(),
 		Tracks:   tracks,
 	}
 }

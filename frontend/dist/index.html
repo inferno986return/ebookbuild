@@ -161,6 +161,7 @@
           <section class="editor-pane">
             <div class="tabs-bar" id="tabs-bar"></div>
             <div class="breadcrumb-bar" id="breadcrumb-bar"></div>
+            <div class="preflight-strip hidden" id="preflight-strip"></div>
             <div class="editor-stage" id="editor-stage">
               <!-- Floating VS Code-style Find & Replace Bar (Go RE2 powered) -->
               <div class="find-widget hidden" id="find-widget">
@@ -240,6 +241,7 @@
                 </select>
                 <select id="preview-paper" title="Reader Theme">
                   <option value="light">Paper</option>
+                  <option value="paperwhite">Kindle Paperwhite (E-Ink Mono)</option>
                   <option value="sepia">Sepia</option>
                   <option value="dark">Night</option>
                 </select>
@@ -298,7 +300,7 @@
       <div class="status-left">
         <span class="status-item status-strong" id="status-project">Ebookbuild Studio</span>
         <span class="status-item" id="status-epub-ver">EPUB 3.3</span>
-        <button class="status-item status-btn" id="status-problems" title="Show Problems Panel">0 Errors · 0 Warnings</button>
+        <button class="status-item status-btn" id="status-problems" title="Show Problems Panel (Errors · Warnings · Info)">0 Errors · 0 Warnings · 0 Info</button>
       </div>
       <div class="status-right">
         <span class="status-item" id="status-cursor">Ln 1, Col 1</span>

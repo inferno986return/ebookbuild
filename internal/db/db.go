@@ -121,6 +121,7 @@ type LibraryBook struct {
 	ISBN            string   `json:"isbn"`
 	Language        string   `json:"language"`
 	Subject         string   `json:"subject"`
+	DeweyDecimal    string   `json:"deweyDecimal"`
 	EpubVersion     string   `json:"epubVersion"`
 	Description     string   `json:"description"`
 	Shelf           string   `json:"shelf"` // Studio Builds, Proofs / ARCs, Published, Reference
@@ -460,6 +461,7 @@ CREATE TABLE IF NOT EXISTS crm_compliance (
 	for _, alter := range []string{
 		`ALTER TABLE library_books ADD COLUMN media_type TEXT NOT NULL DEFAULT 'epub'`,
 		`ALTER TABLE library_books ADD COLUMN subject TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE library_books ADD COLUMN dewey_decimal TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE library_books ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE library_books ADD COLUMN errors_count INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE library_books ADD COLUMN warnings_count INTEGER NOT NULL DEFAULT 0`,
@@ -1128,10 +1130,10 @@ func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO library_books (
-			media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
+			media_type, file_path, file_name, title, author, publisher, isbn, language, subject, dewey_decimal, epub_version,
 			description, shelf, cover_data_url, file_size, chapter_count, page_count, compiled_at,
 			md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(file_path) DO UPDATE SET
 			media_type = excluded.media_type,
 			file_name = excluded.file_name,
@@ -1141,6 +1143,7 @@ func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
 			isbn = excluded.isbn,
 			language = excluded.language,
 			subject = excluded.subject,
+			dewey_decimal = CASE WHEN excluded.dewey_decimal != '' THEN excluded.dewey_decimal ELSE library_books.dewey_decimal END,
 			epub_version = excluded.epub_version,
 			description = excluded.description,
 			cover_data_url = CASE WHEN excluded.cover_data_url != '' THEN excluded.cover_data_url ELSE library_books.cover_data_url END,
@@ -1155,7 +1158,7 @@ func (s *Store) UpsertLibraryBook(b LibraryBook) (LibraryBook, error) {
 			warnings_count = excluded.warnings_count,
 			diagnostics_json = excluded.diagnostics_json,
 			validated_at = excluded.validated_at
-	`, b.MediaType, b.FilePath, b.FileName, b.Title, b.Author, b.Publisher, b.ISBN, b.Language, b.Subject, b.EpubVersion,
+	`, b.MediaType, b.FilePath, b.FileName, b.Title, b.Author, b.Publisher, b.ISBN, b.Language, b.Subject, b.DeweyDecimal, b.EpubVersion,
 		b.Description, b.Shelf, b.CoverDataURL, b.FileSize, b.ChapterCount, b.PageCount, b.CompiledAt,
 		b.MD5, b.SHA256, b.SHA512, b.ErrorsCount, b.WarningsCount, b.DiagnosticsJSON, b.ValidatedAt, b.AddedAt, b.LastReadAt)
 	if err != nil {
@@ -1178,12 +1181,12 @@ func (s *Store) GetLibraryBookByPath(filePath string) (LibraryBook, error) {
 	var b LibraryBook
 	var hasCoverInt int
 	err := s.db.QueryRow(`
-		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
+		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, dewey_decimal, epub_version,
 		       description, shelf, CASE WHEN cover_data_url != '' THEN 1 ELSE 0 END, file_size, chapter_count, page_count, compiled_at,
 		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
 		FROM library_books WHERE file_path = ?
 	`, filePath).Scan(
-		&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.EpubVersion,
+		&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.DeweyDecimal, &b.EpubVersion,
 		&b.Description, &b.Shelf, &hasCoverInt, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
 		&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
 	)
@@ -1198,12 +1201,12 @@ func (s *Store) GetLibraryBookByID(id int64) (LibraryBook, error) {
 	var b LibraryBook
 	var hasCoverInt int
 	err := s.db.QueryRow(`
-		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
+		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, dewey_decimal, epub_version,
 		       description, shelf, CASE WHEN cover_data_url != '' THEN 1 ELSE 0 END, file_size, chapter_count, page_count, compiled_at,
 		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
 		FROM library_books WHERE id = ?
 	`, id).Scan(
-		&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.EpubVersion,
+		&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.DeweyDecimal, &b.EpubVersion,
 		&b.Description, &b.Shelf, &hasCoverInt, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
 		&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
 	)
@@ -1302,6 +1305,8 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, folder, searchField, 
 		orderClause = "last_read_at DESC, added_at DESC"
 	case "errors_desc":
 		orderClause = "errors_count DESC, warnings_count DESC, LOWER(title) ASC"
+	case "dewey_asc":
+		orderClause = "CASE WHEN dewey_decimal = '' THEN 1 ELSE 0 END, dewey_decimal ASC, LOWER(title) ASC"
 	}
 
 	whereParts := make([]string, 0, 4)
@@ -1330,6 +1335,9 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, folder, searchField, 
 		case "subject":
 			whereParts = append(whereParts, `LOWER(subject) LIKE LOWER(?)`)
 			args = append(args, q)
+		case "dewey":
+			whereParts = append(whereParts, `LOWER(dewey_decimal) LIKE LOWER(?)`)
+			args = append(args, q)
 		case "language":
 			whereParts = append(whereParts, `LOWER(language) LIKE LOWER(?)`)
 			args = append(args, q)
@@ -1340,8 +1348,8 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, folder, searchField, 
 			whereParts = append(whereParts, `(LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?) OR LOWER(sha512) LIKE LOWER(?))`)
 			args = append(args, q, q, q)
 		default:
-			whereParts = append(whereParts, `(LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(publisher) LIKE LOWER(?) OR LOWER(subject) LIKE LOWER(?) OR LOWER(language) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(file_name) LIKE LOWER(?) OR LOWER(file_path) LIKE LOWER(?) OR LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?))`)
-			args = append(args, q, q, q, q, q, q, q, q, q, q)
+			whereParts = append(whereParts, `(LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(publisher) LIKE LOWER(?) OR LOWER(subject) LIKE LOWER(?) OR LOWER(dewey_decimal) LIKE LOWER(?) OR LOWER(language) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(file_name) LIKE LOWER(?) OR LOWER(file_path) LIKE LOWER(?) OR LOWER(md5) LIKE LOWER(?) OR LOWER(sha256) LIKE LOWER(?))`)
+			args = append(args, q, q, q, q, q, q, q, q, q, q, q)
 		}
 	}
 	whereSQL := ""
@@ -1350,7 +1358,7 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, folder, searchField, 
 	}
 
 	rows, err := s.db.Query(`
-		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, epub_version,
+		SELECT id, media_type, file_path, file_name, title, author, publisher, isbn, language, subject, dewey_decimal, epub_version,
 		       description, shelf, CASE WHEN cover_data_url != '' THEN 1 ELSE 0 END, file_size, chapter_count, page_count, compiled_at,
 		       md5, sha256, sha512, errors_count, warnings_count, diagnostics_json, validated_at, added_at, last_read_at
 		FROM library_books`+whereSQL+` ORDER BY `+orderClause, args...)
@@ -1371,7 +1379,7 @@ func (s *Store) ListLibraryBooks(mediaType, sortBy, shelf, folder, searchField, 
 		var b LibraryBook
 		var hasCoverInt int
 		if err := rows.Scan(
-			&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.EpubVersion,
+			&b.ID, &b.MediaType, &b.FilePath, &b.FileName, &b.Title, &b.Author, &b.Publisher, &b.ISBN, &b.Language, &b.Subject, &b.DeweyDecimal, &b.EpubVersion,
 			&b.Description, &b.Shelf, &hasCoverInt, &b.FileSize, &b.ChapterCount, &b.PageCount, &b.CompiledAt,
 			&b.MD5, &b.SHA256, &b.SHA512, &b.ErrorsCount, &b.WarningsCount, &b.DiagnosticsJSON, &b.ValidatedAt, &b.AddedAt, &b.LastReadAt,
 		); err != nil {
@@ -1423,6 +1431,11 @@ func (s *Store) UpdateLibraryBookValidation(filePath string, errorsCount, warnin
 
 func (s *Store) UpdateLibraryBookShelf(id int64, shelf string) error {
 	_, err := s.db.Exec(`UPDATE library_books SET shelf = ? WHERE id = ?`, shelf, id)
+	return err
+}
+
+func (s *Store) UpdateLibraryBookDewey(id int64, dewey string) error {
+	_, err := s.db.Exec(`UPDATE library_books SET dewey_decimal = ? WHERE id = ?`, strings.TrimSpace(dewey), id)
 	return err
 }
 

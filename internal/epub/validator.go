@@ -12,13 +12,20 @@ import (
 	"strings"
 )
 
-// Diagnostic represents a validation error, warning, or info notice (Go-native epubcheck foundation).
+// Diagnostic represents a validation error, warning, or info notice across Pre-Flight, native validator, and EPUBCheck.
 type Diagnostic struct {
-	Severity string `json:"severity"` // error, warning, info
-	Code     string `json:"code"`
-	File     string `json:"file"`
-	Line     int    `json:"line"`
-	Message  string `json:"message"`
+	Severity      string `json:"severity"` // error, warning, info
+	Code          string `json:"code"`
+	EpubcheckCode string `json:"epubcheckCode,omitempty"`
+	Source        string `json:"source,omitempty"` // preflight, validator, epubcheck
+	Category      string `json:"category,omitempty"`
+	File          string `json:"file"`
+	Line          int    `json:"line"`
+	Column        int    `json:"column,omitempty"`
+	EndColumn     int    `json:"endColumn,omitempty"`
+	Snippet       string `json:"snippet,omitempty"`
+	Message       string `json:"message"`
+	Hint          string `json:"hint,omitempty"`
 }
 
 type containerDoc struct {
@@ -243,18 +250,74 @@ func readZipFile(f *zip.File) ([]byte, error) {
 }
 
 func checkXMLWellFormed(data []byte) error {
-	dec := xml.NewDecoder(strings.NewReader(string(data)))
+	_, _, err := checkXMLWellFormedDetailed(data)
+	return err
+}
+
+// checkXMLWellFormedDetailed returns the exact 1-based line and column where XML parsing failed.
+func checkXMLWellFormedDetailed(data []byte) (int, int, error) {
+	src := string(data)
+	dec := xml.NewDecoder(strings.NewReader(src))
 	dec.Strict = true
 	dec.Entity = xml.HTMLEntity
 	for {
+		prevOff := dec.InputOffset()
 		_, err := dec.Token()
 		if err == io.EOF {
-			return nil
+			return 0, 0, nil
 		}
 		if err != nil {
-			return err
+			errOff := int(dec.InputOffset())
+			if errOff <= 0 && prevOff > 0 {
+				errOff = int(prevOff)
+			}
+			ln, col := lineColAtByteOffset(src, errOff)
+			if se, ok := err.(*xml.SyntaxError); ok && se.Line > 0 {
+				if se.Line != ln {
+					// Align column with SyntaxError's reported line
+					ln = se.Line
+					col = firstNonSpaceColOnLine(src, ln)
+				}
+			}
+			return ln, col, err
 		}
 	}
+}
+
+func lineColAtByteOffset(src string, offset int) (int, int) {
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > len(src) {
+		offset = len(src)
+	}
+	prefix := src[:offset]
+	lastNL := strings.LastIndexByte(prefix, '\n')
+	line := strings.Count(prefix, "\n") + 1
+	var colText string
+	if lastNL < 0 {
+		colText = prefix
+	} else {
+		colText = prefix[lastNL+1:]
+	}
+	col := len([]rune(strings.TrimSuffix(colText, "\r"))) + 1
+	return line, col
+}
+
+func firstNonSpaceColOnLine(src string, targetLine int) int {
+	lines := strings.Split(src, "\n")
+	if targetLine < 1 || targetLine > len(lines) {
+		return 1
+	}
+	ln := strings.TrimSuffix(lines[targetLine-1], "\r")
+	col := 1
+	for _, r := range ln {
+		if r != ' ' && r != '\t' {
+			return col
+		}
+		col++
+	}
+	return 1
 }
 
 func xmlErrLine(err error) int {

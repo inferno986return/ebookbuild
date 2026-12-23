@@ -24,6 +24,19 @@ func main() {
 	if err != nil {
 		log.Fatalf("locate studio database: %v", err)
 	}
+	portableMode := false
+	if exe, eerr := os.Executable(); eerr == nil {
+		exeDir := filepath.Dir(exe)
+		portDB := filepath.Join(exeDir, "studio.db")
+		portFlag := filepath.Join(exeDir, "portable.txt")
+		if _, err1 := os.Stat(portDB); err1 == nil {
+			dbPath = portDB
+			portableMode = true
+		} else if _, err2 := os.Stat(portFlag); err2 == nil {
+			dbPath = portDB
+			portableMode = true
+		}
+	}
 
 	// Write startup diagnostics to studio.log alongside studio.db so GUI launches never fail silently
 	logPath := filepath.Join(filepath.Dir(dbPath), "studio.log")
@@ -38,6 +51,7 @@ func main() {
 	}
 
 	app := NewApp(store)
+	app.portableMode = portableMode
 
 	err = wails.Run(&options.App{
 		Title:            "Ebookbuild Studio",

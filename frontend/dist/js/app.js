@@ -25,6 +25,7 @@ import {
 } from './code-editor.js';
 import { createMenuModel, initMenuBar, renderCommandBar } from './chrome.js';
 import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab, renderSQLiteViewerTab, renderLibraryTab } from './studio-tabs.js';
+import { renderCBZReaderTab, renderXPSReaderTab } from './pdf-studio.js';
 import { renderFontPreviewTab, renderImagePreviewTab } from './media-tabs.js';
 import { renderCharMapTab, renderNotesTab, detectHTMLClassOrIDContext, showCSSSymbolSuggestPopup } from './author-tools.js';
 import {
@@ -112,6 +113,9 @@ const state = {
   findIndex: -1,
   lastCodeTabPath: null,
   diagnostics: [],
+  diagFilter: 'all',        // 'all' | 'error' | 'warning' | 'info'
+  preflightTimer: null,
+  activeDiagIdx: 0,
   lastBuild: null,
   buildHistory: [],
   fonts: [],
@@ -402,13 +406,19 @@ function findFirstEditableFile(nodes) {
   return null;
 }
 
-async function openFile(relPath, jumpLine = 0) {
+async function openFile(relPath, jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
   const lower = (relPath || '').toLowerCase();
   if (lower.endsWith('.epub')) {
     return openEPUBInReaderTab(relPath);
   }
   if (lower.endsWith('.pdf')) {
     return openPDFInReaderTab(relPath);
+  }
+  if (lower.endsWith('.cbz')) {
+    return openCBZInReaderTab(relPath);
+  }
+  if (lower.endsWith('.xps') || lower.endsWith('.oxps')) {
+    return openXPSInReaderTab(relPath);
   }
   if (lower.endsWith('.ttf') || lower.endsWith('.otf') || lower.endsWith('.woff') || lower.endsWith('.woff2')) {
     return openFontPreviewTab(relPath);
@@ -435,7 +445,7 @@ async function openFile(relPath, jumpLine = 0) {
     state.activeTabPath = relPath;
     if (!existing.isBinary && !existing.kind) state.lastCodeTabPath = relPath;
     renderTabs();
-    renderActiveEditor(jumpLine);
+    renderActiveEditor(jumpLine, jumpCol, jumpEndCol);
     renderSidebar();
     return;
   }
@@ -460,7 +470,7 @@ async function openFile(relPath, jumpLine = 0) {
     state.activeTabPath = fc.path;
     if (!fc.isBinary) state.lastCodeTabPath = fc.path;
     renderTabs();
-    renderActiveEditor(jumpLine);
+    renderActiveEditor(jumpLine, jumpCol, jumpEndCol);
     renderSidebar();
     updateStatusBar();
   } catch (err) {
@@ -526,6 +536,76 @@ async function openPDFInReaderTab(pathOrRel) {
   } catch (err) {
     toast(`Cannot open PDF: ${err}`);
   }
+}
+
+async function openCBZInReaderTab(pathOrRel) {
+  const tabKey = `cbz-reader::${pathOrRel}`;
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (existing) {
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    return;
+  }
+  try {
+    const cbz = await api.openCBZReader(pathOrRel);
+    state.openTabs.push({ kind: 'cbz-reader', badge: 'CBZ', path: tabKey, name: cbz.meta?.title || cbz.fileName, ext: '.cbz', dirty: false, cbzDoc: cbz });
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+    appendLog(`Opened CBZ Comic Reader: "${cbz.fileName}" (${cbz.pageCount} pages)`, 'ok');
+  } catch (err) { toast(`Cannot open CBZ: ${err}`); }
+}
+
+async function openCBZFileDialog() {
+  try {
+    const cbz = await api.openCBZFileDialog();
+    if (!cbz) return;
+    const tabKey = `cbz-reader::${cbz.filePath}`;
+    if (!state.openTabs.some((t) => t.path === tabKey)) {
+      state.openTabs.push({ kind: 'cbz-reader', badge: 'CBZ', path: tabKey, name: cbz.meta?.title || cbz.fileName, ext: '.cbz', dirty: false, cbzDoc: cbz });
+    }
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+  } catch (err) { toast(`Cannot open CBZ: ${err}`); }
+}
+
+async function openXPSInReaderTab(pathOrRel) {
+  const tabKey = `xps-reader::${pathOrRel}`;
+  const existing = state.openTabs.find((t) => t.path === tabKey);
+  if (existing) {
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    return;
+  }
+  try {
+    const xps = await api.openXPSReader(pathOrRel);
+    state.openTabs.push({ kind: 'xps-reader', badge: 'XPS', path: tabKey, name: xps.fileName, ext: '.xps', dirty: false, xpsDoc: xps });
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+    appendLog(`Opened XPS Reader: "${xps.fileName}" (${xps.pageCount} pages)`, 'ok');
+  } catch (err) { toast(`Cannot open XPS: ${err}`); }
+}
+
+async function openXPSFileDialog() {
+  try {
+    const xps = await api.openXPSFileDialog();
+    if (!xps) return;
+    const tabKey = `xps-reader::${xps.filePath}`;
+    if (!state.openTabs.some((t) => t.path === tabKey)) {
+      state.openTabs.push({ kind: 'xps-reader', badge: 'XPS', path: tabKey, name: xps.fileName, ext: '.xps', dirty: false, xpsDoc: xps });
+    }
+    state.activeTabPath = tabKey;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+  } catch (err) { toast(`Cannot open XPS: ${err}`); }
 }
 
 async function openBookReaderDialog() {
@@ -680,7 +760,7 @@ async function openImageFileDialog() {
   }
 }
 
-function openLibraryTab(collection = null, shelf = null) {
+function openLibraryTab(collection = null, shelf = null, folder = null) {
   const tabKey = 'studio::library';
   let existing = state.openTabs.find((t) => t.path === tabKey);
   if (!existing) {
@@ -694,14 +774,16 @@ function openLibraryTab(collection = null, shelf = null) {
     };
     state.openTabs.push(existing);
   }
-  if (collection || shelf) {
+  if (collection || shelf || folder) {
     if (!existing.libState) {
       existing.libState = {
         collection: collection || 'epub',
         viewMode: 'grid',
         sortBy: 'added_desc',
+        groupBy: 'none',
+        collapsedGroups: new Set(),
         shelf: shelf || (collection === 'pdf' ? 'All PDFs' : 'All Books'),
-        folder: 'All Folders',
+        folder: folder || 'All Folders',
         searchField: 'all',
         query: '',
         dedupe: true,
@@ -711,6 +793,9 @@ function openLibraryTab(collection = null, shelf = null) {
         pdfCount: 0,
         epubFolders: [],
         pdfFolders: [],
+        suggestedDirs: null,
+        dismissedSuggest: false,
+        coverNonce: 0,
         selectedId: null,
         loaded: false,
         coverGenEpoch: 0,
@@ -718,9 +803,12 @@ function openLibraryTab(collection = null, shelf = null) {
     } else {
       if (collection) existing.libState.collection = collection;
       if (shelf) existing.libState.shelf = shelf;
+      if (folder) existing.libState.folder = folder;
+      existing.libState.coverNonce = Date.now();
       existing.libState.loaded = false;
     }
   } else if (existing.libState) {
+    existing.libState.coverNonce = Date.now();
     existing.libState.loaded = false;
   }
   state.activeTabPath = tabKey;
@@ -978,9 +1066,12 @@ async function saveActiveTab() {
     toast(`Saved ${tab.name}`);
     appendLog(`Saved ${tab.path}`);
     if (tab.ext === '.css') {
-    await reloadCSSSymbols();
-  }
-  if (tab.path === 'metadata.json') {
+      await reloadCSSSymbols();
+    }
+    if (isPreflightableTab(tab)) {
+      runLivePreflightForTab(tab);
+    }
+    if (tab.path === 'metadata.json') {
       const refreshed = await api.refreshProject();
       state.project.metadata = refreshed.metadata;
       state.project.hasMetadata = refreshed.hasMetadata;
@@ -1378,7 +1469,7 @@ function renderTabs() {
   refreshCommandBar();
 }
 
-function renderActiveEditor(jumpLine = 0) {
+function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
   const tab = getActiveTab();
   const welcome = $('welcome-view');
   const codeWrap = $('code-editor-wrap');
@@ -1392,6 +1483,7 @@ function renderActiveEditor(jumpLine = 0) {
     binView.classList.add('hidden');
     specialView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
+    $('preflight-strip')?.classList.add('hidden');
     breadcrumb.textContent = state.project ? state.project.name : 'Welcome';
     togglePreviewPane(false);
     renderWelcome();
@@ -1400,15 +1492,18 @@ function renderActiveEditor(jumpLine = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'jukebox') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'jukebox') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
+    $('preflight-strip')?.classList.add('hidden');
     specialView.classList.remove('hidden');
     togglePreviewPane(false);
     const specialBC = {
       'epub-reader': `EPUB Reader › ${tab.epubBook?.filePath || tab.name}`,
-      'pdf-reader': `PDF Reader › ${tab.pdfDoc?.filePath || tab.name}`,
+      'pdf-reader': `PDF Studio (Native PDFium) › ${tab.pdfDoc?.filePath || tab.name}`,
+      'cbz-reader': `CBZ Comic Reader › ${tab.cbzDoc?.filePath || tab.name}`,
+      'xps-reader': `XPS / OpenXPS Reader › ${tab.xpsDoc?.filePath || tab.name}`,
       'font-preview': `Font Previewer › ${tab.fontInfo?.filePath || tab.name}`,
       'font-studio': 'Studio › Editor Font Studio (Monospace)',
       'charmap': 'Studio › Unicode Character Map & HTML Entities',
@@ -1483,6 +1578,8 @@ function renderActiveEditor(jumpLine = 0) {
 
     if (tab.kind === 'epub-reader') renderEPUBReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'pdf-reader') renderPDFReaderTab(specialView, tab, hooks);
+    else if (tab.kind === 'cbz-reader') renderCBZReaderTab(specialView, tab, hooks);
+    else if (tab.kind === 'xps-reader') renderXPSReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'font-preview') renderFontPreviewTab(specialView, tab, hooks);
     else if (tab.kind === 'font-studio') renderFontStudioTab(specialView, tab);
     else if (tab.kind === 'charmap') renderCharMapTab(specialView, tab, hooks);
@@ -1509,6 +1606,7 @@ function renderActiveEditor(jumpLine = 0) {
   if (tab.isBinary) {
     codeWrap.classList.add('hidden');
     binView.classList.remove('hidden');
+    $('preflight-strip')?.classList.add('hidden');
     togglePreviewPane(false);
     const sizeKB = tab.sizeBytes ? formatFileSize(tab.sizeBytes) : '';
 
@@ -1577,17 +1675,31 @@ function renderActiveEditor(jumpLine = 0) {
   if (state.previewVisible && isPreviewable) {
     schedulePreview();
   }
+  if (isPreflightableTab(tab)) {
+    scheduleLivePreflight(tab, 60);
+  }
+  renderPreflightStrip();
 
   if (jumpLine > 0) {
     const lines = tab.content.split('\n');
+    const targetIdx = Math.min(Math.max(0, jumpLine - 1), Math.max(0, lines.length - 1));
     let offset = 0;
-    for (let i = 0; i < Math.min(jumpLine - 1, lines.length); i++) {
+    for (let i = 0; i < targetIdx; i++) {
       offset += lines[i].length + 1;
     }
+    const lineLen = (lines[targetIdx] || '').length;
+    const colStart = jumpCol > 0 ? Math.min(lineLen, Math.max(0, jumpCol - 1)) : 0;
+    const startOff = offset + colStart;
+    let endOff = startOff;
+    if (jumpEndCol > jumpCol && jumpCol > 0) {
+      endOff = offset + Math.min(lineLen, Math.max(colStart + 1, jumpEndCol - 1));
+    }
     input.focus();
-    input.setSelectionRange(offset, offset);
-    input.scrollTop = Math.max(0, (jumpLine - 5) * 21);
+    input.setSelectionRange(startOff, endOff);
+    const { lineHeight } = getEditorMetrics();
+    input.scrollTop = Math.max(0, (jumpLine - 5) * lineHeight);
     syncEditorScroll();
+    updateCursorPosition();
   }
 }
 
@@ -1652,7 +1764,29 @@ function updateActiveLineAndGutter() {
       const bmTop = padTop + (ln - 1) * lineHeight - input.scrollTop + Math.max(2, (lineHeight - 8) / 2);
       html += `<div class="gutter-bm-dot" style="top:${bmTop}px"></div>`;
     }
+    // Transparent line-level diagnostic dots for the active file
+    const byLine = new Map();
+    const sevRank = { error: 0, warning: 1, info: 2 };
+    for (const d of getTabDiagnostics(tab)) {
+      if (!d.line || d.line < 1) continue;
+      const cur = byLine.get(d.line);
+      if (!cur || (sevRank[d.severity] ?? 2) < (sevRank[cur.severity] ?? 2)) {
+        byLine.set(d.line, d);
+      }
+    }
+    for (const [ln, d] of byLine.entries()) {
+      const dTop = padTop + (ln - 1) * lineHeight - input.scrollTop + Math.max(2, (lineHeight - 7) / 2);
+      const loc = d.column ? `Ln ${d.line}, Col ${d.column}` : `Ln ${d.line}`;
+      const tip = `${loc} [${d.code}${d.epubcheckCode ? ' → ' + d.epubcheckCode : ''}]: ${d.message}`;
+      html += `<div class="gutter-diag-dot ${escapeHTML(d.severity || 'info')}" data-dline="${d.line}" data-dcol="${d.column || 1}" data-dendcol="${d.endColumn || 0}" style="top:${dTop}px" title="${escapeHTML(tip)}"></div>`;
+    }
     markers.innerHTML = html;
+    markers.querySelectorAll('.gutter-diag-dot').forEach((dot) => {
+      dot.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        openFile(tab.path, Number(dot.dataset.dline) || 1, Number(dot.dataset.dcol) || 1, Number(dot.dataset.dendcol) || 0);
+      });
+    });
   }
 }
 
@@ -1678,6 +1812,9 @@ function bindEditorEvents() {
     updateCursorPosition();
     if (state.previewVisible && isPreviewableTab(tab)) {
       schedulePreview();
+    }
+    if (isPreflightableTab(tab)) {
+      scheduleLivePreflight(tab, 380);
     }
   });
 
@@ -1937,6 +2074,7 @@ async function renderLivePreview() {
 
       const paperMap = {
         light: 'background: #FFFFFF !important; color: #1A1A1A !important;',
+        paperwhite: 'background: #EAE8E1 !important; color: #141414 !important; filter: grayscale(100%) contrast(1.12);',
         sepia: 'background: #F6EFE2 !important; color: #362B1D !important;',
         dark: 'background: #1B1C1E !important; color: #DCDCDC !important;',
       };
@@ -2690,6 +2828,10 @@ function renderMetadataView(body) {
         <div class="field"><label>ASIN</label><input type="text" name="ASIN" value="${escapeHTML(m.ASIN || '')}"/></div>
       </div>
       <div class="field-row">
+        <div class="field"><label>Subject / Category</label><input type="text" name="subject" value="${escapeHTML(m.subject || '')}" placeholder="e.g. Philosophy, History"/></div>
+        <div class="field"><label>Dewey Decimal (DDC)</label><input type="text" name="deweyDecimal" value="${escapeHTML(m.deweyDecimal || '')}" placeholder="e.g. 823.914"/></div>
+      </div>
+      <div class="field-row">
         <div class="field"><label>Language</label><input type="text" name="language" value="${escapeHTML(m.language || 'en')}"/></div>
         <div class="field"><label>Output Filename</label><input type="text" name="fileName" value="${escapeHTML(m.fileName || '')}"/></div>
       </div>
@@ -2740,6 +2882,8 @@ function renderMetadataView(body) {
     updated.publisher = fd.get('publisher');
     updated.ISBN = fd.get('ISBN');
     updated.ASIN = fd.get('ASIN');
+    updated.subject = fd.get('subject');
+    updated.deweyDecimal = fd.get('deweyDecimal');
     updated.language = fd.get('language');
     updated.fileName = fd.get('fileName');
     updated.rights = fd.get('rights');
@@ -2787,7 +2931,11 @@ function renderBuildView(body) {
       <button class="btn btn-primary btn-block" id="side-build-btn">Build EPUB &amp; Validate</button>
       ${state.lastBuild?.outputPath ? '<div style="height:6px"></div><button class="btn btn-block" id="side-read-epub-btn">Read Built EPUB (1/2-Page Tab)</button>' : ''}
       <div style="height:6px"></div>
-      <button class="btn btn-block" id="side-val-btn">Validate Source XHTML Only</button>
+      <button class="btn btn-block" id="side-val-btn">⚡ Early Pre-Flight (Errors / Warn / Info)</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="side-rulelist-btn">⚙ Pre-Flight Rulelist…</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="side-epubcheck-btn">✓ Run W3C EPUBCheck</button>
       <div style="height:6px"></div>
       <button class="btn btn-block" id="side-open-reader-btn">Open Any EPUB / PDF to Read…</button>
     </div>
@@ -2799,24 +2947,121 @@ function renderBuildView(body) {
   $('side-build-btn').addEventListener('click', handleBuildEPUB);
   $('side-read-epub-btn')?.addEventListener('click', () => openEPUBInReaderTab(state.lastBuild.outputPath));
   $('side-val-btn').addEventListener('click', handleValidate);
+  $('side-rulelist-btn').addEventListener('click', showPreflightRulelistModal);
+  $('side-epubcheck-btn').addEventListener('click', handleRunEPUBCheck);
   $('side-open-reader-btn').addEventListener('click', openBookReaderDialog);
 }
 
-function renderLibrarySidebarView(body) {
+async function renderLibrarySidebarView(body) {
+  const scanMode = state._libScanMode || 'both'; // 'both' | 'epub' | 'pdf'
+  const scanShelf = state._libScanShelf || 'Reference';
+  body.innerHTML = `<div class="side-section"><div class="mini-card-sub">Loading library &amp; scanning folders…</div></div>`;
+
+  let summary = { epubCount: 0, pdfCount: 0, epubFolders: [], pdfFolders: [] };
+  let detected = [];
+  try {
+    [summary, detected] = await Promise.all([
+      api.getLibrarySummary().catch(() => summary),
+      api.detectBookDirectories().catch(() => []),
+    ]);
+  } catch (_) {}
+
+  // Abort render if user switched sidebar views while awaiting
+  if (state.activeView !== 'library') return;
+
+  const shortDir = (p) => {
+    const parts = String(p || '').replace(/\\/g, '/').split('/').filter(Boolean);
+    return parts.length <= 2 ? p : `…/${parts.slice(-2).join('/')}`;
+  };
+  const iconForKind = (k) => (k === 'calibre' ? '📚' : k === 'ade' ? '📖' : k === 'kindle' ? '📱' : k === 'applebooks' ? '' : k === 'downloads' ? '⬇' : '📁');
+  const indexedFolders = Array.from(new Set([...(summary.epubFolders || []), ...(summary.pdfFolders || [])])).slice(0, 12);
+
   body.innerHTML = `
     <div class="side-section">
       <h4>Library Collections</h4>
-      <p class="mini-card-sub">Manage your EPUB Library and PDF Collection separately with metadata, subjects, languages &amp; ARC checksums.</p>
-      <button class="btn btn-primary btn-block" id="sb-open-epub-lib">📚 Open EPUB Library</button>
-      <div style="height:6px"></div>
-      <button class="btn btn-block" id="sb-open-pdf-lib">📄 Open PDF Collection</button>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-primary" style="flex:1" id="sb-open-epub-lib">📚 EPUB (${summary.epubCount || 0})</button>
+        <button class="btn" style="flex:1" id="sb-open-pdf-lib">📄 PDF (${summary.pdfCount || 0})</button>
+      </div>
     </div>
+
     <div class="side-section">
-      <h4>EPUB Library</h4>
-      <button class="btn btn-block" id="sb-lib-add">+ Add EPUB File(s)…</button>
-      <div style="height:6px"></div>
-      <button class="btn btn-block" id="sb-lib-scan">Scan Folder for EPUBs…</button>
-      <div style="height:8px"></div>
+      <h4>Unified Folder Scanner</h4>
+      <div class="field-row" style="margin-bottom:6px">
+        <div class="field" style="margin:0">
+          <label>Scan Formats</label>
+          <select id="sb-scan-mode">
+            <option value="both" ${scanMode === 'both' ? 'selected' : ''}>EPUB + PDF</option>
+            <option value="epub" ${scanMode === 'epub' ? 'selected' : ''}>EPUB Only</option>
+            <option value="pdf" ${scanMode === 'pdf' ? 'selected' : ''}>PDF Only</option>
+          </select>
+        </div>
+        <div class="field" style="margin:0">
+          <label>Target Shelf</label>
+          <select id="sb-scan-shelf">
+            ${['Reference', 'Proofs / ARCs', 'Studio Builds', 'Published', 'Print Proofs', 'Manuscripts'].map((sh) => `<option value="${sh}" ${scanShelf === sh ? 'selected' : ''}>${sh}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:6px">
+        <button class="btn btn-primary" style="flex:1" id="sb-scan-any">Scan Any Folder…</button>
+        <button class="btn" id="sb-reload-all" title="Re-index all existing books from disk">↻ Reload All</button>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn" style="flex:1" id="sb-lib-add">+ Add EPUBs</button>
+        <button class="btn" style="flex:1" id="sb-pdf-add">+ Add PDFs</button>
+      </div>
+    </div>
+
+    <div class="side-section">
+      <h4>Detected Book Folders</h4>
+      ${detected.length ? detected.map((d, idx) => `
+        <div class="mini-card" style="padding:7px 8px;margin-bottom:6px">
+          <div class="mini-card-head" style="margin-bottom:2px">
+            <span style="font-size:12px">${iconForKind(d.kind)} ${escapeHTML(d.label)}</span>
+            <button type="button" class="small-btn" data-sb-detect-scan="${idx}" title="Scan ${escapeHTML(d.path)}">Scan</button>
+          </div>
+          <div class="mini-card-sub" style="word-break:break-all;font-size:10.5px">${escapeHTML(d.path)}</div>
+          <div class="mini-card-sub" style="margin-top:2px;font-size:10.5px">${d.epubCount} EPUB · ${d.pdfCount} PDF${d.platformHint ? ` · ${escapeHTML(d.platformHint)}` : ''}</div>
+        </div>
+      `).join('') : '<div class="mini-card-sub">No default Calibre or Adobe Digital Editions folders detected on this drive.</div>'}
+
+      <details style="margin-top:6px">
+        <summary class="mini-card-sub" style="cursor:pointer;color:var(--fg)">Common Platform Paths &amp; Custom Path</summary>
+        <div class="mini-card" style="margin-top:6px;padding:8px;font-size:11px;line-height:1.5">
+          <strong>Adobe Digital Editions</strong><br/>
+          Win: <code>%USERPROFILE%\\Documents\\My Digital Editions</code><br/>
+          macOS: <code>~/Documents/Digital Editions</code><br/>
+          Linux (Wine): <code>~/.wine/drive_c/users/$USER/Documents/My Digital Editions</code><br/><br/>
+          <strong>Calibre Library</strong><br/>
+          Win/macOS/Linux: <code>~/Calibre Library</code><br/><br/>
+          <strong>Kindle / Apple Books</strong><br/>
+          Win Kindle: <code>~/Documents/My Kindle Content</code><br/>
+          macOS Books: <code>~/Library/Mobile Documents/iCloud~com~apple~iBooks/Documents</code>
+          <div style="display:flex;gap:4px;margin-top:8px">
+            <input type="text" id="sb-custom-scan-path" placeholder="Paste folder path to scan…" style="flex:1;min-width:0;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:3px;padding:3px 6px;font-size:11px"/>
+            <button type="button" class="small-btn" id="sb-custom-scan-go">Scan</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    ${indexedFolders.length ? `
+      <div class="side-section">
+        <h4>Indexed Folders (${indexedFolders.length})</h4>
+        <div class="welcome-action-list">
+          ${indexedFolders.map((dir, i) => `
+            <div style="display:flex;gap:4px;align-items:center">
+              <button class="welcome-btn" style="flex:1;min-width:0" data-sb-open-folder="${i}" title="${escapeHTML(dir)}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(shortDir(dir))}</span></button>
+              <button type="button" class="small-btn" data-sb-rescan-folder="${i}" title="Re-scan ${escapeHTML(dir)}">↻</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="side-section">
+      <h4>EPUB Shelves</h4>
       <div class="welcome-action-list">
         ${['All Books', 'Studio Builds', 'Proofs / ARCs', 'Published', 'Reference'].map((sh) => `
           <button class="welcome-btn" data-sb-epub-shelf="${escapeHTML(sh)}"><span>${escapeHTML(sh)}</span><small>EPUB</small></button>
@@ -2824,11 +3069,7 @@ function renderLibrarySidebarView(body) {
       </div>
     </div>
     <div class="side-section">
-      <h4>PDF Collection</h4>
-      <button class="btn btn-block" id="sb-pdf-add">+ Add PDF File(s)…</button>
-      <div style="height:6px"></div>
-      <button class="btn btn-block" id="sb-pdf-scan">Scan Folder for PDFs…</button>
-      <div style="height:8px"></div>
+      <h4>PDF Shelves</h4>
       <div class="welcome-action-list">
         ${['All PDFs', 'Print Proofs', 'Reference', 'Manuscripts', 'Guides'].map((sh) => `
           <button class="welcome-btn" data-sb-pdf-shelf="${escapeHTML(sh)}"><span>${escapeHTML(sh)}</span><small>PDF</small></button>
@@ -2836,41 +3077,89 @@ function renderLibrarySidebarView(body) {
       </div>
     </div>
   `;
-  $('sb-open-epub-lib').addEventListener('click', () => openLibraryTab('epub'));
-  $('sb-open-pdf-lib').addEventListener('click', () => openLibraryTab('pdf'));
+
+  const runUnifiedFolderScan = async (dir, label = '') => {
+    const mode = state._libScanMode || 'both';
+    const shelf = state._libScanShelf || 'Reference';
+    try {
+      const n = await api.scanSpecificFolderToLibrary(dir, mode, shelf);
+      toast(n > 0 ? `Imported/updated ${n} book(s) from ${label || shortDir(dir)}` : `No matching books found in ${label || shortDir(dir)}`);
+      openLibraryTab(mode === 'pdf' ? 'pdf' : 'epub', null, dir);
+      renderLibrarySidebarView(body);
+    } catch (err) {
+      toast(`Scan failed: ${err}`);
+    }
+  };
+
+  $('sb-open-epub-lib').addEventListener('click', () => openLibraryTab('epub', 'All Books', 'All Folders'));
+  $('sb-open-pdf-lib').addEventListener('click', () => openLibraryTab('pdf', 'All PDFs', 'All Folders'));
+  $('sb-scan-mode')?.addEventListener('change', (e) => { state._libScanMode = e.target.value; });
+  $('sb-scan-shelf')?.addEventListener('change', (e) => { state._libScanShelf = e.target.value; });
+
+  $('sb-scan-any')?.addEventListener('click', async () => {
+    const dir = await api.chooseDirectoryDialog('Select Folder to Scan for Books').catch(() => '');
+    if (dir) await runUnifiedFolderScan(dir);
+  });
+  $('sb-reload-all')?.addEventListener('click', async () => {
+    const mode = state._libScanMode || 'both';
+    let total = 0;
+    if (mode === 'both' || mode === 'epub') total += await api.reloadAllLibraryBooks('epub').catch(() => 0);
+    if (mode === 'both' || mode === 'pdf') total += await api.reloadAllLibraryBooks('pdf').catch(() => 0);
+    toast(`Reloaded ${total} book(s) from disk`);
+    openLibraryTab(mode === 'pdf' ? 'pdf' : 'epub');
+    renderLibrarySidebarView(body);
+  });
   $('sb-lib-add').addEventListener('click', async () => {
-    const added = await api.addEPUBFilesDialog('Proofs / ARCs').catch(() => []);
+    const added = await api.addEPUBFilesDialog(state._libScanShelf || 'Proofs / ARCs').catch(() => []);
     if (added && added.length) {
       toast(`Added ${added.length} EPUB(s) to EPUB Library`);
       openLibraryTab('epub');
-    }
-  });
-  $('sb-lib-scan').addEventListener('click', async () => {
-    const n = await api.scanFolderToLibraryDialog('Reference').catch(() => 0);
-    if (n > 0) {
-      toast(`Imported ${n} EPUB(s) into EPUB Library`);
-      openLibraryTab('epub');
+      renderLibrarySidebarView(body);
     }
   });
   $('sb-pdf-add').addEventListener('click', async () => {
-    const added = await api.addPDFFilesDialog('Reference').catch(() => []);
+    const added = await api.addPDFFilesDialog(state._libScanShelf || 'Reference').catch(() => []);
     if (added && added.length) {
       toast(`Added ${added.length} PDF(s) to PDF Collection`);
       openLibraryTab('pdf');
+      renderLibrarySidebarView(body);
     }
   });
-  $('sb-pdf-scan').addEventListener('click', async () => {
-    const n = await api.scanFolderToPDFLibraryDialog('Reference').catch(() => 0);
-    if (n > 0) {
-      toast(`Imported ${n} PDF(s) into PDF Collection`);
-      openLibraryTab('pdf');
-    }
+  body.querySelectorAll('[data-sb-detect-scan]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const d = detected[Number(btn.dataset.sbDetectScan)];
+      if (!d) return;
+      btn.disabled = true;
+      btn.textContent = 'Scanning…';
+      await runUnifiedFolderScan(d.path, d.label);
+    });
+  });
+  $('sb-custom-scan-go')?.addEventListener('click', async () => {
+    const p = ($('sb-custom-scan-path')?.value || '').trim();
+    if (!p) { toast('Paste a folder path first'); return; }
+    await runUnifiedFolderScan(p);
+  });
+  body.querySelectorAll('[data-sb-open-folder]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dir = indexedFolders[Number(btn.dataset.sbOpenFolder)];
+      if (!dir) return;
+      const col = (summary.epubFolders || []).includes(dir) ? 'epub' : 'pdf';
+      openLibraryTab(col, col === 'pdf' ? 'All PDFs' : 'All Books', dir);
+    });
+  });
+  body.querySelectorAll('[data-sb-rescan-folder]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const dir = indexedFolders[Number(btn.dataset.sbRescanFolder)];
+      if (!dir) return;
+      btn.disabled = true;
+      await runUnifiedFolderScan(dir);
+    });
   });
   body.querySelectorAll('[data-sb-epub-shelf]').forEach((b) => {
-    b.addEventListener('click', () => openLibraryTab('epub', b.dataset.sbEpubShelf));
+    b.addEventListener('click', () => openLibraryTab('epub', b.dataset.sbEpubShelf, 'All Folders'));
   });
   body.querySelectorAll('[data-sb-pdf-shelf]').forEach((b) => {
-    b.addEventListener('click', () => openLibraryTab('pdf', b.dataset.sbPdfShelf));
+    b.addEventListener('click', () => openLibraryTab('pdf', b.dataset.sbPdfShelf, 'All Folders'));
   });
 }
 
@@ -3173,10 +3462,44 @@ function renderSettingsView(body) {
       <p class="mini-card-sub">Ebookbuild Studio is designed to run 100% offline with zero AI required, while keeping clean JSON/SQLite structures for future agentic workflows.</p>
     </div>
     <div class="side-section">
-      <h4>SQLite Database</h4>
-      <div class="mini-card-sub" style="word-break:break-all">${escapeHTML(state.appInfo?.dbPath || 'Not connected')}</div>
+      <h4>SQLite Database &amp; Portable Backup</h4>
+      <div class="mini-card-sub" style="margin-bottom:4px">Mode: <strong>${state.appInfo?.portableMode ? 'Portable (Beside .exe)' : 'Standard User Profile'}</strong></div>
+      <div class="mini-card-sub" style="word-break:break-all;margin-bottom:8px">${escapeHTML(state.appInfo?.dbPath || 'Not connected')}</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn btn-primary btn-block" id="set-db-backup">💾 Backup Studio DB (Clean Snapshot)…</button>
+        <button class="btn btn-block" id="set-db-merge">🔀 Smart Merge Portable Backup…</button>
+        <button class="btn btn-block" id="set-db-restore">♻ Restore Full Backup (Replace)…</button>
+        <button class="btn btn-block" id="set-db-portable">🧳 Enable Portable Mode (Beside .exe)</button>
+        <button class="btn btn-block" id="set-db-reveal">📂 Reveal studio.db in Explorer</button>
+      </div>
     </div>
   `;
+  $('set-db-backup')?.addEventListener('click', async () => {
+    try {
+      const sum = await api.backupStudioDBDialog();
+      if (sum) toast(`${sum.message} · SHA256 ${sum.sha256.slice(0, 12)}…`);
+    } catch (err) { toast(`Backup failed: ${err}`); }
+  });
+  $('set-db-merge')?.addEventListener('click', async () => {
+    try {
+      const sum = await api.restoreStudioDBDialog(true);
+      if (sum) toast(sum.message);
+    } catch (err) { toast(`Smart merge failed: ${err}`); }
+  });
+  $('set-db-restore')?.addEventListener('click', async () => {
+    if (!window.confirm('Replace your active studio.db with the selected backup? (A timestamped safety backup of your current DB will be saved automatically first.)')) return;
+    try {
+      const sum = await api.restoreStudioDBDialog(false);
+      if (sum) toast(sum.message);
+    } catch (err) { toast(`Restore failed: ${err}`); }
+  });
+  $('set-db-portable')?.addEventListener('click', async () => {
+    try {
+      const sum = await api.enablePortableMode();
+      if (sum) toast(sum.message);
+    } catch (err) { toast(`Portable mode failed: ${err}`); }
+  });
+  $('set-db-reveal')?.addEventListener('click', () => api.revealStudioDB().catch((e) => toast(String(e))));
   $('set-theme').addEventListener('change', async (e) => {
     await setTheme(e.target.value);
   });
@@ -3206,37 +3529,374 @@ function renderSettingsView(body) {
   });
 }
 
+// --- Early Pre-Flight (Separate Rulelist) & Transparent Line/Col Diagnostics ---
+function isPreflightableTab(tab) {
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return false;
+  const ext = (tab.ext || '').toLowerCase();
+  const base = (tab.name || '').toLowerCase();
+  return ['.xhtml', '.html', '.htm', '.xml', '.opf', '.ncx', '.svg', '.css'].includes(ext) || base === 'metadata.json';
+}
+
+function normalizeRelPath(p) {
+  return String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+function getTabDiagnostics(tab) {
+  if (!tab || !tab.path) return [];
+  const norm = normalizeRelPath(tab.path);
+  return (state.diagnostics || []).filter((d) => normalizeRelPath(d.file) === norm);
+}
+
+function scheduleLivePreflight(tab, delay = 380) {
+  if (state.preflightTimer) clearTimeout(state.preflightTimer);
+  const pathSnap = tab.path;
+  state.preflightTimer = setTimeout(() => {
+    const cur = getActiveTab();
+    if (!cur || cur.path !== pathSnap || !isPreflightableTab(cur)) return;
+    runLivePreflightForTab(cur);
+  }, delay);
+}
+
+async function runLivePreflightForTab(tab) {
+  if (!tab || !isPreflightableTab(tab)) return;
+  try {
+    const fresh = await api.preflightBuffer(tab.path, tab.content || '');
+    const norm = normalizeRelPath(tab.path);
+    const others = (state.diagnostics || []).filter((d) => !(normalizeRelPath(d.file) === norm && (d.source === 'preflight' || !d.source)));
+    state.diagnostics = [...(fresh || []), ...others];
+    renderProblems();
+    renderPreflightStrip();
+    updateActiveLineAndGutter();
+  } catch (_) {}
+}
+
+function formatSnippetWithColumn(d) {
+  const raw = String(d.snippet || '');
+  if (!raw) return '';
+  const col = Math.max(1, Number(d.column) || 1);
+  const endCol = Number(d.endColumn) > col ? Number(d.endColumn) : col + 1;
+  const startIdx = Math.min(raw.length, col - 1);
+  const endIdx = Math.min(raw.length, Math.max(startIdx + 1, endCol - 1));
+  const before = raw.slice(0, startIdx);
+  const hit = raw.slice(startIdx, endIdx) || ' ';
+  const after = raw.slice(endIdx);
+  return `${escapeHTML(before)}<span class="diag-snippet-mark ${escapeHTML(d.severity || 'error')}">${escapeHTML(hit)}</span>${escapeHTML(after)}`;
+}
+
+function renderPreflightStrip() {
+  const strip = $('preflight-strip');
+  if (!strip) return;
+  const tab = getActiveTab();
+  if (!tab || !isPreflightableTab(tab)) {
+    strip.classList.add('hidden');
+    return;
+  }
+  const list = getTabDiagnostics(tab);
+  if (!list.length) {
+    strip.classList.add('hidden');
+    return;
+  }
+  let errs = 0, warns = 0, infos = 0;
+  for (const d of list) {
+    if (d.severity === 'error') errs++;
+    else if (d.severity === 'warning') warns++;
+    else infos++;
+  }
+  if (state.activeDiagIdx >= list.length || state.activeDiagIdx < 0) state.activeDiagIdx = 0;
+  const cur = list[state.activeDiagIdx] || list[0];
+  const worst = errs > 0 ? 'sev-error' : (warns > 0 ? 'sev-warning' : 'sev-info');
+  strip.className = `preflight-strip ${worst}`;
+  const loc = cur.line ? `Ln ${cur.line}${cur.column ? ', Col ' + cur.column : ''}` : 'File';
+  const ecTag = cur.epubcheckCode ? ` → ${cur.epubcheckCode}` : '';
+  strip.innerHTML = `
+    <span class="preflight-strip-counts">
+      ${errs ? `<span style="color:var(--error)">● ${errs} Err</span>` : ''}
+      ${warns ? `<span style="color:var(--warning)">▲ ${warns} Warn</span>` : ''}
+      ${infos ? `<span style="color:#4fa3ff">ℹ ${infos} Info</span>` : ''}
+    </span>
+    <span class="preflight-strip-msg" id="pf-strip-jump" title="${escapeHTML((cur.hint ? cur.message + ' — Hint: ' + cur.hint : cur.message))}">
+      <strong>${escapeHTML(loc)}</strong> · <code>${escapeHTML(cur.code)}${escapeHTML(ecTag)}</code> — ${escapeHTML(cur.message)}
+    </span>
+    <span class="preflight-strip-actions">
+      <button class="small-btn" id="pf-prev" title="Previous Problem (Shift+F8)">↑</button>
+      <button class="small-btn" id="pf-next" title="Next Problem (F8)">↓</button>
+      <button class="small-btn" id="pf-show-panel" title="Open Problems Panel">Problems</button>
+      <button class="small-btn" id="pf-open-rules" title="Configure Separate Pre-Flight Rulelist">⚙ Rules</button>
+    </span>
+  `;
+  $('pf-strip-jump')?.addEventListener('click', () => {
+    openFile(tab.path, cur.line || 1, cur.column || 1, cur.endColumn || 0);
+  });
+  $('pf-prev')?.addEventListener('click', () => jumpDiagnostic(-1));
+  $('pf-next')?.addEventListener('click', () => jumpDiagnostic(1));
+  $('pf-show-panel')?.addEventListener('click', () => selectPanelTab('problems'));
+  $('pf-open-rules')?.addEventListener('click', () => showPreflightRulelistModal());
+}
+
+function jumpDiagnostic(dir = 1) {
+  const tab = getActiveTab();
+  let list = tab && isPreflightableTab(tab) ? getTabDiagnostics(tab) : [];
+  if (!list.length) list = state.diagnostics || [];
+  if (!list.length) {
+    toast('No Pre-Flight or validation problems to jump to');
+    return;
+  }
+  state.activeDiagIdx = (state.activeDiagIdx + dir + list.length) % list.length;
+  const d = list[state.activeDiagIdx];
+  if (d.file) {
+    openFile(d.file, d.line || 1, d.column || 1, d.endColumn || 0);
+  }
+  renderPreflightStrip();
+  const loc = d.line ? `Ln ${d.line}${d.column ? ', Col ' + d.column : ''}` : d.file;
+  toast(`[${(d.severity || 'info').toUpperCase()}] ${loc} (${d.code}): ${d.message}`);
+}
+
+async function showPreflightRulelistModal() {
+  let rules = [];
+  try {
+    rules = await api.getPreflightRules();
+  } catch (err) {
+    toast(`Cannot load Pre-Flight Rulelist: ${err}`);
+    return;
+  }
+  const categories = ['All', ...Array.from(new Set(rules.map((r) => r.category)))];
+  let filterCat = 'All';
+  let filterSev = 'all';
+  let searchQ = '';
+
+  const renderModal = () => {
+    const enabledCount = rules.filter((r) => r.enabled).length;
+    const filtered = rules.filter((r) => {
+      if (filterCat !== 'All' && r.category !== filterCat) return false;
+      if (filterSev !== 'all' && r.severity !== filterSev) return false;
+      if (searchQ) {
+        const hay = `${r.id} ${r.epubcheckEquiv} ${r.category} ${r.title} ${r.description}`.toLowerCase();
+        if (!hay.includes(searchQ.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+    openModal(`
+      <div style="width:min(780px, 92vw)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
+          <div>
+            <h3 style="margin:0">⚙ Separate Pre-Flight Rulelist (${enabledCount}/${rules.length} Active)</h3>
+            <div class="mini-card-sub">Runs live while editing, on save, and before EPUBCheck — separate from the built-in OCF/OPF validator.</div>
+          </div>
+          <button class="btn" id="rl-close">Close</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <input type="text" id="rl-search" value="${escapeHTML(searchQ)}" placeholder="Filter rules by ID, EPUBCheck code (RSC-005), or keyword…" style="flex:1;min-width:180px" />
+          <select id="rl-cat">${categories.map((c) => `<option value="${escapeHTML(c)}" ${c === filterCat ? 'selected' : ''}>${escapeHTML(c)}</option>`).join('')}</select>
+          <select id="rl-sev">
+            <option value="all" ${filterSev === 'all' ? 'selected' : ''}>All Severities</option>
+            <option value="error" ${filterSev === 'error' ? 'selected' : ''}>Errors</option>
+            <option value="warning" ${filterSev === 'warning' ? 'selected' : ''}>Warnings</option>
+            <option value="info" ${filterSev === 'info' ? 'selected' : ''}>Info</option>
+          </select>
+        </div>
+        <div style="max-height:52vh;overflow-y:auto;border:1px solid var(--border);border-radius:4px">
+          ${filtered.map((r) => `
+            <div class="rulelist-row ${r.enabled ? '' : 'disabled'}">
+              <input type="checkbox" data-rl-toggle="${escapeHTML(r.id)}" ${r.enabled ? 'checked' : ''} title="Enable / disable rule" />
+              <div>
+                <div style="font-family:monospace;font-weight:700">${escapeHTML(r.id)}</div>
+                <div class="diag-ec-tag" style="display:inline-block;margin-top:2px" title="Prevents EPUBCheck code ${escapeHTML(r.epubcheckEquiv)}">→ ${escapeHTML(r.epubcheckEquiv)}</div>
+              </div>
+              <div>
+                <div style="font-weight:600">${escapeHTML(r.title)} <span class="mini-card-sub">· ${escapeHTML(r.category)}</span></div>
+                <div class="mini-card-sub" style="margin-top:2px">${escapeHTML(r.description)}</div>
+              </div>
+              <select data-rl-sev="${escapeHTML(r.id)}" title="Effective severity">
+                <option value="error" ${r.severity === 'error' ? 'selected' : ''}>Error</option>
+                <option value="warning" ${r.severity === 'warning' ? 'selected' : ''}>Warning</option>
+                <option value="info" ${r.severity === 'info' ? 'selected' : ''}>Info</option>
+              </select>
+            </div>
+          `).join('') || '<div class="empty-state" style="padding:20px">No matching rules.</div>'}
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn" id="rl-reset" title="Restore all 26 rules to default severities">Reset Defaults</button>
+            ${state.project ? '<button class="btn" id="rl-export" title="Write preflight-rules.json into this book project folder">Export preflight-rules.json</button>' : ''}
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-primary" id="rl-save">Save &amp; Re-Run Pre-Flight</button>
+          </div>
+        </div>
+      </div>
+    `);
+
+    $('rl-close')?.addEventListener('click', closeModal);
+    $('rl-search')?.addEventListener('input', (e) => { searchQ = e.target.value; renderModal(); $('rl-search')?.focus(); });
+    $('rl-cat')?.addEventListener('change', (e) => { filterCat = e.target.value; renderModal(); });
+    $('rl-sev')?.addEventListener('change', (e) => { filterSev = e.target.value; renderModal(); });
+    document.querySelectorAll('[data-rl-toggle]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const rule = rules.find((x) => x.id === cb.dataset.rlToggle);
+        if (rule) rule.enabled = cb.checked;
+        cb.closest('.rulelist-row')?.classList.toggle('disabled', !cb.checked);
+      });
+    });
+    document.querySelectorAll('[data-rl-sev]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const rule = rules.find((x) => x.id === sel.dataset.rlSev);
+        if (rule) rule.severity = sel.value;
+      });
+    });
+    $('rl-reset')?.addEventListener('click', async () => {
+      rules = await api.resetPreflightRuleConfig();
+      toast('Pre-Flight Rulelist restored to defaults');
+      renderModal();
+    });
+    $('rl-export')?.addEventListener('click', async () => {
+      try {
+        const cfg = {
+          disabledRules: rules.filter((r) => !r.enabled).map((r) => r.id),
+          severityOverrides: Object.fromEntries(rules.filter((r) => r.severity !== r.defaultSeverity).map((r) => [r.id, r.severity])),
+        };
+        await api.savePreflightRuleConfig(cfg);
+        const fn = await api.exportProjectRulelist();
+        toast(`Saved per-project rulelist to ${fn}`);
+        appendLog(`Exported separate Pre-Flight rulelist to ${fn}`, 'ok');
+      } catch (err) {
+        toast(`Export failed: ${err}`);
+      }
+    });
+    $('rl-save')?.addEventListener('click', async () => {
+      const cfg = {
+        disabledRules: rules.filter((r) => !r.enabled).map((r) => r.id),
+        severityOverrides: Object.fromEntries(rules.filter((r) => r.severity !== r.defaultSeverity).map((r) => [r.id, r.severity])),
+      };
+      try {
+        await api.savePreflightRuleConfig(cfg);
+        closeModal();
+        if (state.project) {
+          await handleValidate();
+        } else {
+          const t = getActiveTab();
+          if (t && isPreflightableTab(t)) await runLivePreflightForTab(t);
+        }
+        toast('Saved Pre-Flight Rulelist & re-checked project');
+      } catch (err) {
+        toast(`Save failed: ${err}`);
+      }
+    });
+  };
+  renderModal();
+}
+
+async function handleRunEPUBCheck() {
+  let targetPath = state.lastBuild?.outputPath || '';
+  if (!targetPath) {
+    if (!state.project) {
+      toast('Open a book project and build an EPUB first');
+      return;
+    }
+    toast('Building EPUB before running EPUBCheck…');
+    await handleBuildEPUB();
+    targetPath = state.lastBuild?.outputPath || '';
+    if (!targetPath) return;
+  }
+  try {
+    appendLog(`Running EPUBCheck on ${targetPath}…`);
+    const res = await api.runEPUBCheck(targetPath);
+    state.diagnostics = res.diagnostics || [];
+    renderProblems();
+    renderPreflightStrip();
+    updateActiveLineAndGutter();
+    selectPanelTab('problems');
+    if (res.available) {
+      appendLog(`W3C EPUBCheck (${res.command}) finished: ${state.diagnostics.length} item(s).`, 'ok');
+      toast(`EPUBCheck complete: ${state.diagnostics.length} item(s)`);
+    } else {
+      appendLog('W3C EPUBCheck CLI/JAR not found — ran native Go EPUB validator.', 'dim');
+      toast('Ran native Go EPUB validator (EPUBCheck CLI not installed)');
+    }
+  } catch (err) {
+    toast(`EPUBCheck failed: ${err}`);
+  }
+}
+
 // --- Bottom Panel (Problems & ARC Checksums) ---
 function renderProblems() {
   const el = $('panel-problems');
   const diags = state.diagnostics || [];
   $('problems-badge').textContent = diags.length;
 
-  let errs = 0, warns = 0;
+  let errs = 0, warns = 0, infos = 0;
   for (const d of diags) {
     if (d.severity === 'error') errs++;
     else if (d.severity === 'warning') warns++;
+    else infos++;
   }
-  $('status-problems').textContent = `${errs} Errors · ${warns} Warnings`;
+  $('status-problems').textContent = `${errs} Errors · ${warns} Warnings · ${infos} Info`;
 
-  if (!diags.length) {
-    el.innerHTML = '<div class="log-line log-ok">No validation problems detected.</div>';
+  const f = state.diagFilter || 'all';
+  const visible = f === 'all' ? diags : diags.filter((d) => (d.severity || 'info') === f);
+
+  el.innerHTML = `
+    <div class="diag-toolbar">
+      <button class="diag-filter-btn ${f === 'all' ? 'active' : ''}" data-df="all">All (${diags.length})</button>
+      <button class="diag-filter-btn f-err ${f === 'error' ? 'active' : ''}" data-df="error">Errors (${errs})</button>
+      <button class="diag-filter-btn f-warn ${f === 'warning' ? 'active' : ''}" data-df="warning">Warnings (${warns})</button>
+      <button class="diag-filter-btn f-info ${f === 'info' ? 'active' : ''}" data-df="info">Info (${infos})</button>
+      <div style="margin-left:auto;display:flex;gap:5px;flex-wrap:wrap">
+        <button class="small-btn" id="diag-run-preflight" title="Run full project Early Pre-Flight (Separate Rulelist)">⚡ Pre-Flight</button>
+        <button class="small-btn" id="diag-open-rulelist" title="Manage Separate Pre-Flight Rulelist (Enable/Disable &amp; Severity)">⚙ Rulelist</button>
+        <button class="small-btn" id="diag-run-epubcheck" title="Run W3C EPUBCheck (or native Go EPUB validator)">✓ Run EPUBCheck</button>
+      </div>
+    </div>
+    <div id="diag-list-body"></div>
+  `;
+
+  el.querySelectorAll('[data-df]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.diagFilter = btn.dataset.df;
+      renderProblems();
+    });
+  });
+  $('diag-run-preflight')?.addEventListener('click', () => handleValidate());
+  $('diag-open-rulelist')?.addEventListener('click', () => showPreflightRulelistModal());
+  $('diag-run-epubcheck')?.addEventListener('click', () => handleRunEPUBCheck());
+
+  const listEl = $('diag-list-body');
+  if (!visible.length) {
+    listEl.innerHTML = diags.length
+      ? `<div class="log-line log-dim" style="padding:10px">No ${escapeHTML(f)} items — switch filter to view all ${diags.length} diagnostic(s).</div>`
+      : '<div class="log-line log-ok" style="padding:10px">✓ Pre-Flight clean: 0 Errors, 0 Warnings, 0 Info.</div>';
     return;
   }
-  el.innerHTML = '';
-  for (const d of diags) {
+
+  for (const d of visible) {
     const row = document.createElement('div');
     row.className = 'diag-row';
+    const locParts = [];
+    if (d.file) locParts.push(d.file);
+    if (d.line) locParts.push(`Ln ${d.line}${d.column ? ', Col ' + d.column : ''}`);
+    const locLabel = locParts.join(' · ') || 'Project';
+    const ecTag = d.epubcheckCode && d.epubcheckCode !== d.code
+      ? `<span class="diag-ec-tag" title="Prevents EPUBCheck ${escapeHTML(d.epubcheckCode)}">→ ${escapeHTML(d.epubcheckCode)}</span>`
+      : '';
+    const srcTag = d.source === 'epubcheck'
+      ? '<span class="diag-ec-tag">EPUBCheck</span>'
+      : (d.source === 'preflight' ? '<span class="diag-ec-tag">Pre-Flight</span>' : '');
+    const snippetHTML = d.snippet ? `<div class="diag-snippet">${formatSnippetWithColumn(d)}</div>` : '';
+    const hintHTML = d.hint ? `<div class="diag-hint">Tip: ${escapeHTML(d.hint)}</div>` : '';
     row.innerHTML = `
-      <span class="diag-sev ${escapeHTML(d.severity)}">${escapeHTML(d.severity)}</span>
-      <strong>${escapeHTML(d.code)}</strong>
-      <span>${escapeHTML(d.message)}</span>
-      <span class="mini-card-sub" style="margin-left:auto">${escapeHTML(d.file)}${d.line ? ':' + d.line : ''}</span>
+      <div class="diag-row-top">
+        <span class="diag-sev ${escapeHTML(d.severity || 'info')}">${escapeHTML(d.severity || 'info')}</span>
+        <strong>${escapeHTML(d.code)}</strong>
+        ${ecTag}${srcTag}
+        <span>${escapeHTML(d.message)}</span>
+        <span class="diag-loc-pill" title="Click to jump directly to exact line and column">${escapeHTML(locLabel)}</span>
+      </div>
+      ${(snippetHTML || hintHTML) ? `<div class="diag-row-sub">${snippetHTML}${hintHTML}</div>` : ''}
     `;
     row.addEventListener('click', () => {
-      if (d.file) openFile(d.file, d.line || 0);
+      if (d.file) openFile(d.file, d.line || 1, d.column || 1, d.endColumn || 0);
     });
-    el.appendChild(row);
+    listEl.appendChild(row);
   }
 }
 
@@ -3347,16 +4007,27 @@ async function handleBuildEPUB() {
 
 async function handleValidate() {
   if (!state.project) {
-    toast('Open a book project first');
+    const tab = getActiveTab();
+    if (tab && isPreflightableTab(tab)) {
+      await runLivePreflightForTab(tab);
+      selectPanelTab('problems');
+      return;
+    }
+    toast('Open a book project or XHTML/CSS file first');
     return;
   }
   try {
-    state.diagnostics = await api.validateProject();
+    state.diagnostics = await api.runProjectPreflight();
     renderProblems();
+    renderPreflightStrip();
+    updateActiveLineAndGutter();
     selectPanelTab('problems');
-    toast(`Validation complete: ${state.diagnostics.length} item(s)`);
+    const errs = state.diagnostics.filter((d) => d.severity === 'error').length;
+    const warns = state.diagnostics.filter((d) => d.severity === 'warning').length;
+    const infos = state.diagnostics.length - errs - warns;
+    toast(`Pre-Flight complete: ${errs} Error(s) · ${warns} Warning(s) · ${infos} Info`);
   } catch (err) {
-    toast(`Validation error: ${err}`);
+    toast(`Pre-Flight error: ${err}`);
   }
 }
 
@@ -4192,6 +4863,18 @@ function buildChromeContext() {
     openAnyFileDialog: () => handleOpenAnyFileDialog(),
     openProjectDialog: () => handleOpenProjectDialog(),
     openBookReaderDialog: () => openBookReaderDialog(),
+    openCBZFileDialog: () => openCBZFileDialog(),
+    openXPSFileDialog: () => openXPSFileDialog(),
+    backupStudioDB: async () => {
+      try { const s = await api.backupStudioDBDialog(); if (s) toast(s.message); } catch (e) { toast(`Backup failed: ${e}`); }
+    },
+    restoreStudioDB: async (merge) => {
+      if (!merge && !window.confirm('Replace active studio.db with backup? (A safety backup is saved first.)')) return;
+      try { const s = await api.restoreStudioDBDialog(merge); if (s) toast(s.message); } catch (e) { toast(`Restore failed: ${e}`); }
+    },
+    enablePortableMode: async () => {
+      try { const s = await api.enablePortableMode(); if (s) toast(s.message); } catch (e) { toast(`Portable mode failed: ${e}`); }
+    },
     openFontFileDialog: () => openFontFileDialog(),
     openImageFileDialog: () => openImageFileDialog(),
     openLibraryTab: (col) => openLibraryTab(col || null),
@@ -4223,6 +4906,9 @@ function buildChromeContext() {
     openImport: () => showImportModal(),
     buildEPUB: () => handleBuildEPUB(),
     validate: () => handleValidate(),
+    showPreflightRulelist: () => showPreflightRulelistModal(),
+    runEPUBCheck: () => handleRunEPUBCheck(),
+    jumpDiagnostic: (dir) => jumpDiagnostic(dir),
     convertActiveMarkdown: () => convertActiveMarkdown(),
     openProjectCSS: () => openProjectCSS(),
     insertCSSSnippet: (k) => insertCSSSnippet(k),
@@ -4496,7 +5182,11 @@ function buildCommandPaletteCommands() {
     { label: 'File: Open Any File…', kbd: 'Ctrl+Shift+O', run: () => ctx.openAnyFileDialog() },
     { label: 'File: Open Project Folder…', kbd: 'Ctrl+O', run: () => ctx.openProjectDialog() },
     { label: 'Book: Build EPUB & Validate', kbd: 'Ctrl+Shift+B', run: () => ctx.buildEPUB() },
-    { label: 'Book: Validate Source XHTML', kbd: '', run: () => ctx.validate() },
+    { label: 'Book: Run Early Pre-Flight (Separate Rulelist)', kbd: '', run: () => ctx.validate() },
+    { label: 'Book: Pre-Flight Rulelist Manager…', kbd: '', run: () => ctx.showPreflightRulelist() },
+    { label: 'Book: Run W3C EPUBCheck on Built EPUB', kbd: '', run: () => ctx.runEPUBCheck() },
+    { label: 'Problems: Jump to Next Error / Warning (Line & Col)', kbd: 'F8', run: () => ctx.jumpDiagnostic(1) },
+    { label: 'Problems: Jump to Previous Error / Warning (Line & Col)', kbd: 'Shift+F8', run: () => ctx.jumpDiagnostic(-1) },
     { label: 'Book: Convert Active Markdown → EPUB 3 XHTML', kbd: '', run: () => ctx.convertActiveMarkdown() },
     { label: 'View: Toggle Live Preview (XHTML / Markdown)', kbd: 'Ctrl+Shift+V', run: () => ctx.togglePreview() },
     { label: 'View: Open Standalone Markdown Reader Tab', kbd: '', run: () => ctx.openMarkdownReaderTab() },
@@ -4693,6 +5383,11 @@ function bindKeyboardShortcuts() {
     if (e.key === 'Escape' && state.previewFullscreen) {
       e.preventDefault();
       setPreviewFullscreen(false);
+      return;
+    }
+    if (e.key === 'F8') {
+      e.preventDefault();
+      jumpDiagnostic(e.shiftKey ? -1 : 1);
       return;
     }
     if (e.key === 'F2') {

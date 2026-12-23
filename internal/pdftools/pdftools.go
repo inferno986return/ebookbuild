@@ -3,6 +3,7 @@ package pdftools
 import (
 	"bytes"
 	"compress/zlib"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,9 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
 // ToolStatus reports which optional system PDF engines are available alongside Studio's pure-Go engine.
@@ -144,8 +148,11 @@ func unescapePDFString(s string) string {
 	return r.Replace(s)
 }
 
-// MergePDFs combines multiple PDF files into outputPath using qpdf or Ghostscript.
+// MergePDFs combines multiple PDF files into outputPath (pure-Go pdfcpu first, then qpdf/Ghostscript).
 func MergePDFs(inputs []string, outputPath string) (*OperationResult, error) {
+	if res, err := MergePDFsPureGo(inputs, outputPath); err == nil {
+		return res, nil
+	}
 	if len(inputs) < 2 {
 		return nil, fmt.Errorf("select at least 2 PDF files to merge")
 	}
@@ -177,7 +184,7 @@ func MergePDFs(inputs []string, outputPath string) (*OperationResult, error) {
 	return nil, fmt.Errorf("PDF merge requires qpdf or Ghostscript on PATH (install free qpdf or Ghostscript and restart)")
 }
 
-// SplitPDF extracts a page range (e.g. "1-5" or "1,3,7-10") from inputPath into outputPath.
+// SplitPDF extracts a page range (e.g. "1-5" or "1,3,7-10") from inputPath into outputPath (pure-Go pdfcpu first).
 func SplitPDF(inputPath, pageRange, outputPath string) (*OperationResult, error) {
 	pageRange = strings.TrimSpace(pageRange)
 	if pageRange == "" {
@@ -186,6 +193,14 @@ func SplitPDF(inputPath, pageRange, outputPath string) (*OperationResult, error)
 	origStat, err := os.Stat(inputPath)
 	if err != nil {
 		return nil, err
+	}
+	if sel := parsePageSelection(pageRange); len(sel) > 0 {
+		if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err == nil {
+			if err := api.CollectFile(context.Background(), inputPath, outputPath, sel, model.NewDefaultConfiguration()); err == nil {
+				st, _ := os.Stat(outputPath)
+				return &OperationResult{OutputPath: outputPath, OrigSizeBytes: origStat.Size(), NewSizeBytes: st.Size(), Engine: "pdfcpu (pure Go)", Message: fmt.Sprintf("Extracted pages %s", pageRange)}, nil
+			}
+		}
 	}
 	if qpdf := findExecutable("qpdf", "qpdf.exe"); qpdf != "" {
 		args := []string{"--empty", "--pages", inputPath, pageRange, "--", outputPath}
@@ -227,11 +242,14 @@ func CompressPDF(inputPath, outputPath, preset string) (*OperationResult, error)
 		st, _ := os.Stat(outputPath)
 		return &OperationResult{OutputPath: outputPath, OrigSizeBytes: origStat.Size(), NewSizeBytes: st.Size(), Engine: "qpdf", Message: "Recompressed PDF streams & object tables"}, nil
 	}
-	return nil, fmt.Errorf("PDF compression requires Ghostscript or qpdf on PATH")
+	return OptimizePDFPureGo(inputPath, outputPath)
 }
 
-// EncryptPDF protects a PDF with AES-256 user/owner passwords via qpdf.
+// EncryptPDF protects a PDF with AES-256 user/owner passwords (pure-Go pdfcpu first, qpdf fallback).
 func EncryptPDF(inputPath, outputPath, userPass, ownerPass string) (*OperationResult, error) {
+	if res, err := EncryptPDFPureGo(inputPath, outputPath, userPass, ownerPass); err == nil {
+		return res, nil
+	}
 	origStat, err := os.Stat(inputPath)
 	if err != nil {
 		return nil, err
