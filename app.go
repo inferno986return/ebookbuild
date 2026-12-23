@@ -2531,6 +2531,14 @@ func (a *App) SearchDictionary(lang, query string) []dictionary.MultiLangEntry {
 	return dictionary.SearchLexicon(lang, query)
 }
 
+func (a *App) AnalyzeEsperantoWord(word string) dictionary.EsperantoAnalysis {
+	return dictionary.AnalyzeEsperantoWord(word)
+}
+
+func (a *App) GetEsperantoAffixCatalog() dictionary.EsperantoAffixCatalog {
+	return dictionary.GetEsperantoAffixCatalog()
+}
+
 type VocabImportResult struct {
 	BooksScanned int `json:"booksScanned"`
 	WordsAdded   int `json:"wordsAdded"`

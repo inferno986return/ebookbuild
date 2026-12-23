@@ -2000,6 +2000,296 @@ html, body {
 .rulelist-row.disabled { opacity: 0.52; }
 .rulelist-row:hover { background: var(--bg-hover); }
 
+/* Esperanto Predictive Vortaro Morpheme Chips */
+.eo-analyzer-card {
+  border: 1px solid var(--accent);
+  border-left: 4px solid #2e9e5b;
+  background: var(--bg-sidebar);
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.eo-morph-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+  margin: 10px 0 8px;
+}
+
+.eo-morph-chip {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 5px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-editor);
+  min-width: 58px;
+}
+
+.eo-morph-chip .eo-m-form {
+  font-family: var(--font-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.eo-morph-chip .eo-m-kind {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.78;
+}
+
+.eo-morph-chip .eo-m-gloss {
+  font-size: 11px;
+  color: var(--fg-muted);
+  margin-top: 2px;
+}
+
+.eo-morph-chip.kind-prefix      { border-color: #8b7cf6; background: rgba(139, 124, 246, 0.12); }
+.eo-morph-chip.kind-root        { border-color: #2e9e5b; background: rgba(46, 158, 91, 0.14); }
+.eo-morph-chip.kind-link        { border-color: var(--border); opacity: 0.78; min-width: 40px; }
+.eo-morph-chip.kind-suffix      { border-color: #d99b26; background: rgba(217, 155, 38, 0.14); }
+.eo-morph-chip.kind-ending      { border-color: #4fa3ff; background: rgba(79, 163, 255, 0.14); }
+.eo-morph-chip.kind-correlative { border-color: #2e9e5b; background: rgba(46, 158, 91, 0.14); }
+.eo-morph-chip.kind-particle    { border-color: #4fa3ff; background: rgba(79, 163, 255, 0.12); }
+.eo-morph-chip.kind-unknown     { border-style: dashed; border-color: var(--error); background: rgba(244, 135, 113, 0.12); }
+
+.eo-morph-plus {
+  align-self: center;
+  color: var(--fg-muted);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* Comprehensive Help & Micropublisher Handbook */
+.help-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.help-nav {
+  width: 245px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  overflow-y: auto;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.help-nav-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg);
+  padding: 7px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.help-nav-item:hover { background: var(--bg-hover); }
+.help-nav-item.active {
+  background: rgba(190, 22, 22, 0.14);
+  border-color: var(--accent);
+}
+
+.help-nav-icon { font-size: 15px; line-height: 1.2; flex-shrink: 0; }
+.help-nav-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.help-nav-text strong { font-size: 12px; color: var(--fg-strong); }
+.help-nav-text small { font-size: 10.5px; color: var(--fg-muted); line-height: 1.3; }
+
+.help-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 22px 28px;
+  max-width: 980px;
+}
+
+.help-hero {
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--accent);
+  background: var(--bg-sidebar);
+  border-radius: 6px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.help-card {
+  margin-bottom: 14px;
+  padding: 13px 16px;
+}
+
+.help-card h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--fg-strong);
+}
+
+.help-p {
+  margin: 6px 0 10px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.help-list {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  font-size: 12.8px;
+  line-height: 1.65;
+}
+
+.help-list li { margin-bottom: 6px; }
+
+.help-quick-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.help-kbd {
+  font-family: var(--font-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 11.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-sidebar);
+  color: var(--fg-strong);
+}
+
+.help-nav-group {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-muted);
+  padding: 10px 8px 4px;
+}
+
+.help-nav-num {
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  padding-top: 2px;
+  flex-shrink: 0;
+}
+
+.help-chapter-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--fg-muted);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.help-callout {
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 5px;
+  padding: 9px 12px;
+  margin: 10px 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.help-callout.kind-tip  { border-left-color: #2e9e5b; background: rgba(46, 158, 91, 0.09); }
+.help-callout.kind-warn { border-left-color: var(--warning); background: rgba(204, 167, 0, 0.10); }
+.help-callout.kind-note { border-left-color: #4fa3ff; background: rgba(79, 163, 255, 0.09); }
+.help-callout.kind-best { border-left-color: var(--accent); background: rgba(190, 22, 22, 0.09); }
+
+.help-callout-title {
+  font-weight: 700;
+  margin-bottom: 3px;
+  color: var(--fg-strong);
+}
+
+.help-code-wrap {
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 10px 0;
+}
+
+.help-code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.help-code {
+  margin: 0;
+  padding: 10px 12px;
+  font-family: var(--font-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 11.8px;
+  line-height: 1.5;
+  background: var(--bg-editor);
+  overflow-x: auto;
+}
+
+.help-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.help-step-box {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 10px 12px;
+  background: var(--bg-editor);
+}
+
+.help-glossary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.help-gloss-item {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 8px 10px;
+  background: var(--bg-editor);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.help-gloss-item strong {
+  display: block;
+  color: var(--fg-strong);
+  margin-bottom: 2px;
+}
+
+.help-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 /* Status Bar — Crisp Monochrome Black & White VS Code Chrome */
 .statusbar {
   height: 24px;

@@ -46,7 +46,7 @@ Esperanto 101 including the rules, basic vortaro etc.
 
 Promote Bibis-Go and Bibisco for novelwriting
 
-1 Page Marketing Plan, leads, prospects, customers, niche - 90 Day Business Builder
+Alan Dib has 1 Page Marketing Plan and Lean Marketing, leads, prospects, customers, niche - Caleb Jones 90 Day Business Builder
 
 Business management – Cyber Essentials, ISO 9001, Hospitality Mindset, Operational Excellence, ITILv5 including Service and Request Catalogs, SLAs, OLAs etc.
 

@@ -28,6 +28,7 @@ import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkd
 import { renderCBZReaderTab, renderXPSReaderTab } from './pdf-studio.js';
 import { renderFontPreviewTab, renderImagePreviewTab } from './media-tabs.js';
 import { renderCharMapTab, renderNotesTab, detectHTMLClassOrIDContext, showCSSSymbolSuggestPopup } from './author-tools.js';
+import { renderHelpCenterTab, HELP_SECTIONS } from './help-center.js';
 import {
   renderDictionariesTab,
   renderPDFToolkitTab,
@@ -966,6 +967,23 @@ const openONIXTab = () => openSpecialSingletonTab('studio::onix', 'onix', 'ONIX 
 const openBusinessCRMTab = () => openSpecialSingletonTab('studio::business-crm', 'business-crm', 'Business & ITILv5 CRM', '.bizcrm', 'bizState');
 const openJukeboxTab = () => openSpecialSingletonTab('studio::jukebox', 'jukebox', 'Studio Jukebox', '.jukebox');
 
+function openHelpCenterTab(sectionId = '') {
+  const key = 'studio::help';
+  let existing = state.openTabs.find((t) => t.path === key);
+  if (!existing) {
+    existing = { kind: 'help', path: key, name: 'Help & Handbook', ext: '.help', dirty: false, helpState: { section: sectionId || 'overview', query: '' } };
+    state.openTabs.push(existing);
+  } else if (sectionId) {
+    if (!existing.helpState) existing.helpState = { section: sectionId, query: '' };
+    existing.helpState.section = sectionId;
+    existing.helpState.query = '';
+  }
+  state.activeTabPath = key;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
 function runTypographyLint() {
   const tab = getActiveTab();
   if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
@@ -1492,7 +1510,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'jukebox') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'jukebox' || tab.kind === 'help') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
@@ -1521,6 +1539,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
       'onix': 'Studio › ONIX for Books 3.0 Generator',
       'business-crm': 'Studio › Business Management (1-Page Marketing, ITILv5, Cyber Essentials & ISO 9001)',
       'jukebox': 'Studio › Jukebox (SomaFM · Spotify · ~/Music)',
+      'help': 'Studio › Comprehensive Help & Micropublisher Handbook',
     };
     breadcrumb.textContent = specialBC[tab.kind] || tab.name;
 
@@ -1574,6 +1593,16 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
         renderTabs();
         return true;
       },
+      runHelpAction: (act) => {
+        if (act === 'library') openLibraryTab();
+        else if (act === 'rulelist') showPreflightRulelistModal();
+        else if (act === 'dict') { openDictionariesTab(); const t = state.openTabs.find((x) => x.kind === 'esperanto'); if (t) { t.dictState = { ...(t.dictState || {}), sub: 'eo-vortaro', lang: 'eo', eoWord: 'pomarbaro', query: 'pomarbaro', loaded: false }; renderActiveEditor(); } }
+        else if (act === 'charmap') openCharMapTab();
+        else if (act === 'onix') openONIXTab();
+        else if (act === 'scan') openScanOCRTab();
+        else if (act === 'cssref') openCSSRefTab();
+        else if (act === 'pdftools') openPDFToolkitTab();
+      },
     };
 
     if (tab.kind === 'epub-reader') renderEPUBReaderTab(specialView, tab, hooks);
@@ -1591,6 +1620,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
     else if (tab.kind === 'onix') renderONIXTab(specialView, tab, hooks);
     else if (tab.kind === 'business-crm') renderBusinessCRMTab(specialView, tab, hooks);
     else if (tab.kind === 'jukebox') renderJukeboxTab(specialView, tab, hooks);
+    else if (tab.kind === 'help') renderHelpCenterTab(specialView, tab, hooks);
     else if (tab.kind === 'image-preview') renderImagePreviewTab(specialView, tab, hooks);
     else if (tab.kind === 'library') renderLibraryTab(specialView, tab, hooks);
     else if (tab.kind === 'sqlite') renderSQLiteViewerTab(specialView, tab, hooks);
@@ -2373,6 +2403,30 @@ function renderSidebar() {
       break;
     case 'crm':
       renderCRMView(body);
+      break;
+    case 'help':
+      body.innerHTML = `
+        <div class="side-section">
+          <h4>Help &amp; Micropublisher Handbook</h4>
+          <p class="mini-card-sub">Offline guide covering EPUB craft, Pre-Flight, writing systems, PDF Studio, copyright &amp; shortcuts.</p>
+          <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px">
+            ${HELP_SECTIONS.map((s) => `<button type="button" class="btn btn-block" style="text-align:left;font-size:11.5px;padding:5px 8px" data-sb-help="${escapeHTML(s.id)}">${s.icon} ${escapeHTML(s.title)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="side-section">
+          <h4>Quick Reference</h4>
+          <button type="button" class="btn btn-block" id="sb-help-rules">⚙ Pre-Flight Rulelist</button>
+          <div style="height:5px"></div>
+          <button type="button" class="btn btn-block" id="sb-help-css">🎨 CSS &amp; EPUB 3.3 Ref</button>
+          <div style="height:5px"></div>
+          <button type="button" class="btn btn-block" id="sb-help-about">About Ebookbuild Studio</button>
+        </div>`;
+      body.querySelectorAll('[data-sb-help]').forEach((b) => {
+        b.addEventListener('click', () => openHelpCenterTab(b.dataset.sbHelp));
+      });
+      $('sb-help-rules')?.addEventListener('click', showPreflightRulelistModal);
+      $('sb-help-css')?.addEventListener('click', openCSSRefTab);
+      $('sb-help-about')?.addEventListener('click', showAboutModal);
       break;
     case 'settings':
       renderSettingsView(body);
@@ -5012,7 +5066,8 @@ function buildChromeContext() {
       renderTabs();
       renderActiveEditor();
     },
-    showShortcuts: () => showShortcutsModal(),
+    openHelpCenterTab: (sec) => openHelpCenterTab(sec || 'overview'),
+    showShortcuts: () => openHelpCenterTab('shortcuts'),
     showAbout: () => showAboutModal(),
   };
 }
@@ -5097,6 +5152,8 @@ function bindActivityBar() {
         openScanOCRTab();
       } else if (view === 'jukebox') {
         openJukeboxTab();
+      } else if (view === 'help') {
+        openHelpCenterTab();
       }
     });
   });
@@ -5181,6 +5238,7 @@ function buildCommandPaletteCommands() {
     { label: 'File: Save All Modified Files', kbd: 'Ctrl+Shift+S', run: () => ctx.saveAll() },
     { label: 'File: Open Any File…', kbd: 'Ctrl+Shift+O', run: () => ctx.openAnyFileDialog() },
     { label: 'File: Open Project Folder…', kbd: 'Ctrl+O', run: () => ctx.openProjectDialog() },
+    { label: 'Help: Comprehensive Help & Micropublisher Handbook', kbd: '', run: () => ctx.openHelpCenterTab('overview') },
     { label: 'Book: Build EPUB & Validate', kbd: 'Ctrl+Shift+B', run: () => ctx.buildEPUB() },
     { label: 'Book: Run Early Pre-Flight (Separate Rulelist)', kbd: '', run: () => ctx.validate() },
     { label: 'Book: Pre-Flight Rulelist Manager…', kbd: '', run: () => ctx.showPreflightRulelist() },

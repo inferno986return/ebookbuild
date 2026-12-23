@@ -53,9 +53,27 @@ func TestPreflightBufferCatchesErrorsWarningsAndInfo(t *testing.T) {
 		}
 	}
 	// Info
-	for _, code := range []string{"PRE-INFO-001", "PRE-INFO-002", "PRE-INFO-003", "PRE-INFO-006"} {
+	for _, code := range []string{"PRE-INFO-001", "PRE-INFO-002", "PRE-INFO-003", "PRE-INFO-006", "PRE-LINK-004"} {
 		if !hasCode(code, "info") {
 			t.Errorf("expected info diagnostic %s, got: %+v", code, diags)
+		}
+	}
+
+	// Verify archive.org & all archive.today approved mirrors suppress PRE-LINK-004
+	archivedXHTML := `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head><title>Citations</title></head>
+<body>
+  <p><a href="https://web.archive.org/web/20240101000000/https://example.org/a">Wayback</a></p>
+  <p><a href="https://archive.today/abcde">Today</a> <a href="https://archive.ph/abcde">PH</a> <a href="https://archive.fo/RqF33">FO</a> <a href="https://archive.is/abcde">IS</a> <a href="https://archive.md/abcde">MD</a> <a href="https://archive.li/abcde">LI</a> <a href="https://archive.vn/abcde">VN</a></p>
+  <p><a href="https://www.bbc.co.uk/news/technology-47810367">BBC</a> (<a href="https://archive.fo/RqF33">archived</a>)</p>
+</body>
+</html>`
+	archDiags := PreflightBuffer(dir, "OEBPS/refs.xhtml", archivedXHTML, PreflightRuleConfig{})
+	for _, d := range archDiags {
+		if d.Code == "PRE-LINK-004" {
+			t.Fatalf("archived or companion-archived URL should not trigger PRE-LINK-004: %+v", d)
 		}
 	}
 

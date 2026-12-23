@@ -201,6 +201,39 @@ func SearchLexicon(lang, query string) []MultiLangEntry {
 		}
 	}
 
+	if l == "eo" {
+		eoItems := SearchEsperantoVortaro(query, 250)
+		seenEO := make(map[string]bool, len(eoItems))
+		for _, it := range eoItems {
+			seenEO[strings.ToLower(it.Word)] = true
+		}
+		for _, e := range multiLangLexicon {
+			if strings.ToLower(e.Language) != "eo" {
+				continue
+			}
+			if seenEO[strings.ToLower(e.Word)] {
+				continue
+			}
+			if q == "" || strings.Contains(strings.ToLower(e.Word), q) || strings.Contains(strings.ToLower(e.Definition), q) || strings.Contains(strings.ToLower(e.Variant), q) {
+				eoItems = append(eoItems, e)
+			}
+		}
+		if len(eoItems) > 250 {
+			return eoItems[:250]
+		}
+		return eoItems
+	}
+
+	// Include full Esperanto Vortaro + predictive hits when searching "all"
+	if l == "" || l == "all" {
+		eoLimit := 60
+		if q != "" {
+			eoLimit = 120
+		}
+		eoItems := SearchEsperantoVortaro(query, eoLimit)
+		out = append(out, eoItems...)
+	}
+
 	for _, e := range multiLangLexicon {
 		if l != "" && l != "all" && strings.ToLower(e.Language) != l {
 			if !(l == "el" && e.Language == "grc") && !(l == "en" && (e.Language == "en-GB" || e.Language == "en-US")) {
@@ -212,7 +245,13 @@ func SearchLexicon(lang, query string) []MultiLangEntry {
 		}
 	}
 
-	sort.Slice(out, func(i, j int) bool {
+	// Keep predictive Esperanto match pinned at the very top when searching All with a query
+	sort.SliceStable(out, func(i, j int) bool {
+		pi := strings.HasPrefix(out[i].Variant, "Predictive")
+		pj := strings.HasPrefix(out[j].Variant, "Predictive")
+		if pi != pj {
+			return pi
+		}
 		if out[i].Language != out[j].Language {
 			return out[i].Language < out[j].Language
 		}

@@ -56,6 +56,8 @@ export function getFileIconHTML(ext = '', isDir = false, isOpen = false, kind = 
       return svgWrap('#FBBF24', '<rect x="2" y="4" width="12" height="9" rx="1.4" fill="currentColor" fill-opacity="0.14"/><path d="M5.5 4V2.8h5V4M2 8h12"/>', 'Business & ITILv5 CRM');
     case 'esperanto':
       return svgWrap('#22C55E', '<polygon points="8,1.8 9.8,6 14.3,6.3 10.8,9.2 11.9,13.6 8,11.2 4.1,13.6 5.2,9.2 1.7,6.3 6.2,6" fill="currentColor" fill-opacity="0.25"/>', 'Esperanto 101 & Dictionaries');
+    case 'help':
+      return svgWrap('#38BDF8', '<circle cx="8" cy="8" r="6" fill="currentColor" fill-opacity="0.14"/><path d="M6.3 6.2a1.8 1.8 0 0 1 3.4.7c0 1.2-1.7 1.5-1.7 2.6"/><circle cx="8" cy="11.6" r="0.7" fill="currentColor" stroke="none"/>', 'Help & Handbook');
   }
 
   const e = String(ext || '').toLowerCase();

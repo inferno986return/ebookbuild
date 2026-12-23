@@ -151,8 +151,10 @@ export const api = {
   saveNote: (note) => backend().SaveNote(note),
   deleteNote: (id) => backend().DeleteNote(id),
 
-  // Wave C: Multi-Language Dictionary & EPUB Corpus Importer
+  // Wave C: Multi-Language Dictionary & EPUB Corpus Importer (+ Esperanto Predictive Vortaro)
   searchDictionary: (lang = 'all', query = '') => backend().SearchDictionary(lang || 'all', query || ''),
+  analyzeEsperantoWord: (word) => backend().AnalyzeEsperantoWord(word || ''),
+  getEsperantoAffixCatalog: () => backend().GetEsperantoAffixCatalog(),
   importEPUBVocabDialog: () => backend().ImportEPUBVocabDialog(),
 
   // Wave C: PDF Toolkit

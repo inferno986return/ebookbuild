@@ -42,6 +42,86 @@ var (
 	reEpubCheckLine   = regexp.MustCompile(`(?i)^(FATAL|ERROR|WARNING|INFO|USAGE)\s*\(([A-Z]+-\d+[a-z]?)\):\s*(.+?)(?:\((\d+)(?:,(\d+))?\))?:\s*(.+)$`)
 )
 
+// Approved archival / permanent-citation hosts exempt from link-rot flagging.
+var approvedArchiveHosts = map[string]bool{
+	"archive.org":      true,
+	"web.archive.org":  true,
+	"archive.today":    true,
+	"archive.is":       true,
+	"archive.ph":       true,
+	"archive.fo":       true,
+	"archive.li":       true,
+	"archive.md":       true,
+	"archive.vn":       true,
+	"perma.cc":         true,
+	"ghostarchive.org": true,
+	"webcitation.org":  true,
+	"doi.org":          true,
+	"dx.doi.org":       true,
+}
+
+// Technical XML/namespace/standard hosts that are never web citations subject to link rot.
+var ignoredTechnicalHosts = map[string]bool{
+	"www.w3.org":        true,
+	"w3.org":            true,
+	"www.idpf.org":      true,
+	"idpf.org":          true,
+	"purl.org":          true,
+	"ns.adobe.com":      true,
+	"creativecommons.org": true,
+	"www.gnu.org":       true,
+	"spdx.org":          true,
+}
+
+func isApprovedArchiveURL(rawURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if approvedArchiveHosts[host] {
+		return true
+	}
+	for ah := range approvedArchiveHosts {
+		if strings.HasSuffix(host, "."+ah) {
+			return true
+		}
+	}
+	return false
+}
+
+func isIgnoredTechnicalURL(rawURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return ignoredTechnicalHosts[host]
+}
+
+func hasNearbyArchiveLink(src string, matchStart, matchEnd int) bool {
+	// Look in a ±420-byte window around the link (same footnote/paragraph/list item)
+	lo := matchStart - 420
+	if lo < 0 {
+		lo = 0
+	}
+	hi := matchEnd + 420
+	if hi > len(src) {
+		hi = len(src)
+	}
+	window := strings.ToLower(src[lo:hi])
+	for _, token := range []string{
+		"web.archive.org", "archive.org/web/",
+		"archive.today/", "archive.is/", "archive.ph/", "archive.fo/", "archive.li/", "archive.md/", "archive.vn/",
+		"perma.cc/", "ghostarchive.org/",
+	} {
+		if strings.Contains(window, token) {
+			return true
+		}
+	}
+	return false
+}
+
 // xmlStandardEntities are the ONLY 5 named entities legal in XML / EPUB 3 XHTML without a DTD.
 var xmlStandardEntities = map[string]bool{
 	"amp":  true,
@@ -158,13 +238,20 @@ func PreflightBuffer(projectDir, relPath, content string, cfg PreflightRuleConfi
 	base := strings.ToLower(filepath.Base(relSlash))
 	ext := strings.ToLower(filepath.Ext(relSlash))
 
+	isEPUB2 := false
+	if projectDir != "" {
+		if m, err := LoadMetadata(projectDir); err == nil && m.IsEPUB2() {
+			isEPUB2 = true
+		}
+	}
+
 	switch {
 	case base == "metadata.json":
 		preflightMetadataBuffer(relSlash, content, cfg, &diags)
 	case ext == ".css":
 		preflightCSSBuffer(projectDir, relSlash, content, cfg, &diags, nil)
 	case ext == ".xhtml" || ext == ".html" || ext == ".htm":
-		preflightXHTMLBuffer(projectDir, relSlash, content, cfg, &diags, nil, nil)
+		preflightXHTMLBuffer(projectDir, relSlash, content, cfg, &diags, nil, nil, isEPUB2)
 	case ext == ".xml" || ext == ".opf" || ext == ".ncx" || ext == ".svg":
 		if ln, col, xerr := checkXMLWellFormedDetailed([]byte(content)); xerr != nil {
 			addPreflightDiagPos(&diags, cfg, "PRE-XML-001", relSlash, content, ln, col, fmt.Sprintf("XML syntax error: %v", xerr))
@@ -242,7 +329,11 @@ func preflightXHTMLBuffer(
 	diags *[]Diagnostic,
 	targetIDsCache map[string]map[string]bool,
 	referencedAssets map[string]bool,
+	isEPUB2 bool,
 ) {
+	if !isEPUB2 && strings.Contains(strings.ToUpper(content), "DTD XHTML 1.1") {
+		isEPUB2 = true
+	}
 	// 1. PRE-XML-001: Strict XML well-formedness (with exact line & column!)
 	if ln, col, xerr := checkXMLWellFormedDetailed([]byte(content)); xerr != nil {
 		addPreflightDiagPos(diags, cfg, "PRE-XML-001", relPath, content, ln, col, fmt.Sprintf("Malformed XML/XHTML: %v", xerr))
@@ -388,14 +479,20 @@ func preflightXHTMLBuffer(
 		}
 		lowerRef := strings.ToLower(rawRef)
 
-		// Remote URL checks
+		// Remote URL checks (RSC-006 + PRE-LINK-004 Link Rot & Web Archival)
 		if strings.HasPrefix(lowerRef, "http://") || strings.HasPrefix(lowerRef, "https://") {
 			if attrName == "src" || attrName == "xlink:href" {
 				addPreflightDiagSpan(diags, cfg, "PRE-LINK-003", relPath, content, m[0], m[1],
 					fmt.Sprintf("Remote resource %q in %s= (EPUBCheck forbids undeclared remote media).", rawRef, attrName))
-			} else if strings.HasPrefix(lowerRef, "http://") {
-				addPreflightDiagSpan(diags, cfg, "PRE-LINK-003", relPath, content, m[0], m[1],
-					fmt.Sprintf("External link %q uses insecure http://; prefer https://.", rawRef))
+			} else {
+				if strings.HasPrefix(lowerRef, "http://") {
+					addPreflightDiagSpan(diags, cfg, "PRE-LINK-003", relPath, content, m[0], m[1],
+						fmt.Sprintf("External link %q uses insecure http://; prefer https://.", rawRef))
+				}
+				if !isApprovedArchiveURL(rawRef) && !isIgnoredTechnicalURL(rawRef) && !hasNearbyArchiveLink(clean, m[0], m[1]) {
+					addPreflightDiagSpan(diags, cfg, "PRE-LINK-004", relPath, content, m[0], m[1],
+						fmt.Sprintf("External URL %q has no companion archive.org / archive.today (.is/.ph/.fo/.li/.md/.vn) backup — link rot risk.", rawRef))
+				}
 			}
 			continue
 		}
@@ -480,7 +577,7 @@ func preflightXHTMLBuffer(
 			fmt.Sprintf("%d inline style=\"...\" attributes found in this chapter; consider moving rules to CSS.", len(inlineStyles)))
 	}
 
-	if !reEpubTypeOrRole.MatchString(clean) {
+	if !isEPUB2 && !reEpubTypeOrRole.MatchString(clean) {
 		addPreflightDiagPos(diags, cfg, "PRE-INFO-003", relPath, content, 1, 1,
 			"No epub:type or ARIA role landmarks found in this chapter.")
 	}
@@ -686,7 +783,7 @@ func RunProjectPreflight(projectDir string, cfg PreflightRuleConfig) []Diagnosti
 		case ".xhtml", ".html", ".htm":
 			xhtmlCount++
 			if raw, rerr := os.ReadFile(p); rerr == nil {
-				preflightXHTMLBuffer(projectDir, relSlash, string(raw), cfg, &diags, targetIDsCache, referencedAssets)
+				preflightXHTMLBuffer(projectDir, relSlash, string(raw), cfg, &diags, targetIDsCache, referencedAssets, meta.IsEPUB2())
 			}
 		case ".css":
 			allAssets = append(allAssets, relSlash)

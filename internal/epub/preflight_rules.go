@@ -146,6 +146,15 @@ var defaultPreflightRules = []PreflightRule{
 		Description:     "Remote images/stylesheets violate self-contained EPUB packaging (RSC-006); external links should prefer https://.",
 		Hint:            "Bundle images and stylesheets inside OEBPS/ and upgrade external links to https://.",
 	},
+	{
+		ID:              "PRE-LINK-004",
+		EpubcheckEquiv:  "ARCH-001",
+		Category:        "Links & Assets",
+		DefaultSeverity: "info",
+		Title:           "Link rot risk: external URL lacks archive.org / archive.today backup",
+		Description:     "Flags external http(s):// citations that are not archived via web.archive.org, archive.today (or its approved mirrors archive.is, archive.ph, archive.fo, archive.li, archive.md, archive.vn), perma.cc, or doi.org, and have no companion archive link nearby.",
+		Hint:            "Preserve citations against link rot at https://web.archive.org/save/ or https://archive.today/ and include the archival URL beside or in place of the live link.",
+	},
 
 	// --- CSS & Fonts ---
 	{

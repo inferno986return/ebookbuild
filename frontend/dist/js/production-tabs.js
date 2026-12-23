@@ -40,28 +40,109 @@ const ESPERANTO_16_RULES = [
   ['16. Elision', 'The final -o of a noun or -a of la may be elided with an apostrophe in poetry (l’ esper’).'],
 ];
 
+const EO_DEMO_WORDS = [
+  'pomarbaro',
+  'pomarbo',
+  'ĉerizarbaro',
+  'olivarbaro',
+  'librovendejo',
+  'malsanulejo',
+  'ekmalfermiĝis',
+  'ĉefredaktistino',
+  'samideanoj',
+  'senespereco',
+  'panbakejo',
+  'lernejestro',
+  'mangxocxambro',
+  'skribtablo',
+];
+
+function renderEOAnalysisCard(an) {
+  if (!an || (!an.recognized && !an.partial)) return '';
+  const modeLabel = {
+    exact: 'Exact Vortaro',
+    correlative: 'Correlative',
+    agglutinated: 'Predictive Agglutination',
+    affixed: 'Predictive Affix Analysis',
+    partial: 'Partial Affix Prediction (Unknown Root)',
+  }[an.mode] || an.mode;
+  const pillClass = an.recognized ? 'clean' : 'warn';
+  const chips = (an.morphemes || []).map((m, idx) => `
+    ${idx > 0 ? '<span class="eo-morph-plus">+</span>' : ''}
+    <div class="eo-morph-chip kind-${escapeHTML(m.kind)}">
+      <span class="eo-m-kind">${escapeHTML(m.kind)}</span>
+      <span class="eo-m-form">${escapeHTML(m.form)}</span>
+      <span class="eo-m-gloss">${escapeHTML(m.gloss)}</span>
+    </div>
+  `).join('');
+
+  return `
+    <div class="eo-analyzer-card">
+      <div class="mini-card-head" style="gap:8px;flex-wrap:wrap">
+        <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
+          <strong style="font-size:17px">${escapeHTML(an.normalized)}</strong>
+          <span class="lib-val-pill muted">${escapeHTML(an.partOfSpeech || 'word')}</span>
+          <span class="lib-val-pill ${pillClass}">★ ${escapeHTML(modeLabel)}</span>
+        </div>
+        <button type="button" class="small-btn" id="eo-save-predicted" title="Save this predicted Esperanto word into your SQLite Vortaro">+ Save to SQLite Vortaro</button>
+      </div>
+      <div style="font-size:14.5px;font-weight:600;margin-top:6px;line-height:1.45">${escapeHTML(an.predicted)}</div>
+      <div class="eo-morph-strip">${chips}</div>
+      <div class="mini-card-sub">
+        <strong>Breakdown:</strong> <code>${escapeHTML(an.breakdown)}</code>
+        ${an.grammarNote ? ` · <strong>Grammar:</strong> ${escapeHTML(an.grammarNote)}` : ''}
+      </div>
+    </div>
+  `;
+}
+
 export async function renderDictionariesTab(container, tab, hooks) {
   if (!tab.dictState) {
-    tab.dictState = { sub: 'lexicon', lang: 'all', query: '', items: [], loaded: false };
+    tab.dictState = {
+      sub: 'lexicon',
+      lang: 'all',
+      query: '',
+      items: [],
+      eoWord: 'pomarbaro',
+      eoAnalysis: null,
+      eoCatalog: null,
+      loaded: false,
+    };
   }
   const st = tab.dictState;
   if (!st.loaded) {
     try {
-      st.items = (await api.searchDictionary(st.lang, st.query)) || [];
+      const [items, cat] = await Promise.all([
+        api.searchDictionary(st.lang, st.query),
+        st.eoCatalog ? Promise.resolve(st.eoCatalog) : api.getEsperantoAffixCatalog().catch(() => null),
+      ]);
+      st.items = items || [];
+      if (cat) st.eoCatalog = cat;
+      const probe = (st.sub === 'eo-vortaro' ? st.eoWord : st.query).trim();
+      if (probe && !/\s/.test(probe) && (st.sub === 'eo-vortaro' || st.lang === 'eo' || st.lang === 'all')) {
+        st.eoAnalysis = await api.analyzeEsperantoWord(probe).catch(() => null);
+      } else {
+        st.eoAnalysis = null;
+      }
       st.loaded = true;
     } catch (_) {
       st.items = [];
     }
   }
 
+  const rootTotal = st.eoCatalog?.rootCount || 500;
+  const prefCount = (st.eoCatalog?.officialPrefixes?.length || 10) + (st.eoCatalog?.compoundPrefixes?.length || 30);
+  const sufCount = st.eoCatalog?.officialSuffixes?.length || 38;
+
   container.className = 'special-tab-view reader-shell';
   container.innerHTML = `
     <div class="reader-toolbar">
       <div class="reader-tb-group">
-        <span class="reader-book-title">Multi-Language Dictionaries &amp; Esperanto 101</span>
+        <span class="reader-book-title">Multi-Language Dictionaries &amp; Esperanto Vortaro</span>
         <div class="seg-group">
           <button class="seg-btn ${st.sub === 'lexicon' ? 'active' : ''}" data-ds="lexicon">Dictionaries (${st.items.length})</button>
-          <button class="seg-btn ${st.sub === 'eo101' ? 'active' : ''}" data-ds="eo101">Esperanto 101</button>
+          <button class="seg-btn ${st.sub === 'eo-vortaro' ? 'active' : ''}" data-ds="eo-vortaro">★ Esperanto Vortaro &amp; Predictor</button>
+          <button class="seg-btn ${st.sub === 'eo101' ? 'active' : ''}" data-ds="eo101">Esperanto 101 &amp; Affixes</button>
           <button class="seg-btn ${st.sub === 'guides' ? 'active' : ''}" data-ds="guides">Publishing &amp; Tools</button>
         </div>
       </div>
@@ -80,7 +161,7 @@ export async function renderDictionariesTab(container, tab, hooks) {
             <option value="en-gb" ${st.lang === 'en-gb' ? 'selected' : ''}>UK English (en-GB)</option>
             <option value="en-us" ${st.lang === 'en-us' ? 'selected' : ''}>US English (en-US)</option>
             <option value="en" ${st.lang === 'en' ? 'selected' : ''}>English Publishing Core</option>
-            <option value="eo" ${st.lang === 'eo' ? 'selected' : ''}>Esperanto (Vortaro)</option>
+            <option value="eo" ${st.lang === 'eo' ? 'selected' : ''}>Esperanto (Full Vortaro + Predictor)</option>
             <option value="fr" ${st.lang === 'fr' ? 'selected' : ''}>French (Français)</option>
             <option value="de" ${st.lang === 'de' ? 'selected' : ''}>German (Deutsch)</option>
             <option value="es" ${st.lang === 'es' ? 'selected' : ''}>Spanish (Español)</option>
@@ -88,11 +169,14 @@ export async function renderDictionariesTab(container, tab, hooks) {
             <option value="grc" ${st.lang === 'grc' ? 'selected' : ''}>Koine / Polytonic Greek</option>
             <option value="el" ${st.lang === 'el' ? 'selected' : ''}>Modern Greek (Monotonic)</option>
           </select>
-          <input type="text" id="dc-search" value="${escapeHTML(st.query)}" placeholder="Search words, definitions, US/UK variants…" style="width:260px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
+          <input type="text" id="dc-search" value="${escapeHTML(st.query)}" placeholder="Search words, English gloss, or Esperanto compound (e.g. pomarbaro)…" style="width:310px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
         </div>
-        <span class="mini-card-sub">Works 100% offline inside EPUB Reader, PDF Reader, and Studio</span>
+        <span class="mini-card-sub">Supports Unicode, X-system (cx/gx/sx/ux), H-system (ch/gh/sh) &amp; live agglutination</span>
       </div>
       <div class="lib-grid-scroll">
+        ${(st.lang === 'eo' || st.lang === 'all') && st.query.trim() && st.eoAnalysis && (st.eoAnalysis.recognized || st.eoAnalysis.partial) && (st.eoAnalysis.mode === 'agglutinated' || st.eoAnalysis.mode === 'affixed' || st.lang === 'eo')
+          ? renderEOAnalysisCard(st.eoAnalysis)
+          : ''}
         <div class="css-ref-grid">
           ${st.items.map((it) => `
             <div class="mini-card css-ref-card">
@@ -108,6 +192,41 @@ export async function renderDictionariesTab(container, tab, hooks) {
           `).join('') || '<div class="mini-card-sub">No matching dictionary entries.</div>'}
         </div>
       </div>
+    ` : st.sub === 'eo-vortaro' ? `
+      <div class="reader-device-bar">
+        <div class="reader-tb-group" style="flex:1;flex-wrap:wrap">
+          <strong style="font-size:12px">Predictive Word Analyzer:</strong>
+          <input type="text" id="eo-probe" value="${escapeHTML(st.eoWord)}" placeholder="Type any Esperanto word or compound (e.g. pomarbaro, mangxocxambro, malblorgulo)…" style="width:340px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:13px"/>
+          <span class="mini-card-sub">${rootTotal}+ roots · ${prefCount} prefixes · ${sufCount} suffixes &amp; participles · 45 correlatives</span>
+        </div>
+      </div>
+      <div class="lib-grid-scroll">
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px;align-items:center">
+          <span class="mini-card-sub">Try agglutinated &amp; affixed words:</span>
+          ${EO_DEMO_WORDS.map((w) => `<button type="button" class="small-btn" data-eo-demo="${escapeHTML(w)}">${escapeHTML(w)}</button>`).join('')}
+        </div>
+        ${st.eoAnalysis && (st.eoAnalysis.recognized || st.eoAnalysis.partial)
+          ? renderEOAnalysisCard(st.eoAnalysis)
+          : `<div class="mini-card" style="margin-bottom:12px"><div class="mini-card-sub">Enter any Esperanto word above (Unicode <code>ĉ ĝ ĥ ĵ ŝ ŭ</code>, X-system <code>cx gx hx jx sx ux</code>, or Fundamento H-system <code>ch gh hh jh sh</code>) to split prefixes, roots, linking vowels, suffixes, and grammatical endings automatically.</div></div>`}
+        <div class="mini-card-head" style="margin:6px 0 8px">
+          <span>Esperanto Vortaro Matches (${st.items.length})</span>
+          <span class="mini-card-sub">Also works automatically when selecting Esperanto words inside EPUB &amp; PDF Readers</span>
+        </div>
+        <div class="css-ref-grid">
+          ${st.items.map((it) => `
+            <div class="mini-card css-ref-card">
+              <div>
+                <div class="mini-card-head">
+                  <strong style="font-size:14px">${escapeHTML(it.word)}</strong>
+                  <span class="lib-val-pill muted">${escapeHTML(it.partOfSpeech)}</span>
+                </div>
+                <div style="font-size:12.5px;line-height:1.5;margin-top:4px">${escapeHTML(it.definition)}</div>
+              </div>
+              ${it.variant ? `<div class="mini-card-sub" style="margin-top:6px;color:var(--accent)">${escapeHTML(it.variant)}</div>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      </div>
     ` : st.sub === 'eo101' ? `
       <div class="lib-grid-scroll">
         <div class="mini-card" style="margin-bottom:14px">
@@ -116,16 +235,50 @@ export async function renderDictionariesTab(container, tab, hooks) {
             ${ESPERANTO_16_RULES.map(([r, desc]) => `<tr><td style="width:160px"><strong>${escapeHTML(r)}</strong></td><td>${escapeHTML(desc)}</td></tr>`).join('')}
           </table>
         </div>
-        <div class="mini-card">
-          <div class="mini-card-head"><span>Table of Correlatives (Tabelvortoj)</span></div>
+        <div class="mini-card" style="margin-bottom:14px">
+          <div class="mini-card-head"><span>ASCII Orthography Conventions — X-System &amp; H-System (Surogataj Skribosistemoj)</span><span class="lib-val-pill muted">Both Supported Live</span></div>
           <table class="sql-grid" style="margin-top:6px">
-            <thead><tr><th>Prefix \ Suffix</th><th>-o (Thing)</th><th>-u (Person/Which)</th><th>-a (Kind)</th><th>-e (Place)</th><th>-am (Time)</th><th>-el (Manner)</th><th>-al (Reason)</th><th>-om (Amount)</th></tr></thead>
+            <thead><tr><th>Unicode Letter</th><th>X-System (Lossless)</th><th>H-System (Fundamento, 1887)</th><th>Example</th></tr></thead>
             <tbody>
-              <tr><td><strong>ki-</strong> (question/rel)</td><td>kio</td><td>kiu</td><td>kia</td><td>kie</td><td>kiam</td><td>kiel</td><td>kial</td><td>kiom</td></tr>
-              <tr><td><strong>ti-</strong> (demonstrative)</td><td>tio</td><td>tiu</td><td>tia</td><td>tie</td><td>tiam</td><td>tiel</td><td>tial</td><td>tiom</td></tr>
-              <tr><td><strong>i-</strong> (indefinite)</td><td>io</td><td>iu</td><td>ia</td><td>ie</td><td>iam</td><td>iel</td><td>ial</td><td>iom</td></tr>
-              <tr><td><strong>ĉi-</strong> (universal)</td><td>ĉio</td><td>ĉiu</td><td>ĉia</td><td>ĉie</td><td>ĉiam</td><td>ĉiel</td><td>ĉial</td><td>ĉiom</td></tr>
-              <tr><td><strong>neni-</strong> (negative)</td><td>nenio</td><td>neniu</td><td>nenia</td><td>nenie</td><td>neniam</td><td>neniel</td><td>nenial</td><td>neniom</td></tr>
+              <tr><td><strong>ĉ / Ĉ</strong></td><td><code>cx</code></td><td><code>ch</code></td><td><code>ĉerizarbaro</code> · <code>cxerizarbaro</code> · <code>cherizarbaro</code></td></tr>
+              <tr><td><strong>ĝ / Ĝ</strong></td><td><code>gx</code></td><td><code>gh</code></td><td><code>manĝoĉambro</code> · <code>mangxocxambro</code> · <code>manghochambro</code></td></tr>
+              <tr><td><strong>ĥ / Ĥ</strong></td><td><code>hx</code></td><td><code>hh</code></td><td><code>eĥo</code> · <code>ehxo</code> · <code>ehho</code></td></tr>
+              <tr><td><strong>ĵ / Ĵ</strong></td><td><code>jx</code></td><td><code>jh</code></td><td><code>ĵurnalo</code> · <code>jxurnalo</code> · <code>jhurnalo</code></td></tr>
+              <tr><td><strong>ŝ / Ŝ</strong></td><td><code>sx</code></td><td><code>sh</code></td><td><code>vaporŝipo</code> · <code>vaporsxipo</code> · <code>vaporshipo</code></td></tr>
+              <tr><td><strong>ŭ / Ŭ</strong></td><td><code>ux</code></td><td><code>u</code> (after <code>a</code> / <code>e</code>)</td><td><code>aŭtuno</code> · <code>auxtuno</code> · <code>autuno</code></td></tr>
+            </tbody>
+          </table>
+          <p class="mini-card-sub" style="margin-top:6px">The <strong>H-system</strong> was proposed by Zamenhof in the 1887 <em>Fundamento</em>; the <strong>X-system</strong> is unambiguous in every compound (unlike H-system edge cases such as <code>flug·haveno</code> = airport). Studio’s analyzer preserves true <code>gh/sh/ch</code> compound boundaries first, and applies H-system decoding automatically whenever needed.</p>
+        </div>
+        <div class="mini-card" style="margin-bottom:14px">
+          <div class="mini-card-head"><span>Official Prefixes (${st.eoCatalog?.officialPrefixes?.length || 10}) &amp; Productive Compounding Prefixes (${st.eoCatalog?.compoundPrefixes?.length || 0})</span></div>
+          <table class="sql-grid" style="margin-top:6px">
+            <thead><tr><th>Prefix</th><th>Type</th><th>Meaning</th><th>Example</th></tr></thead>
+            <tbody>
+              ${(st.eoCatalog?.officialPrefixes || []).map((p) => `<tr><td><strong>${escapeHTML(p.form)}-</strong></td><td>Official</td><td>${escapeHTML(p.meaning)}</td><td><code>${escapeHTML(p.example)}</code></td></tr>`).join('')}
+              ${(st.eoCatalog?.compoundPrefixes || []).map((p) => `<tr><td><strong>${escapeHTML(p.form)}-</strong></td><td>Compound</td><td>${escapeHTML(p.meaning)}</td><td><code>${escapeHTML(p.example)}</code></td></tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="mini-card" style="margin-bottom:14px">
+          <div class="mini-card-head"><span>Official Suffixes &amp; Participles (${st.eoCatalog?.officialSuffixes?.length || 38})</span></div>
+          <table class="sql-grid" style="margin-top:6px">
+            <thead><tr><th>Suffix</th><th>Meaning</th><th>Example</th></tr></thead>
+            <tbody>
+              ${(st.eoCatalog?.officialSuffixes || []).map((s) => `<tr><td><strong>-${escapeHTML(s.form)}-</strong></td><td>${escapeHTML(s.meaning)}</td><td><code>${escapeHTML(s.example)}</code></td></tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="mini-card">
+          <div class="mini-card-head"><span>Table of Correlatives (Tabelvortoj — 45 Core Words)</span></div>
+          <table class="sql-grid" style="margin-top:6px">
+            <thead><tr><th>Prefix \ Suffix</th><th>-o (Thing)</th><th>-u (Person/Which)</th><th>-a (Kind)</th><th>-e (Place)</th><th>-am (Time)</th><th>-el (Manner)</th><th>-al (Reason)</th><th>-om (Amount)</th><th>-es (Whose)</th></tr></thead>
+            <tbody>
+              <tr><td><strong>ki-</strong> (question/rel)</td><td>kio</td><td>kiu</td><td>kia</td><td>kie</td><td>kiam</td><td>kiel</td><td>kial</td><td>kiom</td><td>kies</td></tr>
+              <tr><td><strong>ti-</strong> (demonstrative)</td><td>tio</td><td>tiu</td><td>tia</td><td>tie</td><td>tiam</td><td>tiel</td><td>tial</td><td>tiom</td><td>ties</td></tr>
+              <tr><td><strong>i-</strong> (indefinite)</td><td>io</td><td>iu</td><td>ia</td><td>ie</td><td>iam</td><td>iel</td><td>ial</td><td>iom</td><td>ies</td></tr>
+              <tr><td><strong>ĉi-</strong> (universal)</td><td>ĉio</td><td>ĉiu</td><td>ĉia</td><td>ĉie</td><td>ĉiam</td><td>ĉiel</td><td>ĉial</td><td>ĉiom</td><td>ĉies</td></tr>
+              <tr><td><strong>neni-</strong> (negative)</td><td>nenio</td><td>neniu</td><td>nenia</td><td>nenie</td><td>neniam</td><td>neniel</td><td>nenial</td><td>neniom</td><td>nenies</td></tr>
             </tbody>
           </table>
         </div>
@@ -155,7 +308,41 @@ export async function renderDictionariesTab(container, tab, hooks) {
   `;
 
   container.querySelectorAll('[data-ds]').forEach((b) => {
-    b.addEventListener('click', () => { st.sub = b.dataset.ds; renderDictionariesTab(container, tab, hooks); });
+    b.addEventListener('click', () => {
+      st.sub = b.dataset.ds;
+      if (st.sub === 'eo-vortaro') {
+        st.lang = 'eo';
+        st.query = st.eoWord;
+      }
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelectorAll('[data-eo-demo]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.eoWord = b.dataset.eoDemo;
+      st.lang = 'eo';
+      st.query = st.eoWord;
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelector('#eo-probe')?.addEventListener('input', (e) => {
+    st.eoWord = e.target.value;
+    st.lang = 'eo';
+    st.query = st.eoWord;
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks).then(() => {
+      const inp = container.querySelector('#eo-probe');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+  });
+  container.querySelector('#eo-save-predicted')?.addEventListener('click', async () => {
+    const an = st.eoAnalysis;
+    if (!an || !an.normalized) return;
+    const def = `${an.predicted} [${an.breakdown}]`;
+    await api.saveDictionaryWord(an.normalized, `eo · ${an.partOfSpeech || 'word'}`, def);
+    hooks.toast(`Saved "${an.normalized}" to Studio SQLite Vortaro`);
   });
   container.querySelectorAll('[data-ext-url]').forEach((b) => {
     b.addEventListener('click', () => api.openExternalURL(b.dataset.extUrl).catch(() => {}));

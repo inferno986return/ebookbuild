@@ -170,6 +170,25 @@ func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
 		}
 	}
 
+	// 4. Predictive Esperanto Vortaro & Agglutinative/Affix Morphological Analyzer
+	// Recognizes full Esperanto roots, correlatives, stacked prefixes/suffixes, and compounds (e.g. pomarbaro -> apple orchard)
+	if eo := AnalyzeEsperantoWord(rawWord); eo.Recognized && eo.Confidence >= 0.7 {
+		def := eo.Predicted
+		if eo.Breakdown != "" && eo.Breakdown != eo.Normalized {
+			def += " [" + eo.Breakdown + "]"
+		}
+		src := "built-in (eo)"
+		if eo.Mode == "agglutinated" || eo.Mode == "affixed" {
+			src = "built-in (eo predictive)"
+		}
+		return db.DictionaryEntry{
+			Word:         eo.Normalized,
+			PartOfSpeech: eo.PartOfSpeech,
+			Definition:   def,
+			Source:       src,
+		}, true
+	}
+
 	return db.DictionaryEntry{Word: cleaned}, false
 }
 

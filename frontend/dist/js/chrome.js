@@ -227,6 +227,7 @@ export function createMenuModel(ctx) {
       id: 'help',
       label: 'Help',
       items: [
+        { label: '❓ Comprehensive Help & Micropublisher Handbook', action: () => ctx.openHelpCenterTab('overview') },
         { label: 'Welcome Screen', action: () => ctx.showWelcome() },
         { label: 'Keyboard Shortcuts Reference', action: () => ctx.showShortcuts() },
         { label: 'CSS & W3C EPUB 3.3 / MDN Reference', action: () => ctx.openCSSRefTab() },
