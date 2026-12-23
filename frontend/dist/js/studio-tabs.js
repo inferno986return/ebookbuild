@@ -99,7 +99,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
   }
   const rs = tab.readerState;
   const ch = book.chapters[rs.chapterIdx] || book.chapters[0];
-  const projectKey = hooks.getProjectPath ? (hooks.getProjectPath() || book.filePath) : book.filePath;
+  const projectKey = book.filePath || (hooks.getProjectPath ? hooks.getProjectPath() : '');
   const tocRoots = (book.toc && book.toc.length) ? book.toc : [];
   const flatTOC = flattenTOCItems(tocRoots);
   const landmarks = book.landmarks || [];
@@ -202,6 +202,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
           <option value="sepia" ${rs.paper === 'sepia' ? 'selected' : ''}>Sepia</option>
           <option value="dark" ${rs.paper === 'dark' ? 'selected' : ''}>Night</option>
         </select>
+        <button class="small-btn ${rs.ttsSpeaking ? 'active-btn' : ''}" id="er-tts" title="Read Aloud (Offline Text-to-Speech)">${rs.ttsSpeaking ? '⏹ Stop TTS' : '🔊 Read Aloud'}</button>
         <button class="small-btn ${rs.fullscreen ? 'active-btn' : ''}" id="er-fs" title="Toggle Full-Screen Reading (Esc to exit)">${rs.fullscreen ? '✕ Exit Full' : '⛶ Full Screen'}</button>
       </div>
     </div>
@@ -943,6 +944,41 @@ export function renderEPUBReaderTab(container, tab, hooks) {
     rs.fullscreen = !rs.fullscreen;
     renderEPUBReaderTab(container, tab, hooks);
   });
+  container.querySelector('#er-tts')?.addEventListener('click', () => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      hooks.toast('Offline Speech Synthesis is unavailable in this WebView');
+      return;
+    }
+    const synth = window.speechSynthesis;
+    if (rs.ttsSpeaking) {
+      synth.cancel();
+      rs.ttsSpeaking = false;
+      const b = container.querySelector('#er-tts');
+      if (b) { b.classList.remove('active-btn'); b.textContent = '🔊 Read Aloud'; }
+      return;
+    }
+    const doc = frame.contentDocument;
+    const selText = doc?.getSelection ? doc.getSelection().toString().trim() : '';
+    const rawText = selText || (doc?.getElementById('studio-epub-track')?.innerText || doc?.body?.innerText || '').trim();
+    if (!rawText) {
+      hooks.toast('No readable text found in current chapter');
+      return;
+    }
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(rawText.slice(0, 12000));
+    utter.rate = 1.0;
+    utter.onend = () => {
+      rs.ttsSpeaking = false;
+      const b = container.querySelector('#er-tts');
+      if (b) { b.classList.remove('active-btn'); b.textContent = '🔊 Read Aloud'; }
+    };
+    utter.onerror = utter.onend;
+    rs.ttsSpeaking = true;
+    const b = container.querySelector('#er-tts');
+    if (b) { b.classList.add('active-btn'); b.textContent = '⏹ Stop TTS'; }
+    synth.speak(utter);
+    hooks.toast(selText ? 'Reading selected passage aloud…' : 'Reading chapter aloud (offline TTS)…');
+  });
 
   // In-place TOC tree refresh (filtering / expand / collapse never reloads the EPUB iframe!)
   function bindTOCEvents() {
@@ -1211,6 +1247,7 @@ export function renderPDFReaderTab(container, tab, hooks) {
           ${[50, 75, 100, 125, 150, 200, 300].map((z) => `<option value="${z}" ${Number(ps.zoom) === z ? 'selected' : ''}>${z}%</option>`).join('')}
         </select>
         <button class="small-btn" id="pr-note-btn" title="Add a persistent note to the current page">+ Note</button>
+        <button class="small-btn ${ps.ttsSpeaking ? 'active-btn' : ''}" id="pr-tts" title="Read Current Page Aloud (Offline TTS)">${ps.ttsSpeaking ? '⏹ Stop TTS' : '🔊 Read Aloud'}</button>
         <button class="small-btn" id="pr-add-lib" title="Add this PDF to your Library PDF Collection">+ PDF Collection</button>
         <button class="small-btn ${ps.native ? 'active-btn' : ''}" id="pr-native" title="Toggle the built-in Chromium PDF viewer (fallback)">Native</button>
         <button class="small-btn ${ps.fullscreen ? 'active-btn' : ''}" id="pr-fs" title="Toggle Full-Screen PDF View (Esc to exit)">${ps.fullscreen ? '✕ Exit Full' : '⛶ Full Screen'}</button>
@@ -1321,6 +1358,41 @@ export function renderPDFReaderTab(container, tab, hooks) {
     } catch (err) {
       hooks.toast(`Note save failed: ${err}`);
     }
+  });
+  container.querySelector('#pr-tts')?.addEventListener('click', () => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      hooks.toast('Offline Speech Synthesis is unavailable in this WebView');
+      return;
+    }
+    const synth = window.speechSynthesis;
+    if (ps.ttsSpeaking) {
+      synth.cancel();
+      ps.ttsSpeaking = false;
+      const b = container.querySelector('#pr-tts');
+      if (b) { b.classList.remove('active-btn'); b.textContent = '🔊 Read Aloud'; }
+      return;
+    }
+    const selText = window.getSelection ? window.getSelection().toString().trim() : '';
+    const layerText = Array.from(stage.querySelectorAll('.pdf-text-layer')).map((el) => el.innerText || '').join(' ').trim();
+    const rawText = selText || layerText;
+    if (!rawText) {
+      hooks.toast('No text layer found on this PDF page (try Scan / OCR for scanned PDFs)');
+      return;
+    }
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(rawText.slice(0, 12000));
+    utter.rate = 1.0;
+    utter.onend = () => {
+      ps.ttsSpeaking = false;
+      const b = container.querySelector('#pr-tts');
+      if (b) { b.classList.remove('active-btn'); b.textContent = '🔊 Read Aloud'; }
+    };
+    utter.onerror = utter.onend;
+    ps.ttsSpeaking = true;
+    const b = container.querySelector('#pr-tts');
+    if (b) { b.classList.add('active-btn'); b.textContent = '⏹ Stop TTS'; }
+    synth.speak(utter);
+    hooks.toast(selText ? 'Reading selected PDF text aloud…' : `Reading PDF page ${pageLabel()} aloud…`);
   });
 
   tab._onKey = (e) => {
@@ -1665,9 +1737,11 @@ export function renderRegexLabTab(container, tab, hooks) {
           <h2>Go RE2 Regex Workbench &amp; E-Book Reference</h2>
           <p class="mini-card-sub">Powered directly by Go's linear-time <code>regexp</code> (RE2) engine — safe against catastrophic backtracking, with capture registers (<code>$1</code>, <code>\${name}</code>) and escape sequences (<code>\\t</code>, <code>\\n</code>).</p>
         </div>
-        <div style="display:flex;gap:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button class="btn" id="rl-load-active">Load Active Editor</button>
           <button class="btn btn-primary" id="rl-apply-active">Apply to Active Editor</button>
+          <button class="btn" id="rl-apply-all-open" title="Apply this Go RE2 replacement to all open matching text tabs (produces confirmation warning)">Apply to All Open Tabs…</button>
+          <button class="btn" id="rl-save-catalog" title="Save current expression to SQLite Regex Catalogue">+ Save to Catalogue</button>
         </div>
       </div>
 
@@ -1708,7 +1782,12 @@ export function renderRegexLabTab(container, tab, hooks) {
 
       <div class="regex-ref-grid">
         <div class="mini-card">
-          <div class="mini-card-head"><span>E-Book Production Recipes (Click to Load)</span></div>
+          <div class="mini-card-head">
+            <span>Saved Regex Catalogue (SQLite)</span>
+            <span class="mini-card-sub" id="rl-cat-count">loading…</span>
+          </div>
+          <div class="recipe-list" id="rl-cat-list"></div>
+          <div class="mini-card-head" style="margin-top:12px"><span>Built-In E-Book Recipes (Click to Load)</span></div>
           <div class="recipe-list">
             ${EBOOK_REGEX_RECIPES.map((r, i) => `
               <button type="button" class="recipe-btn" data-recipe="${i}">
@@ -1829,6 +1908,97 @@ export function renderRegexLabTab(container, tab, hooks) {
     }
   });
 
+  container.querySelector('#rl-apply-all-open')?.addEventListener('click', async () => {
+    if (!hooks.applyRegexToAllOpenTabs) return;
+    const pat = container.querySelector('#rl-pattern').value;
+    const repl = container.querySelector('#rl-replace').value;
+    if (!pat) { hooks.toast('Enter a regex pattern first'); return; }
+    const ok = window.confirm(`WARNING: Apply Go RE2 replacement\n\n  Pattern: ${pat}\n  Replace: ${repl || '(delete)'}\n\nto ALL open text editor tabs matching this pattern?`);
+    if (!ok) return;
+    await hooks.applyRegexToAllOpenTabs({
+      pattern: pat,
+      replacement: repl,
+      caseSensitive: container.querySelector('#rl-case').checked,
+      multiline: container.querySelector('#rl-multi').checked,
+      dotAll: container.querySelector('#rl-dotall').checked,
+      wholeWord: container.querySelector('#rl-word').checked,
+    });
+  });
+
+  async function loadSavedCatalogue() {
+    const listEl = container.querySelector('#rl-cat-list');
+    const cntEl = container.querySelector('#rl-cat-count');
+    if (!listEl) return;
+    try {
+      const items = (await api.listRegexCatalog()) || [];
+      if (cntEl) cntEl.textContent = `${items.length} saved`;
+      if (!items.length) {
+        listEl.innerHTML = '<div class="mini-card-sub">No saved patterns yet.</div>';
+        return;
+      }
+      listEl.innerHTML = items.map((it) => `
+        <div class="recipe-btn" style="display:flex;align-items:center;justify-content:space-between;gap:6px" data-cat-id="${it.id}">
+          <div style="flex:1;min-width:0;cursor:pointer" data-cat-load="${it.id}">
+            <strong>${escapeHTML(it.name)}</strong> <span class="mini-card-sub">[${escapeHTML(it.category)}]</span>
+            <code style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(it.pattern)} → ${escapeHTML(it.replacement || '(delete)')}</code>
+          </div>
+          <button type="button" class="icon-mini" data-cat-del="${it.id}" title="Delete from catalogue">×</button>
+        </div>
+      `).join('');
+      listEl.querySelectorAll('[data-cat-load]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const it = items.find((x) => x.id === Number(el.dataset.catLoad));
+          if (!it) return;
+          container.querySelector('#rl-pattern').value = it.pattern;
+          container.querySelector('#rl-replace').value = it.replacement || '';
+          try {
+            const fl = JSON.parse(it.flagsJson || '{}');
+            if (typeof fl.caseSensitive === 'boolean') container.querySelector('#rl-case').checked = fl.caseSensitive;
+            if (typeof fl.multiline === 'boolean') container.querySelector('#rl-multi').checked = fl.multiline;
+            if (typeof fl.dotAll === 'boolean') container.querySelector('#rl-dotall').checked = fl.dotAll;
+            if (typeof fl.wholeWord === 'boolean') container.querySelector('#rl-word').checked = fl.wholeWord;
+          } catch (_) {}
+          runEval();
+          hooks.toast(`Loaded "${it.name}"`);
+        });
+      });
+      listEl.querySelectorAll('[data-cat-del]').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await api.deleteRegexCatalogItem(Number(btn.dataset.catDel));
+          loadSavedCatalogue();
+        });
+      });
+    } catch (_) {
+      if (cntEl) cntEl.textContent = '';
+    }
+  }
+
+  container.querySelector('#rl-save-catalog')?.addEventListener('click', async () => {
+    const pat = container.querySelector('#rl-pattern').value;
+    if (!pat) { hooks.toast('Enter a pattern before saving'); return; }
+    const name = window.prompt('Name for this saved Regex Catalogue entry:', pat.slice(0, 36));
+    if (!name || !name.trim()) return;
+    const category = window.prompt('Category (Typography, XHTML Cleanup, Motley Style, Custom):', 'Custom') || 'Custom';
+    const flagsJson = JSON.stringify({
+      caseSensitive: container.querySelector('#rl-case').checked,
+      multiline: container.querySelector('#rl-multi').checked,
+      dotAll: container.querySelector('#rl-dotall').checked,
+      wholeWord: container.querySelector('#rl-word').checked,
+    });
+    await api.saveRegexCatalogItem({
+      name: name.trim(),
+      category: category.trim(),
+      pattern: pat,
+      replacement: container.querySelector('#rl-replace').value,
+      flagsJson,
+      notes: '',
+    });
+    hooks.toast(`Saved "${name.trim()}" to Regex Catalogue`);
+    loadSavedCatalogue();
+  });
+
+  loadSavedCatalogue();
   runEval();
 }
 

@@ -1,85 +1,59 @@
-# ebookbuild
+# `ebookbuild`
 
-*Get started with `ebookbuild` by reading the [wiki](https://github.com/inferno986return/ebookbuild/wiki).*
+**`ebookbuild` is now at v1.0 for creating EPUB 2.0.1 files!**
 
-A very WIP cross-platform FOSS tool to create e-books properly, built entirely with FOSS technologies (so no vendor lock-in). Currently ebookbuild makes both reflowable and fixed-layout ePub 2.0.1 e-books.
+This is the GitHub repository for `ebookbuild` which is a Python 3 script that can create compliant an EPUB 2.0.1 file from XHTML/HTML and CSS source files with accompanying images and fonts. I have plans to support EPUB 3.3 in the future with a separate script `ebookbuild-3.3.py`.
 
-Currently the code is found in individual repositories rather than centralised here in this repository. The latest e-book is *The Fall of Western Man*, the version of ebookbuild's main script `CreateE-book.py` is 0.8111 (needs to support nested pages and the rest of the legacy ePub 2.0.1 standard for v1.0).
+The sample file included is the free documentation as required by GNU GPLv3 to get you started and familiar with how `ebookbuild` works.
 
-ebookbuild is programmed in Python 3, although there are considerations to possibly switch language for speed improvements. I may use tkinter to develop a GUI.
+I have plans to write a premium how-to guide which goes into much more detail. I also want a suite of tools for e-book development, so stay tuned!
 
-I may develop several scripts related to e-book development under the ebookbuild name.
+`ebookbuild` is stylistically written in lowercase and with a monospaced font to resemble a Bash command.
 
-## Features
-*NOTE: ebookbuild has a bug where it generates backslashes on Windows for the Content.opf. So I recommend compiling e-books using Windows Subsystem for Linux on Windows, or via the native macOS / GNU/Linux terminal.*
+## Summary
+You can use `ebookbuild` on Microsoft Windows, macOS and GNU/Linux. My approach to e-book development was designed to be as cross-platform as possible.
 
-### v0.8114 Features (current)
-* Fixed SHA-256 generation. I have tested the checksums with the Bash `sha256sum` and PowerShell `Get-FileHash` commands.
-* Added timestamp for the checksums in UTC.
+### 1. Setup Windows Subsystem for Linux (WSL)
+Windows Subsystem for Linux (WSL) is available for Microsoft Windows 10 and 11. Skip this step if you are not using Microsoft Windows and instead using a Mac or GNU/Linux.
 
-### v0.8113 Features
-* Changed script name from `CreateE-book.py` to the simpler `ebookbuild.py`.
-* Saves MD5, SHA-256 and SHA-512 checksums with a datestamps and timestamps.
+Try this guide from Microsoft: https://learn.microsoft.com/en-us/windows/wsl/install
 
-### v0.8112 Features
+You will also need a GNU/Linux distribution, I recommend using Ubuntu which can be installed from the Microsoft Store.
 
-### v0.8111 Features
-* Added a GNU GPL-compliant (I hope) header to `ebookbuild` when run on the command-line.
-* Changed SHA512 to SHA256 (apparently it requires less resources to generate and is a common standard anyway, I am happy to discuss this and might include all three if desired).
+### 2. Download and install the following software
+You will need a text editor and a web browser. You can use Microsoft Edge or Google Chrome, but I recommend the Brave Browser:
 
-### v0.811 Features (and prior versions)
-* Supports ePub 2.0.1.
-* Supports reflowable and fixed-layout e-books.
-* Supports 1 layer of anchor tags in the `toc.ncx`.
-* Books generated convert nicely to .Mobi in Kindle Previewer (though images need to be centred with CSS `text-align: center;`).
-* Runs on GNU Bash, IDLE and Thonny (for now).
-* Shows MD5 and SHA512 hashes of the ePub file at the end output (the built-in datestamp and timestamp will ensure different hashes for each ePub generated) and saves them to `checksums.txt`.
-* Fixed a bug so that any number of .otf/.ttf fonts can be added to an ePub.
+a. **Install a text editor** – Text editors are a matter of personal preference, though I recommend [Visual Studio Code](https://code.visualstudio.com/) as my go-to text editor of choice. However, the ideal text editor should be designed for programming and have built-in syntax highlighting for these file types: `.xhtml`, `.css`, `.json`, `.xml`, `.py`
 
-### Planned features
+b. **Install a Git client (optional)** – This is optional but I do recommend using [GitHub Desktop](https://desktop.github.com/) and a Git hosting provider such as GitHub, GitLab or Bitbucket to host the files, keep track of changes and easily revert changes if things go awry.
 
-* Support ePub 3.1 and any future ePub releases.
-* Support nested pages in the `toc.ncx`. (for version 1.0)
-* Support 3 layers of anchor tags in the `toc.ncx`. (for version 1.0)
-* Support XHTML and CSS minification and obfuscation.
-* Support compression (particularly desirable for image-heavy e-books).
-* Support the ONIX 3 standard fully within the `metadata.json`.
-* Maybe a better way to uniquely identify individual ePub builds (fingerprint) than just checksums?
+c. **Install the Brave Browser (optional)** – This is also optional, but [Brave](https://brave.com/) has similar functionality to Chrome along with additional features and an emphasis on privacy.
 
-## Examples
-ebookbuild has been used to make the following e-books. Projects can be commercial or freely available to download.
+### 3. Download the following dependencies
+These are required to make `ebookbuild` work though I do try to minimise external dependencies:
 
-### Commercial
+a. **Download and install Python 3.12** – on Microsoft Windows this can be done by downloading Python 3.12 from the [official Python website](https://www.python.org/). In WSL Ubuntu, use the following command `sudo apt update && sudo apt upgrade python3` to ensure the latest version.
 
-|Title/Website | Author | Description |
-|:------------:|:------:|:-----------:|
-|              |        |             |
+b. **Install the lxml library** – `ebookbuild` now relies upon the extensive lxml library to create the XML files used by the EPUB standard. In WSL Ubuntu, use the following command `pip install lxml` to install the latest version of lxml.
 
+c. **Install the OpenJDK** – this is to run epubcheck which is a Java application
 
-### Free and sample projects
+d. **Download the latest epubcheck** – [epubcheck](https://www.w3.org/publishing/epubcheck/) is provided from the official W3C website and is used to ensure .epub file compliance with the standard. I recommend using the latest version as this GitHub repository may fall behind.
 
-| Title/Website | Author | Description |
-|:-------------:|:--------------------:|:----------:|
-|[The Cathedral and the Bazaar](https://github.com/inferno986return/cathedral-bazaar-ebook) | Eric S. Raymond | |
-|[How We Are Entertained: The Consequences of the 1983 Video Game Crash](https://github.com/inferno986return/1983VideoGameCrash-Book) | Hal Motley | |
-|[Soldering is Easy: Here's How to Do It (Extended Version)](https://github.com/inferno986return/FullSolderComic-ebook) | Mitch Altman, Andie Nordgren, Jeff Keyzer | |
-|[Making Games with Python & Pygame (Unofficial 2018 Edition)](https://github.com/inferno986return/Pygame-ebook) | Al Sweigart, Hal Motley | |
-|[Linux is Badass: Slightly More Badass Edition](https://github.com/inferno986return/LinuxIsBadass) | Bryan Lunduke | |
-|[The Fall of Western Man](https://github.com/inferno986return/the-fall-of-western-man) | Mark Collett | |
-|[Ligi's Survival Guide](https://github.com/inferno986return/SurvivalManual-ebook)] | Ligi | |
-|Pirate Cinema | Cory Doctorow | | <!--Need to clone the repo across to GitHub-->
-|Essential C | Nick Parlante | | <!--Need to clone the repo across to GitHub-->
+### 4. How to compile and test a .epub
 
-### Templates
+a. **Open Terminal and change directory to the `e-book` folder** - the command should look like `cd e-book`
 
-| Title/Website | Author | Description |
-|:-------------:|:--------------------:|:----------:|
-|[The Illustrated Book of Patience Games](https://github.com/inferno986return/Illustrated-Patience-Games-ebook) | Professor Hoffman | |
+b. **Run ebookbuild and check the .epub file's compliance** - I use this command to build a new .epub and run epubcheck all at once `python3 ebookbuild.py && java -jar epubcheck.jar epubfile.epub`
 
-## Licensing
+## Checksums
 
-I have licenced ebookbuild under GNU GPLv3. See LICENSE.md for further information.
+`ebookbuild` generates checksums for the output EPUB using the MD5, SHA-256 and SHA-512 hash algorithms using the built-in Python 3 module `hashlib`. This can be useful for verifying the EPUB file's integrity and to catch potential leakers of advance reader copies (ARCs).
 
-## And finally...
+Also, some shadow libaries (i.e. piracy websites) allow searching for e-books by their MD5 checksum which would heavily imply the file was uploaded directly by the recipient.
 
-If ebookbuild has helped you and you want to give back, buy me a coffee (or two) via https://www.paypal.me/HalMotley.
+## Licencing
+
+`ebookbuild` is designed to be always free. Both free as in freedom and free as in beer, so it is licenced under the strong copyleft GNU General Public License 3 (GPLv3). It's also free of non-disclosure agreements (NDAs), so I encourage the promotion and discussion of this tool in addition to its continued development.
+
+epubcheck is included within this repository.

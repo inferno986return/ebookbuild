@@ -1,8 +1,41 @@
 import { api } from './api.js';
-import { escapeHTML, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, detectLanguageLabel } from './editor.js';
+import { escapeHTML, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, renderNFOToHTML, detectLanguageLabel, lintBookTypography, fixBookTypography } from './editor.js';
+import {
+  getIndentUnit as computeIndentUnit,
+  handleEditorKeydown,
+  indentSelection,
+  outdentSelection,
+  deleteSelectedLines,
+  moveSelectedLines,
+  duplicateSelectedLines,
+  toggleLineComment,
+  wrapSelection as editorWrapSelection,
+  insertSnippet as editorInsertSnippet,
+  formatMotleyXHTMLSource,
+  decorateWhitespaceHTML,
+  convertIndentInDocument,
+  trimTrailingWhitespace,
+  sortSelectedLines,
+  removeDuplicateLines,
+  joinSelectedLines,
+  transformCase,
+  detectLineEnding,
+  convertLineEndings,
+  findMatchingPair,
+} from './code-editor.js';
 import { createMenuModel, initMenuBar, renderCommandBar } from './chrome.js';
 import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab, renderSQLiteViewerTab, renderLibraryTab } from './studio-tabs.js';
 import { renderFontPreviewTab, renderImagePreviewTab } from './media-tabs.js';
+import { renderCharMapTab, renderNotesTab, detectHTMLClassOrIDContext, showCSSSymbolSuggestPopup } from './author-tools.js';
+import {
+  renderDictionariesTab,
+  renderPDFToolkitTab,
+  renderScanOCRTab,
+  renderGitTab,
+  renderONIXTab,
+  renderBusinessCRMTab,
+  renderJukeboxTab,
+} from './production-tabs.js';
 import { BUNDLED_FONT_NAMES, bundledFontFaceCSS, READER_FONT_STACKS, DEVICE_PRESETS, rewriteSerifFallback } from './fonts.js';
 import { getFileIconHTML } from './file-icons.js';
 import {
@@ -26,7 +59,6 @@ const EDITOR_FONT_PRESETS = [
   { name: 'Ubuntu Mono', note: 'Canonical · Compact Mono' },
   { name: 'Atkinson Hyperlegible Mono', note: 'Braille Institute · Maximum Legibility' },
   { name: 'Space Mono', note: 'Colophon · Editorial Geometric Mono' },
-  { name: 'JetBrains Mono', note: 'JetBrains · Tall x-Height Mono' },
   { name: 'Consolas', note: 'Windows Built-In' },
   { name: 'Courier New', note: 'Cross-Platform Classic' },
   { name: 'Monaco', note: 'macOS Classic' },
@@ -92,6 +124,12 @@ const state = {
   panelVisible: true,
   activePanelTab: 'output',
   wordWrap: false,
+  indentStyle: 'tabs',      // 'tabs' | 'spaces'
+  indentSize: 4,            // 2 | 4
+  renderWhitespace: 'all',  // 'all' | 'boundary' | 'off'
+  showIndentGuides: true,
+  activeLine: 1,
+  cssSymbols: { classes: {}, ids: {}, files: [] },
   previewTimer: null,
 };
 
@@ -116,6 +154,14 @@ async function init() {
     api.setNativeWindowTheme(DARK_THEMES.has(initialTheme)).catch(() => {});
     applyEditorTypographyFromSettings();
     applyWordWrap(state.settings.editorWordWrap === 'on', false);
+    applyIndentSettings(
+      state.settings.editorIndentStyle || 'tabs',
+      parseInt(state.settings.editorIndentSize || '4', 10) || 4,
+      state.settings.editorRenderWhitespace || 'all',
+      false,
+      (state.settings.editorIndentGuides || 'on') !== 'off',
+    );
+    bindCommandPalette();
     bindWorkspaceWatcher();
     if (state.settings.toolbarMode && ['toolbar', 'ribbon', 'none'].includes(state.settings.toolbarMode)) {
       state.toolbarMode = state.settings.toolbarMode;
@@ -196,10 +242,62 @@ async function refreshWorkspaceInBackground() {
     }
 
     if (activeChanged) renderActiveEditor();
+    await reloadCSSSymbols();
     if (state.activeView === 'explorer' || state.activeView === 'spine') renderSidebar();
     renderProblems();
     updateStatusBar();
   } catch (_) {}
+}
+
+async function reloadCSSSymbols() {
+  if (!state.project) {
+    state.cssSymbols = { classes: {}, ids: {}, files: [] };
+    return;
+  }
+  try {
+    state.cssSymbols = (await api.extractProjectCSSSymbols()) || { classes: {}, ids: {}, files: [] };
+    const tab = getActiveTab();
+    if (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
+      updateCodeHighlight(tab);
+    }
+  } catch (_) {}
+}
+
+function getIndentUnit() {
+  return computeIndentUnit(state.indentStyle, state.indentSize);
+}
+
+function normalizeWhitespaceMode(val) {
+  if (val === false || val === 'off' || val === 'none') return 'off';
+  if (val === 'boundary') return 'boundary';
+  return 'all'; // maps true / 'on' / 'all'
+}
+
+function applyIndentSettings(style, size, renderWS, persist = true, indentGuides = state.showIndentGuides) {
+  state.indentStyle = style === 'spaces' ? 'spaces' : 'tabs';
+  state.indentSize = Number(size) === 2 ? 2 : 4;
+  state.renderWhitespace = normalizeWhitespaceMode(renderWS);
+  state.showIndentGuides = Boolean(indentGuides);
+  state.settings.editorIndentStyle = state.indentStyle;
+  state.settings.editorIndentSize = String(state.indentSize);
+  state.settings.editorRenderWhitespace = state.renderWhitespace;
+  state.settings.editorIndentGuides = state.showIndentGuides ? 'on' : 'off';
+
+  document.documentElement.style.setProperty('--editor-tab-size', String(state.indentSize));
+  const indEl = $('status-indent');
+  if (indEl) {
+    indEl.textContent = `${state.indentStyle === 'spaces' ? 'Spaces' : 'Tabs'}: ${state.indentSize}`;
+  }
+  const tab = getActiveTab();
+  if (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
+    updateCodeHighlight(tab);
+  }
+  if (persist) {
+    api.setSetting('editorIndentStyle', state.indentStyle).catch(() => {});
+    api.setSetting('editorIndentSize', String(state.indentSize)).catch(() => {});
+    api.setSetting('editorRenderWhitespace', state.renderWhitespace).catch(() => {});
+    api.setSetting('editorIndentGuides', state.showIndentGuides ? 'on' : 'off').catch(() => {});
+  }
 }
 
 function applyWordWrap(enabled, persist = true) {
@@ -235,16 +333,38 @@ function toast(message) {
   setTimeout(() => t.remove(), 3400);
 }
 
-// --- Project Loading ---
+// --- Project Loading (Safe Dirty-Tab Guard & Clean State Reset) ---
+async function switchToProjectPath(dirPath) {
+  if (!dirPath) return;
+  if (state.project && state.project.path === dirPath) return;
+  const dirtyTabs = state.openTabs.filter((t) => t.dirty);
+  if (dirtyTabs.length) {
+    const ok = window.confirm(`You have ${dirtyTabs.length} unsaved file(s). Switch project folder and discard unsaved edits?`);
+    if (!ok) return;
+  }
+  try {
+    const ps = await api.openProject(dirPath);
+    if (ps) await applyProjectState(ps);
+  } catch (err) {
+    toast(`Could not open project: ${err}`);
+  }
+}
+
 async function applyProjectState(projState) {
   if (!projState) return;
   state.project = projState;
   state.diagnostics = projState.diagnostics || [];
   state.openTabs = [];
   state.activeTabPath = null;
+  state.lastCodeTabPath = null;
+  state.searchResults = [];
+  state.findMatches = [];
+  state.findIndex = -1;
+  state.expandedDirs = new Set(['OEBPS', 'META-INF', 'OEBPS/styles']);
   state.recentProjects = await api.listProjectsFiltered(state.projectSort, state.projectQuery);
   state.buildHistory = await api.listBuildHistory();
   state.tasks = await api.listTasks(projState.project?.id || 0);
+  await reloadCSSSymbols();
 
   updateTitlePill();
   $('statusbar').classList.add('project-open');
@@ -677,7 +797,24 @@ function triggerCSSSuggestOrDoc() {
     return;
   }
   const input = $('code-input');
-  const word = extractCSSWordAtCursor(input.value, input.selectionStart || 0);
+  const pos = input.selectionStart || 0;
+  // In XHTML/HTML files, check if cursor is inside class="..." or id="..." for CSS Symbol IntelliSense!
+  if (tab.ext === '.xhtml' || tab.ext === '.html' || tab.ext === '.htm') {
+    const symCtx = detectHTMLClassOrIDContext(input.value, pos);
+    if (symCtx) {
+      const shown = showCSSSymbolSuggestPopup(input, symCtx, state.cssSymbols, (start, end, val) => {
+        input.value = input.value.slice(0, start) + val + input.value.slice(end);
+        input.focus();
+        const caret = start + val.length;
+        input.setSelectionRange(caret, caret);
+        input.dispatchEvent(new Event('input'));
+      });
+      if (shown) return;
+      toast(`No CSS ${symCtx.attr} definitions found in project stylesheets`);
+      return;
+    }
+  }
+  const word = extractCSSWordAtCursor(input.value, pos);
   const exact = lookupCSSProperty(word);
   if (exact && tab.ext !== '.css') {
     const r = input.getBoundingClientRect();
@@ -691,6 +828,116 @@ function triggerCSSSuggestOrDoc() {
     input.setSelectionRange(caret, caret);
     input.dispatchEvent(new Event('input'));
   });
+}
+
+function openCharMapTab() {
+  const tabKey = 'studio::charmap';
+  if (!state.openTabs.some((t) => t.path === tabKey)) {
+    state.openTabs.push({ kind: 'charmap', badge: 'Ω', path: tabKey, name: 'Unicode Character Map', ext: '.charmap', dirty: false });
+  }
+  state.activeTabPath = tabKey;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
+function openNotesTab() {
+  const tabKey = 'studio::notes';
+  let existing = state.openTabs.find((t) => t.path === tabKey);
+  if (!existing) {
+    existing = { kind: 'notes', badge: 'NOTE', path: tabKey, name: 'Studio Notes', ext: '.notes', dirty: false };
+    state.openTabs.push(existing);
+  } else if (existing.notesState) {
+    existing.notesState.loaded = false;
+  }
+  state.activeTabPath = tabKey;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
+function openSpecialSingletonTab(key, kind, name, ext, resetProp = '') {
+  let existing = state.openTabs.find((t) => t.path === key);
+  if (!existing) {
+    existing = { kind, path: key, name, ext, dirty: false };
+    state.openTabs.push(existing);
+  } else if (resetProp && existing[resetProp]) {
+    existing[resetProp].loaded = false;
+  }
+  state.activeTabPath = key;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+}
+
+const openDictionariesTab = () => openSpecialSingletonTab('studio::dictionaries', 'esperanto', 'Dictionaries & Esperanto 101', '.dict', 'dictState');
+const openPDFToolkitTab = () => openSpecialSingletonTab('studio::pdf-tools', 'pdf-tools', 'PDF Toolkit', '.pdftools');
+const openScanOCRTab = () => openSpecialSingletonTab('studio::scan-ocr', 'scan-ocr', 'Scan & OCR', '.scanocr');
+const openGitTab = () => openSpecialSingletonTab('studio::git', 'git', 'Git & GitHub SCM', '.git', 'gitState');
+const openONIXTab = () => openSpecialSingletonTab('studio::onix', 'onix', 'ONIX for Books 3.0', '.onix');
+const openBusinessCRMTab = () => openSpecialSingletonTab('studio::business-crm', 'business-crm', 'Business & ITILv5 CRM', '.bizcrm', 'bizState');
+const openJukeboxTab = () => openSpecialSingletonTab('studio::jukebox', 'jukebox', 'Studio Jukebox', '.jukebox');
+
+function runTypographyLint() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML, Markdown, or text file to lint typography');
+    return;
+  }
+  const opts = {
+    quoteStyle: state.settings.styleQuoteMode || 'curly',
+    spaceBeforeEllipsis: state.settings.styleSpaceBeforeEllipsis === 'on',
+  };
+  const issues = lintBookTypography(tab.content, tab.ext, opts).map((it) => ({ ...it, file: tab.path }));
+  state.diagnostics = issues;
+  renderProblems();
+  selectPanelTab('problems');
+  toast(issues.length ? `Style Guide Lint: ${issues.length} typography issue(s) found` : 'Style Guide Lint: Clean! No quote/ellipsis issues.');
+}
+
+function runTypographyFix() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML, Markdown, or text file to fix typography');
+    return;
+  }
+  const opts = {
+    quoteStyle: state.settings.styleQuoteMode || 'curly',
+    spaceBeforeEllipsis: state.settings.styleSpaceBeforeEllipsis === 'on',
+  };
+  const fixed = fixBookTypography(tab.content, tab.ext, opts);
+  if (fixed === tab.content) {
+    toast('Already conforms to active Style Guide typography');
+    return;
+  }
+  const input = $('code-input');
+  input.value = fixed;
+  input.dispatchEvent(new Event('input'));
+  toast('Applied Style Guide smart quotes, primes, dashes & ellipses (Ctrl+S to save)');
+}
+
+async function applyRegexToAllOpenTabs({ pattern, replacement, caseSensitive, multiline, dotAll, wholeWord, literal = false }) {
+  let filesChanged = 0;
+  let totalMatches = 0;
+  for (const t of state.openTabs) {
+    if (t.isBinary || (t.kind && t.kind !== 'file')) continue;
+    const res = await api.regexEvaluate(t.content, pattern, replacement, caseSensitive, multiline, dotAll, wholeWord, literal);
+    if (!res.valid) {
+      toast(`Regex error: ${res.error}`);
+      return;
+    }
+    if (res.matchCount > 0 && res.replaced !== t.content) {
+      t.content = res.replaced;
+      t.dirty = t.content !== t.savedContent;
+      t.wordCount = countEditorWords(t.content, t.ext);
+      filesChanged++;
+      totalMatches += res.matchCount;
+    }
+  }
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+  toast(filesChanged ? `Replaced ${totalMatches} match(es) across ${filesChanged} open tab(s) — Save All (Ctrl+Shift+S)` : 'No open tabs matched that pattern');
 }
 
 function openRegexLabTab() {
@@ -730,7 +977,10 @@ async function saveActiveTab() {
     updateStatusBar();
     toast(`Saved ${tab.name}`);
     appendLog(`Saved ${tab.path}`);
-    if (tab.path === 'metadata.json') {
+    if (tab.ext === '.css') {
+    await reloadCSSSymbols();
+  }
+  if (tab.path === 'metadata.json') {
       const refreshed = await api.refreshProject();
       state.project.metadata = refreshed.metadata;
       state.project.hasMetadata = refreshed.hasMetadata;
@@ -809,11 +1059,17 @@ function isSVGTab(tab = getActiveTab()) {
   return (tab.ext || '').toLowerCase() === '.svg';
 }
 
+function isNFOTab(tab = getActiveTab()) {
+  if (!tab) return false;
+  const e = (tab.ext || '').toLowerCase();
+  return e === '.nfo' || e === '.diz';
+}
+
 function isPreviewableTab(tab = getActiveTab()) {
   if (!tab || tab.isBinary) return false;
   const ext = (tab.ext || '').toLowerCase();
-  // XHTML Preview is strictly for XHTML/HTML/SVG; Markdown has its own dedicated Sans-Serif Markdown Reader!
-  return ext === '.xhtml' || ext === '.html' || ext === '.htm' || ext === '.svg';
+  // Live side-by-side preview for XHTML, HTML, Markdown, SVG, and NFO
+  return ext === '.xhtml' || ext === '.html' || ext === '.htm' || ext === '.md' || ext === '.markdown' || ext === '.svg' || ext === '.nfo' || ext === '.diz';
 }
 
 function formatSmart(kind) {
@@ -914,50 +1170,14 @@ function formatMotleyXHTML() {
     return;
   }
   const input = $('code-input');
-  const src = input.value;
-  const bodyMatch = src.match(/(<body\b[^>]*>)([\s\S]*?)(<\/body>)/i);
-  if (!bodyMatch) {
+  const next = formatMotleyXHTMLSource(input.value, getIndentUnit());
+  if (!next) {
     toast('No <body> element found in active document');
     return;
   }
-  const lines = bodyMatch[2].replace(/\r\n/g, '\n').split('\n');
-  const formatted = [];
-  let resetIndent = true;
-
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line) {
-      resetIndent = true;
-      if (formatted.length && formatted[formatted.length - 1] !== '') {
-        formatted.push('');
-      }
-      continue;
-    }
-    const lower = line.toLowerCase();
-    const isPara = lower.startsWith('<p>') || lower.startsWith('<p ');
-    const hasMarginAbove = lower.includes('noindent') || lower.includes('top') || lower.includes('first');
-
-    if (isPara) {
-      if (resetIndent || hasMarginAbove) {
-        formatted.push('\t' + line);
-        resetIndent = false;
-      } else {
-        formatted.push('\t\t' + line);
-      }
-    } else {
-      if (formatted.length && formatted[formatted.length - 1] !== '') {
-        formatted.push('');
-      }
-      formatted.push('\t' + line);
-      formatted.push('');
-      resetIndent = true;
-    }
-  }
-  while (formatted.length && formatted[formatted.length - 1] === '') formatted.pop();
-
-  input.value = src.replace(bodyMatch[0], `${bodyMatch[1]}\n${formatted.join('\n')}\n${bodyMatch[3]}`);
+  input.value = next;
   input.dispatchEvent(new Event('input'));
-  toast('Formatted <body> in Motley Press style (1-tab body, 2-tab <p>, reset on margin above)');
+  toast('Formatted <body> in Motley Press style (0 root, 1 standard, 2+ continuation/nested)');
 }
 
 async function formatActiveJSON(minify = false) {
@@ -1008,15 +1228,7 @@ function wrapEditorSelection(before, after, placeholder = '') {
     toast('Open a text/XHTML file to insert markup');
     return;
   }
-  const input = $('code-input');
-  const start = input.selectionStart ?? input.value.length;
-  const end = input.selectionEnd ?? input.value.length;
-  const selected = input.value.slice(start, end) || placeholder;
-  input.value = input.value.slice(0, start) + before + selected + after + input.value.slice(end);
-  input.focus();
-  const selStart = start + before.length;
-  input.setSelectionRange(selStart, selStart + selected.length);
-  input.dispatchEvent(new Event('input'));
+  editorWrapSelection($('code-input'), before, after, placeholder);
 }
 
 function insertEditorSnippet(snippet) {
@@ -1025,67 +1237,114 @@ function insertEditorSnippet(snippet) {
     toast('Open a text/XHTML file to insert markup');
     return;
   }
-  const input = $('code-input');
-  const start = input.selectionStart ?? input.value.length;
-  const end = input.selectionEnd ?? input.value.length;
-  input.value = input.value.slice(0, start) + snippet + input.value.slice(end);
-  input.focus();
-  const caret = start + snippet.length;
-  input.setSelectionRange(caret, caret);
-  input.dispatchEvent(new Event('input'));
+  editorInsertSnippet($('code-input'), snippet);
 }
 
 function duplicateEditorLine() {
   const tab = getActiveTab();
   if (!tab || tab.isBinary) return;
-  const input = $('code-input');
-  const val = input.value;
-  const pos = input.selectionStart ?? 0;
-  const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
-  let lineEnd = val.indexOf('\n', pos);
-  if (lineEnd === -1) lineEnd = val.length;
-  const line = val.slice(lineStart, lineEnd);
-  input.value = val.slice(0, lineEnd) + '\n' + line + val.slice(lineEnd);
-  input.focus();
-  const nextPos = lineEnd + 1 + (pos - lineStart);
-  input.setSelectionRange(nextPos, nextPos);
-  input.dispatchEvent(new Event('input'));
+  duplicateSelectedLines($('code-input'));
+}
+
+function deleteEditorLine() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  deleteSelectedLines($('code-input'));
+}
+
+function indentEditorLines() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  indentSelection($('code-input'), getIndentUnit(), true);
+}
+
+function outdentEditorLines() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  outdentSelection($('code-input'), getIndentUnit(), state.indentSize);
+}
+
+function moveEditorLines(dir) {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  moveSelectedLines($('code-input'), dir);
 }
 
 function toggleEditorComment() {
   const tab = getActiveTab();
   if (!tab || tab.isBinary) return;
+  toggleLineComment($('code-input'), tab.ext);
+}
+
+function runLineOp(fn, emptyMsg) {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  const res = fn($('code-input'));
+  if (!res && emptyMsg) toast(emptyMsg);
+}
+
+function getTabBookmarks(tab) {
+  if (!tab) return new Set();
+  if (!tab.bookmarks) tab.bookmarks = new Set();
+  return tab.bookmarks;
+}
+
+function jumpToEditorLine(lineNum) {
+  const tab = getActiveTab();
   const input = $('code-input');
-  const val = input.value;
-  const pos = input.selectionStart ?? 0;
-  const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
-  let lineEnd = val.indexOf('\n', pos);
-  if (lineEnd === -1) lineEnd = val.length;
-  const line = val.slice(lineStart, lineEnd);
-  const ext = (tab.ext || '').toLowerCase();
-  let updated = line;
-  const trimmed = line.trim();
-  if (ext === '.css') {
-    updated = (trimmed.startsWith('/*') && trimmed.endsWith('*/'))
-      ? line.replace(/\/\*\s?/, '').replace(/\s?\*\//, '')
-      : `/* ${line} */`;
-  } else if (ext === '.go' || ext === '.v' || ext === '.vsh' || ext === '.vv' || ext === '.js' || ext === '.mjs' || ext === '.cjs') {
-    updated = trimmed.startsWith('//') ? line.replace(/\/\/\s?/, '') : `// ${line}`;
-  } else if (ext === '.py' || ext === '.pyw' || ext === '.pl' || ext === '.pm' || ext === '.sh' || ext === '.bash') {
-    updated = trimmed.startsWith('#') ? line.replace(/#\s?/, '') : `# ${line}`;
-  } else if (ext === '.vba' || ext === '.bas' || ext === '.cls' || ext === '.frm' || ext === '.vbs') {
-    updated = trimmed.startsWith("'") ? line.replace(/'\s?/, '') : `' ${line}`;
-  } else if (ext === '.cmd' || ext === '.bat') {
-    updated = /^rem\b/i.test(trimmed) ? line.replace(/rem\s?/i, '') : `REM ${line}`;
-  } else {
-    updated = (trimmed.startsWith('<!--') && trimmed.endsWith('-->'))
-      ? line.replace(/<!--\s?/, '').replace(/\s?-->/, '')
-      : `<!-- ${line} -->`;
-  }
-  input.value = val.slice(0, lineStart) + updated + val.slice(lineEnd);
+  if (!tab || tab.isBinary || !input) return;
+  const lines = input.value.split('\n');
+  const target = Math.max(1, Math.min(lines.length, Number(lineNum) || 1));
+  let offset = 0;
+  for (let i = 0; i < target - 1; i++) offset += lines[i].length + 1;
   input.focus();
-  input.setSelectionRange(lineStart, lineStart + updated.length);
-  input.dispatchEvent(new Event('input'));
+  input.setSelectionRange(offset, offset);
+  const cs = getComputedStyle(input);
+  const lh = parseFloat(cs.lineHeight) || 21;
+  input.scrollTop = Math.max(0, (target - 5) * lh);
+  syncEditorScroll();
+  updateCursorPosition();
+}
+
+function toggleLineBookmark(explicitLine = 0) {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  const bms = getTabBookmarks(tab);
+  const ln = explicitLine > 0 ? explicitLine : (state.activeLine || 1);
+  if (bms.has(ln)) {
+    bms.delete(ln);
+    toast(`Removed bookmark on Ln ${ln}`);
+  } else {
+    bms.add(ln);
+    toast(`Bookmarked Ln ${ln} (F2 to cycle)`);
+  }
+  updateActiveLineAndGutter();
+}
+
+function jumpToBookmark(dir = 1) {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  const bms = [...getTabBookmarks(tab)].sort((a, b) => a - b);
+  if (!bms.length) {
+    toast('No bookmarks in this file (press Ctrl+F2 or click a line number)');
+    return;
+  }
+  const cur = state.activeLine || 1;
+  let target = bms[0];
+  if (dir > 0) {
+    target = bms.find((n) => n > cur) ?? bms[0];
+  } else {
+    target = [...bms].reverse().find((n) => n < cur) ?? bms[bms.length - 1];
+  }
+  jumpToEditorLine(target);
+}
+
+function clearFileBookmarks() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary) return;
+  getTabBookmarks(tab).clear();
+  updateActiveLineAndGutter();
+  toast('Cleared all bookmarks in active file');
 }
 
 // --- Editor Rendering & Sync ---
@@ -1141,31 +1400,34 @@ function renderActiveEditor(jumpLine = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'jukebox') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
     specialView.classList.remove('hidden');
     togglePreviewPane(false);
-    breadcrumb.textContent = tab.kind === 'epub-reader'
-      ? `EPUB Reader › ${tab.epubBook?.filePath || tab.name}`
-      : tab.kind === 'pdf-reader'
-        ? `PDF Reader › ${tab.pdfDoc?.filePath || tab.name}`
-        : tab.kind === 'font-preview'
-          ? `Font Previewer › ${tab.fontInfo?.filePath || tab.name}`
-          : tab.kind === 'font-studio'
-            ? 'Studio › Editor Font Studio (Monospace)'
-            : tab.kind === 'image-preview'
-              ? `Image Previewer › ${tab.imageInfo?.filePath || tab.name}`
-              : tab.kind === 'library'
-                ? `Studio › Library › ${tab.libState?.collection === 'pdf' ? 'PDF Collection' : 'EPUB Library'}`
-                : tab.kind === 'sqlite'
-                  ? `SQLite 3 Explorer (Read-Only) › ${tab.dbInfo?.filePath || tab.name}`
-                  : tab.kind === 'md-reader'
-                    ? `Markdown Reader (Sans-Serif) › ${tab.sourcePath || tab.name}`
-                    : tab.kind === 'css-ref'
-                      ? 'Studio › CSS Reference (W3C EPUB 3.3 & Mozilla MDN)'
-                      : 'Studio › Go RE2 Regex Lab & Reference';
+    const specialBC = {
+      'epub-reader': `EPUB Reader › ${tab.epubBook?.filePath || tab.name}`,
+      'pdf-reader': `PDF Reader › ${tab.pdfDoc?.filePath || tab.name}`,
+      'font-preview': `Font Previewer › ${tab.fontInfo?.filePath || tab.name}`,
+      'font-studio': 'Studio › Editor Font Studio (Monospace)',
+      'charmap': 'Studio › Unicode Character Map & HTML Entities',
+      'notes': 'Studio › Notes (OneNote-Style · SQLite)',
+      'image-preview': `Image Previewer › ${tab.imageInfo?.filePath || tab.name}`,
+      'library': `Studio › Library › ${tab.libState?.collection === 'pdf' ? 'PDF Collection' : 'EPUB Library'}`,
+      'sqlite': `SQLite 3 Explorer (Read-Only) › ${tab.dbInfo?.filePath || tab.name}`,
+      'md-reader': `Markdown Reader (Sans-Serif) › ${tab.sourcePath || tab.name}`,
+      'css-ref': 'Studio › CSS Reference (W3C EPUB 3.3 & Mozilla MDN)',
+      'regex-lab': 'Studio › Go RE2 Regex Lab & Reference',
+      'esperanto': 'Studio › Multi-Language Dictionaries & Esperanto 101',
+      'pdf-tools': 'Studio › Offline PDF Toolkit (Acrobat / iLovePDF Replacement)',
+      'scan-ocr': 'Studio › Scan & OCR (Acquire & Proof + Tesseract)',
+      'git': 'Studio › Git & GitHub Source Control',
+      'onix': 'Studio › ONIX for Books 3.0 Generator',
+      'business-crm': 'Studio › Business Management (1-Page Marketing, ITILv5, Cyber Essentials & ISO 9001)',
+      'jukebox': 'Studio › Jukebox (SomaFM · Spotify · ~/Music)',
+    };
+    breadcrumb.textContent = specialBC[tab.kind] || tab.name;
 
     const hooks = {
       toast,
@@ -1204,6 +1466,11 @@ function renderActiveEditor(jumpLine = 0) {
         renderTabs();
         return true;
       },
+      getLastXHTMLPath: () => {
+        const xt = state.openTabs.find((t) => (!t.kind || t.kind === 'file') && ['.xhtml', '.html', '.htm'].includes((t.ext || '').toLowerCase()));
+        return xt ? xt.path : '';
+      },
+      applyRegexToAllOpenTabs: (opts) => applyRegexToAllOpenTabs(opts),
       insertIntoLastCodeTab: (snippet) => {
         const ct = state.openTabs.find((t) => t.path === state.lastCodeTabPath && !t.isBinary && (!t.kind || t.kind === 'file'));
         if (!ct) return false;
@@ -1218,6 +1485,15 @@ function renderActiveEditor(jumpLine = 0) {
     else if (tab.kind === 'pdf-reader') renderPDFReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'font-preview') renderFontPreviewTab(specialView, tab, hooks);
     else if (tab.kind === 'font-studio') renderFontStudioTab(specialView, tab);
+    else if (tab.kind === 'charmap') renderCharMapTab(specialView, tab, hooks);
+    else if (tab.kind === 'notes') renderNotesTab(specialView, tab, hooks);
+    else if (tab.kind === 'esperanto') renderDictionariesTab(specialView, tab, hooks);
+    else if (tab.kind === 'pdf-tools') renderPDFToolkitTab(specialView, tab, hooks);
+    else if (tab.kind === 'scan-ocr') renderScanOCRTab(specialView, tab, hooks);
+    else if (tab.kind === 'git') renderGitTab(specialView, tab, hooks);
+    else if (tab.kind === 'onix') renderONIXTab(specialView, tab, hooks);
+    else if (tab.kind === 'business-crm') renderBusinessCRMTab(specialView, tab, hooks);
+    else if (tab.kind === 'jukebox') renderJukeboxTab(specialView, tab, hooks);
     else if (tab.kind === 'image-preview') renderImagePreviewTab(specialView, tab, hooks);
     else if (tab.kind === 'library') renderLibraryTab(specialView, tab, hooks);
     else if (tab.kind === 'sqlite') renderSQLiteViewerTab(specialView, tab, hooks);
@@ -1317,14 +1593,67 @@ function renderActiveEditor(jumpLine = 0) {
 
 function updateCodeHighlight(tab) {
   const hl = $('code-highlight');
-  const gutter = $('editor-gutter');
+  const gutterNums = $('gutter-nums');
   const content = tab.content;
-  hl.innerHTML = highlightCode(content, tab.ext) + '\n';
+  let rendered = highlightCode(content, tab.ext, state.cssSymbols);
+  if ((state.renderWhitespace && state.renderWhitespace !== 'off') || state.showIndentGuides) {
+    rendered = decorateWhitespaceHTML(rendered, state.renderWhitespace, state.indentSize, state.showIndentGuides);
+  }
+  hl.innerHTML = rendered + '\n';
   const lineCount = content.split('\n').length;
   let nums = '';
   for (let i = 1; i <= lineCount; i++) nums += i + '\n';
-  gutter.textContent = nums;
+  if (gutterNums) gutterNums.textContent = nums;
   syncEditorScroll();
+  updateActiveLineAndGutter();
+}
+
+function getEditorMetrics() {
+  const input = $('code-input');
+  if (!input) return { lineHeight: 21, padTop: 12 };
+  const cs = getComputedStyle(input);
+  const fs = parseFloat(cs.fontSize) || 13.5;
+  const rawLH = parseFloat(cs.lineHeight);
+  const lineHeight = Number.isFinite(rawLH) ? rawLH : fs * 1.55;
+  const padTop = parseFloat(cs.paddingTop) || 12;
+  return { lineHeight, padTop };
+}
+
+function updateActiveLineAndGutter() {
+  const input = $('code-input');
+  const activeBar = $('code-active-line');
+  const markers = $('gutter-markers');
+  const tab = getActiveTab();
+  if (!input || !tab || tab.isBinary) {
+    if (activeBar) activeBar.style.display = 'none';
+    if (markers) markers.innerHTML = '';
+    return;
+  }
+  const { lineHeight, padTop } = getEditorMetrics();
+  const topPx = padTop + (Math.max(1, state.activeLine) - 1) * lineHeight - input.scrollTop;
+
+  if (activeBar) {
+    if (state.wordWrap) {
+      activeBar.style.display = 'none';
+    } else {
+      activeBar.style.display = 'block';
+      activeBar.style.top = `${topPx}px`;
+      activeBar.style.height = `${lineHeight}px`;
+    }
+  }
+
+  if (markers) {
+    let html = '';
+    if (!state.wordWrap) {
+      html += `<div class="gutter-active-bar" style="top:${topPx}px;height:${lineHeight}px"></div>`;
+    }
+    const bms = getTabBookmarks(tab);
+    for (const ln of bms) {
+      const bmTop = padTop + (ln - 1) * lineHeight - input.scrollTop + Math.max(2, (lineHeight - 8) / 2);
+      html += `<div class="gutter-bm-dot" style="top:${bmTop}px"></div>`;
+    }
+    markers.innerHTML = html;
+  }
 }
 
 function syncEditorScroll() {
@@ -1332,6 +1661,7 @@ function syncEditorScroll() {
   $('code-highlight').scrollTop = input.scrollTop;
   $('code-highlight').scrollLeft = input.scrollLeft;
   $('editor-gutter').scrollTop = input.scrollTop;
+  updateActiveLineAndGutter();
 }
 
 function bindEditorEvents() {
@@ -1345,6 +1675,7 @@ function bindEditorEvents() {
     updateCodeHighlight(tab);
     renderTabs();
     updateStatusBar();
+    updateCursorPosition();
     if (state.previewVisible && isPreviewableTab(tab)) {
       schedulePreview();
     }
@@ -1354,17 +1685,27 @@ function bindEditorEvents() {
   input.addEventListener('keyup', updateCursorPosition);
   input.addEventListener('click', updateCursorPosition);
 
+  // Click on gutter line number toggles bookmark (Notepad++ / UltraEdit style)
+  $('editor-gutter')?.addEventListener('click', (e) => {
+    const tab = getActiveTab();
+    if (!tab || tab.isBinary) return;
+    const rect = $('editor-gutter').getBoundingClientRect();
+    const { lineHeight, padTop } = getEditorMetrics();
+    const y = e.clientY - rect.top + input.scrollTop - padTop;
+    const lineCount = tab.content.split('\n').length;
+    const clickedLine = Math.max(1, Math.min(lineCount, Math.floor(y / lineHeight) + 1));
+    toggleLineBookmark(clickedLine);
+  });
+
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const tab = getActiveTab();
-      const useRealTab = !tab || ['.xhtml', '.html', '.htm', '.css', '.go', '.v', '.vsh', '.vv', '.vba', '.bas', '.pl', '.cmd', '.bat'].includes((tab.ext || '').toLowerCase());
-      const indent = useRealTab ? '\t' : '  ';
-      const s = input.selectionStart;
-      const end = input.selectionEnd;
-      input.value = input.value.substring(0, s) + indent + input.value.substring(end);
-      input.selectionStart = input.selectionEnd = s + indent.length;
-      input.dispatchEvent(new Event('input'));
+    const tab = getActiveTab();
+    const handled = handleEditorKeydown(e, input, {
+      ext: tab ? tab.ext : '',
+      indentStyle: state.indentStyle,
+      indentSize: state.indentSize,
+    });
+    if (handled) {
+      updateCursorPosition();
     }
   });
 }
@@ -1376,34 +1717,96 @@ function updateCursorPosition() {
   const lines = before.split('\n');
   const ln = lines.length;
   const col = lines[lines.length - 1].length + 1;
-  $('status-cursor').textContent = `Ln ${ln}, Col ${col}`;
+  state.activeLine = ln;
+  const selLen = Math.abs((input.selectionEnd || pos) - pos);
+  $('status-cursor').textContent = selLen > 0 ? `Ln ${ln}, Col ${col} (${selLen} sel)` : `Ln ${ln}, Col ${col}`;
+  updateActiveLineAndGutter();
 
-  // VS Code-style live CSS reference hint in breadcrumb bar when cursor is on a CSS property
+  // VS Code-style live CSS Class/ID, property reference, and matching tag/bracket pair hint in breadcrumb bar
   const tab = getActiveTab();
-  if (tab && (tab.ext === '.css' || tab.ext === '.xhtml' || tab.ext === '.html')) {
-    const word = extractCSSWordAtCursor(input.value, pos);
-    const entry = lookupCSSProperty(word);
+  if (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
     const bc = $('breadcrumb-bar');
     if (bc) {
       const baseText = tab.path.split('/').join(' › ');
-      if (entry) {
+      if (tab.ext === '.css' || tab.ext === '.xhtml' || tab.ext === '.html' || tab.ext === '.htm') {
+        if (tab.ext !== '.css') {
+          const symCtx = detectHTMLClassOrIDContext(input.value, pos);
+          if (symCtx) {
+            const fullToken = input.value.slice(symCtx.start, symCtx.end).trim();
+            const map = symCtx.attr === 'id' ? (state.cssSymbols?.ids || {}) : (state.cssSymbols?.classes || {});
+            const defs = fullToken ? map[fullToken] : null;
+            if (defs && defs.length) {
+              const d0 = defs[0];
+              bc.innerHTML = `
+                <span>${escapeHTML(baseText)}</span>
+                <span class="bc-css-hint" style="color:var(--success)">
+                  <code>${symCtx.attr === 'id' ? '#' : '.'}${escapeHTML(fullToken)}</code>
+                  <span>{ ${escapeHTML(d0.rules.slice(0, 72))}${d0.rules.length > 72 ? '…' : ''} }</span>
+                  <button type="button" class="bc-link" id="bc-css-goto">${escapeHTML(d0.file)}:${d0.line}</button>
+                </span>
+              `;
+              bc.querySelector('#bc-css-goto')?.addEventListener('click', () => openFile(d0.file, d0.line));
+              return;
+            }
+            if (fullToken && state.cssSymbols?.files?.length) {
+              bc.innerHTML = `
+                <span>${escapeHTML(baseText)}</span>
+                <span class="bc-css-hint" style="color:var(--error)">
+                  ⚠ Undefined CSS ${symCtx.attr}: <code>${symCtx.attr === 'id' ? '#' : '.'}${escapeHTML(fullToken)}</code> (press Ctrl+Space for defined ${symCtx.attr}s)
+                </span>
+              `;
+              return;
+            }
+          }
+        }
+        const word = extractCSSWordAtCursor(input.value, pos);
+        const entry = lookupCSSProperty(word);
+        if (entry) {
+          bc.innerHTML = `
+            <span>${escapeHTML(baseText)}</span>
+            <span class="bc-css-hint">
+              <button type="button" class="bc-link" id="bc-css-doc" title="Show CSS Doc Card">${escapeHTML(entry.prop)} (${escapeHTML(entry.epubStatus)})</button>
+              <button type="button" class="bc-link" id="bc-css-mdn">MDN ↗</button>
+              <button type="button" class="bc-link" id="bc-css-epub">EPUB 3.3 ↗</button>
+            </span>
+          `;
+          bc.querySelector('#bc-css-doc')?.addEventListener('click', (e) => {
+            const r = e.target.getBoundingClientRect();
+            showCSSDocCard(entry, { left: r.left, top: r.bottom + 6 });
+          });
+          bc.querySelector('#bc-css-mdn')?.addEventListener('click', () => api.openExternalURL(entry.mdn).catch(() => {}));
+          bc.querySelector('#bc-css-epub')?.addEventListener('click', () => api.openExternalURL(entry.epubUrl).catch(() => {}));
+          return;
+        }
+      }
+
+      // Matching HTML tag or bracket partner hint with one-click jump
+      const pair = findMatchingPair(input.value, pos, tab.ext);
+      if (pair) {
+        const atOpen = pos >= pair.openStart && pos <= pair.openEnd;
+        const targetOffset = atOpen ? pair.closeStart : pair.openStart;
+        const targetLine = atOpen ? pair.closeLine : pair.openLine;
+        const label = pair.kind === 'tag'
+          ? (atOpen ? `&lt;${escapeHTML(pair.name)}&gt; ↔ &lt;/${escapeHTML(pair.name)}&gt; (Ln ${targetLine})` : `&lt;/${escapeHTML(pair.name)}&gt; ↔ &lt;${escapeHTML(pair.name)}&gt; (Ln ${targetLine})`)
+          : `Pair ${escapeHTML(pair.name)} (Ln ${targetLine})`;
         bc.innerHTML = `
           <span>${escapeHTML(baseText)}</span>
           <span class="bc-css-hint">
-            <button type="button" class="bc-link" id="bc-css-doc" title="Show CSS Doc Card">${escapeHTML(entry.prop)} (${escapeHTML(entry.epubStatus)})</button>
-            <button type="button" class="bc-link" id="bc-css-mdn">MDN ↗</button>
-            <button type="button" class="bc-link" id="bc-css-epub">EPUB 3.3 ↗</button>
+            <button type="button" class="bc-link" id="bc-pair-jump" title="Jump to matching partner">${label}</button>
           </span>
         `;
-        bc.querySelector('#bc-css-doc')?.addEventListener('click', (e) => {
-          const r = e.target.getBoundingClientRect();
-          showCSSDocCard(entry, { left: r.left, top: r.bottom + 6 });
+        bc.querySelector('#bc-pair-jump')?.addEventListener('click', () => {
+          input.focus();
+          input.setSelectionRange(targetOffset, targetOffset);
+          const { lineHeight } = getEditorMetrics();
+          input.scrollTop = Math.max(0, (targetLine - 5) * lineHeight);
+          syncEditorScroll();
+          updateCursorPosition();
         });
-        bc.querySelector('#bc-css-mdn')?.addEventListener('click', () => api.openExternalURL(entry.mdn).catch(() => {}));
-        bc.querySelector('#bc-css-epub')?.addEventListener('click', () => api.openExternalURL(entry.epubUrl).catch(() => {}));
-      } else {
-        bc.textContent = baseText;
+        return;
       }
+
+      bc.textContent = baseText;
     }
   }
 }
@@ -1494,46 +1897,79 @@ async function renderLivePreview() {
       frame.srcdoc = renderSVGToHTML(tab.content);
       return;
     }
-
-    let html = await api.renderPreview(tab.path, tab.content);
-    if (titleEl) titleEl.textContent = 'XHTML Preview';
-    const fontChoice = $('preview-font').value;
-    const paper = $('preview-paper').value;
-
-    const paperMap = {
-      light: 'background: #FFFFFF !important; color: #1A1A1A !important;',
-      sepia: 'background: #F6EFE2 !important; color: #362B1D !important;',
-      dark: 'background: #1B1C1E !important; color: #DCDCDC !important;',
-    };
-
-    // In "Book CSS + Literata Serif" mode, keep all embedded @font-face fonts (like YoungSerif-Bold,
-    // LeagueGothic-Regular, LatinModernMono-Regular) intact, and map generic `serif` fallbacks
-    // (including `"CustomFont", serif` and bare `serif`) to bundled Literata instead of Times New Roman!
-    let fontOverrideRule = '';
-    if (fontChoice === 'book-literata') {
-      html = html.replace(/font-family\s*:\s*([^;}{]+?)(\s*!important)?\s*;/gi, (m, val, imp) => {
-        const updated = rewriteSerifFallback(val);
-        return updated !== val ? `font-family: ${updated}${imp || ''};` : m;
-      });
-      fontOverrideRule = 'html, body { font-family: "Literata", Georgia, serif; }';
-    } else if (READER_FONT_STACKS[fontChoice]) {
-      const chosenFont = READER_FONT_STACKS[fontChoice];
-      fontOverrideRule = `body, h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, table, th, td, caption, div, span { font-family: ${chosenFont} !important; }`;
+    if (isNFOTab(tab)) {
+      if (titleEl) titleEl.textContent = 'NFO ASCII Preview';
+      frame.onload = null;
+      frame.srcdoc = renderNFOToHTML(tab.content);
+      return;
     }
 
-    const origin = window.location.origin || '';
-    const overrideCSS = `<style data-studio-preview>
-      ${bundledFontFaceCSS(origin)}
-      html, body { ${paperMap[paper]} padding: 14px 20px; }
-      ${fontOverrideRule}
-      img { max-width: 100%; height: auto; }
-      a { cursor: pointer; }
-    </style>`;
+    const fontChoice = $('preview-font').value;
+    const paper = $('preview-paper').value;
+    const isMD = isMarkdownTab(tab);
+    let html = '';
 
-    if (html.includes('</head>')) {
-      html = html.replace('</head>', overrideCSS + '</head>');
+    if (isMD) {
+      if (titleEl) titleEl.textContent = 'Markdown Preview';
+      const customStack = (fontChoice !== 'book-literata' && fontChoice !== 'book-default' && READER_FONT_STACKS[fontChoice])
+        ? READER_FONT_STACKS[fontChoice]
+        : '';
+      const modeWidth = $('preview-width')?.value || '5x8';
+      html = renderMarkdownToHTML(tab.content, {
+        font: 'sans',
+        fontStack: customStack,
+        paper,
+        fontSize: 15,
+        compact: modeWidth !== 'fluid',
+      });
+      // Resolve local relative images (e.g. ![cover](images/cover.png)) through Go preview asset inliner
+      if (state.project) {
+        try {
+          html = await api.renderPreview(tab.path, html);
+        } catch (_) {}
+      }
+      const origin = window.location.origin || '';
+      const fontCSS = `<style data-studio-preview>${bundledFontFaceCSS(origin)}</style>`;
+      if (html.includes('</head>')) html = html.replace('</head>', fontCSS + '</head>');
     } else {
-      html = overrideCSS + html;
+      html = await api.renderPreview(tab.path, tab.content);
+      if (titleEl) titleEl.textContent = 'XHTML Preview';
+
+      const paperMap = {
+        light: 'background: #FFFFFF !important; color: #1A1A1A !important;',
+        sepia: 'background: #F6EFE2 !important; color: #362B1D !important;',
+        dark: 'background: #1B1C1E !important; color: #DCDCDC !important;',
+      };
+
+      // In "Book CSS + Literata Serif" mode, keep all embedded @font-face fonts (like YoungSerif-Bold,
+      // LeagueGothic-Regular, LatinModernMono-Regular) intact, and map generic `serif` fallbacks
+      // (including `"CustomFont", serif` and bare `serif`) to bundled Literata instead of Times New Roman!
+      let fontOverrideRule = '';
+      if (fontChoice === 'book-literata') {
+        html = html.replace(/font-family\s*:\s*([^;}{]+?)(\s*!important)?\s*;/gi, (m, val, imp) => {
+          const updated = rewriteSerifFallback(val);
+          return updated !== val ? `font-family: ${updated}${imp || ''};` : m;
+        });
+        fontOverrideRule = 'html, body { font-family: "Literata", Georgia, serif; }';
+      } else if (READER_FONT_STACKS[fontChoice]) {
+        const chosenFont = READER_FONT_STACKS[fontChoice];
+        fontOverrideRule = `body, h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, table, th, td, caption, div, span { font-family: ${chosenFont} !important; }`;
+      }
+
+      const origin = window.location.origin || '';
+      const overrideCSS = `<style data-studio-preview>
+        ${bundledFontFaceCSS(origin)}
+        html, body { ${paperMap[paper]} padding: 14px 20px; }
+        ${fontOverrideRule}
+        img { max-width: 100%; height: auto; }
+        a { cursor: pointer; }
+      </style>`;
+
+      if (html.includes('</head>')) {
+        html = html.replace('</head>', overrideCSS + '</head>');
+      } else {
+        html = overrideCSS + html;
+      }
     }
 
     const projectPath = state.project?.path || '';
@@ -1640,8 +2076,11 @@ function projectSortOptionsHTML() {
 function renderWelcome() {
   const recentHTML = state.recentProjects.length
     ? state.recentProjects.map((p) => `
-      <div class="recent-item" data-open-path="${escapeHTML(p.path)}">
-        <span class="recent-item-title">${escapeHTML(p.title || p.name)}</span>
+      <div class="recent-item" data-open-path="${escapeHTML(p.path)}" data-proj-id="${p.id}" data-exists="${p.existsOnDisk !== false ? '1' : '0'}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <span class="recent-item-title">${escapeHTML(p.title || p.name)}</span>
+          ${p.existsOnDisk === false ? '<span class="lib-val-pill err">⚠ Folder Missing</span>' : '<span class="lib-val-pill clean">Ready</span>'}
+        </div>
         <span class="recent-item-meta">${escapeHTML(p.author || 'Unknown Author')} · EPUB ${escapeHTML(p.epubVersion)} · ${(p.wordCount || 0).toLocaleString()} words (~${p.estimatedPages || 0} pp @ ${p.trimWidthIn || 5}×${p.trimHeightIn || 8}")</span>
         <span class="recent-item-meta">${escapeHTML(p.path)}</span>
       </div>
@@ -1707,12 +2146,15 @@ function renderWelcome() {
 
   $('welcome-view').querySelectorAll('[data-open-path]').forEach((el) => {
     el.addEventListener('click', async () => {
-      try {
-        const ps = await api.openProject(el.dataset.openPath);
-        await applyProjectState(ps);
-      } catch (err) {
-        toast(`Could not open project: ${err}`);
+      if (el.dataset.exists === '0') {
+        const relink = window.confirm('This saved project folder no longer exists at that path. Locate its new folder now?');
+        if (relink) {
+          const ps = await api.relinkProjectDialog(Number(el.dataset.projId)).catch((err) => { toast(String(err)); return null; });
+          if (ps) await applyProjectState(ps);
+        }
+        return;
       }
+      await switchToProjectPath(el.dataset.openPath);
     });
   });
 }
@@ -1726,7 +2168,11 @@ function renderSidebar() {
     metadata: 'METADATA & PRINT',
     build: 'BUILD & VALIDATE',
     library: 'LIBRARY',
+    notes: 'STUDIO NOTES',
+    git: 'GIT & GITHUB SCM',
+    scan: 'SCAN & OCR',
     crm: 'MICROPUBLISHER CRM',
+    jukebox: 'STUDIO JUKEBOX',
     settings: 'STUDIO SETTINGS',
   };
   $('sidebar-title').textContent = titleMap[state.activeView] || 'STUDIO';
@@ -1754,6 +2200,39 @@ function renderSidebar() {
     case 'library':
       renderLibrarySidebarView(body);
       break;
+    case 'notes':
+      renderNotesSidebarView(body);
+      break;
+    case 'git':
+      body.innerHTML = `
+        <div class="side-section">
+          <h4>Git &amp; GitHub Source Control</h4>
+          <p class="mini-card-sub">Stage, diff, commit, switch branches, and push/pull right inside Ebookbuild Studio.</p>
+          <button class="btn btn-primary btn-block" id="sb-open-git">Open Git &amp; Diff Tab</button>
+        </div>`;
+      $('sb-open-git')?.addEventListener('click', openGitTab);
+      break;
+    case 'scan':
+      body.innerHTML = `
+        <div class="side-section">
+          <h4>Scan &amp; OCR (Acquire &amp; Proof)</h4>
+          <p class="mini-card-sub">ABBYY FineReader / NAPS2-style book scanning (300 DPI JPG/TIFF) + Tesseract OCR straight to EPUB 3 XHTML.</p>
+          <button class="btn btn-primary btn-block" id="sb-open-scan">Open Scan &amp; OCR Tab</button>
+          <div style="height:6px"></div>
+          <button class="btn btn-block" id="sb-open-pdftools">Open PDF Toolkit Tab</button>
+        </div>`;
+      $('sb-open-scan')?.addEventListener('click', openScanOCRTab);
+      $('sb-open-pdftools')?.addEventListener('click', openPDFToolkitTab);
+      break;
+    case 'jukebox':
+      body.innerHTML = `
+        <div class="side-section">
+          <h4>Studio Jukebox</h4>
+          <p class="mini-card-sub">Listen to ad-free SomaFM ambient radio, launch Spotify, or stream tracks from <code>~/Music</code> while writing &amp; proofing.</p>
+          <button class="btn btn-primary btn-block" id="sb-open-jukebox">Open Studio Jukebox Tab</button>
+        </div>`;
+      $('sb-open-jukebox')?.addEventListener('click', openJukeboxTab);
+      break;
     case 'crm':
       renderCRMView(body);
       break;
@@ -1766,75 +2245,131 @@ function renderSidebar() {
 function renderProjectSwitcherBox(parent) {
   const box = document.createElement('div');
   box.className = 'proj-switcher-box';
-  const listHTML = state.recentProjects.length
-    ? state.recentProjects.map((p) => {
-        const isCurrent = state.project && state.project.path === p.path;
-        return `
-          <div class="proj-switch-item ${isCurrent ? 'active' : ''}" data-switch-path="${escapeHTML(p.path)}" title="${escapeHTML(p.path)}">
-            <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(p.title || p.name)}</span>
-            <button type="button" class="icon-mini" data-forget-proj="${p.id}" title="Remove from saved list (keeps files on disk)">×</button>
-          </div>
-        `;
-      }).join('')
-    : '<div class="mini-card-sub">No saved projects match.</div>';
+  const validProjects = state.recentProjects.filter((p) => p.existsOnDisk !== false);
+  const missingCount = state.recentProjects.length - validProjects.length;
+  const curPath = state.project ? state.project.path : '';
 
   box.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;cursor:pointer" id="exp-proj-toggle">
-      <span class="sidebar-title">${state.projectsExpanded ? '▾' : '▸'} SAVED PROJECTS (${state.recentProjects.length})</span>
-      <button type="button" class="icon-mini" id="exp-add-folder" title="Open &amp; Remember Folder">+Folder</button>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:5px">
+      <span class="sidebar-title">PROJECT WORKSPACE</span>
+      <span style="display:inline-flex;gap:3px">
+        <button type="button" class="icon-mini" id="exp-add-folder" title="Open Project Folder…">Open…</button>
+        <button type="button" class="icon-mini" id="exp-manage-proj" title="Manage, Search, Relink &amp; Prune Saved Projects">Manage${missingCount ? ` (${missingCount}!)` : ''}</button>
+      </span>
     </div>
-    <div id="exp-proj-body" class="${state.projectsExpanded ? '' : 'hidden'}">
-      <div class="proj-switcher-controls">
-        <input type="text" id="exp-proj-search" value="${escapeHTML(state.projectQuery)}" placeholder="Search projects…" />
-        <select id="exp-proj-sort" title="Sort Saved Projects">${projectSortOptionsHTML()}</select>
-      </div>
-      <div class="proj-switcher-list">${listHTML}</div>
-    </div>
+    <select id="exp-proj-select" style="width:100%;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 6px;font-size:12px" title="Switch Active Book Project">
+      <option value="">${state.project ? '— Switch Project —' : '— Select a Saved Project —'}</option>
+      ${validProjects.map((p) => `<option value="${escapeHTML(p.path)}" ${p.path === curPath ? 'selected' : ''}>${escapeHTML(p.title || p.name)}</option>`).join('')}
+    </select>
   `;
 
-  box.querySelector('#exp-proj-toggle').addEventListener('click', (e) => {
-    if (e.target.id === 'exp-add-folder') return;
-    state.projectsExpanded = !state.projectsExpanded;
-    renderSidebar();
-  });
-  box.querySelector('#exp-add-folder').addEventListener('click', (e) => {
-    e.stopPropagation();
-    handleOpenProjectDialog();
-  });
-  box.querySelector('#exp-proj-search').addEventListener('input', async (e) => {
-    state.projectQuery = e.target.value;
-    await reloadProjectList();
-    renderSidebar();
-    const inp = $('exp-proj-search');
-    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-  });
-  box.querySelector('#exp-proj-sort').addEventListener('change', async (e) => {
-    state.projectSort = e.target.value;
-    await api.setSetting('projectSort', state.projectSort).catch(() => {});
-    await reloadProjectList();
-    renderSidebar();
-  });
-  box.querySelectorAll('[data-switch-path]').forEach((el) => {
-    el.addEventListener('click', async (e) => {
-      if (e.target.dataset.forgetProj) return;
-      try {
-        const ps = await api.openProject(el.dataset.switchPath);
-        await applyProjectState(ps);
-      } catch (err) {
-        toast(`Could not open project: ${err}`);
-      }
-    });
-  });
-  box.querySelectorAll('[data-forget-proj]').forEach((b) => {
-    b.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await api.deleteProjectRecord(Number(b.dataset.forgetProj));
-      await reloadProjectList();
-      renderSidebar();
-      toast('Removed folder from saved project list');
-    });
+  box.querySelector('#exp-add-folder').addEventListener('click', handleOpenProjectDialog);
+  box.querySelector('#exp-manage-proj').addEventListener('click', showProjectManagerModal);
+  box.querySelector('#exp-proj-select').addEventListener('change', async (e) => {
+    const target = e.target.value;
+    if (!target) return;
+    await switchToProjectPath(target);
   });
   parent.appendChild(box);
+}
+
+async function showProjectManagerModal() {
+  await reloadProjectList();
+  const renderBody = () => {
+    const missing = state.recentProjects.filter((p) => p.existsOnDisk === false).length;
+    openModal(`
+      <h2>Project Folder Manager</h2>
+      <p>Switch cleanly between book project folders, relink moved folders, or prune missing entries without cluttering the Explorer.</p>
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+        <input type="text" id="pm-search" value="${escapeHTML(state.projectQuery)}" placeholder="Filter saved projects…" style="flex:1;min-width:160px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:5px 8px;font-size:12px"/>
+        <select id="pm-sort" class="reader-select">${projectSortOptionsHTML()}</select>
+        <button type="button" class="btn btn-primary" id="pm-open-new">+ Open Folder…</button>
+        ${missing > 0 ? `<button type="button" class="btn" id="pm-prune" style="color:var(--warning)">Prune ${missing} Missing</button>` : ''}
+      </div>
+      <div style="max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:6px">
+        ${state.recentProjects.map((p) => {
+          const isCurrent = state.project && state.project.path === p.path;
+          const ok = p.existsOnDisk !== false;
+          return `
+            <div class="mini-card" style="margin:0;${isCurrent ? 'border-color:var(--accent);background:var(--accent-soft)' : ''}">
+              <div class="mini-card-head">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><strong>${escapeHTML(p.title || p.name)}</strong> ${isCurrent ? '<span class="lib-val-pill clean">Active</span>' : ''}</span>
+                <span style="display:inline-flex;gap:4px;flex-shrink:0">
+                  <span class="lib-val-pill ${ok ? 'clean' : 'err'}">${ok ? '✓ On Disk' : '⚠ Missing'}</span>
+                  ${ok ? `<button type="button" class="small-btn" data-pm-open="${escapeHTML(p.path)}">Open</button>` : `<button type="button" class="small-btn" data-pm-relink="${p.id}">Relink…</button>`}
+                  <button type="button" class="icon-mini" data-pm-forget="${p.id}" title="Remove from catalog (keeps files on disk)">×</button>
+                </span>
+              </div>
+              <div class="mini-card-sub" style="word-break:break-all;margin-top:3px">${escapeHTML(p.path)}</div>
+            </div>
+          `;
+        }).join('') || '<div class="mini-card-sub">No saved project folders yet.</div>'}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="pm-create">New Book Project…</button>
+        <button type="button" class="btn btn-primary" id="modal-cancel">Done</button>
+      </div>
+    `);
+    $('modal-card').classList.add('modal-card-wide');
+    $('modal-cancel').addEventListener('click', () => { $('modal-card').classList.remove('modal-card-wide'); closeModal(); });
+    $('pm-create').addEventListener('click', () => { $('modal-card').classList.remove('modal-card-wide'); showNewProjectModal(); });
+    $('pm-open-new').addEventListener('click', async () => {
+      $('modal-card').classList.remove('modal-card-wide');
+      closeModal();
+      await handleOpenProjectDialog();
+    });
+    $('pm-prune')?.addEventListener('click', async () => {
+      const removed = await api.pruneMissingProjects().catch(() => 0);
+      await reloadProjectList();
+      toast(`Pruned ${removed} missing project entry(s)`);
+      renderSidebar();
+      renderBody();
+    });
+    let pmTimer = null;
+    $('pm-search').addEventListener('input', (e) => {
+      state.projectQuery = e.target.value;
+      clearTimeout(pmTimer);
+      pmTimer = setTimeout(async () => {
+        await reloadProjectList();
+        renderBody();
+        const inp = $('pm-search');
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      }, 160);
+    });
+    $('pm-sort').addEventListener('change', async (e) => {
+      state.projectSort = e.target.value;
+      await api.setSetting('projectSort', state.projectSort).catch(() => {});
+      await reloadProjectList();
+      renderBody();
+    });
+    $('modal-card').querySelectorAll('[data-pm-open]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        $('modal-card').classList.remove('modal-card-wide');
+        closeModal();
+        await switchToProjectPath(b.dataset.pmOpen);
+      });
+    });
+    $('modal-card').querySelectorAll('[data-pm-relink]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const ps = await api.relinkProjectDialog(Number(b.dataset.pmRelink)).catch((err) => { toast(String(err)); return null; });
+        if (ps) {
+          $('modal-card').classList.remove('modal-card-wide');
+          closeModal();
+          await applyProjectState(ps);
+          toast('Relinked & opened moved project folder');
+        }
+      });
+    });
+    $('modal-card').querySelectorAll('[data-pm-forget]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        await api.deleteProjectRecord(Number(b.dataset.pmForget));
+        await reloadProjectList();
+        renderSidebar();
+        renderBody();
+      });
+    });
+  };
+  renderBody();
 }
 
 function renderExplorerView(actions, body) {
@@ -2023,6 +2558,8 @@ function renderSearchView(body) {
         <button class="btn" id="btn-run-replace">Replace All</button>
       </div>
       <div style="height:6px"></div>
+      <button class="btn btn-block" id="btn-replace-open-tabs">Replace Across Open Tabs…</button>
+      <div style="height:6px"></div>
       <button class="btn btn-block" id="btn-open-regex-lab">Open Go RE2 Regex Lab &amp; Reference Tab</button>
     </div>
     <div class="side-section" id="search-results"></div>
@@ -2052,6 +2589,21 @@ function renderSearchView(body) {
 
   $('btn-run-search').addEventListener('click', runSearch);
   $('btn-open-regex-lab').addEventListener('click', openRegexLabTab);
+  $('btn-replace-open-tabs')?.addEventListener('click', async () => {
+    syncOpts();
+    if (!state.searchQuery) { toast('Enter a search pattern first'); return; }
+    const ok = window.confirm(`WARNING: Replace all matches of "${state.searchQuery}" with "${state.searchReplace}" across ALL open text tabs?`);
+    if (!ok) return;
+    await applyRegexToAllOpenTabs({
+      pattern: state.searchQuery,
+      replacement: state.searchReplace,
+      caseSensitive: state.searchCase,
+      multiline: true,
+      dotAll: false,
+      wholeWord: state.searchWord,
+      literal: !state.searchRegex,
+    });
+  });
   $('btn-run-replace').addEventListener('click', async () => {
     syncOpts();
     if (!state.project || !state.searchQuery) {
@@ -2322,6 +2874,28 @@ function renderLibrarySidebarView(body) {
   });
 }
 
+function renderNotesSidebarView(body) {
+  body.innerHTML = `
+    <div class="side-section">
+      <h4>Universal Notes (OneNote-Style)</h4>
+      <p class="mini-card-sub">Keep research, house-style notes, plot outlines, and publishing checklists in SQLite across all projects.</p>
+      <button class="btn btn-primary btn-block" id="sb-open-notes">Open Studio Notes Tab</button>
+    </div>
+    <div class="side-section">
+      <h4>Authoring Tools</h4>
+      <button class="btn btn-block" id="sb-open-charmap">Ω Unicode Character Map</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="sb-lint-typo">Lint Smart Quotes &amp; Ellipses</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="sb-fix-typo">Auto-Fix Smart Quotes &amp; Ellipses</button>
+    </div>
+  `;
+  $('sb-open-notes')?.addEventListener('click', openNotesTab);
+  $('sb-open-charmap')?.addEventListener('click', openCharMapTab);
+  $('sb-lint-typo')?.addEventListener('click', runTypographyLint);
+  $('sb-fix-typo')?.addEventListener('click', runTypographyFix);
+}
+
 function renderCRMView(body) {
   body.innerHTML = `
     <div class="pill-tabs">
@@ -2330,8 +2904,16 @@ function renderCRMView(body) {
       <button class="pill-tab ${state.crmSubtab === 'rights' ? 'active' : ''}" data-crm="rights">Copyright</button>
       <button class="pill-tab ${state.crmSubtab === 'tasks' ? 'active' : ''}" data-crm="tasks">Tasks</button>
     </div>
+    <div style="padding:4px 10px 6px;display:flex;gap:5px;flex-wrap:wrap">
+      <button type="button" class="small-btn" id="crm-open-biz">Business / ITILv5</button>
+      <button type="button" class="small-btn" id="crm-open-onix">ONIX 3.0</button>
+      <button type="button" class="small-btn" id="crm-open-dict">Dictionaries</button>
+    </div>
     <div id="crm-content"></div>
   `;
+  $('crm-open-biz')?.addEventListener('click', openBusinessCRMTab);
+  $('crm-open-onix')?.addEventListener('click', openONIXTab);
+  $('crm-open-dict')?.addEventListener('click', openDictionariesTab);
   body.querySelectorAll('[data-crm]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.crmSubtab = btn.dataset.crm;
@@ -2531,12 +3113,53 @@ function renderSettingsView(body) {
       </div>
     </div>
     <div class="side-section">
-      <h4>Editor Font &amp; Typography</h4>
+      <h4>Editor Font, Indentation &amp; Whitespace</h4>
       <div class="mini-card">
         <div class="mini-card-head"><span>${escapeHTML(state.settings.editorFontFamily || 'Cascadia Mono')}</span></div>
         <div class="mini-card-sub">Size: ${escapeHTML(state.settings.editorFontSize || '13.5')}px · Weight: ${escapeHTML(state.settings.editorFontWeight || '400')} · Line Height: ${escapeHTML(state.settings.editorLineHeight || '1.55')} · Wrap: ${state.wordWrap ? 'On' : 'Off'}</div>
       </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Indentation Style</label>
+          <select id="set-indent-style">
+            <option value="tabs" ${state.indentStyle === 'tabs' ? 'selected' : ''}>Tabs (→)</option>
+            <option value="spaces" ${state.indentStyle === 'spaces' ? 'selected' : ''}>Spaces (·)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Indent Size</label>
+          <select id="set-indent-size">
+            <option value="4" ${state.indentSize === 4 ? 'selected' : ''}>4 columns</option>
+            <option value="2" ${state.indentSize === 2 ? 'selected' : ''}>2 columns</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Render Whitespace</label>
+        <select id="set-render-ws">
+          <option value="all" ${state.renderWhitespace === 'all' ? 'selected' : ''}>All (grey arrows → &amp; dots ·)</option>
+          <option value="boundary" ${state.renderWhitespace === 'boundary' ? 'selected' : ''}>Indentation &amp; Trailing (→ &amp; ·)</option>
+          <option value="off" ${state.renderWhitespace === 'off' ? 'selected' : ''}>Off</option>
+        </select>
+      </div>
+      <label class="check-row"><input type="checkbox" id="set-indent-guides" ${state.showIndentGuides ? 'checked' : ''}/> Show Vertical Indent Guides</label>
+      <div style="height:6px"></div>
       <button class="btn btn-primary btn-block" id="btn-open-font-studio">Open Editor Font Studio Tab…</button>
+    </div>
+    <div class="side-section">
+      <h4>Style Guide Typography Rules</h4>
+      <div class="field">
+        <label>Quotation Mark Enforcement</label>
+        <select id="set-quote-mode">
+          <option value="curly" ${(state.settings.styleQuoteMode || 'curly') === 'curly' ? 'selected' : ''}>Curly Typographic (“ ” ‘ ’ ′ ″)</option>
+          <option value="straight" ${state.settings.styleQuoteMode === 'straight' ? 'selected' : ''}>Straight ASCII (" ')</option>
+        </select>
+      </div>
+      <label class="check-row"><input type="checkbox" id="set-ellipsis-space" ${state.settings.styleSpaceBeforeEllipsis === 'on' ? 'checked' : ''}/> Require space before ellipsis ( …)</label>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <button class="btn" style="flex:1" id="set-run-lint">Lint Active</button>
+        <button class="btn btn-primary" style="flex:1" id="set-run-fix">Auto-Fix</button>
+      </div>
     </div>
     <div class="side-section">
       <h4>Workflow Mode</h4>
@@ -2561,6 +3184,20 @@ function renderSettingsView(body) {
     await setToolbarMode(e.target.value);
   });
   $('btn-open-font-studio')?.addEventListener('click', openFontStudioTab);
+  $('set-indent-style')?.addEventListener('change', (e) => applyIndentSettings(e.target.value, state.indentSize, state.renderWhitespace, true));
+  $('set-indent-size')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, Number(e.target.value), state.renderWhitespace, true));
+  $('set-render-ws')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, e.target.value, true));
+  $('set-indent-guides')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, e.target.checked));
+  $('set-quote-mode')?.addEventListener('change', async (e) => {
+    state.settings.styleQuoteMode = e.target.value;
+    await api.setSetting('styleQuoteMode', e.target.value).catch(() => {});
+  });
+  $('set-ellipsis-space')?.addEventListener('change', async (e) => {
+    state.settings.styleSpaceBeforeEllipsis = e.target.checked ? 'on' : 'off';
+    await api.setSetting('styleSpaceBeforeEllipsis', state.settings.styleSpaceBeforeEllipsis).catch(() => {});
+  });
+  $('set-run-lint')?.addEventListener('click', runTypographyLint);
+  $('set-run-fix')?.addEventListener('click', runTypographyFix);
   $('set-ai-mode').addEventListener('change', async (e) => {
     const val = e.target.value;
     state.settings.aiMode = val;
@@ -2637,6 +3274,10 @@ function updateStatusBar() {
   const langEl = $('status-language');
   if (langEl) {
     langEl.textContent = tab ? detectLanguageLabel(tab.ext) : 'Plain Text';
+  }
+  const eolEl = $('status-eol');
+  if (eolEl) {
+    eolEl.textContent = (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) ? detectLineEnding(tab.content) : 'LF';
   }
   if (state.project?.stats) {
     const s = state.project.stats;
@@ -3297,8 +3938,12 @@ function showAboutModal() {
     <strong>Licence:</strong> ${escapeHTML(info.license || 'GNU GPLv3')}</p>
     <p>The stripped-down, plugin-free IDE and micropublisher studio for crafting standards-compliant EPUB 2.0.1 and EPUB 3.3 e-books.</p>
     <div class="mini-card">
-      <div class="mini-card-head"><span>Core Stack</span></div>
-      <div class="mini-card-sub">Go (${escapeHTML(info.goVersion || '')}) · Wails v2 · Pure-Go SQLite (modernc.org/sqlite)<br/>Platform: ${escapeHTML(info.os || '')}/${escapeHTML(info.arch || '')}</div>
+      <div class="mini-card-head"><span>Core Stack &amp; Trademarks</span></div>
+      <div class="mini-card-sub" style="line-height:1.55">
+        Go (${escapeHTML(info.goVersion || '')}) · Wails v2 · Pure-Go SQLite (modernc.org/sqlite) · Offline Mozilla PDF.js (Apache-2.0)<br/>
+        Platform: ${escapeHTML(info.os || '')}/${escapeHTML(info.arch || '')}<br/>
+        <em>EPUB® is a registered trademark of the W3C / IDPF. PDF® is a registered trademark of Adobe Inc. (ISO 32000). All other trademarks belong to their respective owners.</em>
+      </div>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-primary" id="modal-cancel">OK</button>
@@ -3442,6 +4087,9 @@ function showShortcutsModal() {
     <h2>Keyboard Shortcuts</h2>
     <div class="mini-card">
       <div class="mini-card-sub" style="line-height:1.85">
+        <strong>Ctrl+Shift+P</strong> — Command Palette<br/>
+        <strong>Ctrl+P</strong> — Quick Open Project File (or <code>:line</code>)<br/>
+        <strong>Ctrl+G</strong> — Go to Line<br/>
         <strong>Ctrl+N</strong> — New Book Project<br/>
         <strong>Ctrl+Shift+O</strong> — Open Any File<br/>
         <strong>Ctrl+O</strong> — Open Project Folder<br/>
@@ -3452,10 +4100,16 @@ function showShortcutsModal() {
         <strong>Ctrl+Shift+B</strong> — Build EPUB &amp; Run Go Validator<br/>
         <strong>Ctrl+Shift+F</strong> — Search in Book<br/>
         <strong>Ctrl+B</strong> — Toggle Primary Side Bar<br/>
-        <strong>Ctrl+Shift+V</strong> — Toggle Live EPUB Preview<br/>
+        <strong>Ctrl+Shift+V</strong> — Toggle Live XHTML / Markdown Preview<br/>
         <strong>Ctrl+J</strong> — Toggle Bottom Panel<br/>
-        <strong>Ctrl+/</strong> — Toggle XHTML/CSS Line Comment<br/>
-        <strong>Ctrl+D</strong> — Duplicate Current Line<br/>
+        <strong>Ctrl+/</strong> — Toggle Line Comment<br/>
+        <strong>Tab / Shift+Tab</strong> — Indent / Outdent Line(s) (Multi-line safe)<br/>
+        <strong>Ctrl+] / Ctrl+[</strong> — Indent / Outdent Line(s)<br/>
+        <strong>Ctrl+Shift+K</strong> — Delete Entire Line(s)<br/>
+        <strong>Ctrl+Shift+J</strong> — Join Selected / Next Lines<br/>
+        <strong>Alt+Up / Alt+Down</strong> — Move Line(s) Up / Down<br/>
+        <strong>Ctrl+D</strong> — Duplicate Current Line(s)<br/>
+        <strong>Ctrl+F2 / F2 / Shift+F2</strong> — Toggle / Next / Previous Bookmark<br/>
         <strong>F11</strong> — Toggle Full Screen
       </div>
     </div>
@@ -3517,6 +4171,19 @@ function buildChromeContext() {
     isPreviewVisible: () => state.previewVisible,
     isPanelVisible: () => state.panelVisible,
     isWordWrapEnabled: () => state.wordWrap,
+    isIndentGuidesEnabled: () => state.showIndentGuides,
+    toggleIndentGuides: () => {
+      applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, !state.showIndentGuides);
+      toast(`Vertical Indent Guides ${state.showIndentGuides ? 'enabled' : 'hidden'}`);
+    },
+    isRenderWhitespace: () => state.renderWhitespace !== 'off',
+    openCommandPalette: (prefix) => openCommandPalette(prefix || ''),
+    getWhitespaceMode: () => state.renderWhitespace,
+    setWhitespaceMode: (mode) => {
+      applyIndentSettings(state.indentStyle, state.indentSize, mode, true);
+      const labels = { all: 'All (→ & ·)', boundary: 'Indentation & Trailing (→ & ·)', off: 'Off' };
+      toast(`Visible Whitespace: ${labels[state.renderWhitespace] || state.renderWhitespace}`);
+    },
     getToolbarMode: () => state.toolbarMode,
     getTheme: () => document.documentElement.getAttribute('data-theme') || 'motley-dark',
 
@@ -3532,6 +4199,17 @@ function buildChromeContext() {
     openStudioDB: () => openStudioDB(),
     readLastBuiltEPUB: () => state.lastBuild?.outputPath && openEPUBInReaderTab(state.lastBuild.outputPath),
     openRegexLabTab: () => openRegexLabTab(),
+    openCharMapTab: () => openCharMapTab(),
+    openNotesTab: () => openNotesTab(),
+    openDictionariesTab: () => openDictionariesTab(),
+    openPDFToolkitTab: () => openPDFToolkitTab(),
+    openScanOCRTab: () => openScanOCRTab(),
+    openGitTab: () => openGitTab(),
+    openONIXTab: () => openONIXTab(),
+    openBusinessCRMTab: () => openBusinessCRMTab(),
+    openJukeboxTab: () => openJukeboxTab(),
+    runTypographyLint: () => runTypographyLint(),
+    runTypographyFix: () => runTypographyFix(),
     openMarkdownReaderTab: () => openMarkdownReaderTab(),
     openCSSRefTab: () => openCSSRefTab(),
     triggerCSSSuggest: () => triggerCSSSuggestOrDoc(),
@@ -3556,6 +4234,11 @@ function buildChromeContext() {
       applyWordWrap(!state.wordWrap, true);
       toast(`Word Wrap ${state.wordWrap ? 'enabled' : 'disabled'}`);
     },
+    toggleRenderWhitespace: () => {
+      const next = state.renderWhitespace === 'off' ? 'all' : 'off';
+      applyIndentSettings(state.indentStyle, state.indentSize, next, true);
+      toast(`Visible Whitespace ${next !== 'off' ? 'shown (→ / ·)' : 'hidden'}`);
+    },
     windowClose: () => api.windowClose(),
     toggleFullscreen: () => api.windowToggleFullscreen(),
 
@@ -3572,6 +4255,37 @@ function buildChromeContext() {
       }
     },
     duplicateLine: () => duplicateEditorLine(),
+    deleteLine: () => deleteEditorLine(),
+    indentLines: () => indentEditorLines(),
+    outdentLines: () => outdentEditorLines(),
+    moveLineUp: () => moveEditorLines(-1),
+    moveLineDown: () => moveEditorLines(1),
+    joinLines: () => runLineOp((inp) => joinSelectedLines(inp), 'Nothing to join'),
+    sortLines: (desc) => runLineOp((inp) => {
+      const n = sortSelectedLines(inp, desc);
+      if (n) toast(`Sorted ${n} line(s) ${desc ? 'Z → A' : 'A → Z'}`);
+      return n;
+    }, 'Lines already sorted'),
+    dedupeLines: () => runLineOp((inp) => {
+      const n = removeDuplicateLines(inp);
+      if (n) toast(`Removed ${n} duplicate line(s)`);
+      return n;
+    }, 'No duplicate lines found'),
+    trimTrailingWS: () => runLineOp((inp) => {
+      const n = trimTrailingWhitespace(inp);
+      if (n) toast(`Trimmed trailing whitespace on ${n} line(s)`);
+      return n;
+    }, 'No trailing whitespace found'),
+    convertIndent: (style) => runLineOp((inp) => {
+      const n = convertIndentInDocument(inp, style, state.indentSize);
+      applyIndentSettings(style, state.indentSize, state.renderWhitespace, true);
+      toast(n ? `Converted indentation to ${style} on ${n} line(s)` : `Indentation set to ${style} (already clean)`);
+      return true;
+    }),
+    transformCase: (mode) => runLineOp((inp) => transformCase(inp, mode), 'Select text or place cursor on a word'),
+    toggleBookmark: () => toggleLineBookmark(0),
+    jumpBookmark: (dir) => jumpToBookmark(dir),
+    clearBookmarks: () => clearFileBookmarks(),
     toggleComment: () => toggleEditorComment(),
     wrapSelection: (b, a, ph) => wrapEditorSelection(b, a, ph),
     insertSnippet: (s) => insertEditorSnippet(s),
@@ -3631,10 +4345,6 @@ function bindTopBar() {
   });
 
   $('btn-toggle-preview').addEventListener('click', () => {
-    if (isMarkdownTab()) {
-      openMarkdownReaderTab();
-      return;
-    }
     state.previewVisible = !state.previewVisible;
     const isPrev = isPreviewableTab();
     togglePreviewPane(state.previewVisible && isPrev);
@@ -3645,6 +4355,21 @@ function bindTopBar() {
     state.panelVisible = !state.panelVisible;
     $('bottom-panel').classList.toggle('hidden', !state.panelVisible);
     $('panel-resizer').classList.toggle('hidden', !state.panelVisible);
+  });
+
+  $('status-indent')?.addEventListener('click', () => {
+    const next = state.indentStyle === 'tabs' ? 'spaces' : 'tabs';
+    applyIndentSettings(next, state.indentSize, state.renderWhitespace, true);
+    toast(`Indentation switched to ${next === 'tabs' ? 'Tabs (→)' : `Spaces (${state.indentSize} ·)`}`);
+  });
+
+  $('status-eol')?.addEventListener('click', () => {
+    const tab = getActiveTab();
+    if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
+    const cur = detectLineEnding(tab.content);
+    const next = cur === 'CRLF' ? 'LF' : 'CRLF';
+    convertLineEndings($('code-input'), next);
+    toast(`Converted line endings to ${next} (Ctrl+S to save)`);
   });
 
   $('status-wrap')?.addEventListener('click', () => {
@@ -3678,6 +4403,14 @@ function bindActivityBar() {
       renderSidebar();
       if (view === 'library') {
         openLibraryTab();
+      } else if (view === 'notes') {
+        openNotesTab();
+      } else if (view === 'git') {
+        openGitTab();
+      } else if (view === 'scan') {
+        openScanOCRTab();
+      } else if (view === 'jukebox') {
+        openJukeboxTab();
       }
     });
   });
@@ -3724,11 +4457,251 @@ function bindResizers() {
   dragH($('panel-resizer'), $('bottom-panel'), 'height', 90, 520, true);
 }
 
+// --- Command Palette & Fuzzy Quick Open (Ctrl+P / Ctrl+Shift+P / Ctrl+G) ---
+let paletteItems = [];
+let paletteIndex = 0;
+
+function flattenProjectFiles(nodes, out = []) {
+  for (const n of nodes || []) {
+    if (n.isDir) flattenProjectFiles(n.children, out);
+    else out.push({ path: n.path, name: n.name, ext: n.ext || '' });
+  }
+  return out;
+}
+
+function fuzzyScore(needle, haystack) {
+  if (!needle) return 1;
+  const n = needle.toLowerCase();
+  const h = haystack.toLowerCase();
+  const idx = h.indexOf(n);
+  if (idx !== -1) return 1000 - idx * 2 - (h.length - n.length);
+  let qi = 0, score = 0, streak = 0;
+  for (let i = 0; i < h.length && qi < n.length; i++) {
+    if (h[i] === n[qi]) {
+      qi++;
+      streak++;
+      score += 10 + streak * 4;
+    } else {
+      streak = 0;
+    }
+  }
+  return qi === n.length ? score : 0;
+}
+
+function buildCommandPaletteCommands() {
+  const ctx = buildChromeContext();
+  return [
+    { label: 'File: Save Active File', kbd: 'Ctrl+S', run: () => ctx.saveActive() },
+    { label: 'File: Save All Modified Files', kbd: 'Ctrl+Shift+S', run: () => ctx.saveAll() },
+    { label: 'File: Open Any File…', kbd: 'Ctrl+Shift+O', run: () => ctx.openAnyFileDialog() },
+    { label: 'File: Open Project Folder…', kbd: 'Ctrl+O', run: () => ctx.openProjectDialog() },
+    { label: 'Book: Build EPUB & Validate', kbd: 'Ctrl+Shift+B', run: () => ctx.buildEPUB() },
+    { label: 'Book: Validate Source XHTML', kbd: '', run: () => ctx.validate() },
+    { label: 'Book: Convert Active Markdown → EPUB 3 XHTML', kbd: '', run: () => ctx.convertActiveMarkdown() },
+    { label: 'View: Toggle Live Preview (XHTML / Markdown)', kbd: 'Ctrl+Shift+V', run: () => ctx.togglePreview() },
+    { label: 'View: Open Standalone Markdown Reader Tab', kbd: '', run: () => ctx.openMarkdownReaderTab() },
+    { label: 'View: Toggle Word Wrap', kbd: 'Alt+Z', run: () => ctx.toggleWordWrap() },
+    { label: 'View: Toggle Vertical Indent Guides', kbd: '', run: () => ctx.toggleIndentGuides() },
+    { label: 'View: Whitespace — All (→ & ·)', kbd: '', run: () => ctx.setWhitespaceMode('all') },
+    { label: 'View: Whitespace — Indentation & Trailing', kbd: '', run: () => ctx.setWhitespaceMode('boundary') },
+    { label: 'View: Whitespace — Off', kbd: '', run: () => ctx.setWhitespaceMode('off') },
+    { label: 'Edit: Delete Line(s)', kbd: 'Ctrl+Shift+K', run: () => ctx.deleteLine() },
+    { label: 'Edit: Duplicate Line(s)', kbd: 'Ctrl+D', run: () => ctx.duplicateLine() },
+    { label: 'Edit: Join Lines', kbd: 'Ctrl+Shift+J', run: () => ctx.joinLines() },
+    { label: 'Edit: Indent Line(s)', kbd: 'Tab', run: () => ctx.indentLines() },
+    { label: 'Edit: Outdent Line(s)', kbd: 'Shift+Tab', run: () => ctx.outdentLines() },
+    { label: 'Edit: Move Line Up', kbd: 'Alt+Up', run: () => ctx.moveLineUp() },
+    { label: 'Edit: Move Line Down', kbd: 'Alt+Down', run: () => ctx.moveLineDown() },
+    { label: 'Edit: Toggle Line Comment', kbd: 'Ctrl+/', run: () => ctx.toggleComment() },
+    { label: 'Line Ops: Sort Lines (A → Z)', kbd: '', run: () => ctx.sortLines(false) },
+    { label: 'Line Ops: Sort Lines (Z → A)', kbd: '', run: () => ctx.sortLines(true) },
+    { label: 'Line Ops: Remove Duplicate Lines', kbd: '', run: () => ctx.dedupeLines() },
+    { label: 'Line Ops: Trim Trailing Whitespace', kbd: '', run: () => ctx.trimTrailingWS() },
+    { label: 'Indent: Convert Tabs → Spaces', kbd: '', run: () => ctx.convertIndent('spaces') },
+    { label: 'Indent: Convert Spaces → Tabs', kbd: '', run: () => ctx.convertIndent('tabs') },
+    { label: 'Case: Transform to UPPERCASE', kbd: '', run: () => ctx.transformCase('upper') },
+    { label: 'Case: Transform to lowercase', kbd: '', run: () => ctx.transformCase('lower') },
+    { label: 'Case: Transform to Title Case (Editorial)', kbd: '', run: () => ctx.transformCase('title') },
+    { label: 'Bookmark: Toggle Bookmark on Current Line', kbd: 'Ctrl+F2', run: () => ctx.toggleBookmark() },
+    { label: 'Bookmark: Jump to Next Bookmark', kbd: 'F2', run: () => ctx.jumpBookmark(1) },
+    { label: 'Bookmark: Jump to Previous Bookmark', kbd: 'Shift+F2', run: () => ctx.jumpBookmark(-1) },
+    { label: 'Bookmark: Clear All Bookmarks in File', kbd: '', run: () => ctx.clearBookmarks() },
+    { label: 'XHTML: Format (Motley Press Tab Style)', kbd: '', run: () => ctx.formatMotleyXHTML() },
+    { label: 'Style Guide: Lint Smart Quotes & Ellipses', kbd: '', run: () => ctx.runTypographyLint() },
+    { label: 'Style Guide: Auto-Fix Smart Quotes & Ellipses', kbd: '', run: () => ctx.runTypographyFix() },
+    { label: 'Tools: Unicode Character Map (Hyperglot)', kbd: '', run: () => ctx.openCharMapTab() },
+    { label: 'Tools: Go RE2 Regex Lab & Saved Catalogue', kbd: '', run: () => ctx.openRegexLabTab() },
+    { label: 'Tools: Editor Font Studio (Monospace)', kbd: '', run: () => ctx.showFontPicker() },
+    { label: 'Tools: Library (EPUB & PDF)', kbd: '', run: () => ctx.openLibraryTab() },
+    { label: 'Tools: Studio Notes (OneNote-Style)', kbd: '', run: () => ctx.openNotesTab() },
+    { label: 'Tools: ONIX for Books 3.0 Feed Generator', kbd: '', run: () => ctx.openONIXTab() },
+    { label: 'Tools: PDF Toolkit', kbd: '', run: () => ctx.openPDFToolkitTab() },
+    { label: 'Tools: Scan & OCR', kbd: '', run: () => ctx.openScanOCRTab() },
+    { label: 'Tools: Multi-Language Dictionaries', kbd: '', run: () => ctx.openDictionariesTab() },
+    { label: 'Tools: Git & GitHub Source Control', kbd: '', run: () => ctx.openGitTab() },
+    { label: 'Tools: Studio Jukebox', kbd: '', run: () => ctx.openJukeboxTab() },
+    { label: 'Theme: Motley Press Dark', kbd: '', run: () => ctx.setTheme('motley-dark') },
+    { label: 'Theme: Motley Press Light', kbd: '', run: () => ctx.setTheme('motley-light') },
+    { label: 'Theme: Dracula', kbd: '', run: () => ctx.setTheme('dracula') },
+    { label: 'Theme: Alucard (Light)', kbd: '', run: () => ctx.setTheme('alucard') },
+    { label: 'Theme: Solarized Dark', kbd: '', run: () => ctx.setTheme('solarized-dark') },
+    { label: 'Theme: Solarized Light', kbd: '', run: () => ctx.setTheme('solarized-light') },
+  ];
+}
+
+function closeCommandPalette() {
+  $('cmd-palette-backdrop')?.classList.add('hidden');
+}
+
+function renderCommandPaletteList() {
+  const input = $('cmd-palette-input');
+  const modeEl = $('cmd-palette-mode');
+  const listEl = $('cmd-palette-list');
+  if (!input || !listEl) return;
+
+  const raw = input.value;
+  if (raw.startsWith(':')) {
+    if (modeEl) modeEl.textContent = 'Go to Line';
+    const num = parseInt(raw.slice(1).trim(), 10);
+    const tab = getActiveTab();
+    const total = tab && !tab.isBinary ? tab.content.split('\n').length : 0;
+    paletteItems = Number.isFinite(num) && num > 0
+      ? [{ label: `Jump to Line ${Math.min(num, Math.max(1, total))}`, sub: total ? `of ${total} lines in ${tab.name}` : '', kbd: 'Enter', run: () => jumpToEditorLine(num) }]
+      : [{ label: `Type a line number (1–${Math.max(1, total)})`, sub: tab ? tab.name : 'No active file', kbd: '', run: () => {} }];
+  } else if (raw.startsWith('>')) {
+    if (modeEl) modeEl.textContent = 'Command';
+    const q = raw.slice(1).trim();
+    const cmds = buildCommandPaletteCommands();
+    paletteItems = cmds
+      .map((c) => ({ ...c, _score: fuzzyScore(q, c.label) }))
+      .filter((c) => c._score > 0)
+      .sort((a, b) => b._score - a._score)
+      .slice(0, 40);
+  } else {
+    if (modeEl) modeEl.textContent = 'Quick Open';
+    const q = raw.trim();
+    const seen = new Set();
+    const files = [];
+    for (const t of state.openTabs) {
+      if (!t.kind || t.kind === 'file') {
+        seen.add(t.path);
+        files.push({ path: t.path, name: t.name, ext: t.ext || '', open: true });
+      }
+    }
+    if (state.project?.tree) {
+      for (const f of flattenProjectFiles(state.project.tree)) {
+        if (!seen.has(f.path)) {
+          seen.add(f.path);
+          files.push(f);
+        }
+      }
+    }
+    paletteItems = files
+      .map((f) => ({
+        icon: getFileIconHTML(f.name, false),
+        label: f.name,
+        sub: f.path !== f.name ? f.path : (f.open ? 'Open tab' : ''),
+        kbd: f.open ? 'Open' : '',
+        run: () => openFile(f.path),
+        _score: fuzzyScore(q, `${f.name} ${f.path}`) + (f.open ? 50 : 0),
+      }))
+      .filter((f) => f._score > 0)
+      .sort((a, b) => b._score - a._score)
+      .slice(0, 50);
+  }
+
+  paletteIndex = Math.min(paletteIndex, Math.max(0, paletteItems.length - 1));
+  if (!paletteItems.length) {
+    listEl.innerHTML = '<div class="cmd-palette-empty">No matching files or commands.</div>';
+    return;
+  }
+
+  listEl.innerHTML = paletteItems.map((it, idx) => `
+    <div class="cmd-palette-item ${idx === paletteIndex ? 'active' : ''}" data-pal-idx="${idx}">
+      ${it.icon || ''}
+      <span class="cmd-palette-item-main">${escapeHTML(it.label)}${it.sub ? `<span class="cmd-palette-item-sub">${escapeHTML(it.sub)}</span>` : ''}</span>
+      ${it.kbd ? `<span class="cmd-palette-item-kbd">${escapeHTML(it.kbd)}</span>` : ''}
+    </div>
+  `).join('');
+
+  listEl.querySelectorAll('.cmd-palette-item').forEach((row) => {
+    row.addEventListener('click', () => {
+      const item = paletteItems[Number(row.dataset.palIdx)];
+      closeCommandPalette();
+      if (item && item.run) item.run();
+    });
+  });
+}
+
+function openCommandPalette(prefix = '') {
+  const bd = $('cmd-palette-backdrop');
+  const inp = $('cmd-palette-input');
+  if (!bd || !inp) return;
+  bd.classList.remove('hidden');
+  inp.value = prefix;
+  paletteIndex = 0;
+  renderCommandPaletteList();
+  inp.focus();
+  inp.setSelectionRange(inp.value.length, inp.value.length);
+}
+
+function bindCommandPalette() {
+  const bd = $('cmd-palette-backdrop');
+  const inp = $('cmd-palette-input');
+  if (!bd || !inp) return;
+  bd.addEventListener('click', (e) => {
+    if (e.target === bd) closeCommandPalette();
+  });
+  inp.addEventListener('input', () => {
+    paletteIndex = 0;
+    renderCommandPaletteList();
+  });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeCommandPalette();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (paletteItems.length) {
+        paletteIndex = (paletteIndex + 1) % paletteItems.length;
+        renderCommandPaletteList();
+        $('cmd-palette-list')?.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (paletteItems.length) {
+        paletteIndex = (paletteIndex - 1 + paletteItems.length) % paletteItems.length;
+        renderCommandPaletteList();
+        $('cmd-palette-list')?.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const item = paletteItems[paletteIndex];
+      closeCommandPalette();
+      if (item && item.run) item.run();
+    }
+  });
+}
+
 function bindKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('cmd-palette-backdrop')?.classList.contains('hidden')) {
+      e.preventDefault();
+      closeCommandPalette();
+      return;
+    }
     if (e.key === 'Escape' && state.previewFullscreen) {
       e.preventDefault();
       setPreviewFullscreen(false);
+      return;
+    }
+    if (e.key === 'F2') {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        toggleLineBookmark(0);
+      } else {
+        jumpToBookmark(e.shiftKey ? -1 : 1);
+      }
       return;
     }
     const active = getActiveTab();
@@ -3770,7 +4743,16 @@ function bindKeyboardShortcuts() {
       return;
     }
     const k = e.key.toLowerCase();
-    if (k === 'f' && !e.shiftKey) {
+    if (k === 'p' && e.shiftKey) {
+      e.preventDefault();
+      openCommandPalette('>');
+    } else if (k === 'p' && !e.shiftKey) {
+      e.preventDefault();
+      openCommandPalette('');
+    } else if (k === 'g' && !e.shiftKey) {
+      e.preventDefault();
+      openCommandPalette(':');
+    } else if (k === 'f' && !e.shiftKey) {
       e.preventDefault();
       openFindWidget(false);
     } else if (k === 'h' && !e.shiftKey) {

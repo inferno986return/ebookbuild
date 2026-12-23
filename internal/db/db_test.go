@@ -163,3 +163,82 @@ func TestLibrarySummaryDedupeCoversAndCategorySearch(t *testing.T) {
 		t.Fatalf("expected 1 pdf with cover for checksum query, got %+v", byHash)
 	}
 }
+
+func TestAnnotationsAndNotesPreservationAcrossPathsNamesAndChecksums(t *testing.T) {
+	store, err := Open(":memory:")
+	if err != nil {
+		t.Fatalf("open memory sqlite: %v", err)
+	}
+	defer store.Close()
+
+	origPath := filepath.Join("C:", "Downloads", "DarkPillar.epub")
+	saved, err := store.AddAnnotation(Annotation{
+		ProjectPath:  origPath,
+		FileName:     "DarkPillar.epub",
+		FileSHA256:   "ABCDEF1234567890",
+		FileMD5:      "0011223344556677",
+		FileHref:     "OEBPS/ch1.xhtml",
+		SelectedText: "The Dark Pillar stood tall.",
+		Note:         "Check drop cap spacing",
+		Color:        "red",
+	})
+	if err != nil || saved.ID == 0 {
+		t.Fatalf("AddAnnotation failed: err=%v saved=%+v", err, saved)
+	}
+
+	// 1. Exact filepath match
+	byPath, err := store.ListAnnotationsMatching(origPath, "", "", "")
+	if err != nil || len(byPath) != 1 {
+		t.Fatalf("expected 1 annotation by filepath, got err=%v len=%d", err, len(byPath))
+	}
+
+	// 2. Moved AND renamed file matched purely by SHA-256 checksum (case-insensitive)
+	bySHA, err := store.ListAnnotationsMatching(filepath.Join("D:", "Published", "FinalRelease.epub"), "FinalRelease.epub", "abcdef1234567890", "")
+	if err != nil || len(bySHA) != 1 || bySHA[0].Note != "Check drop cap spacing" {
+		t.Fatalf("expected annotation preserved by SHA-256 after move+rename, got err=%v items=%+v", err, bySHA)
+	}
+
+	// 3. Matched by MD5 checksum
+	byMD5, err := store.ListAnnotationsMatching(filepath.Join("E:", "Mirror", "copy.epub"), "copy.epub", "", "0011223344556677")
+	if err != nil || len(byMD5) != 1 {
+		t.Fatalf("expected annotation preserved by MD5, got err=%v len=%d", err, len(byMD5))
+	}
+
+	// 4. Moved to new folder with same filename (e.g. recompiled EPUB with new checksum)
+	byName, err := store.ListAnnotationsMatching(filepath.Join("C:", "Books", "Built", "DarkPillar.epub"), "darkpillar.epub", "9999999999999999", "")
+	if err != nil || len(byName) != 1 {
+		t.Fatalf("expected annotation preserved by filename after rebuild/move, got err=%v len=%d", err, len(byName))
+	}
+
+	// 5. StudioNote preservation across filepath, filename, and checksum
+	n, err := store.SaveNote(StudioNote{
+		Notebook:     "Proofing",
+		Section:      "Dark Pillar",
+		Title:        "Editorial Notes",
+		Content:      "Check Chapter 3 pacing.",
+		LinkedPath:   origPath,
+		LinkedSHA256: "abcdef1234567890",
+		LinkedMD5:    "0011223344556677",
+	})
+	if err != nil || n.ID == 0 {
+		t.Fatalf("SaveNote failed: %v", err)
+	}
+	foundNotes, err := store.ListNotesMatchingFile(filepath.Join("Z:", "NewFolder", "Renamed.epub"), "Renamed.epub", "ABCDEF1234567890", "")
+	if err != nil || len(foundNotes) != 1 || foundNotes[0].Title != "Editorial Notes" {
+		t.Fatalf("expected linked StudioNote preserved by SHA-256, got err=%v notes=%+v", err, foundNotes)
+	}
+
+	// 6. Verify Regex Catalogue & Business CRM seed + CRUD
+	regItems, err := store.ListRegexCatalog()
+	if err != nil || len(regItems) < 5 {
+		t.Fatalf("expected seeded regex catalog, got err=%v len=%d", err, len(regItems))
+	}
+	svcs, err := store.ListCRMServices()
+	if err != nil || len(svcs) < 3 {
+		t.Fatalf("expected seeded ITILv5 services, got err=%v len=%d", err, len(svcs))
+	}
+	comp, err := store.ListCRMCompliance()
+	if err != nil || len(comp) < 4 {
+		t.Fatalf("expected seeded compliance controls, got err=%v len=%d", err, len(comp))
+	}
+}

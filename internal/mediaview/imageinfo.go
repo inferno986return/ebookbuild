@@ -7,6 +7,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -80,6 +82,8 @@ func InspectImage(imgPath string) (*ImageInfo, error) {
 		parseBMP(raw, info)
 	case len(raw) >= 22 && binary.LittleEndian.Uint16(raw[0:2]) == 0 && binary.LittleEndian.Uint16(raw[2:4]) == 1:
 		parseICO(raw, info)
+	case ext == ".svg" || bytes.Contains(raw[:minLen(len(raw), 512)], []byte("<svg")):
+		parseSVG(raw, info)
 	default:
 		info.Format = strings.ToUpper(strings.TrimPrefix(ext, "."))
 		if info.Format == "" {
@@ -752,4 +756,45 @@ func minLen(a, b int) int {
 		return a
 	}
 	return b
+}
+
+var (
+	reSVGViewBox = regexp.MustCompile(`(?i)\bviewBox\s*=\s*["']\s*[-0-9.]+\s+[-0-9.]+\s+([0-9.]+)\s+([0-9.]+)\s*["']`)
+	reSVGWidth   = regexp.MustCompile(`(?i)<svg[^>]*\bwidth\s*=\s*["']\s*([0-9.]+)`)
+	reSVGHeight  = regexp.MustCompile(`(?i)<svg[^>]*\bheight\s*=\s*["']\s*([0-9.]+)`)
+)
+
+func parseSVG(raw []byte, info *ImageInfo) {
+	info.Format = "SVG"
+	info.CodecInfo = "Scalable Vector Graphics (XML)"
+	info.MimeType = "image/svg+xml"
+	info.ColorInfo = "Vector (Resolution-Independent)"
+	info.HasAlpha = true
+	head := string(raw[:minLen(len(raw), 4096)])
+	if m := reSVGWidth.FindStringSubmatch(head); len(m) == 2 {
+		if f, err := strconv.ParseFloat(m[1], 64); err == nil {
+			info.Width = int(math.Round(f))
+		}
+	}
+	if m := reSVGHeight.FindStringSubmatch(head); len(m) == 2 {
+		if f, err := strconv.ParseFloat(m[1], 64); err == nil {
+			info.Height = int(math.Round(f))
+		}
+	}
+	if (info.Width == 0 || info.Height == 0) {
+		if m := reSVGViewBox.FindStringSubmatch(head); len(m) == 3 {
+			if fw, err := strconv.ParseFloat(m[1], 64); err == nil && info.Width == 0 {
+				info.Width = int(math.Round(fw))
+			}
+			if fh, err := strconv.ParseFloat(m[2], 64); err == nil && info.Height == 0 {
+				info.Height = int(math.Round(fh))
+			}
+		}
+	}
+	if info.Width == 0 {
+		info.Width = 512
+	}
+	if info.Height == 0 {
+		info.Height = 512
+	}
 }

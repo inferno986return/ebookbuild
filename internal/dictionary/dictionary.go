@@ -116,18 +116,32 @@ func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
 		}
 	}
 
-	// 2. Built-in exact match
+	// 2. Built-in English publishing exact match
 	if e, ok := builtIn[cleaned]; ok {
 		return db.DictionaryEntry{
 			Word:         cleaned,
 			PartOfSpeech: e.pos,
 			Definition:   e.def,
-			Source:       "built-in",
+			Source:       "built-in (en)",
 		}, true
 	}
 
-	// 3. Simple English inflection fallback (plurals, -ed, -ing, -es, -ies)
-	candidates := stemCandidates(cleaned)
+	// 2b. Built-in multi-language exact match (US/UK, Esperanto, FR, DE, ES, IT, Greek/Koine)
+	if e, ok := multiLangByWord[cleaned]; ok {
+		def := e.Definition
+		if e.Variant != "" {
+			def += " [" + e.Variant + "]"
+		}
+		return db.DictionaryEntry{
+			Word:         e.Word,
+			PartOfSpeech: e.PartOfSpeech,
+			Definition:   def,
+			Source:       "built-in (" + e.Language + ")",
+		}, true
+	}
+
+	// 3. Inflection fallback (English plurals/-ed/-ing + Esperanto -j/-n/-as/-is/-os/-us/-u)
+	candidates := append(stemCandidates(cleaned), esperantoStemCandidates(cleaned)...)
 	for _, c := range candidates {
 		if store != nil {
 			if e, ok := store.LookupCustomWord(c); ok {
@@ -139,7 +153,19 @@ func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
 				Word:         c,
 				PartOfSpeech: e.pos,
 				Definition:   e.def,
-				Source:       "built-in",
+				Source:       "built-in (en)",
+			}, true
+		}
+		if e, ok := multiLangByWord[c]; ok {
+			def := e.Definition
+			if e.Variant != "" {
+				def += " [" + e.Variant + "]"
+			}
+			return db.DictionaryEntry{
+				Word:         e.Word,
+				PartOfSpeech: e.PartOfSpeech,
+				Definition:   def,
+				Source:       "built-in (" + e.Language + ")",
 			}, true
 		}
 	}

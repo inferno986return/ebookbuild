@@ -2,19 +2,26 @@
 
 **Ideally, all the work needed for an e-book can be carried out with Ebookbuild Studio!**
 
-All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Studio to replace ebookbuild as the definitive one-stop-shop for ebook production and micropublisher management. I aim to replace either fully or in-part:
+All can be AI'd - the goal is to use Google Antigravity to create Ebookbuild Studio to replace ebookbuild as the definitive one-stop-shop for ebook production and micropublisher management. 
 
-* ABBYY FineReader (for OCRing images and correcting the source text before being converted to and split into XHTML files)
+I aim to replace either fully or in-part:
+
+* ABBYY FineReader, Netumscan, FreeOCR, Plustek Book Pavilion (for OCRing images and correcting the source text before being converted to and split into XHTML files)
 * Adobe Digital Editions (for testing the EPUB file)
-* Visual Studio Code
-* Notepad++
+* Visual Studio Code, Notepad++, Sublime Text, IDM UltraEdit32 and even Neovim/vim (with support for the hotkeys and editing)
 * GitHub Desktop
 * Brave, Chrome, Firefox, etc. (for testing the XHTML/CSS files)
 * Microsoft Excel (defining metadata, tracking ISBNs, etc.)
+* ONIXEDIT (for managing ONIX 3.0 and 3.1.3 metadata across titles)
+* Microsoft Word (for spelling and grammar checking)
 
 ## Google Keep notes v2
 
 Ebookbuild Studio - the ultimate IDE / CRM for micropublishers like Motley Press, Oxford eBooks and BB eBooks that craft beautiful books for Windows, macOS and GNU/Linux 
+
+Easy downloader using Go's native counterpart to `curl` which downloads Tesseract and sets it up appropriately with a wizard to follow like how Redot shows how much space compilers take up
+
+Project folder management is messy and unstable
 
 Similar search and replace to VS Code with the option (produces a warning) to apply to all the files open matching that string.
 

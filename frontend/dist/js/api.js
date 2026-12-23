@@ -31,6 +31,8 @@ export const api = {
   listRecentProjects: () => backend().ListRecentProjects(),
   listProjectsFiltered: (sortBy, query) => backend().ListProjectsFiltered(sortBy || 'recent', query || ''),
   deleteProjectRecord: (id) => backend().DeleteProjectRecord(id),
+  pruneMissingProjects: () => backend().PruneMissingProjects(),
+  relinkProjectDialog: (id) => backend().RelinkProjectDialog(Number(id)),
 
   readFile: (relPath) => backend().ReadFile(relPath),
   saveFile: (relPath, content) => backend().SaveFile(relPath, content),
@@ -55,8 +57,16 @@ export const api = {
 
   inspectFontFile: (relOrAbsPath) => backend().InspectFontFile(relOrAbsPath),
   openFontFileDialog: () => backend().OpenFontFileDialog(),
+  getLanguageOrthographies: () => backend().GetLanguageOrthographies(),
+  inspectBundledFontCoverage: (fontId = 'literata') => backend().InspectBundledFontCoverage(fontId || 'literata'),
+  inspectCustomFontCoverageDialog: () => backend().InspectCustomFontCoverageDialog(),
   inspectImageFile: (relOrAbsPath) => backend().InspectImageFile(relOrAbsPath),
   openImageFileDialog: () => backend().OpenImageFileDialog(),
+  previewImageEdit: (req) => backend().PreviewImageEdit(req),
+  commitImageEdit: (req, destPath = '') => backend().CommitImageEdit(req, destPath || ''),
+  renderXHTMLWithTempImage: (relXHTMLPath, targetImgFile, tempDataURL) =>
+    backend().RenderXHTMLWithTempImage(relXHTMLPath, targetImgFile, tempDataURL),
+  extractProjectCSSSymbols: () => backend().ExtractProjectCSSSymbols(),
 
   openSQLiteDB: (relOrAbsPath) => backend().OpenSQLiteDB(relOrAbsPath),
   openStudioSQLiteDB: () => backend().OpenStudioSQLiteDB(),
@@ -106,4 +116,71 @@ export const api = {
   addTask: (task) => backend().AddTask(task),
   updateTaskStatus: (id, status) => backend().UpdateTaskStatus(id, status),
   deleteTask: (id) => backend().DeleteTask(id),
+
+  listRegexCatalog: () => backend().ListRegexCatalog(),
+  saveRegexCatalogItem: (item) => backend().SaveRegexCatalogItem(item),
+  deleteRegexCatalogItem: (id) => backend().DeleteRegexCatalogItem(id),
+
+  listNotes: (query = '') => backend().ListNotes(query || ''),
+  listNotesForFile: (targetPath) => backend().ListNotesForFile(targetPath || ''),
+  saveNote: (note) => backend().SaveNote(note),
+  deleteNote: (id) => backend().DeleteNote(id),
+
+  // Wave C: Multi-Language Dictionary & EPUB Corpus Importer
+  searchDictionary: (lang = 'all', query = '') => backend().SearchDictionary(lang || 'all', query || ''),
+  importEPUBVocabDialog: () => backend().ImportEPUBVocabDialog(),
+
+  // Wave C: PDF Toolkit
+  pdfToolsStatus: () => backend().PDFToolsStatus(),
+  pdfExtractText: (pdfPath) => backend().PDFExtractText(pdfPath),
+  pickPDFsDialog: () => backend().PickPDFsDialog(),
+  savePDFDialog: (defaultName) => backend().SavePDFDialog(defaultName || 'output.pdf'),
+  pdfMerge: (inputs, outputPath) => backend().PDFMerge(inputs, outputPath),
+  pdfSplit: (inputPath, pageRange, outputPath) => backend().PDFSplit(inputPath, pageRange, outputPath),
+  pdfCompress: (inputPath, outputPath, preset) => backend().PDFCompress(inputPath, outputPath, preset || 'ebook'),
+  pdfEncrypt: (inputPath, outputPath, userPass, ownerPass) => backend().PDFEncrypt(inputPath, outputPath, userPass, ownerPass || ''),
+  pdfRenderFromHTML: (htmlContent, outputPath) => backend().PDFRenderFromHTML(htmlContent, outputPath),
+  pdfCreateSignedProof: (title, signer, reason, body, outputPath) => backend().PDFCreateSignedProof(title, signer, reason, body, outputPath),
+
+  // Wave C: Scan & OCR
+  detectScanEnvironment: () => backend().DetectScanEnvironment(),
+  scanAcquirePage: (dpi, format, driver) => backend().ScanAcquirePage(Number(dpi) || 300, format || 'jpg', driver || ''),
+  saveScanCameraCapture: (dataURL, format) => backend().SaveScanCameraCapture(dataURL, format || 'jpg'),
+  pickScanImageDialog: () => backend().PickScanImageDialog(),
+  runImageOCR: (imagePath, lang) => backend().RunImageOCR(imagePath, lang || 'eng'),
+  runImageOCRWithEngine: (imagePath, lang, engine) => backend().RunImageOCRWithEngine(imagePath, lang || 'eng', engine || 'auto'),
+  saveOCRAsChapter: (title, text, targetRel, addToSpine) => backend().SaveOCRAsChapter(title, text, targetRel || '', Boolean(addToSpine)),
+
+  // Wave C: Git & SCM
+  gitStatus: () => backend().GitStatus(),
+  gitInit: () => backend().GitInit(),
+  gitStage: (relPath) => backend().GitStage(relPath || ''),
+  gitUnstage: (relPath) => backend().GitUnstage(relPath || ''),
+  gitDiff: (relPath, staged) => backend().GitDiff(relPath || '', Boolean(staged)),
+  gitCommit: (message) => backend().GitCommit(message),
+  gitSwitchBranch: (branch, create) => backend().GitSwitchBranch(branch, Boolean(create)),
+  gitPull: () => backend().GitPull(),
+  gitPush: () => backend().GitPush(),
+
+  // Wave C: ONIXEdit Replacement (ONIX for Books 3.0 Import, Edit, Validate & Export)
+  loadONIXFromProject: () => backend().LoadONIXFromProject(),
+  openONIXFileDialog: () => backend().OpenONIXFileDialog(),
+  generateONIXProducts: (products) => backend().GenerateONIXProducts(products),
+  exportONIXProducts: (products) => backend().ExportONIXProducts(products),
+  generateONIX30: (opts) => backend().GenerateONIX30(opts),
+  exportONIX30: (opts) => backend().ExportONIX30(opts),
+
+  // Wave C: Business CRM (1-Page Marketing Plan, ITILv5, Cyber Essentials / ISO 9001)
+  listCRMLeads: () => backend().ListCRMLeads(),
+  saveCRMLead: (lead) => backend().SaveCRMLead(lead),
+  deleteCRMLead: (id) => backend().DeleteCRMLead(id),
+  listCRMServices: () => backend().ListCRMServices(),
+  saveCRMService: (svc) => backend().SaveCRMService(svc),
+  deleteCRMService: (id) => backend().DeleteCRMService(id),
+  listCRMCompliance: () => backend().ListCRMCompliance(),
+  saveCRMCompliance: (c) => backend().SaveCRMCompliance(c),
+  deleteCRMCompliance: (id) => backend().DeleteCRMCompliance(id),
+
+  // Wave C: Jukebox (SomaFM + Local ~/Music)
+  loadJukebox: (customDir = '') => backend().LoadJukebox(customDir || ''),
 };

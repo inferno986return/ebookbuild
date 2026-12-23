@@ -15,7 +15,11 @@ export function detectLanguageLabel(ext) {
     case '.htm': return 'HTML';
     case '.xml':
     case '.opf':
-    case '.ncx': return 'XML';
+    case '.ncx':
+    case '.smil':
+    case '.pls':
+    case '.ttml': return 'XML / EPUB';
+    case '.vtt': return 'WebVTT';
     case '.svg': return 'SVG';
     case '.css': return 'CSS';
     case '.json':
@@ -25,6 +29,18 @@ export function detectLanguageLabel(ext) {
     case '.js':
     case '.mjs':
     case '.cjs': return 'JavaScript';
+    case '.php':
+    case '.phtml': return 'PHP / WordPress';
+    case '.tex':
+    case '.latex':
+    case '.sty':
+    case '.cls':
+    case '.bib': return 'LaTeX';
+    case '.lyx': return 'LyX';
+    case '.ly':
+    case '.ily': return 'LilyPond';
+    case '.nfo':
+    case '.diz': return 'NFO / ASCII Art';
     case '.go': return 'Go';
     case '.v':
     case '.vsh':
@@ -65,9 +81,15 @@ function maskTokens(src, regexes) {
   };
 }
 
-export function highlightCode(text, ext) {
+export function highlightCode(text, ext, cssSymbols = null) {
   const safe = escapeHTML(text);
   const e = (ext || '').toLowerCase();
+
+  if (e === '.nfo' || e === '.diz') {
+    return safe
+      .replace(/([═║╔╗╚╝╠╣╦╩╬─│┌┐└┘├┤┬┴┼█▓▒░▀▄▌▐■□▪▫]+)/g, '<span class="syn-nfo-box">$1</span>')
+      .replace(/(https?:\/\/[^\s&lt;&gt;]+)/g, '<span class="syn-link">$1</span>');
+  }
 
   if (e === '.md' || e === '.markdown') {
     return safe
@@ -81,14 +103,90 @@ export function highlightCode(text, ext) {
       .replace(/^(\s*(?:[-*+]|\d+\.)\s)/gm, '<span class="syn-keyword">$1</span>');
   }
 
-  if (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.opf' || e === '.ncx' || e === '.svg') {
+  if (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.opf' || e === '.ncx' || e === '.svg' || e === '.smil' || e === '.pls' || e === '.ttml') {
+    const checkCSS = (e === '.xhtml' || e === '.html' || e === '.htm') && cssSymbols && cssSymbols.files && cssSymbols.files.length > 0;
+    const defClasses = checkCSS ? (cssSymbols.classes || {}) : null;
+    const defIDs = checkCSS ? (cssSymbols.ids || {}) : null;
+
     return safe
       .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="syn-comment">$1</span>')
       .replace(/(&lt;\/?[a-zA-Z0-9:_-]+)([\s\S]*?)(\/?&gt;)/g, (_, open, attrs, close) => {
         const hiAttrs = attrs.replace(/([a-zA-Z0-9:_-]+)(=)(&quot;[^&]*&quot;|"[^"]*"|'[^']*')/g,
-          '<span class="syn-attr">$1</span>$2<span class="syn-string">$3</span>');
+          (m, attrName, eq, rawVal) => {
+            if (checkCSS && (attrName === 'class' || attrName === 'id')) {
+              const q = rawVal[0];
+              const inner = rawVal.slice(1, -1);
+              if (attrName === 'class') {
+                const marked = inner.replace(/[A-Za-z_-][A-Za-z0-9_-]*/g, (tok) => (
+                  Object.prototype.hasOwnProperty.call(defClasses, tok)
+                    ? `<span class="syn-css-ok">${tok}</span>`
+                    : `<span class="syn-css-undef">${tok}</span>`
+                ));
+                return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}${marked}${q}</span>`;
+              }
+              const trimmedId = inner.trim();
+              if (trimmedId) {
+                const ok = Object.prototype.hasOwnProperty.call(defIDs, trimmedId);
+                const cls = ok ? 'syn-css-ok' : 'syn-css-id-undef';
+                return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}<span class="${cls}">${inner}</span>${q}</span>`;
+              }
+            }
+            return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${rawVal}</span>`;
+          });
         return `<span class="syn-tag">${open}</span>${hiAttrs}<span class="syn-tag">${close}</span>`;
       });
+  }
+
+  // PHP & WordPress (.php, .phtml)
+  if (e === '.php' || e === '.phtml') {
+    const m = maskTokens(safe, [
+      { re: /\/\*[\s\S]*?\*\/|\/\/.*$|#.*$/gm, cls: 'syn-comment' },
+      { re: /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, cls: 'syn-string' },
+    ]);
+    let s = m.text
+      .replace(/(&lt;\?php|&lt;\?=|\?&gt;)/g, '<span class="syn-heading">$1</span>')
+      .replace(/(\$[a-zA-Z_][a-zA-Z0-9_]*)/g, '<span class="syn-attr">$1</span>')
+      .replace(/\b(function|class|interface|trait|namespace|use|extends|implements|public|private|protected|static|final|abstract|return|if|elseif|else|endif|switch|case|default|endswitch|for|foreach|endforeach|while|endwhile|do|break|continue|try|catch|finally|throw|new|echo|print|include|include_once|require|require_once|array|match|fn|true|false|null|as|instanceof|const|global)\b/g, '<span class="syn-keyword">$1</span>')
+      .replace(/\b(add_action|add_filter|do_action|apply_filters|wp_enqueue_script|wp_enqueue_style|get_template_part|get_header|get_footer|get_sidebar|the_title|the_content|the_excerpt|the_permalink|have_posts|the_post|WP_Query|get_posts|get_option|update_option|register_post_type|register_taxonomy|add_shortcode|esc_html|esc_attr|esc_url|wp_kses_post|sanitize_text_field|is_admin|is_singular|is_front_page|bloginfo|home_url|admin_url)\b/g, '<span class="syn-tag">$1</span>')
+      .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="syn-number">$1</span>');
+    return m.restore(s);
+  }
+
+  // LaTeX / LyX (.tex, .latex, .sty, .cls, .bib, .lyx)
+  if (e === '.tex' || e === '.latex' || e === '.sty' || e === '.cls' || e === '.bib' || e === '.lyx') {
+    const m = maskTokens(safe, [
+      { re: /(^|[^\\])(%.*$)/gm, cls: 'syn-comment' },
+      { re: /\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, cls: 'syn-string' },
+    ]);
+    let s = m.text
+      .replace(/(\\(?:begin|end)(?:_[a-zA-Z]+)?(?:\{[^}]*\})?)/g, '<span class="syn-keyword">$1</span>')
+      .replace(/(\\[a-zA-Z@]+[\*]?)/g, '<span class="syn-tag">$1</span>')
+      .replace(/(\[[^\]]*\])/g, '<span class="syn-attr">$1</span>')
+      .replace(/(@(?:article|book|inbook|inproceedings|misc|phdthesis|techreport|unpublished)\b)/gi, '<span class="syn-heading">$1</span>')
+      .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="syn-number">$1</span>');
+    return m.restore(s);
+  }
+
+  // LilyPond (.ly, .ily)
+  if (e === '.ly' || e === '.ily') {
+    const m = maskTokens(safe, [
+      { re: /%\{[\s\S]*?%\}|%.*$/gm, cls: 'syn-comment' },
+      { re: /"(?:\\.|[^"\\\n])*"/g, cls: 'syn-string' },
+    ]);
+    let s = m.text
+      .replace(/(\\(?:version|header|score|book|bookpart|layout|midi|paper|new|context|relative|fixed|absolute|transpose|clef|key|time|tempo|repeat|alternative|lyricmode|addlyrics|chordmode|drummode|mark|bar|break|override|set|unset|include|major|minor)\b)/g, '<span class="syn-keyword">$1</span>')
+      .replace(/(\\[a-zA-Z-]+)/g, '<span class="syn-tag">$1</span>')
+      .replace(/\b([a-g](?:is|es|isis|eses)?[',]*\d*\.?)\b/g, '<span class="syn-attr">$1</span>')
+      .replace(/\b(\d+)\b/g, '<span class="syn-number">$1</span>');
+    return m.restore(s);
+  }
+
+  // WebVTT (.vtt)
+  if (e === '.vtt') {
+    return safe
+      .replace(/^(WEBVTT.*)$/gm, '<span class="syn-heading">$1</span>')
+      .replace(/(\d{2}:\d{2}:\d{2}\.\d{3}\s*--&gt;\s*\d{2}:\d{2}:\d{2}\.\d{3})/g, '<span class="syn-keyword">$1</span>')
+      .replace(/(&lt;\/?[a-zA-Z0-9._-]+&gt;)/g, '<span class="syn-tag">$1</span>');
   }
 
   if (e === '.css') {
@@ -213,6 +311,8 @@ export function renderMarkdownToHTML(md, opts = {}) {
   const fontChoice = opts.font || 'sans';
   const paper = opts.paper || 'light';
   const fontSize = opts.fontSize || 15;
+  const customFontStack = opts.fontStack || '';
+  const compact = Boolean(opts.compact);
 
   const fontStackMap = {
     sans: '"Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, sans-serif',
@@ -220,9 +320,9 @@ export function renderMarkdownToHTML(md, opts = {}) {
     mono: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
   };
   const paperMap = {
-    light: { bg: '#FFFFFF', fg: '#1F2328', muted: '#59636E', border: '#D1D9E0', codeBg: '#F6F8FA' },
-    sepia: { bg: '#F7F1E3', fg: '#33281A', muted: '#6E5E49', border: '#DDD3BE', codeBg: '#EFE7D4' },
-    dark:  { bg: '#1B1C1E', fg: '#E2E4E8', muted: '#9AA0A6', border: '#34373C', codeBg: '#25272B' },
+    light: { bg: '#FFFFFF', fg: '#1F2328', muted: '#59636E', border: '#D1D9E0', codeBg: '#F6F8FA', link: '#0969DA' },
+    sepia: { bg: '#F7F1E3', fg: '#33281A', muted: '#6E5E49', border: '#DDD3BE', codeBg: '#EFE7D4', link: '#0B57A4' },
+    dark:  { bg: '#1B1C1E', fg: '#E2E4E8', muted: '#9AA0A6', border: '#34373C', codeBg: '#25272B', link: '#58A6FF' },
   };
   const pal = paperMap[paper] || paperMap.light;
   const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
@@ -232,18 +332,52 @@ export function renderMarkdownToHTML(md, opts = {}) {
   let para = [];
   let listType = '';
   let inCode = false;
+  let codeLang = '';
   let codeLines = [];
+  let quoteLines = [];
+  const usedSlugs = new Map();
 
-  const inline = (s) => escapeHTML(s)
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  const slugify = (rawText) => {
+    const base = String(rawText || '')
+      .toLowerCase()
+      .replace(/<[^>]+>/g, '')
+      .replace(/[^a-z0-9\s-]/g, '')
+      .trim()
+      .replace(/\s+/g, '-') || 'section';
+    const n = usedSlugs.get(base) || 0;
+    usedSlugs.set(base, n + 1);
+    return n === 0 ? base : `${base}-${n}`;
+  };
+
+  const inline = (s) => {
+    // Protect inline code spans first so *, _, ~~ inside `code` are not formatted
+    const codeTokens = [];
+    let out = escapeHTML(s).replace(/`([^`]+)`/g, (_, c) => {
+      const idx = codeTokens.length;
+      codeTokens.push(`<code>${c}</code>`);
+      return `\u0000CODE${idx}\u0000`;
+    });
+    out = out
+      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1"/>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
+      .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/__(.+?)__/g, '<strong>$1</strong>')
+      .replace(/~~(.+?)~~/g, '<del>$1</del>')
+      .replace(/(^|[^\*])\*([^\*\n]+?)\*/g, '$1<em>$2</em>')
+      .replace(/(^|[^\w])_([^_\n]+?)_(?=[^\w]|$)/g, '$1<em>$2</em>');
+    return out.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '');
+  };
 
   const flushPara = () => {
     if (!para.length) return;
     html += `<p>${inline(para.join(' '))}</p>\n`;
     para = [];
+  };
+  const flushQuote = () => {
+    if (!quoteLines.length) return;
+    html += `<blockquote><p>${inline(quoteLines.join(' '))}</p></blockquote>\n`;
+    quoteLines = [];
   };
   const closeList = () => {
     if (listType) {
@@ -276,13 +410,17 @@ export function renderMarkdownToHTML(md, opts = {}) {
     const t = raw.trim();
     if (t.startsWith('```')) {
       flushPara();
+      flushQuote();
       closeList();
       if (!inCode) {
         inCode = true;
+        codeLang = t.slice(3).trim();
         codeLines = [];
       } else {
-        html += `<pre><code>${escapeHTML(codeLines.join('\n'))}</code></pre>\n`;
+        const langAttr = codeLang ? ` data-lang="${escapeHTML(codeLang)}"` : '';
+        html += `<pre${langAttr}><code>${escapeHTML(codeLines.join('\n'))}</code></pre>\n`;
         inCode = false;
+        codeLang = '';
       }
       continue;
     }
@@ -292,12 +430,14 @@ export function renderMarkdownToHTML(md, opts = {}) {
     }
     if (!t) {
       flushPara();
+      flushQuote();
       closeList();
       continue;
     }
     // GFM Pipe Table: header row followed by | --- | --- | separator row
     if (t.includes('|') && idx + 1 < lines.length && isTableSep(lines[idx + 1])) {
       flushPara();
+      flushQuote();
       closeList();
       const headers = splitTableCells(t);
       const aligns = parseTableAligns(lines[idx + 1]);
@@ -332,18 +472,21 @@ export function renderMarkdownToHTML(md, opts = {}) {
     const hMatch = t.match(/^(#{1,6})\s+(.*)$/);
     if (hMatch) {
       flushPara();
+      flushQuote();
       closeList();
       const lvl = hMatch[1].length;
-      html += `<h${lvl}>${inline(hMatch[2])}</h${lvl}>\n`;
+      const slug = slugify(hMatch[2]);
+      html += `<h${lvl} id="${slug}">${inline(hMatch[2])}</h${lvl}>\n`;
       continue;
     }
-    if (t.startsWith('> ')) {
+    if (t.startsWith('> ') || t === '>') {
       flushPara();
       closeList();
-      html += `<blockquote><p>${inline(t.slice(2))}</p></blockquote>\n`;
+      quoteLines.push(t === '>' ? '' : t.slice(2));
       continue;
     }
-    if (t === '---' || t === '***') {
+    flushQuote();
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) {
       flushPara();
       closeList();
       html += '<hr/>\n';
@@ -362,7 +505,7 @@ export function renderMarkdownToHTML(md, opts = {}) {
       html += `<li><input type="checkbox" disabled/> ${inline(body)}</li>\n`;
       continue;
     }
-    if (t.startsWith('- ') || t.startsWith('* ')) {
+    if (t.startsWith('- ') || t.startsWith('* ') || t.startsWith('+ ')) {
       flushPara();
       if (listType !== 'ul') {
         closeList();
@@ -387,9 +530,11 @@ export function renderMarkdownToHTML(md, opts = {}) {
     para.push(t);
   }
   if (inCode) {
-    html += `<pre><code>${escapeHTML(codeLines.join('\n'))}</code></pre>\n`;
+    const langAttr = codeLang ? ` data-lang="${escapeHTML(codeLang)}"` : '';
+    html += `<pre${langAttr}><code>${escapeHTML(codeLines.join('\n'))}</code></pre>\n`;
   }
   flushPara();
+  flushQuote();
   closeList();
 
   return `<!DOCTYPE html>
@@ -413,6 +558,12 @@ export function renderMarkdownToHTML(md, opts = {}) {
       font-family: "Literata";
       src: url("${origin}/fonts/Literata-Roman.ttf") format("truetype");
       font-weight: 200 900;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Cascadia Mono";
+      src: url("${origin}/fonts/CascadiaMono-Regular.ttf") format("truetype");
+      font-weight: 400;
       font-style: normal;
     }
     table.md-table {
@@ -440,31 +591,35 @@ export function renderMarkdownToHTML(md, opts = {}) {
       padding: 0;
       background: ${pal.bg};
       color: ${pal.fg};
-      font-family: ${fontStackMap[fontChoice] || fontStackMap.sans};
+      font-family: ${customFontStack || fontStackMap[fontChoice] || fontStackMap.sans};
       font-size: ${fontSize}px;
       line-height: 1.65;
     }
     main {
       max-width: 780px;
       margin: 0 auto;
-      padding: 28px 34px 48px;
+      padding: ${compact ? '16px 20px 32px' : '28px 34px 48px'};
     }
-    h1, h2, h3, h4 {
+    h1, h2, h3, h4, h5, h6 {
       font-weight: 600;
       line-height: 1.3;
       margin: 1.35em 0 0.5em;
     }
-    h1 { font-size: 1.9em; border-bottom: 1px solid ${pal.border}; padding-bottom: 0.25em; }
-    h2 { font-size: 1.45em; border-bottom: 1px solid ${pal.border}; padding-bottom: 0.2em; }
-    h3 { font-size: 1.2em; }
+    h1 { font-size: 1.85em; border-bottom: 1px solid ${pal.border}; padding-bottom: 0.25em; }
+    h2 { font-size: 1.42em; border-bottom: 1px solid ${pal.border}; padding-bottom: 0.2em; }
+    h3 { font-size: 1.18em; }
     p { margin: 0 0 0.9em; }
-    a { color: #D31F26; text-decoration: none; }
+    a { color: ${pal.link}; text-decoration: none; cursor: pointer; }
     a:hover { text-decoration: underline; }
+    img { max-width: 100%; height: auto; border-radius: 4px; margin: 6px 0; }
+    del { opacity: 0.72; }
     ul, ol { padding-left: 1.6em; margin: 0 0 0.9em; }
     ul.md-tasks { list-style: none; padding-left: 0.4em; }
-    blockquote { border-left: 3px solid #D31F26; margin: 1em 0; padding: 0.25em 1em; color: ${pal.muted}; background: ${pal.codeBg}; border-radius: 0 4px 4px 0; }
-    pre { background: ${pal.codeBg}; border: 1px solid ${pal.border}; padding: 12px 14px; border-radius: 6px; overflow-x: auto; }
-    code { font-family: "Cascadia Code", Consolas, monospace; font-size: 0.88em; background: ${pal.codeBg}; padding: 2px 5px; border-radius: 4px; }
+    blockquote { border-left: 3px solid ${pal.link}; margin: 1em 0; padding: 0.3em 1em; color: ${pal.muted}; background: ${pal.codeBg}; border-radius: 0 4px 4px 0; }
+    blockquote p:last-child { margin-bottom: 0; }
+    pre { position: relative; background: ${pal.codeBg}; border: 1px solid ${pal.border}; padding: 12px 14px; border-radius: 6px; overflow-x: auto; }
+    pre[data-lang]::after { content: attr(data-lang); position: absolute; top: 4px; right: 8px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: ${pal.muted}; font-family: "Roboto", sans-serif; }
+    code { font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; font-size: 0.88em; background: ${pal.codeBg}; padding: 2px 5px; border-radius: 4px; }
     pre code { background: none; padding: 0; }
     hr { border: none; border-top: 1px solid ${pal.border}; margin: 1.6em 0; }
   </style>
@@ -516,4 +671,141 @@ export function countEditorWords(text, ext) {
   }
   const m = clean.trim().match(/\S+/g);
   return m ? m.length : 0;
+}
+
+export function renderNFOToHTML(nfoText) {
+  const safe = escapeHTML(nfoText || '');
+  const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <style>
+    @font-face {
+      font-family: "Cascadia Mono";
+      src: url("${origin}/fonts/CascadiaMono-Roman.ttf") format("truetype");
+      font-weight: 200 700;
+    }
+    html, body {
+      margin: 0; padding: 20px 24px;
+      background: #101216; color: #E2E8F0;
+      font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+    }
+    pre {
+      margin: 0 auto;
+      width: fit-content;
+      font-size: 13px;
+      line-height: 1.08;
+      letter-spacing: 0;
+      color: #D6E4FF;
+      text-shadow: 0 0 8px rgba(86, 156, 214, 0.2);
+    }
+  </style>
+</head>
+<body><pre>${safe}</pre></body>
+</html>`;
+}
+
+// Style Guide Smart-Quote, Prime & Ellipsis Linter + Auto-Fixer (safe for XHTML tags/attributes)
+export function lintBookTypography(text, ext, opts = {}) {
+  const quoteStyle = opts.quoteStyle || 'curly'; // 'curly' | 'straight'
+  const spaceBeforeEllipsis = Boolean(opts.spaceBeforeEllipsis);
+  const isMarkup = ['.xhtml', '.html', '.htm', '.xml'].includes((ext || '').toLowerCase());
+  const issues = [];
+  const src = String(text || '');
+
+  // Split into markup tags vs text chunks so attributes like class="heading" are never touched
+  const parts = isMarkup ? src.split(/(<[^>]+>)/g) : [src];
+  let inSkipTag = false;
+  let lineNum = 1;
+
+  for (let i = 0; i < parts.length; i++) {
+    const chunk = parts[i];
+    if (!chunk) continue;
+    if (isMarkup && chunk.startsWith('<')) {
+      const low = chunk.toLowerCase();
+      if (/^<(script|style|code|pre)\b/.test(low)) inSkipTag = true;
+      else if (/^<\/(script|style|code|pre)\b/.test(low)) inSkipTag = false;
+      lineNum += (chunk.match(/\n/g) || []).length;
+      continue;
+    }
+    if (inSkipTag) {
+      lineNum += (chunk.match(/\n/g) || []).length;
+      continue;
+    }
+    const lines = chunk.split('\n');
+    for (let li = 0; li < lines.length; li++) {
+      const ln = lines[li];
+      const curLine = lineNum + li;
+      if (quoteStyle === 'curly') {
+        if (/"/.test(ln)) issues.push({ line: curLine, code: 'TYPO-QUOTE', severity: 'warning', message: 'Straight double quote (") in text — House Style prefers curly “ ” or prime ″.' });
+        if (/'/.test(ln)) issues.push({ line: curLine, code: 'TYPO-APOS', severity: 'warning', message: 'Straight apostrophe/quote (\') in text — House Style prefers curly ’ or prime ′.' });
+      } else {
+        if (/[“”‘’]/.test(ln)) issues.push({ line: curLine, code: 'TYPO-QUOTE', severity: 'warning', message: 'Curly quotation mark found — straight-quote style selected.' });
+      }
+      if (/\.\.\./.test(ln)) {
+        issues.push({ line: curLine, code: 'TYPO-ELLIPSIS', severity: 'warning', message: 'ASCII three dots (...) found — use Unicode horizontal ellipsis (…).' });
+      }
+      if (spaceBeforeEllipsis && /\S…/.test(ln)) {
+        issues.push({ line: curLine, code: 'TYPO-ELLIPSIS-SP', severity: 'warning', message: 'Missing space before ellipsis (…), per active Style Guide setting.' });
+      } else if (!spaceBeforeEllipsis && /\s…/.test(ln)) {
+        issues.push({ line: curLine, code: 'TYPO-ELLIPSIS-SP', severity: 'warning', message: 'Extra space before ellipsis (…), per active Style Guide setting.' });
+      }
+      if (/--/.test(ln)) {
+        issues.push({ line: curLine, code: 'TYPO-DASH', severity: 'warning', message: 'Double hyphen (--) found — consider an em dash (—).' });
+      }
+    }
+    lineNum += lines.length - 1;
+  }
+  return issues;
+}
+
+export function fixBookTypography(text, ext, opts = {}) {
+  const quoteStyle = opts.quoteStyle || 'curly'; // 'curly' | 'straight'
+  const spaceBeforeEllipsis = Boolean(opts.spaceBeforeEllipsis);
+  const fixDashes = opts.fixDashes !== false;
+  const isMarkup = ['.xhtml', '.html', '.htm', '.xml'].includes((ext || '').toLowerCase());
+  const src = String(text || '');
+  const parts = isMarkup ? src.split(/(<[^>]+>)/g) : [src];
+  let inSkipTag = false;
+
+  const transformText = (t) => {
+    let s = t;
+    // Ellipsis normalization
+    s = s.replace(/\.\.\./g, '…');
+    if (spaceBeforeEllipsis) {
+      s = s.replace(/(\S)…/g, '$1 …');
+    } else {
+      s = s.replace(/[ \t]+…/g, '…');
+    }
+    if (fixDashes) {
+      s = s.replace(/\s*---\s*/g, '—').replace(/\s*--\s*/g, '—');
+    }
+    if (quoteStyle === 'curly') {
+      // Feet/inches primes first: 5'7'' or 5'7"
+      s = s.replace(/(\d)''/g, '$1″').replace(/(\d)"/g, '$1″').replace(/(\d)'/g, '$1′');
+      // Opening & closing double quotes
+      s = s.replace(/(^|[\s(\[{—–])"/g, '$1“').replace(/"/g, '”');
+      // Opening & closing single quotes / apostrophes
+      s = s.replace(/(^|[\s(\[{—–])'/g, '$1‘').replace(/'/g, '’');
+    } else {
+      s = s.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+    }
+    return s;
+  };
+
+  for (let i = 0; i < parts.length; i++) {
+    const chunk = parts[i];
+    if (!chunk) continue;
+    if (isMarkup && chunk.startsWith('<')) {
+      const low = chunk.toLowerCase();
+      if (/^<(script|style|code|pre)\b/.test(low)) inSkipTag = true;
+      else if (/^<\/(script|style|code|pre)\b/.test(low)) inSkipTag = false;
+      continue;
+    }
+    if (!inSkipTag) {
+      parts[i] = transformText(chunk);
+    }
+  }
+  return parts.join('');
 }

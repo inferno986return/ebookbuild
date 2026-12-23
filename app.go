@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
@@ -28,9 +31,14 @@ import (
 	"github.com/inferno986return/ebookbuild/internal/db"
 	"github.com/inferno986return/ebookbuild/internal/dictionary"
 	"github.com/inferno986return/ebookbuild/internal/epub"
+	"github.com/inferno986return/ebookbuild/internal/gitclient"
 	"github.com/inferno986return/ebookbuild/internal/importer"
+	"github.com/inferno986return/ebookbuild/internal/jukebox"
 	"github.com/inferno986return/ebookbuild/internal/mediaview"
+	"github.com/inferno986return/ebookbuild/internal/onix"
+	"github.com/inferno986return/ebookbuild/internal/pdftools"
 	"github.com/inferno986return/ebookbuild/internal/regexlab"
+	"github.com/inferno986return/ebookbuild/internal/scanocr"
 	"github.com/inferno986return/ebookbuild/internal/sqliteview"
 	"github.com/inferno986return/ebookbuild/internal/workspace"
 )
@@ -45,6 +53,7 @@ type App struct {
 	epubSessions  map[string]*epub.ReaderBook
 	pdfSessions   map[string]string
 	assetSessions map[string]string
+	fileHashCache map[string][2]string
 	watchCancel   context.CancelFunc
 	watchSig      atomic.Uint64
 }
@@ -114,6 +123,7 @@ func NewApp(store *db.Store) *App {
 		epubSessions:  make(map[string]*epub.ReaderBook),
 		pdfSessions:   make(map[string]string),
 		assetSessions: make(map[string]string),
+		fileHashCache: make(map[string][2]string),
 	}
 }
 
@@ -367,8 +377,9 @@ func (a *App) OpenProject(dirPath string) (*ProjectState, error) {
 	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("folder does not exist: %s", absDir)
 	}
-	a.projectDir = absDir
-	a.startWorkspaceWatcher(absDir)
+	a.stopWorkspaceWatcher()
+	a.projectDir = filepath.Clean(absDir)
+	a.startWorkspaceWatcher(a.projectDir)
 
 	tree, err := workspace.BuildTree(absDir)
 	if err != nil {
@@ -447,6 +458,23 @@ func (a *App) ListProjectsFiltered(sortBy, query string) ([]db.Project, error) {
 
 func (a *App) DeleteProjectRecord(id int64) error {
 	return a.store.DeleteProject(id)
+}
+
+func (a *App) PruneMissingProjects() (int, error) {
+	return a.store.PruneMissingProjects()
+}
+
+func (a *App) RelinkProjectDialog(id int64) (*ProjectState, error) {
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Locate Moved Book Project Folder",
+	})
+	if err != nil || dir == "" {
+		return nil, err
+	}
+	if err := a.store.RelinkProjectPath(id, dir); err != nil {
+		return nil, err
+	}
+	return a.OpenProject(dir)
 }
 
 // projectMediaHandler serves project media, built-in EPUB reader chapters/assets,
@@ -699,6 +727,52 @@ func (a *App) OpenFontFileDialog() (*mediaview.FontInfo, error) {
 	return a.InspectFontFile(src)
 }
 
+// GetLanguageOrthographies returns the built-in Hyperglot-style language orthographies for Character Map sorting.
+func (a *App) GetLanguageOrthographies() []mediaview.LanguageOrthography {
+	return mediaview.LanguageOrthographies()
+}
+
+// InspectBundledFontCoverage analyzes a bundled Studio font's real SFNT cmap for Unicode block & Hyperglot language support.
+func (a *App) InspectBundledFontCoverage(fontID string) (*mediaview.FontCoverageReport, error) {
+	bundled := map[string][2]string{
+		"literata":     {"Literata", "frontend/dist/fonts/Literata-Roman.ttf"},
+		"roboto":       {"Roboto", "frontend/dist/fonts/Roboto-Roman.ttf"},
+		"vollkorn":     {"Vollkorn", "frontend/dist/fonts/Vollkorn-Roman.ttf"},
+		"merriweather": {"Merriweather", "frontend/dist/fonts/Merriweather-Roman.ttf"},
+		"goudy":        {"Sorts Mill Goudy", "frontend/dist/fonts/SortsMillGoudy-Regular.ttf"},
+		"cascadia":     {"Cascadia Mono", "frontend/dist/fonts/CascadiaMono-Roman.ttf"},
+	}
+	entry, ok := bundled[strings.ToLower(strings.TrimSpace(fontID))]
+	if !ok {
+		entry = bundled["literata"]
+	}
+	raw, err := assets.ReadFile(entry[1])
+	if err != nil {
+		return nil, fmt.Errorf("read bundled font %s: %w", entry[0], err)
+	}
+	return mediaview.AnalyzeFontCoverageBytes(entry[0], raw)
+}
+
+// InspectCustomFontCoverageDialog lets the user pick any local .ttf/.otf/.woff font and run Hyperglot language & cmap analysis.
+func (a *App) InspectCustomFontCoverageDialog() (*mediaview.FontCoverageReport, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Analyze Font Language & Unicode Support (Hyperglot)",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "SFNT / WOFF Fonts (*.ttf, *.otf, *.woff)", Pattern: "*.ttf;*.otf;*.woff"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	rep, err := mediaview.AnalyzeFontCoverageFile(src)
+	if err != nil {
+		return nil, err
+	}
+	rep.FontURL = a.registerAssetSession(src)
+	return rep, nil
+}
+
 func (a *App) InspectImageFile(relOrAbsPath string) (*mediaview.ImageInfo, error) {
 	full, err := a.resolveProjectOrAbs(relOrAbsPath)
 	if err != nil {
@@ -716,7 +790,7 @@ func (a *App) OpenImageFileDialog() (*mediaview.ImageInfo, error) {
 	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
 		Title: "Open Image in Image Previewer",
 		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "Images (*.png, *.jpg, *.jpeg, *.gif, *.apng, *.webp, *.avif, *.bmp, *.ico)", Pattern: "*.png;*.jpg;*.jpeg;*.gif;*.apng;*.webp;*.avif;*.bmp;*.ico"},
+			{DisplayName: "Images (*.png, *.jpg, *.jpeg, *.gif, *.apng, *.webp, *.avif, *.svg, *.bmp, *.ico)", Pattern: "*.png;*.jpg;*.jpeg;*.gif;*.apng;*.webp;*.avif;*.svg;*.bmp;*.ico"},
 			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 		},
 	})
@@ -724,6 +798,71 @@ func (a *App) OpenImageFileDialog() (*mediaview.ImageInfo, error) {
 		return nil, err
 	}
 	return a.InspectImageFile(src)
+}
+
+func (a *App) PreviewImageEdit(req mediaview.ImageEditRequest) (*mediaview.ImageEditResult, error) {
+	full, err := a.resolveProjectOrAbs(req.SourcePath)
+	if err != nil {
+		return nil, err
+	}
+	req.SourcePath = full
+	return mediaview.PreviewEditImage(req)
+}
+
+func (a *App) CommitImageEdit(req mediaview.ImageEditRequest, destPath string) (*mediaview.ImageEditResult, error) {
+	full, err := a.resolveProjectOrAbs(req.SourcePath)
+	if err != nil {
+		return nil, err
+	}
+	req.SourcePath = full
+	target := ""
+	if strings.TrimSpace(destPath) != "" {
+		target, err = a.resolveProjectOrAbs(destPath)
+		if err != nil {
+			return nil, err
+		}
+	}
+	res, err := mediaview.CommitEditImage(req, target)
+	if err == nil {
+		a.refreshWatcherSignature()
+	}
+	return res, err
+}
+
+// RenderXHTMLWithTempImage renders a project XHTML file with occurrences of targetImgFile swapped to tempDataURL
+// so authors can test resized/cropped images inside a real chapter before overwriting the file on disk.
+func (a *App) RenderXHTMLWithTempImage(relXHTMLPath, targetImgFile, tempDataURL string) (string, error) {
+	if a.projectDir == "" {
+		return "", fmt.Errorf("open a project first to test in XHTML")
+	}
+	full, err := workspace.SafeJoin(a.projectDir, relXHTMLPath)
+	if err != nil {
+		return "", err
+	}
+	raw, err := os.ReadFile(full)
+	if err != nil {
+		return "", err
+	}
+	src := string(raw)
+	baseTarget := strings.ToLower(filepath.Base(targetImgFile))
+	if baseTarget != "" && tempDataURL != "" {
+		src = reImgSrc.ReplaceAllStringFunc(src, func(match string) string {
+			m := reImgSrc.FindStringSubmatch(match)
+			if len(m) < 4 {
+				return match
+			}
+			if strings.ToLower(path.Base(filepath.ToSlash(m[2]))) == baseTarget {
+				return m[1] + tempDataURL + m[3]
+			}
+			return match
+		})
+	}
+	return a.RenderPreview(relXHTMLPath, src)
+}
+
+// ExtractProjectCSSSymbols indexes all .class and #id selectors across the open project's .css files.
+func (a *App) ExtractProjectCSSSymbols() workspace.CSSSymbolIndex {
+	return workspace.ExtractCSSSymbols(a.projectDir)
 }
 
 // OpenAnyFileDialog lets the user open any file on disk (EPUB, PDF, Font, Image, SQLite, XHTML, Markdown, Code, Text).
@@ -1690,6 +1829,49 @@ func (a *App) SaveDictionaryWord(word, partOfSpeech, definition string) error {
 	return a.store.SaveCustomWord(word, partOfSpeech, definition)
 }
 
+func (a *App) resolveFileIdentity(targetPath string) (fileName, sha256Hex, md5Hex string) {
+	if targetPath == "" {
+		return "", "", ""
+	}
+	fileName = filepath.Base(targetPath)
+	// Fast path: check SQLite library_books first (O(1) indexed lookup, zero disk re-read)
+	if a.store != nil {
+		if lb, err := a.store.GetLibraryBookByPath(targetPath); err == nil && (lb.SHA256 != "" || lb.MD5 != "") {
+			return fileName, lb.SHA256, lb.MD5
+		}
+	}
+	info, err := os.Stat(targetPath)
+	if err != nil || info.IsDir() || info.Size() > 256*1024*1024 {
+		return fileName, "", ""
+	}
+	cacheKey := fmt.Sprintf("%s|%d|%d", targetPath, info.Size(), info.ModTime().UnixNano())
+	a.mu.RLock()
+	cached, ok := a.fileHashCache[cacheKey]
+	a.mu.RUnlock()
+	if ok {
+		return fileName, cached[0], cached[1]
+	}
+	f, err := os.Open(targetPath)
+	if err != nil {
+		return fileName, "", ""
+	}
+	defer f.Close()
+	h256 := sha256.New()
+	hmd5 := md5.New()
+	if _, err := io.Copy(io.MultiWriter(h256, hmd5), f); err != nil {
+		return fileName, "", ""
+	}
+	shaHex := hex.EncodeToString(h256.Sum(nil))
+	mHex := hex.EncodeToString(hmd5.Sum(nil))
+	a.mu.Lock()
+	if a.fileHashCache == nil {
+		a.fileHashCache = make(map[string][2]string)
+	}
+	a.fileHashCache[cacheKey] = [2]string{shaHex, mHex}
+	a.mu.Unlock()
+	return fileName, shaHex, mHex
+}
+
 func (a *App) ListAnnotations(projectPath string) ([]db.Annotation, error) {
 	key := projectPath
 	if key == "" {
@@ -1698,12 +1880,23 @@ func (a *App) ListAnnotations(projectPath string) ([]db.Annotation, error) {
 	if key == "" {
 		return []db.Annotation{}, nil
 	}
-	return a.store.ListAnnotations(key)
+	fn, shaHex, md5Hex := a.resolveFileIdentity(key)
+	return a.store.ListAnnotationsMatching(key, fn, shaHex, md5Hex)
 }
 
 func (a *App) AddAnnotation(ann db.Annotation) (db.Annotation, error) {
 	if ann.ProjectPath == "" {
 		ann.ProjectPath = a.projectDir
+	}
+	fn, shaHex, md5Hex := a.resolveFileIdentity(ann.ProjectPath)
+	if ann.FileName == "" {
+		ann.FileName = fn
+	}
+	if ann.FileSHA256 == "" {
+		ann.FileSHA256 = shaHex
+	}
+	if ann.FileMD5 == "" {
+		ann.FileMD5 = md5Hex
 	}
 	return a.store.AddAnnotation(ann)
 }
@@ -1744,4 +1937,389 @@ func (a *App) UpdateTaskStatus(id int64, status string) error {
 
 func (a *App) DeleteTask(id int64) error {
 	return a.store.DeleteTask(id)
+}
+
+// --- Saved Regex Catalogue & Universal OneNote-Style Notes (SQLite) ---
+
+func (a *App) ListRegexCatalog() ([]db.RegexCatalogItem, error) {
+	return a.store.ListRegexCatalog()
+}
+
+func (a *App) SaveRegexCatalogItem(it db.RegexCatalogItem) (db.RegexCatalogItem, error) {
+	return a.store.SaveRegexCatalogItem(it)
+}
+
+func (a *App) DeleteRegexCatalogItem(id int64) error {
+	return a.store.DeleteRegexCatalogItem(id)
+}
+
+func (a *App) ListNotes(query string) ([]db.StudioNote, error) {
+	return a.store.ListNotes(query)
+}
+
+func (a *App) SaveNote(n db.StudioNote) (db.StudioNote, error) {
+	if n.LinkedPath != "" {
+		fn, shaHex, md5Hex := a.resolveFileIdentity(n.LinkedPath)
+		if n.LinkedFileName == "" {
+			n.LinkedFileName = fn
+		}
+		if n.LinkedSHA256 == "" {
+			n.LinkedSHA256 = shaHex
+		}
+		if n.LinkedMD5 == "" {
+			n.LinkedMD5 = md5Hex
+		}
+	}
+	return a.store.SaveNote(n)
+}
+
+func (a *App) ListNotesForFile(targetPath string) ([]db.StudioNote, error) {
+	if targetPath == "" {
+		return []db.StudioNote{}, nil
+	}
+	fn, shaHex, md5Hex := a.resolveFileIdentity(targetPath)
+	return a.store.ListNotesMatchingFile(targetPath, fn, shaHex, md5Hex)
+}
+
+func (a *App) DeleteNote(id int64) error {
+	return a.store.DeleteNote(id)
+}
+
+// --- Wave C: Multi-Language Dictionary & EPUB Vocabulary Corpus Importer ---
+
+func (a *App) SearchDictionary(lang, query string) []dictionary.MultiLangEntry {
+	return dictionary.SearchLexicon(lang, query)
+}
+
+type VocabImportResult struct {
+	BooksScanned int `json:"booksScanned"`
+	WordsAdded   int `json:"wordsAdded"`
+}
+
+func (a *App) ImportEPUBVocabDialog() (*VocabImportResult, error) {
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Select EPUB Collection Folder to Index into Studio Dictionary",
+	})
+	if err != nil || dir == "" {
+		return nil, err
+	}
+	books, added, err := dictionary.ImportEPUBVocabulary(a.store, dir, 2000)
+	if err != nil {
+		return nil, err
+	}
+	return &VocabImportResult{BooksScanned: books, WordsAdded: added}, nil
+}
+
+// --- Wave C: PDF Toolkit (Extract Text, Merge, Split, Compress, Encrypt, HTML->PDF, Signed Proof) ---
+
+func (a *App) PDFToolsStatus() pdftools.ToolStatus {
+	return pdftools.DetectTools()
+}
+
+type PDFTextResult struct {
+	Text   string `json:"text"`
+	Engine string `json:"engine"`
+}
+
+func (a *App) PDFExtractText(pdfPath string) (*PDFTextResult, error) {
+	full, err := a.resolveProjectOrAbs(pdfPath)
+	if err != nil {
+		return nil, err
+	}
+	txt, eng, err := pdftools.ExtractText(full)
+	if err != nil {
+		return nil, err
+	}
+	return &PDFTextResult{Text: txt, Engine: eng}, nil
+}
+
+func (a *App) PickPDFsDialog() ([]string, error) {
+	return wailsRuntime.OpenMultipleFilesDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title:   "Select PDF File(s)",
+		Filters: []wailsRuntime.FileFilter{{DisplayName: "PDF Documents (*.pdf)", Pattern: "*.pdf"}},
+	})
+}
+
+func (a *App) SavePDFDialog(defaultName string) (string, error) {
+	if defaultName == "" {
+		defaultName = "output.pdf"
+	}
+	return wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Save Output PDF",
+		DefaultFilename: defaultName,
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "PDF Document (*.pdf)", Pattern: "*.pdf"}},
+	})
+}
+
+func (a *App) PDFMerge(inputs []string, outputPath string) (*pdftools.OperationResult, error) {
+	return pdftools.MergePDFs(inputs, outputPath)
+}
+
+func (a *App) PDFSplit(inputPath, pageRange, outputPath string) (*pdftools.OperationResult, error) {
+	return pdftools.SplitPDF(inputPath, pageRange, outputPath)
+}
+
+func (a *App) PDFCompress(inputPath, outputPath, preset string) (*pdftools.OperationResult, error) {
+	return pdftools.CompressPDF(inputPath, outputPath, preset)
+}
+
+func (a *App) PDFEncrypt(inputPath, outputPath, userPass, ownerPass string) (*pdftools.OperationResult, error) {
+	return pdftools.EncryptPDF(inputPath, outputPath, userPass, ownerPass)
+}
+
+func (a *App) PDFRenderFromHTML(htmlContent, outputPath string) (*pdftools.OperationResult, error) {
+	return pdftools.HTMLToPDF(htmlContent, outputPath)
+}
+
+func (a *App) PDFCreateSignedProof(title, signerName, reason, bodyText, outputPath string) (*pdftools.OperationResult, error) {
+	return pdftools.GeneratePureGoSignedPDF(title, signerName, reason, bodyText, outputPath)
+}
+
+// --- Wave C: Scan & OCR (ABBYY FineReader / NAPS2 Acquire & Proof + Tesseract OCR) ---
+
+func (a *App) DetectScanEnvironment() scanocr.ScanEnvironment {
+	return scanocr.DetectEnvironment()
+}
+
+type ScannedPageInfo struct {
+	FilePath string `json:"filePath"`
+	FileName string `json:"fileName"`
+	URL      string `json:"url"`
+}
+
+func (a *App) ScanAcquirePage(dpi int, format, driver string) (*ScannedPageInfo, error) {
+	outDir := ""
+	if a.projectDir != "" {
+		outDir = filepath.Join(a.projectDir, "scans")
+	}
+	p, err := scanocr.AcquirePage(outDir, dpi, format, driver)
+	if err != nil {
+		return nil, err
+	}
+	a.refreshWatcherSignature()
+	return &ScannedPageInfo{
+		FilePath: p,
+		FileName: filepath.Base(p),
+		URL:      a.registerAssetSession(p),
+	}, nil
+}
+
+func (a *App) PickScanImageDialog() (*ScannedPageInfo, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Load Scanned Page Image for OCR Proofing",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "Scanned Images (*.jpg, *.jpeg, *.tif, *.tiff, *.png, *.bmp)", Pattern: "*.jpg;*.jpeg;*.tif;*.tiff;*.png;*.bmp"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	return &ScannedPageInfo{
+		FilePath: src,
+		FileName: filepath.Base(src),
+		URL:      a.registerAssetSession(src),
+	}, nil
+}
+
+func (a *App) SaveScanCameraCapture(dataURL, format string) (*ScannedPageInfo, error) {
+	outDir := ""
+	if a.projectDir != "" {
+		outDir = filepath.Join(a.projectDir, "scans")
+	}
+	p, err := scanocr.SaveCapturedDataURL(outDir, dataURL, format)
+	if err != nil {
+		return nil, err
+	}
+	a.refreshWatcherSignature()
+	return &ScannedPageInfo{
+		FilePath: p,
+		FileName: filepath.Base(p),
+		URL:      a.registerAssetSession(p),
+	}, nil
+}
+
+func (a *App) RunImageOCR(imagePath, lang string) (*scanocr.OCRResult, error) {
+	return scanocr.RunOCR(imagePath, lang)
+}
+
+func (a *App) RunImageOCRWithEngine(imagePath, lang, engine string) (*scanocr.OCRResult, error) {
+	return scanocr.RunOCRWithEngine(imagePath, lang, engine)
+}
+
+func (a *App) SaveOCRAsChapter(title, proofedText, targetRelPath string, addToSpine bool) (string, error) {
+	if a.projectDir == "" {
+		return "", fmt.Errorf("open a book project first to save OCR chapter")
+	}
+	if strings.TrimSpace(targetRelPath) == "" {
+		container := "OEBPS"
+		if meta, err := epub.LoadMetadata(a.projectDir); err == nil && meta.ContainerFolder != "" {
+			container = meta.ContainerFolder
+		}
+		targetRelPath = path.Join(container, fmt.Sprintf("ocr-%d.xhtml", time.Now().Unix()))
+	}
+	xhtml := scanocr.TextToEPUBXHTML(title, proofedText)
+	if err := a.CreateFile(targetRelPath, xhtml); err != nil {
+		return "", err
+	}
+	if addToSpine {
+		if meta, err := epub.LoadMetadata(a.projectDir); err == nil {
+			meta.Pages = append(meta.Pages, epub.Page{
+				PageName: title,
+				FileName: path.Base(targetRelPath),
+			})
+			_ = epub.SaveMetadata(a.projectDir, meta)
+		}
+	}
+	return targetRelPath, nil
+}
+
+// --- Wave C: Git & GitHub / SCM Integration (Replacing GitHub Desktop) ---
+
+func (a *App) GitStatus() gitclient.RepoStatus {
+	return gitclient.Inspect(a.projectDir)
+}
+
+func (a *App) GitInit() (string, error) {
+	if a.projectDir == "" {
+		return "", fmt.Errorf("no project folder open")
+	}
+	return gitclient.InitRepo(a.projectDir)
+}
+
+func (a *App) GitStage(relPath string) (string, error) {
+	return gitclient.StageFile(a.projectDir, relPath)
+}
+
+func (a *App) GitUnstage(relPath string) (string, error) {
+	return gitclient.UnstageFile(a.projectDir, relPath)
+}
+
+func (a *App) GitDiff(relPath string, staged bool) (string, error) {
+	return gitclient.DiffFile(a.projectDir, relPath, staged)
+}
+
+func (a *App) GitCommit(message string) (string, error) {
+	return gitclient.Commit(a.projectDir, message)
+}
+
+func (a *App) GitSwitchBranch(branch string, create bool) (string, error) {
+	return gitclient.SwitchBranch(a.projectDir, branch, create)
+}
+
+func (a *App) GitPull() (string, error) {
+	return gitclient.Pull(a.projectDir)
+}
+
+func (a *App) GitPush() (string, error) {
+	return gitclient.Push(a.projectDir)
+}
+
+// --- Wave C: ONIXEdit Replacement (Full ONIX for Books 3.0 Import, Edit, Validate & Export) ---
+
+func (a *App) LoadONIXFromProject() onix.ONIXProduct {
+	var meta *epub.Metadata
+	estPages := 0
+	if a.projectDir != "" {
+		if m, err := epub.LoadMetadata(a.projectDir); err == nil {
+			meta = m
+			tw, th, ff := 5.0, 8.0, "paperback"
+			if m.Print != nil {
+				tw, th, ff = m.Print.TrimWidthIn, m.Print.TrimHeightIn, m.Print.FormFactor
+			}
+			estPages = workspace.ComputeStats(a.projectDir, tw, th, ff).EstimatedPages
+		}
+	}
+	return onix.ProductFromMetadata(meta, estPages)
+}
+
+func (a *App) OpenONIXFileDialog() (*onix.ONIXImportResult, error) {
+	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title:   "Open Existing ONIX 2.1 / 3.0 XML Feed",
+		Filters: []wailsRuntime.FileFilter{{DisplayName: "ONIX XML (*.xml, *.onx)", Pattern: "*.xml;*.onx"}},
+	})
+	if err != nil || src == "" {
+		return nil, err
+	}
+	return onix.ParseFile(src)
+}
+
+func (a *App) GenerateONIXProducts(products []onix.ONIXProduct) onix.ONIXResult {
+	return onix.GenerateFromProducts(products)
+}
+
+func (a *App) ExportONIXProducts(products []onix.ONIXProduct) (string, error) {
+	res := onix.GenerateFromProducts(products)
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Export ONIX for Books 3.0 XML",
+		DefaultFilename: "onix-3.0-feed.xml",
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "ONIX XML (*.xml)", Pattern: "*.xml"}},
+	})
+	if err != nil || dest == "" {
+		return "", err
+	}
+	if err := os.WriteFile(dest, []byte(res.XML), 0o644); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
+func (a *App) GenerateONIX30(opts onix.ONIXOptions) onix.ONIXResult {
+	var meta *epub.Metadata
+	if a.projectDir != "" {
+		if m, err := epub.LoadMetadata(a.projectDir); err == nil {
+			meta = m
+		}
+	}
+	return onix.Generate30(meta, opts)
+}
+
+func (a *App) ExportONIX30(opts onix.ONIXOptions) (string, error) {
+	res := a.GenerateONIX30(opts)
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Export ONIX for Books 3.0 XML",
+		DefaultFilename: "onix-3.0-feed.xml",
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: "ONIX XML (*.xml)", Pattern: "*.xml"}},
+	})
+	if err != nil || dest == "" {
+		return "", err
+	}
+	if err := os.WriteFile(dest, []byte(res.XML), 0o644); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
+// --- Wave C: Business CRM (1-Page Marketing Plan, ITILv5 Catalogs, Cyber Essentials / ISO 9001) ---
+
+func (a *App) ListCRMLeads() ([]db.CRMLead, error)                  { return a.store.ListCRMLeads() }
+func (a *App) SaveCRMLead(l db.CRMLead) (db.CRMLead, error)         { return a.store.SaveCRMLead(l) }
+func (a *App) DeleteCRMLead(id int64) error                         { return a.store.DeleteCRMLead(id) }
+func (a *App) ListCRMServices() ([]db.CRMService, error)            { return a.store.ListCRMServices() }
+func (a *App) SaveCRMService(s db.CRMService) (db.CRMService, error){ return a.store.SaveCRMService(s) }
+func (a *App) DeleteCRMService(id int64) error                      { return a.store.DeleteCRMService(id) }
+func (a *App) ListCRMCompliance() ([]db.CRMComplianceItem, error)   { return a.store.ListCRMCompliance() }
+func (a *App) SaveCRMCompliance(c db.CRMComplianceItem) (db.CRMComplianceItem, error) {
+	return a.store.SaveCRMCompliance(c)
+}
+func (a *App) DeleteCRMCompliance(id int64) error { return a.store.DeleteCRMCompliance(id) }
+
+// --- Wave C: Built-In Jukebox (SomaFM Live Radio + Local ~/Music Player) ---
+
+type JukeboxLibrary struct {
+	MusicDir string                 `json:"musicDir"`
+	Stations []jukebox.RadioStation `json:"stations"`
+	Tracks   []jukebox.LocalTrack   `json:"tracks"`
+}
+
+func (a *App) LoadJukebox(customDir string) JukeboxLibrary {
+	dir, tracks, _ := jukebox.ScanLocalMusic(customDir, 500)
+	for i := range tracks {
+		tracks[i].StreamURL = a.registerAssetSession(tracks[i].FilePath)
+	}
+	return JukeboxLibrary{
+		MusicDir: dir,
+		Stations: jukebox.SomaFMStations(),
+		Tracks:   tracks,
+	}
 }

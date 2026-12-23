@@ -293,9 +293,28 @@ export function renderImagePreviewTab(container, tab, hooks) {
     return;
   }
   if (!tab.imageState) {
-    tab.imageState = { backdrop: 'checker', zoom: 'fit', crisp: false, paused: false };
+    tab.imageState = {
+      backdrop: 'checker',
+      zoom: 'fit',
+      crisp: false,
+      paused: false,
+      editOpen: false,
+      cropX: 0,
+      cropY: 0,
+      cropW: ii.width || 0,
+      cropH: ii.height || 0,
+      resizeW: ii.width || 0,
+      resizeH: ii.height || 0,
+      lockAspect: true,
+      outFmt: '',
+      quality: 88,
+      tempResult: null,
+      testXHTMLPath: '',
+      testXHTMLHtml: '',
+    };
   }
   const st = tab.imageState;
+  const canRasterEdit = ['PNG', 'JPEG', 'JPG', 'GIF'].includes((ii.format || '').toUpperCase());
   const srcForTag = String(tab.srcPath || ii.fileName).replace(/^OEBPS\//, '');
 
   const pills = [
@@ -334,6 +353,7 @@ export function renderImagePreviewTab(container, tab, hooks) {
           <button class="seg-btn" id="ip-zoom-in">+</button>
         </div>
         <button class="small-btn ${st.crisp ? 'active-btn' : ''}" id="ip-crisp" title="Nearest-neighbour scaling for pixel art">Pixel Crisp</button>
+        ${canRasterEdit ? `<button class="small-btn ${st.editOpen ? 'active-btn' : ''}" id="ip-edit-toggle" title="Quick Resize, Crop &amp; Test in XHTML before saving">✂ Resize / Crop</button>` : ''}
         ${ii.isAnimated ? `<button class="small-btn" id="ip-pause">${st.paused ? '\u25B6 Play' : '\u23F8 Pause'}</button>` : ''}
         <button class="small-btn" id="ip-copy-tag" title="Copy an EPUB-ready <img> tag">Copy &lt;img&gt;</button>
       </div>
@@ -342,7 +362,62 @@ export function renderImagePreviewTab(container, tab, hooks) {
       <div class="image-stage backdrop-${st.backdrop}" id="ip-stage">
         <div class="image-canvas-host" id="ip-host"></div>
       </div>
+      ${st.testXHTMLHtml ? `
+        <div class="image-xhtml-test-pane">
+          <div class="reader-toc-head" style="display:flex;align-items:center;justify-content:space-between">
+            <span>Temp XHTML Preview (${escapeHTML(st.testXHTMLPath)})</span>
+            <button type="button" class="icon-mini" id="ip-close-xhtml-test">×</button>
+          </div>
+          <iframe id="ip-xhtml-test-frame" sandbox="allow-same-origin" style="flex:1;width:100%;border:none;background:#fff"></iframe>
+        </div>
+      ` : ''}
       <aside class="lib-inspector image-inspector">
+        ${st.editOpen && canRasterEdit ? `
+          <div class="mini-card" style="margin-bottom:10px;border-left:3px solid var(--accent)">
+            <div class="mini-card-head">
+              <span>Quick Resize &amp; Crop</span>
+              ${st.tempResult ? `<span class="lib-val-pill clean">${st.tempResult.width}×${st.tempResult.height} · ${fmtBytes(st.tempResult.sizeBytes)}</span>` : ''}
+            </div>
+            <div class="field-row">
+              <div class="field"><label>Crop X</label><input type="number" id="ipe-cx" min="0" value="${st.cropX}"/></div>
+              <div class="field"><label>Crop Y</label><input type="number" id="ipe-cy" min="0" value="${st.cropY}"/></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>Crop W</label><input type="number" id="ipe-cw" min="1" value="${st.cropW}"/></div>
+              <div class="field"><label>Crop H</label><input type="number" id="ipe-ch" min="1" value="${st.cropH}"/></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>Resize W</label><input type="number" id="ipe-rw" min="1" value="${st.resizeW}"/></div>
+              <div class="field"><label>Resize H</label><input type="number" id="ipe-rh" min="1" value="${st.resizeH}"/></div>
+            </div>
+            <label class="check-row"><input type="checkbox" id="ipe-lock" ${st.lockAspect ? 'checked' : ''}/> Lock aspect ratio</label>
+            <div class="field-row" style="margin-top:6px">
+              <div class="field"><label>Format</label>
+                <select id="ipe-fmt">
+                  <option value="" ${st.outFmt === '' ? 'selected' : ''}>Keep (${escapeHTML(ii.format)})</option>
+                  <option value="png" ${st.outFmt === 'png' ? 'selected' : ''}>PNG</option>
+                  <option value="jpeg" ${st.outFmt === 'jpeg' ? 'selected' : ''}>JPEG</option>
+                  <option value="gif" ${st.outFmt === 'gif' ? 'selected' : ''}>GIF</option>
+                </select>
+              </div>
+              <div class="field"><label>JPEG Quality</label><input type="number" id="ipe-q" min="10" max="100" value="${st.quality}"/></div>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">
+              <button type="button" class="btn btn-primary" style="flex:1" id="ipe-preview">Preview Temp</button>
+              <button type="button" class="btn" id="ipe-reset">Reset</button>
+            </div>
+            ${st.tempResult ? `
+              <div class="mini-card-sub" style="margin-top:6px">
+                Size: ${fmtBytes(st.tempResult.origSizeBytes)} → <strong>${fmtBytes(st.tempResult.sizeBytes)}</strong>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
+                <button type="button" class="small-btn" id="ipe-test-xhtml" title="Preview this temp edited image inside a project XHTML file before saving">Test in XHTML…</button>
+                <button type="button" class="small-btn" id="ipe-save-copy">Save As Copy</button>
+                <button type="button" class="small-btn" style="color:var(--error)" id="ipe-overwrite">Overwrite Original</button>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
         <div class="reader-toc-head" style="margin:-14px -14px 8px">Image Properties</div>
         <table class="lib-meta-table">
           ${propRows.map(([k, v]) => `<tr><td>${escapeHTML(k)}</td><td style="word-break:break-word">${escapeHTML(String(v))}</td></tr>`).join('')}
@@ -386,7 +461,124 @@ export function renderImagePreviewTab(container, tab, hooks) {
 
   img.onload = () => applyZoom();
   img.onerror = () => { host.innerHTML = '<div class="mini-card-sub">This image format could not be decoded by the embedded WebView.</div>'; };
-  img.src = ii.url;
+  img.src = (st.tempResult && st.tempResult.dataUrl) ? st.tempResult.dataUrl : ii.url;
+
+  if (st.testXHTMLHtml) {
+    const tf = container.querySelector('#ip-xhtml-test-frame');
+    if (tf) tf.srcdoc = st.testXHTMLHtml;
+    container.querySelector('#ip-close-xhtml-test')?.addEventListener('click', () => {
+      st.testXHTMLHtml = '';
+      renderImagePreviewTab(container, tab, hooks);
+    });
+  }
+
+  container.querySelector('#ip-edit-toggle')?.addEventListener('click', () => {
+    st.editOpen = !st.editOpen;
+    renderImagePreviewTab(container, tab, hooks);
+  });
+
+  if (st.editOpen && canRasterEdit) {
+    const syncEditFields = () => {
+      st.cropX = Math.max(0, parseInt(container.querySelector('#ipe-cx')?.value, 10) || 0);
+      st.cropY = Math.max(0, parseInt(container.querySelector('#ipe-cy')?.value, 10) || 0);
+      st.cropW = Math.max(1, parseInt(container.querySelector('#ipe-cw')?.value, 10) || ii.width || 1);
+      st.cropH = Math.max(1, parseInt(container.querySelector('#ipe-ch')?.value, 10) || ii.height || 1);
+      st.resizeW = Math.max(1, parseInt(container.querySelector('#ipe-rw')?.value, 10) || st.cropW);
+      st.resizeH = Math.max(1, parseInt(container.querySelector('#ipe-rh')?.value, 10) || st.cropH);
+      st.lockAspect = Boolean(container.querySelector('#ipe-lock')?.checked);
+      st.outFmt = container.querySelector('#ipe-fmt')?.value || '';
+      st.quality = Math.min(100, Math.max(10, parseInt(container.querySelector('#ipe-q')?.value, 10) || 88));
+    };
+    const rwInp = container.querySelector('#ipe-rw');
+    const rhInp = container.querySelector('#ipe-rh');
+    rwInp?.addEventListener('input', () => {
+      syncEditFields();
+      if (st.lockAspect && st.cropW > 0 && st.cropH > 0) {
+        st.resizeH = Math.max(1, Math.round(st.resizeW * (st.cropH / st.cropW)));
+        if (rhInp) rhInp.value = String(st.resizeH);
+      }
+    });
+    rhInp?.addEventListener('input', () => {
+      syncEditFields();
+      if (st.lockAspect && st.cropW > 0 && st.cropH > 0) {
+        st.resizeW = Math.max(1, Math.round(st.resizeH * (st.cropW / st.cropH)));
+        if (rwInp) rwInp.value = String(st.resizeW);
+      }
+    });
+    const buildReq = () => {
+      syncEditFields();
+      return {
+        sourcePath: ii.filePath,
+        cropX: st.cropX,
+        cropY: st.cropY,
+        cropW: st.cropW,
+        cropH: st.cropH,
+        resizeW: st.resizeW,
+        resizeH: st.resizeH,
+        outputFormat: st.outFmt,
+        quality: st.quality,
+      };
+    };
+    container.querySelector('#ipe-preview')?.addEventListener('click', async () => {
+      try {
+        st.tempResult = await api.previewImageEdit(buildReq());
+        hooks.toast(`Temp preview ready: ${st.tempResult.width}×${st.tempResult.height} (${fmtBytes(st.tempResult.sizeBytes)})`);
+        renderImagePreviewTab(container, tab, hooks);
+      } catch (err) {
+        hooks.toast(`Preview failed: ${err}`);
+      }
+    });
+    container.querySelector('#ipe-reset')?.addEventListener('click', () => {
+      st.cropX = 0; st.cropY = 0;
+      st.cropW = ii.width || 0; st.cropH = ii.height || 0;
+      st.resizeW = ii.width || 0; st.resizeH = ii.height || 0;
+      st.outFmt = ''; st.tempResult = null; st.testXHTMLHtml = '';
+      renderImagePreviewTab(container, tab, hooks);
+    });
+    container.querySelector('#ipe-test-xhtml')?.addEventListener('click', async () => {
+      if (!st.tempResult?.dataUrl) return;
+      const defaultXHTML = st.testXHTMLPath || (hooks.getLastXHTMLPath ? hooks.getLastXHTMLPath() : '') || 'OEBPS/title.xhtml';
+      const rel = window.prompt('Enter project XHTML relative path to preview this edited image in:', defaultXHTML);
+      if (!rel || !rel.trim()) return;
+      try {
+        st.testXHTMLPath = rel.trim();
+        st.testXHTMLHtml = await api.renderXHTMLWithTempImage(st.testXHTMLPath, ii.fileName, st.tempResult.dataUrl);
+        renderImagePreviewTab(container, tab, hooks);
+      } catch (err) {
+        hooks.toast(`XHTML test failed: ${err}`);
+      }
+    });
+    container.querySelector('#ipe-save-copy')?.addEventListener('click', async () => {
+      const req = buildReq();
+      const ext = req.outputFormat ? (req.outputFormat === 'jpeg' ? '.jpg' : '.' + req.outputFormat) : (ii.fileName.includes('.') ? '.' + ii.fileName.split('.').pop() : '.png');
+      const stem = ii.filePath.replace(/\.[^.\\/]+$/, '');
+      const suggested = `${stem}_edited${ext}`;
+      const dest = window.prompt('Save edited image as:', suggested);
+      if (!dest || !dest.trim()) return;
+      try {
+        const res = await api.commitImageEdit(req, dest.trim());
+        hooks.toast(`Saved edited image (${res.width}×${res.height}, ${fmtBytes(res.sizeBytes)})`);
+      } catch (err) {
+        hooks.toast(`Save failed: ${err}`);
+      }
+    });
+    container.querySelector('#ipe-overwrite')?.addEventListener('click', async () => {
+      if (!window.confirm(`Overwrite original image "${ii.fileName}" on disk?`)) return;
+      try {
+        const res = await api.commitImageEdit(buildReq(), ii.filePath);
+        const refreshed = await api.inspectImageFile(ii.filePath);
+        tab.imageInfo = refreshed;
+        st.tempResult = null;
+        st.cropX = 0; st.cropY = 0;
+        st.cropW = refreshed.width; st.cropH = refreshed.height;
+        st.resizeW = refreshed.width; st.resizeH = refreshed.height;
+        hooks.toast(`Overwrote ${ii.fileName} (${res.width}×${res.height}, ${fmtBytes(res.sizeBytes)})`);
+        renderImagePreviewTab(container, tab, hooks);
+      } catch (err) {
+        hooks.toast(`Overwrite failed: ${err}`);
+      }
+    });
+  }
 
   const setZoom = (z) => { st.zoom = z; container.querySelector('#ip-zoom-fit').classList.toggle('active', z === 'fit'); applyZoom(); };
   const curPct = () => (st.zoom === 'fit' ? Math.round(parseFloat(target().style.width) / (ii.width || 1) * 100) || 100 : Number(st.zoom));

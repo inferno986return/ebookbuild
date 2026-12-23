@@ -37,6 +37,7 @@ type Project struct {
 	Status         string `json:"status"` // draft, editing, proofing, published
 	LastOpenedAt   string `json:"lastOpenedAt"`
 	CreatedAt      string `json:"createdAt"`
+	ExistsOnDisk   bool   `json:"existsOnDisk"`
 }
 
 // FontLicense represents an entry in the Font Licensing Manager.
@@ -82,10 +83,15 @@ type BuildRecord struct {
 	CreatedAt     string `json:"createdAt"`
 }
 
-// Annotation represents a coloured highlight & revision note saved per project in SQLite.
+// Annotation represents a coloured highlight & revision note saved per book/project in SQLite.
+// Annotations are preserved across file moves, renames, and duplicate copies via file path,
+// filename, and SHA-256 / MD5 content checksums.
 type Annotation struct {
 	ID           int64  `json:"id"`
 	ProjectPath  string `json:"projectPath"`
+	FileName     string `json:"fileName"`
+	FileSHA256   string `json:"fileSha256"`
+	FileMD5      string `json:"fileMd5"`
 	FileHref     string `json:"fileHref"`
 	SelectedText string `json:"selectedText"`
 	Note         string `json:"note"`
@@ -144,6 +150,72 @@ type LibrarySummary struct {
 	PDFCount    int      `json:"pdfCount"`
 	EPUBFolders []string `json:"epubFolders"`
 	PDFFolders  []string `json:"pdfFolders"`
+}
+
+// RegexCatalogItem is a saved Go RE2 regex pattern stored in SQLite for reuse across books.
+type RegexCatalogItem struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Category    string `json:"category"` // Typography, XHTML Cleanup, Motley Style, Custom
+	Pattern     string `json:"pattern"`
+	Replacement string `json:"replacement"`
+	FlagsJSON   string `json:"flagsJson"`
+	Notes       string `json:"notes"`
+	CreatedAt   string `json:"createdAt"`
+}
+
+// StudioNote is a universal OneNote-style note stored in SQLite (Notebook -> Section -> Page),
+// with optional file identity links preserved across filepaths, filenames, and SHA-256 / MD5 checksums.
+type StudioNote struct {
+	ID             int64  `json:"id"`
+	Notebook       string `json:"notebook"`
+	Section        string `json:"section"`
+	Title          string `json:"title"`
+	Content        string `json:"content"`
+	Tags           string `json:"tags"`
+	Pinned         bool   `json:"pinned"`
+	LinkedPath     string `json:"linkedPath"`
+	LinkedFileName string `json:"linkedFileName"`
+	LinkedSHA256   string `json:"linkedSha256"`
+	LinkedMD5      string `json:"linkedMd5"`
+	UpdatedAt      string `json:"updatedAt"`
+	CreatedAt      string `json:"createdAt"`
+}
+
+// CRMLead tracks 1-Page Marketing Plan leads, prospects, customers, niche & store links.
+type CRMLead struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Stage      string `json:"stage"` // lead, prospect, customer, partner
+	Niche      string `json:"niche"`
+	Email      string `json:"email"`
+	BookLinks  string `json:"bookLinks"` // Amazon, Audible, Apple Books URLs
+	PlanNotes  string `json:"planNotes"` // 1-Page Marketing Plan / 90-Day Business Builder notes
+	CreatedAt  string `json:"createdAt"`
+}
+
+// CRMService represents an ITILv5 Service & Request Catalog offering with SLA/OLA targets.
+type CRMService struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	CatalogType string `json:"catalogType"` // Service Catalog, Request Catalog
+	Category    string `json:"category"`    // E-Book Production, Typesetting, Cover Design, Distribution, Proofing
+	SLA         string `json:"sla"`
+	OLA         string `json:"ola"`
+	PriceGuide  string `json:"priceGuide"`
+	Description string `json:"description"`
+	CreatedAt   string `json:"createdAt"`
+}
+
+// CRMComplianceItem tracks Cyber Essentials, ISO 9001, Hospitality Mindset & Operational Excellence readiness.
+type CRMComplianceItem struct {
+	ID        int64  `json:"id"`
+	Framework string `json:"framework"` // Cyber Essentials, ISO 9001, ITILv5, Hospitality Mindset, Operational Excellence
+	Control   string `json:"control"`
+	Status    string `json:"status"` // planned, in_progress, compliant
+	Owner     string `json:"owner"`
+	Notes     string `json:"notes"`
+	UpdatedAt string `json:"updatedAt"`
 }
 
 // DefaultDBPath returns the standard user-config location for Ebookbuild Studio's SQLite DB.
@@ -323,12 +395,68 @@ CREATE TABLE IF NOT EXISTS library_books (
 	added_at TEXT NOT NULL,
 	last_read_at TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS regex_catalog (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	category TEXT NOT NULL DEFAULT 'Custom',
+	pattern TEXT NOT NULL,
+	replacement TEXT NOT NULL DEFAULT '',
+	flags_json TEXT NOT NULL DEFAULT '{}',
+	notes TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS studio_notes (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	notebook TEXT NOT NULL DEFAULT 'General',
+	section TEXT NOT NULL DEFAULT 'Quick Notes',
+	title TEXT NOT NULL DEFAULT 'Untitled Note',
+	content TEXT NOT NULL DEFAULT '',
+	tags TEXT NOT NULL DEFAULT '',
+	pinned INTEGER NOT NULL DEFAULT 0,
+	updated_at TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crm_leads (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	stage TEXT NOT NULL DEFAULT 'lead',
+	niche TEXT NOT NULL DEFAULT '',
+	email TEXT NOT NULL DEFAULT '',
+	book_links TEXT NOT NULL DEFAULT '',
+	plan_notes TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crm_services (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	catalog_type TEXT NOT NULL DEFAULT 'Service Catalog',
+	category TEXT NOT NULL DEFAULT 'E-Book Production',
+	sla TEXT NOT NULL DEFAULT '5 business days',
+	ola TEXT NOT NULL DEFAULT '2 business days',
+	price_guide TEXT NOT NULL DEFAULT '',
+	description TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crm_compliance (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	framework TEXT NOT NULL,
+	control TEXT NOT NULL,
+	status TEXT NOT NULL DEFAULT 'planned',
+	owner TEXT NOT NULL DEFAULT '',
+	notes TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL
+);
 `
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
 	}
 
-	// Idempotent column upgrades for existing library_books tables
+	// Idempotent column upgrades for existing library_books and annotations tables
 	for _, alter := range []string{
 		`ALTER TABLE library_books ADD COLUMN media_type TEXT NOT NULL DEFAULT 'epub'`,
 		`ALTER TABLE library_books ADD COLUMN subject TEXT NOT NULL DEFAULT ''`,
@@ -337,15 +465,48 @@ CREATE TABLE IF NOT EXISTS library_books (
 		`ALTER TABLE library_books ADD COLUMN warnings_count INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE library_books ADD COLUMN diagnostics_json TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE library_books ADD COLUMN validated_at TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE annotations ADD COLUMN file_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE annotations ADD COLUMN file_sha256 TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE annotations ADD COLUMN file_md5 TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE studio_notes ADD COLUMN linked_path TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE studio_notes ADD COLUMN linked_file_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE studio_notes ADD COLUMN linked_sha256 TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE studio_notes ADD COLUMN linked_md5 TEXT NOT NULL DEFAULT ''`,
 	} {
 		_, _ = s.db.Exec(alter)
 	}
 
-	// Indexes for fast filtering, sorting, and deduplication across large libraries
+	// Backfill file_name on any legacy annotations rows so notes survive folder moves immediately
+	if legacyRows, err := s.db.Query(`SELECT id, project_path FROM annotations WHERE file_name = '' AND project_path != ''`); err == nil {
+		type pair struct {
+			id   int64
+			name string
+		}
+		var updates []pair
+		for legacyRows.Next() {
+			var id int64
+			var pp string
+			if legacyRows.Scan(&id, &pp) == nil && pp != "" {
+				updates = append(updates, pair{id: id, name: filepath.Base(pp)})
+			}
+		}
+		_ = legacyRows.Close()
+		for _, u := range updates {
+			_, _ = s.db.Exec(`UPDATE annotations SET file_name = ? WHERE id = ?`, u.name, u.id)
+		}
+	}
+
+	// Indexes for fast filtering, sorting, deduplication, and cross-path note preservation
 	for _, idx := range []string{
 		`CREATE INDEX IF NOT EXISTS idx_lib_media_shelf ON library_books(media_type, shelf)`,
 		`CREATE INDEX IF NOT EXISTS idx_lib_sha256 ON library_books(sha256)`,
 		`CREATE INDEX IF NOT EXISTS idx_lib_title ON library_books(title)`,
+		`CREATE INDEX IF NOT EXISTS idx_ann_path ON annotations(project_path)`,
+		`CREATE INDEX IF NOT EXISTS idx_ann_filename ON annotations(file_name)`,
+		`CREATE INDEX IF NOT EXISTS idx_ann_sha256 ON annotations(file_sha256)`,
+		`CREATE INDEX IF NOT EXISTS idx_ann_md5 ON annotations(file_md5)`,
+		`CREATE INDEX IF NOT EXISTS idx_notes_sha256 ON studio_notes(linked_sha256)`,
+		`CREATE INDEX IF NOT EXISTS idx_notes_filename ON studio_notes(linked_file_name)`,
 	} {
 		_, _ = s.db.Exec(idx)
 	}
@@ -361,9 +522,12 @@ CREATE TABLE IF NOT EXISTS library_books (
 		"editorFontFamily":  "Cascadia Mono",
 		"editorFontSize":    "13.5",
 		"editorFontWeight":  "400",
-		"editorLineHeight":  "1.55",
-		"editorLigatures":   "on",
-		"editorWordWrap":    "off",
+		"editorLineHeight":       "1.55",
+		"editorLigatures":        "on",
+		"editorWordWrap":         "off",
+		"editorIndentStyle":      "tabs",
+		"editorIndentSize":       "4",
+		"editorRenderWhitespace": "on",
 		"previewFontFamily": "serif",
 		"previewSerifFont":  "Source Serif 4",
 		"defaultFormFactor": "paperback",
@@ -389,6 +553,60 @@ CREATE TABLE IF NOT EXISTS library_books (
 		}
 		for _, f := range seedFonts {
 			_, _ = s.AddFontLicense(f)
+		}
+	}
+
+	var regexCount int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM regex_catalog`).Scan(&regexCount); err == nil && regexCount == 0 {
+		seedRegex := []RegexCatalogItem{
+			{Name: "Motley 2-Tab Paragraph Indent", Category: "Motley Style", Pattern: `^<p>`, Replacement: `\t\t<p>`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Indents continuation <p> tags with two tabs."},
+			{Name: "Convert <b> to <strong>", Category: "XHTML Cleanup", Pattern: `<b>(.*?)</b>`, Replacement: `<strong>$1</strong>`, FlagsJSON: `{"caseSensitive":false,"dotAll":true}`, Notes: "Upgrades legacy bold tags to EPUB 3 semantic <strong>."},
+			{Name: "Convert <i> to <em>", Category: "XHTML Cleanup", Pattern: `<i>(.*?)</i>`, Replacement: `<em>$1</em>`, FlagsJSON: `{"caseSensitive":false,"dotAll":true}`, Notes: "Upgrades legacy italic tags to EPUB 3 semantic <em>."},
+			{Name: "Three Dots to Ellipsis", Category: "Typography", Pattern: `\.\.\.`, Replacement: `…`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Replaces ASCII triple-dots with proper Unicode horizontal ellipsis."},
+			{Name: "Double Hyphen to Em Dash", Category: "Typography", Pattern: `\s*--\s*`, Replacement: `—`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Converts ASCII double hyphens to tight em dashes."},
+			{Name: "Strip Empty Paragraphs", Category: "XHTML Cleanup", Pattern: `^\s*<p[^>]*>\s*(?:&nbsp;|\x{00A0})?\s*</p>\s*\n?`, Replacement: ``, FlagsJSON: `{"caseSensitive":false,"multiline":true}`, Notes: "Removes blank spacer paragraphs exported from Word."},
+		}
+		for _, r := range seedRegex {
+			_, _ = s.SaveRegexCatalogItem(r)
+		}
+	}
+
+	var noteCount int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM studio_notes`).Scan(&noteCount); err == nil && noteCount == 0 {
+		_, _ = s.SaveNote(StudioNote{
+			Notebook: "Publishing Studio",
+			Section:  "Style Guide",
+			Title:    "Motley Press House Style Notes",
+			Content:  "# House Style Checklist\n\n- Use proper curly quotation marks (`“ ”`, `‘ ’`) and typographic primes (`5′7″`).\n- Replace triple dots (`...`) with the Unicode ellipsis (`…`).\n- Italicise foreign loanwords with `<em xml:lang=\"fr\">…</em>`.\n- Default print trim size: **5×8 inches** paperback (~250 words/page).\n",
+			Tags:     "style, epub, typography",
+			Pinned:   true,
+		})
+	}
+
+	var svcCount int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM crm_services`).Scan(&svcCount); err == nil && svcCount == 0 {
+		seedServices := []CRMService{
+			{Name: "EPUB 3.3 Handcrafted Production", CatalogType: "Service Catalog", Category: "E-Book Production", SLA: "5 business days", OLA: "2 business days (XHTML/CSS QA)", PriceGuide: "From £249 / 50k words", Description: "Standards-compliant reflowable EPUB 3.3 with embedded SIL OFL fonts, accessibility semantics, and ARC checksums."},
+			{Name: "5×8\" Trade Paperback Typesetting", CatalogType: "Service Catalog", Category: "Typesetting", SLA: "7 business days", OLA: "3 business days (proof galley)", PriceGuide: "From £299", Description: "Print-ready interior PDF/X with custom drop caps, widows/orphans control, and KDP/IngramSpark trim validation."},
+			{Name: "ONIX 3.0 Metadata & ISBN Filing", CatalogType: "Request Catalog", Category: "Distribution", SLA: "2 business days", OLA: "24 hours", PriceGuide: "£49 per title", Description: "ONIX for Books 3.0 XML generation, BISAC/THEMA classification, and territory rights setup."},
+			{Name: "OCR & Heritage Book Restoration", CatalogType: "Request Catalog", Category: "Proofing", SLA: "10 business days", OLA: "4 business days (scan & proof)", PriceGuide: "£1.50 / page", Description: "300 DPI flatbed/OpticBook acquisition, Tesseract OCR, and human proofreading into clean EPUB 3."},
+		}
+		for _, sv := range seedServices {
+			_, _ = s.SaveCRMService(sv)
+		}
+	}
+
+	var compCount int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM crm_compliance`).Scan(&compCount); err == nil && compCount == 0 {
+		seedComp := []CRMComplianceItem{
+			{Framework: "Cyber Essentials", Control: "Firewalls, secure configuration & offline-first SQLite storage", Status: "compliant", Owner: "Studio Ops", Notes: "Zero mandatory cloud dependencies; ARC checksums track pre-release files."},
+			{Framework: "Cyber Essentials", Control: "Access control, MFA & regular OS/Wails WebView2 patching", Status: "in_progress", Owner: "Studio Ops", Notes: "Review quarterly."},
+			{Framework: "ISO 9001", Control: "Documented EPUB QA validation gate before release", Status: "compliant", Owner: "Production", Notes: "Built-in Go EPUB 3.3 validator + build_history audit log."},
+			{Framework: "Hospitality Mindset", Control: "Proactive author onboarding & transparent proofing timelines", Status: "in_progress", Owner: "Client Care", Notes: "Send 5×8\" quote + clear SLA on day 1."},
+			{Framework: "Operational Excellence", Control: "Standardized Motley Press XHTML/CSS templates & Regex Catalogue", Status: "compliant", Owner: "Production", Notes: "Reduces per-title typesetting turnaround."},
+		}
+		for _, cp := range seedComp {
+			_, _ = s.SaveCRMCompliance(cp)
 		}
 	}
 
@@ -552,9 +770,36 @@ func (s *Store) ListProjectsFiltered(sortBy, query string) ([]Project, error) {
 		); err != nil {
 			return nil, err
 		}
+		if info, serr := os.Stat(p.Path); serr == nil && info.IsDir() {
+			p.ExistsOnDisk = true
+		}
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// RelinkProjectPath updates a tracked project's folder path after it was moved on disk.
+func (s *Store) RelinkProjectPath(id int64, newPath string) error {
+	cleaned := filepath.Clean(newPath)
+	_, err := s.db.Exec(`UPDATE projects SET path = ?, name = ? WHERE id = ?`, cleaned, filepath.Base(cleaned), id)
+	return err
+}
+
+// PruneMissingProjects deletes saved catalog entries whose folders no longer exist on disk.
+func (s *Store) PruneMissingProjects() (int, error) {
+	all, err := s.ListProjectsFiltered("recent", "")
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, p := range all {
+		if !p.ExistsOnDisk {
+			if derr := s.DeleteProject(p.ID); derr == nil {
+				removed++
+			}
+		}
+	}
+	return removed, nil
 }
 
 // DeleteProject removes a project entry from the catalog (does not delete files on disk).
@@ -727,13 +972,48 @@ func boolToInt(b bool) int {
 	return 0
 }
 
-// --- Per-Project Annotations (Red, Yellow, Blue, Green) ---
+// --- Per-Project & Per-Book Annotations (Preserved Across Filepath, Filename & Checksums) ---
 
 func (s *Store) ListAnnotations(projectPath string) ([]Annotation, error) {
-	rows, err := s.db.Query(`
-		SELECT id, project_path, file_href, selected_text, note, color, resolved, created_at
-		FROM annotations WHERE project_path = ? ORDER BY id DESC
-	`, projectPath)
+	fn := ""
+	if projectPath != "" {
+		fn = filepath.Base(projectPath)
+	}
+	return s.ListAnnotationsMatching(projectPath, fn, "", "")
+}
+
+// ListAnnotationsMatching returns all annotations tied to a document by exact filepath,
+// SHA-256 checksum, MD5 checksum, or filename so notes survive file moves, renames, and copies.
+func (s *Store) ListAnnotationsMatching(projectPath, fileName, sha256Hex, md5Hex string) ([]Annotation, error) {
+	clauses := make([]string, 0, 4)
+	args := make([]any, 0, 4)
+	if strings.TrimSpace(projectPath) != "" {
+		clauses = append(clauses, "project_path = ?")
+		args = append(args, projectPath)
+	}
+	if strings.TrimSpace(sha256Hex) != "" {
+		clauses = append(clauses, "(file_sha256 != '' AND LOWER(file_sha256) = LOWER(?))")
+		args = append(args, strings.TrimSpace(sha256Hex))
+	}
+	if strings.TrimSpace(md5Hex) != "" {
+		clauses = append(clauses, "(file_md5 != '' AND LOWER(file_md5) = LOWER(?))")
+		args = append(args, strings.TrimSpace(md5Hex))
+	}
+	if strings.TrimSpace(fileName) != "" && fileName != "." && fileName != string(filepath.Separator) {
+		clauses = append(clauses, "(file_name != '' AND LOWER(file_name) = LOWER(?))")
+		args = append(args, strings.TrimSpace(fileName))
+	}
+	if len(clauses) == 0 {
+		return []Annotation{}, nil
+	}
+
+	query := `
+		SELECT id, project_path, file_name, file_sha256, file_md5, file_href, selected_text, note, color, resolved, created_at
+		FROM annotations
+		WHERE ` + strings.Join(clauses, " OR ") + `
+		ORDER BY id DESC
+	`
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -743,7 +1023,10 @@ func (s *Store) ListAnnotations(projectPath string) ([]Annotation, error) {
 	for rows.Next() {
 		var a Annotation
 		var res int
-		if err := rows.Scan(&a.ID, &a.ProjectPath, &a.FileHref, &a.SelectedText, &a.Note, &a.Color, &res, &a.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&a.ID, &a.ProjectPath, &a.FileName, &a.FileSHA256, &a.FileMD5,
+			&a.FileHref, &a.SelectedText, &a.Note, &a.Color, &res, &a.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		a.Resolved = res != 0
@@ -759,10 +1042,14 @@ func (s *Store) AddAnnotation(a Annotation) (Annotation, error) {
 	default:
 		a.Color = "yellow"
 	}
+	if a.FileName == "" && a.ProjectPath != "" {
+		a.FileName = filepath.Base(a.ProjectPath)
+	}
 	res, err := s.db.Exec(`
-		INSERT INTO annotations (project_path, file_href, selected_text, note, color, resolved, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, a.ProjectPath, a.FileHref, a.SelectedText, a.Note, a.Color, boolToInt(a.Resolved), now)
+		INSERT INTO annotations (project_path, file_name, file_sha256, file_md5, file_href, selected_text, note, color, resolved, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, a.ProjectPath, a.FileName, strings.ToLower(strings.TrimSpace(a.FileSHA256)), strings.ToLower(strings.TrimSpace(a.FileMD5)),
+		a.FileHref, a.SelectedText, a.Note, a.Color, boolToInt(a.Resolved), now)
 	if err != nil {
 		return a, err
 	}
@@ -1147,5 +1434,307 @@ func (s *Store) TouchLibraryBookRead(filePath string) error {
 
 func (s *Store) DeleteLibraryBook(id int64) error {
 	_, err := s.db.Exec(`DELETE FROM library_books WHERE id = ?`, id)
+	return err
+}
+
+// --- Saved Regex Catalogue (Go RE2 Expressions) ---
+
+func (s *Store) ListRegexCatalog() ([]RegexCatalogItem, error) {
+	rows, err := s.db.Query(`
+		SELECT id, name, category, pattern, replacement, flags_json, notes, created_at
+		FROM regex_catalog ORDER BY category ASC, LOWER(name) ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]RegexCatalogItem, 0)
+	for rows.Next() {
+		var it RegexCatalogItem
+		if err := rows.Scan(&it.ID, &it.Name, &it.Category, &it.Pattern, &it.Replacement, &it.FlagsJSON, &it.Notes, &it.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveRegexCatalogItem(it RegexCatalogItem) (RegexCatalogItem, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if strings.TrimSpace(it.Category) == "" {
+		it.Category = "Custom"
+	}
+	if strings.TrimSpace(it.FlagsJSON) == "" {
+		it.FlagsJSON = "{}"
+	}
+	if it.ID > 0 {
+		_, err := s.db.Exec(`
+			UPDATE regex_catalog SET name = ?, category = ?, pattern = ?, replacement = ?, flags_json = ?, notes = ?
+			WHERE id = ?
+		`, it.Name, it.Category, it.Pattern, it.Replacement, it.FlagsJSON, it.Notes, it.ID)
+		return it, err
+	}
+	res, err := s.db.Exec(`
+		INSERT INTO regex_catalog (name, category, pattern, replacement, flags_json, notes, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`, it.Name, it.Category, it.Pattern, it.Replacement, it.FlagsJSON, it.Notes, now)
+	if err != nil {
+		return it, err
+	}
+	it.ID, _ = res.LastInsertId()
+	it.CreatedAt = now
+	return it, nil
+}
+
+func (s *Store) DeleteRegexCatalogItem(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM regex_catalog WHERE id = ?`, id)
+	return err
+}
+
+// --- Universal OneNote-Style Notes (Notebooks -> Sections -> Pages) ---
+
+func (s *Store) ListNotes(query string) ([]StudioNote, error) {
+	var rows *sql.Rows
+	var err error
+	q := strings.TrimSpace(query)
+	if q != "" {
+		like := "%" + q + "%"
+		rows, err = s.db.Query(`
+			SELECT id, notebook, section, title, content, tags, pinned, linked_path, linked_file_name, linked_sha256, linked_md5, updated_at, created_at
+			FROM studio_notes
+			WHERE LOWER(title) LIKE LOWER(?) OR LOWER(content) LIKE LOWER(?) OR LOWER(tags) LIKE LOWER(?) OR LOWER(notebook) LIKE LOWER(?) OR LOWER(section) LIKE LOWER(?) OR LOWER(linked_file_name) LIKE LOWER(?) OR LOWER(linked_sha256) LIKE LOWER(?)
+			ORDER BY pinned DESC, updated_at DESC, id DESC
+		`, like, like, like, like, like, like, like)
+	} else {
+		rows, err = s.db.Query(`
+			SELECT id, notebook, section, title, content, tags, pinned, linked_path, linked_file_name, linked_sha256, linked_md5, updated_at, created_at
+			FROM studio_notes ORDER BY pinned DESC, updated_at DESC, id DESC
+		`)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]StudioNote, 0)
+	for rows.Next() {
+		var n StudioNote
+		var pin int
+		if err := rows.Scan(&n.ID, &n.Notebook, &n.Section, &n.Title, &n.Content, &n.Tags, &pin, &n.LinkedPath, &n.LinkedFileName, &n.LinkedSHA256, &n.LinkedMD5, &n.UpdatedAt, &n.CreatedAt); err != nil {
+			return nil, err
+		}
+		n.Pinned = pin != 0
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// ListNotesMatchingFile finds universal notes linked to a book/file across path moves, renames, or checksum matches.
+func (s *Store) ListNotesMatchingFile(filePath, fileName, sha256Hex, md5Hex string) ([]StudioNote, error) {
+	clauses := make([]string, 0, 4)
+	args := make([]any, 0, 4)
+	if strings.TrimSpace(filePath) != "" {
+		clauses = append(clauses, "linked_path = ?")
+		args = append(args, filePath)
+	}
+	if strings.TrimSpace(sha256Hex) != "" {
+		clauses = append(clauses, "(linked_sha256 != '' AND LOWER(linked_sha256) = LOWER(?))")
+		args = append(args, strings.TrimSpace(sha256Hex))
+	}
+	if strings.TrimSpace(md5Hex) != "" {
+		clauses = append(clauses, "(linked_md5 != '' AND LOWER(linked_md5) = LOWER(?))")
+		args = append(args, strings.TrimSpace(md5Hex))
+	}
+	if strings.TrimSpace(fileName) != "" && fileName != "." && fileName != string(filepath.Separator) {
+		clauses = append(clauses, "(linked_file_name != '' AND LOWER(linked_file_name) = LOWER(?))")
+		args = append(args, strings.TrimSpace(fileName))
+	}
+	if len(clauses) == 0 {
+		return []StudioNote{}, nil
+	}
+	rows, err := s.db.Query(`
+		SELECT id, notebook, section, title, content, tags, pinned, linked_path, linked_file_name, linked_sha256, linked_md5, updated_at, created_at
+		FROM studio_notes WHERE `+strings.Join(clauses, " OR ")+` ORDER BY pinned DESC, updated_at DESC, id DESC
+	`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]StudioNote, 0)
+	for rows.Next() {
+		var n StudioNote
+		var pin int
+		if err := rows.Scan(&n.ID, &n.Notebook, &n.Section, &n.Title, &n.Content, &n.Tags, &pin, &n.LinkedPath, &n.LinkedFileName, &n.LinkedSHA256, &n.LinkedMD5, &n.UpdatedAt, &n.CreatedAt); err != nil {
+			return nil, err
+		}
+		n.Pinned = pin != 0
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveNote(n StudioNote) (StudioNote, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if strings.TrimSpace(n.Notebook) == "" {
+		n.Notebook = "General"
+	}
+	if strings.TrimSpace(n.Section) == "" {
+		n.Section = "Quick Notes"
+	}
+	if strings.TrimSpace(n.Title) == "" {
+		n.Title = "Untitled Note"
+	}
+	if n.LinkedFileName == "" && n.LinkedPath != "" {
+		n.LinkedFileName = filepath.Base(n.LinkedPath)
+	}
+	n.UpdatedAt = now
+	if n.ID > 0 {
+		_, err := s.db.Exec(`
+			UPDATE studio_notes SET notebook = ?, section = ?, title = ?, content = ?, tags = ?, pinned = ?, linked_path = ?, linked_file_name = ?, linked_sha256 = ?, linked_md5 = ?, updated_at = ?
+			WHERE id = ?
+		`, n.Notebook, n.Section, n.Title, n.Content, n.Tags, boolToInt(n.Pinned), n.LinkedPath, n.LinkedFileName, strings.ToLower(strings.TrimSpace(n.LinkedSHA256)), strings.ToLower(strings.TrimSpace(n.LinkedMD5)), now, n.ID)
+		return n, err
+	}
+	n.CreatedAt = now
+	res, err := s.db.Exec(`
+		INSERT INTO studio_notes (notebook, section, title, content, tags, pinned, linked_path, linked_file_name, linked_sha256, linked_md5, updated_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, n.Notebook, n.Section, n.Title, n.Content, n.Tags, boolToInt(n.Pinned), n.LinkedPath, n.LinkedFileName, strings.ToLower(strings.TrimSpace(n.LinkedSHA256)), strings.ToLower(strings.TrimSpace(n.LinkedMD5)), now, now)
+	if err != nil {
+		return n, err
+	}
+	n.ID, _ = res.LastInsertId()
+	return n, nil
+}
+
+func (s *Store) DeleteNote(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM studio_notes WHERE id = ?`, id)
+	return err
+}
+
+// --- Business Management CRM (1-Page Marketing Plan, ITILv5 Catalogs, Cyber Essentials / ISO 9001) ---
+
+func (s *Store) ListCRMLeads() ([]CRMLead, error) {
+	rows, err := s.db.Query(`SELECT id, name, stage, niche, email, book_links, plan_notes, created_at FROM crm_leads ORDER BY id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]CRMLead, 0)
+	for rows.Next() {
+		var l CRMLead
+		if err := rows.Scan(&l.ID, &l.Name, &l.Stage, &l.Niche, &l.Email, &l.BookLinks, &l.PlanNotes, &l.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveCRMLead(l CRMLead) (CRMLead, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if l.Stage == "" {
+		l.Stage = "lead"
+	}
+	if l.ID > 0 {
+		_, err := s.db.Exec(`UPDATE crm_leads SET name=?, stage=?, niche=?, email=?, book_links=?, plan_notes=? WHERE id=?`,
+			l.Name, l.Stage, l.Niche, l.Email, l.BookLinks, l.PlanNotes, l.ID)
+		return l, err
+	}
+	res, err := s.db.Exec(`INSERT INTO crm_leads (name, stage, niche, email, book_links, plan_notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		l.Name, l.Stage, l.Niche, l.Email, l.BookLinks, l.PlanNotes, now)
+	if err != nil {
+		return l, err
+	}
+	l.ID, _ = res.LastInsertId()
+	l.CreatedAt = now
+	return l, nil
+}
+
+func (s *Store) DeleteCRMLead(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM crm_leads WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) ListCRMServices() ([]CRMService, error) {
+	rows, err := s.db.Query(`SELECT id, name, catalog_type, category, sla, ola, price_guide, description, created_at FROM crm_services ORDER BY catalog_type ASC, name ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]CRMService, 0)
+	for rows.Next() {
+		var sv CRMService
+		if err := rows.Scan(&sv.ID, &sv.Name, &sv.CatalogType, &sv.Category, &sv.SLA, &sv.OLA, &sv.PriceGuide, &sv.Description, &sv.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, sv)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveCRMService(sv CRMService) (CRMService, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if sv.CatalogType == "" {
+		sv.CatalogType = "Service Catalog"
+	}
+	if sv.ID > 0 {
+		_, err := s.db.Exec(`UPDATE crm_services SET name=?, catalog_type=?, category=?, sla=?, ola=?, price_guide=?, description=? WHERE id=?`,
+			sv.Name, sv.CatalogType, sv.Category, sv.SLA, sv.OLA, sv.PriceGuide, sv.Description, sv.ID)
+		return sv, err
+	}
+	res, err := s.db.Exec(`INSERT INTO crm_services (name, catalog_type, category, sla, ola, price_guide, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		sv.Name, sv.CatalogType, sv.Category, sv.SLA, sv.OLA, sv.PriceGuide, sv.Description, now)
+	if err != nil {
+		return sv, err
+	}
+	sv.ID, _ = res.LastInsertId()
+	sv.CreatedAt = now
+	return sv, nil
+}
+
+func (s *Store) DeleteCRMService(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM crm_services WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) ListCRMCompliance() ([]CRMComplianceItem, error) {
+	rows, err := s.db.Query(`SELECT id, framework, control, status, owner, notes, updated_at FROM crm_compliance ORDER BY framework ASC, id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]CRMComplianceItem, 0)
+	for rows.Next() {
+		var c CRMComplianceItem
+		if err := rows.Scan(&c.ID, &c.Framework, &c.Control, &c.Status, &c.Owner, &c.Notes, &c.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveCRMCompliance(c CRMComplianceItem) (CRMComplianceItem, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if c.Status == "" {
+		c.Status = "planned"
+	}
+	c.UpdatedAt = now
+	if c.ID > 0 {
+		_, err := s.db.Exec(`UPDATE crm_compliance SET framework=?, control=?, status=?, owner=?, notes=?, updated_at=? WHERE id=?`,
+			c.Framework, c.Control, c.Status, c.Owner, c.Notes, now, c.ID)
+		return c, err
+	}
+	res, err := s.db.Exec(`INSERT INTO crm_compliance (framework, control, status, owner, notes, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		c.Framework, c.Control, c.Status, c.Owner, c.Notes, now)
+	if err != nil {
+		return c, err
+	}
+	c.ID, _ = res.LastInsertId()
+	return c, nil
+}
+
+func (s *Store) DeleteCRMCompliance(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM crm_compliance WHERE id = ?`, id)
 	return err
 }

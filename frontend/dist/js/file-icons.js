@@ -38,6 +38,24 @@ export function getFileIconHTML(ext = '', isDir = false, isOpen = false, kind = 
       return svgWrap('#4FC1FF', '<path d="M5.5 3C4 3 3.5 3.7 3.5 4.8v1.8c0 .8-.5 1.4-1.3 1.4.8 0 1.3.6 1.3 1.4v1.8c0 1.1.5 1.8 2 1.8M10.5 3c1.5 0 2 .7 2 1.8v1.8c0 .8.5 1.4 1.3 1.4-.8 0-1.3.6-1.3 1.4v1.8c0 1.1-.5 1.8-2 1.8"/>', 'CSS Reference');
     case 'md-reader':
       return svgWrap('#9CDCFE', '<rect x="1.8" y="3" width="12.4" height="10" rx="1.4" fill="currentColor" fill-opacity="0.14"/><path d="M4 10.5V5.5l2 2.4 2-2.4v5M11.5 5.5v4.8M9.8 8.6l1.7 1.8 1.7-1.8"/>', 'Markdown Reader');
+    case 'charmap':
+      return svgWrap('#F1FA8C', '<rect x="2" y="2" width="12" height="12" rx="1.5" fill="currentColor" fill-opacity="0.12"/><path d="M5 11.5V6.5a3 3 0 0 1 6 0v5M4.5 11.5h2M9.5 11.5h2"/>', 'Unicode Character Map');
+    case 'notes':
+      return svgWrap('#A855F7', '<rect x="2.5" y="2" width="11" height="12" rx="1.5" fill="currentColor" fill-opacity="0.15"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3.5"/>', 'Studio Notes');
+    case 'pdf-tools':
+      return docBadge('#FF6B6B', 'PDF', 'PDF Toolkit');
+    case 'scan-ocr':
+      return svgWrap('#38BDF8', '<rect x="2" y="3" width="12" height="10" rx="1.4" fill="currentColor" fill-opacity="0.14"/><line x1="2" y1="8" x2="14" y2="8" stroke-width="1.6"/>', 'Scan & OCR');
+    case 'jukebox':
+      return svgWrap('#50FA7B', '<path d="M6.5 11.8V4l6.5-1.4v7.6"/><circle cx="4.8" cy="11.8" r="1.7" fill="currentColor" fill-opacity="0.3"/><circle cx="11.3" cy="10.2" r="1.7" fill="currentColor" fill-opacity="0.3"/>', 'Jukebox');
+    case 'git':
+      return svgWrap('#F97316', '<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="6" r="1.5"/><path d="M4.5 5.5v5M4.5 10.5c0-3 7-1.5 7-3"/>', 'Git & SCM');
+    case 'onix':
+      return svgWrap('#38BDF8', '<path d="M2.5 3h11v10h-11z" fill="currentColor" fill-opacity="0.12"/><path d="M5 6h6M5 8.5h6M5 11h4"/>', 'ONIX for Books 3.0');
+    case 'business-crm':
+      return svgWrap('#FBBF24', '<rect x="2" y="4" width="12" height="9" rx="1.4" fill="currentColor" fill-opacity="0.14"/><path d="M5.5 4V2.8h5V4M2 8h12"/>', 'Business & ITILv5 CRM');
+    case 'esperanto':
+      return svgWrap('#22C55E', '<polygon points="8,1.8 9.8,6 14.3,6.3 10.8,9.2 11.9,13.6 8,11.2 4.1,13.6 5.2,9.2 1.7,6.3 6.2,6" fill="currentColor" fill-opacity="0.25"/>', 'Esperanto 101 & Dictionaries');
   }
 
   const e = String(ext || '').toLowerCase();
@@ -56,7 +74,28 @@ export function getFileIconHTML(ext = '', isDir = false, isOpen = false, kind = 
     case '.opf':
     case '.ncx':
     case '.xml':
-      return svgWrap('#4EC9B0', '<path d="M4.8 4.8L1.8 8l3 3.2M11.2 4.8L14.2 8l-3 3.2M7.2 8h1.6"/>', 'EPUB XML / OPF / NCX');
+    case '.smil':
+    case '.pls':
+    case '.ttml':
+      return svgWrap('#4EC9B0', '<path d="M4.8 4.8L1.8 8l3 3.2M11.2 4.8L14.2 8l-3 3.2M7.2 8h1.6"/>', 'EPUB XML / OPF / NCX / SMIL');
+    case '.vtt':
+      return docBadge('#4EC9B0', 'VTT', 'WebVTT Subtitles');
+    case '.php':
+    case '.phtml':
+      return docBadge('#8892BF', 'PHP', 'PHP / WordPress');
+    case '.tex':
+    case '.latex':
+    case '.sty':
+    case '.bib':
+      return docBadge('#3D6117', 'TeX', 'LaTeX');
+    case '.lyx':
+      return docBadge('#6366F1', 'LyX', 'LyX Document');
+    case '.ly':
+    case '.ily':
+      return svgWrap('#A3E635', '<path d="M6.5 11.8V4l6.5-1.4v7.6"/><circle cx="4.8" cy="11.8" r="1.7" fill="currentColor" fill-opacity="0.3"/><circle cx="11.3" cy="10.2" r="1.7" fill="currentColor" fill-opacity="0.3"/>', 'LilyPond Score');
+    case '.nfo':
+    case '.diz':
+      return docBadge('#F59E0B', 'NFO', 'NFO ASCII Art');
     case '.md':
     case '.markdown':
       return svgWrap('#79C0FF', '<rect x="1.8" y="3" width="12.4" height="10" rx="1.4" fill="currentColor" fill-opacity="0.14"/><path d="M4 10.5V5.5l2 2.4 2-2.4v5M11.5 5.5v4.8M9.8 8.6l1.7 1.8 1.7-1.8"/>', 'Markdown');
