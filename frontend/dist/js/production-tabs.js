@@ -5,7 +5,6 @@
 // 4. Git / GitHub SCM (Replacing GitHub Desktop: Status, Stage, Diff, Commit, Branches, Pull/Push, Log)
 // 5. ONIX for Books 3.0 Generator & Trade Validator
 // 6. Business Management CRM (1-Page Marketing Plan, ITILv5 Service/Request Catalog, Cyber Essentials / ISO 9001)
-// 7. Built-In Jukebox (SomaFM Live Radio + Spotify + Local ~/Music Library)
 
 import { api } from './api.js';
 import { escapeHTML, renderMarkdownToHTML, fixBookTypography } from './editor.js';
@@ -83,6 +82,7 @@ function renderEOAnalysisCard(an) {
           <strong style="font-size:17px">${escapeHTML(an.normalized)}</strong>
           <span class="lib-val-pill muted">${escapeHTML(an.partOfSpeech || 'word')}</span>
           <span class="lib-val-pill ${pillClass}">★ ${escapeHTML(modeLabel)}</span>
+          ${an.unuaLibro ? '<span class="lib-val-pill clean" title="Original L. L. Zamenhof 1887 Unua Libro Vortaro">★ Unua Libro (1887)</span>' : ''}
         </div>
         <button type="button" class="small-btn" id="eo-save-predicted" title="Save this predicted Esperanto word into your SQLite Vortaro">+ Save to SQLite Vortaro</button>
       </div>
@@ -106,18 +106,34 @@ export async function renderDictionariesTab(container, tab, hooks) {
       eoWord: 'pomarbaro',
       eoAnalysis: null,
       eoCatalog: null,
+      koineQuery: '',
+      koineItems: [],
+      copticQuery: '',
+      copticItems: [],
+      projQuery: '',
+      projItems: [],
+      harvestReport: null,
+      harvestSelected: {},
+      harvestFilter: 'all',
+      harvestBusy: false,
       loaded: false,
     };
   }
   const st = tab.dictState;
   if (!st.loaded) {
     try {
-      const [items, cat] = await Promise.all([
-        api.searchDictionary(st.lang, st.query),
+      const [items, cat, koineItems, copticItems, projItems] = await Promise.all([
+        st.sub === 'lexicon' || st.sub === 'eo-vortaro' ? api.searchDictionary(st.lang, st.query).catch(() => []) : Promise.resolve(st.items || []),
         st.eoCatalog ? Promise.resolve(st.eoCatalog) : api.getEsperantoAffixCatalog().catch(() => null),
+        st.sub === 'koine' || !st.koineItems?.length ? api.searchKoineLexicon(st.koineQuery || '').catch(() => []) : Promise.resolve(st.koineItems),
+        st.sub === 'coptic' || !st.copticItems?.length ? api.searchCopticLexicon(st.copticQuery || '').catch(() => []) : Promise.resolve(st.copticItems),
+        st.sub === 'project' ? api.listProjectDictionary(st.projQuery || '').catch(() => []) : Promise.resolve(st.projItems || []),
       ]);
       st.items = items || [];
       if (cat) st.eoCatalog = cat;
+      st.koineItems = koineItems || [];
+      st.copticItems = copticItems || [];
+      st.projItems = projItems || [];
       const probe = (st.sub === 'eo-vortaro' ? st.eoWord : st.query).trim();
       if (probe && !/\s/.test(probe) && (st.sub === 'eo-vortaro' || st.lang === 'eo' || st.lang === 'all')) {
         st.eoAnalysis = await api.analyzeEsperantoWord(probe).catch(() => null);
@@ -133,23 +149,94 @@ export async function renderDictionariesTab(container, tab, hooks) {
   const rootTotal = st.eoCatalog?.rootCount || 500;
   const prefCount = (st.eoCatalog?.officialPrefixes?.length || 10) + (st.eoCatalog?.compoundPrefixes?.length || 30);
   const sufCount = st.eoCatalog?.officialSuffixes?.length || 38;
+  const activeProjPath = hooks.getProjectPath ? hooks.getProjectPath() : '';
+
+  const renderHarvestPanel = () => {
+    const rep = st.harvestReport;
+    if (!rep) return '';
+    const cands = (rep.candidates || []).filter((c) => {
+      if (st.harvestFilter === 'safe') return c.status === 'safe';
+      if (st.harvestFilter === 'suspect') return c.status !== 'safe';
+      if (st.harvestFilter === 'proper') return c.isProperNoun;
+      return true;
+    });
+    const selectedKeys = Object.keys(st.harvestSelected || {}).filter((k) => st.harvestSelected[k]);
+    return `
+      <div class="mini-card" style="margin-bottom:14px;border-left:3px solid var(--accent)">
+        <div class="mini-card-head" style="flex-wrap:wrap;gap:6px">
+          <span><strong>Typo-Guarded Project Vocabulary Review</strong> — ${rep.filesScanned} XHTML/HTML file(s) scanned</span>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+            <span class="lib-val-pill clean">✓ ${rep.safeCount} Safe (auto-checked)</span>
+            <span class="lib-val-pill warn">⚠ ${rep.suspectCount} Possible Typos / 1× Hapax (unchecked)</span>
+            <span class="lib-val-pill muted">${rep.alreadyKnown} Already Known</span>
+            <button type="button" class="small-btn" id="pj-close-review">Dismiss</button>
+          </div>
+        </div>
+        <p class="mini-card-sub" style="margin:4px 0 8px">
+          How Typo-Guard protects your dictionary: consistent proper nouns (≥2×) &amp; recurring terms (≥3×) are pre-checked as <strong>Safe</strong>, while single-occurrence words (1× hapax), Damerau-Levenshtein near-misses (e.g. <code>recieve → receive</code>), triple letters, and Shift-key slips (<code>THis</code>) are left <strong>unchecked</strong> so you can click <strong>Jump &amp; Fix</strong> instead of accidentally saving a typo.
+        </p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <div class="seg-group">
+            <button class="seg-btn ${st.harvestFilter === 'all' ? 'active' : ''}" data-hf="all">All Unknown (${(rep.candidates || []).length})</button>
+            <button class="seg-btn ${st.harvestFilter === 'safe' ? 'active' : ''}" data-hf="safe">✓ Safe (${rep.safeCount})</button>
+            <button class="seg-btn ${st.harvestFilter === 'suspect' ? 'active' : ''}" data-hf="suspect">⚠ Typo Suspects (${rep.suspectCount})</button>
+            <button class="seg-btn ${st.harvestFilter === 'proper' ? 'active' : ''}" data-hf="proper">Proper Nouns</button>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button type="button" class="small-btn" id="pj-sel-safe">Safe Only (Recommended)</button>
+            <button type="button" class="small-btn" id="pj-sel-all">Select All</button>
+            <button type="button" class="small-btn" id="pj-sel-none">Clear</button>
+            <button type="button" class="btn btn-primary" style="padding:3px 9px" id="pj-commit-proj" ${selectedKeys.length ? '' : 'disabled'}>+ Save ${selectedKeys.length} to Project Dictionary</button>
+            <button type="button" class="small-btn" id="pj-commit-global" ${selectedKeys.length ? '' : 'disabled'}>Save to Global…</button>
+          </div>
+        </div>
+        ${cands.length ? `
+          <div style="max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:5px">
+            ${cands.map((c) => {
+              const checked = Boolean(st.harvestSelected[c.lower]);
+              const isSafe = c.status === 'safe';
+              return `
+                <div style="display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border:1px solid var(--border);border-radius:4px;background:${isSafe ? 'var(--bg-elev)' : 'rgba(245,158,11,0.06)'}">
+                  <input type="checkbox" data-hchk="${escapeHTML(c.lower)}" ${checked ? 'checked' : ''} style="margin-top:3px"/>
+                  <div style="flex:1;min-width:0">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                      <strong style="font-size:13px">${escapeHTML(c.word)}</strong>
+                      <span class="lib-val-pill muted">×${c.count}</span>
+                      <span class="lib-val-pill ${isSafe ? 'clean' : 'warn'}">${isSafe ? (c.isProperNoun ? '✓ Proper Noun' : '✓ Recurring') : (c.suggestion ? `⚠ Near "${escapeHTML(c.suggestion)}"` : '⚠ Review')}</span>
+                      <span class="mini-card-sub">${escapeHTML(c.reason)}</span>
+                    </div>
+                    ${c.context ? `<div class="mini-card-sub" style="margin-top:2px;font-style:italic">${escapeHTML(c.context)}</div>` : ''}
+                  </div>
+                  ${c.firstFile ? `<button type="button" class="small-btn" data-hjump="${escapeHTML(c.firstFile)}" data-hline="${c.firstLine || 1}" title="Open ${escapeHTML(c.firstFile)} at line ${c.firstLine || 1} to inspect or fix">Jump &amp; Fix (${escapeHTML(c.firstFile.split('/').pop())}:${c.firstLine || 1})</button>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '<div class="mini-card-sub">No words match this filter — your manuscript looks squeaky clean!</div>'}
+      </div>
+    `;
+  };
 
   container.className = 'special-tab-view reader-shell';
   container.innerHTML = `
     <div class="reader-toolbar">
-      <div class="reader-tb-group">
-        <span class="reader-book-title">Multi-Language Dictionaries &amp; Esperanto Vortaro</span>
+      <div class="reader-tb-group" style="flex-wrap:wrap">
+        <span class="reader-book-title">Dictionaries · Koine &amp; Coptic SQLite · Project Vocab</span>
         <div class="seg-group">
           <button class="seg-btn ${st.sub === 'lexicon' ? 'active' : ''}" data-ds="lexicon">Dictionaries (${st.items.length})</button>
-          <button class="seg-btn ${st.sub === 'eo-vortaro' ? 'active' : ''}" data-ds="eo-vortaro">★ Esperanto Vortaro &amp; Predictor</button>
-          <button class="seg-btn ${st.sub === 'eo101' ? 'active' : ''}" data-ds="eo101">Esperanto 101 &amp; Affixes</button>
-          <button class="seg-btn ${st.sub === 'guides' ? 'active' : ''}" data-ds="guides">Publishing &amp; Tools</button>
+          <button class="seg-btn ${st.sub === 'project' ? 'active' : ''}" data-ds="project">📖 Project Dict (${st.projItems.length})</button>
+          <button class="seg-btn ${st.sub === 'koine' ? 'active' : ''}" data-ds="koine">☧ Koine Greek (${st.koineItems.length})</button>
+          <button class="seg-btn ${st.sub === 'coptic' ? 'active' : ''}" data-ds="coptic">Ⲁ Coptic (${st.copticItems.length})</button>
+          <button class="seg-btn ${st.sub === 'eo-vortaro' ? 'active' : ''}" data-ds="eo-vortaro">★ Esperanto Vortaro</button>
+          <button class="seg-btn ${st.sub === 'eo101' ? 'active' : ''}" data-ds="eo101">Esperanto 101</button>
+          <button class="seg-btn ${st.sub === 'guides' ? 'active' : ''}" data-ds="guides">Tools</button>
         </div>
       </div>
       <div class="reader-tb-group">
-        <button type="button" class="btn btn-primary" style="padding:3px 9px" id="dc-import-library" title="Extract unique words from every EPUB in your EPUB Library into the SQLite dictionary">📚 Index All EPUB Library Words</button>
-        <button type="button" class="small-btn" id="dc-import-epub" title="Scan an EPUB collection folder (e.g. Virginia Moriconi EPUBs) into your SQLite studio dictionary">+ Scan EPUB Folder…</button>
-        <button type="button" class="small-btn" id="dc-add-word">+ Add Custom Word</button>
+        <button type="button" class="btn btn-primary" style="padding:3px 9px" id="dc-harvest-project" title="Scan active EPUB project with Typo-Guard review to add words at project level">📖 Index Project Words…</button>
+        <button type="button" class="small-btn" id="dc-import-library" title="Extract unique words from every EPUB in your EPUB Library into the SQLite dictionary">📚 Index Library EPUBs</button>
+        <button type="button" class="small-btn" id="dc-import-epub" title="Scan an EPUB collection folder into your SQLite studio dictionary">+ Scan Folder…</button>
+        <button type="button" class="small-btn" id="dc-add-word">+ Add Word</button>
       </div>
     </div>
 
@@ -162,16 +249,18 @@ export async function renderDictionariesTab(container, tab, hooks) {
             <option value="en-us" ${st.lang === 'en-us' ? 'selected' : ''}>US English (en-US)</option>
             <option value="en" ${st.lang === 'en' ? 'selected' : ''}>English Publishing Core</option>
             <option value="eo" ${st.lang === 'eo' ? 'selected' : ''}>Esperanto (Full Vortaro + Predictor)</option>
+            <option value="eo-1887" ${st.lang === 'eo-1887' ? 'selected' : ''}>★ Esperanto — Original Unua Libro (1887)</option>
+            <option value="grc" ${st.lang === 'grc' ? 'selected' : ''}>Koine / Polytonic Greek (SQLite + Bible Refs)</option>
+            <option value="cop" ${st.lang === 'cop' ? 'selected' : ''}>Coptic Greek (SQLite Sahidic/Bohairic)</option>
+            <option value="el" ${st.lang === 'el' ? 'selected' : ''}>Modern Greek (Monotonic)</option>
             <option value="fr" ${st.lang === 'fr' ? 'selected' : ''}>French (Français)</option>
             <option value="de" ${st.lang === 'de' ? 'selected' : ''}>German (Deutsch)</option>
             <option value="es" ${st.lang === 'es' ? 'selected' : ''}>Spanish (Español)</option>
             <option value="it" ${st.lang === 'it' ? 'selected' : ''}>Italian (Italiano)</option>
-            <option value="grc" ${st.lang === 'grc' ? 'selected' : ''}>Koine / Polytonic Greek</option>
-            <option value="el" ${st.lang === 'el' ? 'selected' : ''}>Modern Greek (Monotonic)</option>
           </select>
-          <input type="text" id="dc-search" value="${escapeHTML(st.query)}" placeholder="Search words, English gloss, or Esperanto compound (e.g. pomarbaro)…" style="width:310px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
+          <input type="text" id="dc-search" value="${escapeHTML(st.query)}" placeholder="Search words, English gloss, Koine (pneuma/πνεῦμα), Coptic (noute), or Esperanto…" style="width:340px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
         </div>
-        <span class="mini-card-sub">Supports Unicode, X-system (cx/gx/sx/ux), H-system (ch/gh/sh) &amp; live agglutination</span>
+        <span class="mini-card-sub">Supports Koine + Coptic SQLite, Unicode, X/H-system Esperanto &amp; live agglutination</span>
       </div>
       <div class="lib-grid-scroll">
         ${(st.lang === 'eo' || st.lang === 'all') && st.query.trim() && st.eoAnalysis && (st.eoAnalysis.recognized || st.eoAnalysis.partial) && (st.eoAnalysis.mode === 'agglutinated' || st.eoAnalysis.mode === 'affixed' || st.lang === 'eo')
@@ -183,13 +272,133 @@ export async function renderDictionariesTab(container, tab, hooks) {
               <div>
                 <div class="mini-card-head">
                   <strong style="font-size:14px">${escapeHTML(it.word)}</strong>
-                  <span class="lib-val-pill muted">${escapeHTML(it.language)} · ${escapeHTML(it.partOfSpeech)}</span>
+                  <span style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+                    ${it.unuaLibro ? '<span class="lib-val-pill clean" title="Original 1887 Zamenhof Unua Libro Vortaro">★ Unua Libro (1887)</span>' : ''}
+                    <span class="lib-val-pill muted">${escapeHTML(it.language)} · ${escapeHTML(it.partOfSpeech)}</span>
+                  </span>
                 </div>
                 <div style="font-size:12.5px;line-height:1.5;margin-top:4px">${escapeHTML(it.definition)}</div>
               </div>
               ${it.variant ? `<div class="mini-card-sub" style="margin-top:6px;color:var(--accent)">${escapeHTML(it.variant)}</div>` : ''}
             </div>
           `).join('') || '<div class="mini-card-sub">No matching dictionary entries.</div>'}
+        </div>
+      </div>
+    ` : st.sub === 'project' ? `
+      <div class="reader-device-bar">
+        <div class="reader-tb-group" style="flex-wrap:wrap">
+          <span class="lib-val-pill ${activeProjPath ? 'clean' : 'warn'}">${activeProjPath ? `Project: ${escapeHTML(activeProjPath.split(/[\\/]/).pop())}` : 'No EPUB Project Open'}</span>
+          <input type="text" id="pj-search" value="${escapeHTML(st.projQuery || '')}" placeholder="Filter project dictionary words…" style="width:240px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
+          <button type="button" class="btn btn-primary" style="padding:3px 9px" id="pj-run-harvest" ${!activeProjPath || st.harvestBusy ? 'disabled' : ''}>${st.harvestBusy ? 'Scanning XHTML…' : '🔍 Scan Project with Typo-Guard'}</button>
+          <button type="button" class="small-btn" id="pj-add-word" ${!activeProjPath ? 'disabled' : ''}>+ Add Project Word</button>
+          ${st.projItems.length ? `<button type="button" class="small-btn" style="color:var(--error)" id="pj-clear-all">Clear Project Dict</button>` : ''}
+        </div>
+        <span class="mini-card-sub">Scoped ONLY to this EPUB project in SQLite (<code>project_dictionary</code>)</span>
+      </div>
+      <div class="lib-grid-scroll">
+        ${renderHarvestPanel()}
+        <div class="mini-card-head" style="margin-bottom:8px">
+          <span>Saved Project-Level Dictionary (${st.projItems.length} word${st.projItems.length === 1 ? '' : 's'})</span>
+          <span class="mini-card-sub">Automatically checked first on word lookup for this book</span>
+        </div>
+        <div class="css-ref-grid">
+          ${st.projItems.map((p) => `
+            <div class="mini-card css-ref-card">
+              <div>
+                <div class="mini-card-head">
+                  <strong style="font-size:14px">${escapeHTML(p.word)}</strong>
+                  <span>
+                    <span class="lib-val-pill muted">${escapeHTML(p.partOfSpeech || 'term')} · ×${p.occurrences || 1}</span>
+                    <button type="button" class="icon-mini" style="color:var(--error)" data-del-pword="${p.id}" title="Remove from project dictionary">×</button>
+                  </span>
+                </div>
+                <div style="font-size:12.5px;line-height:1.45;margin-top:4px">${escapeHTML(p.definition || 'Project vocabulary entry.')}</div>
+              </div>
+            </div>
+          `).join('') || `<div class="mini-card"><div class="mini-card-sub">${activeProjPath ? 'No project-specific words saved yet. Click <strong>Scan Project with Typo-Guard</strong> above to harvest character names, place names, and terminology safely without indexing typos!' : 'Open an EPUB project folder first to build its project-level dictionary.'}</div></div>`}
+        </div>
+      </div>
+    ` : st.sub === 'koine' ? `
+      <div class="reader-device-bar">
+        <div class="reader-tb-group" style="flex-wrap:wrap">
+          <input type="text" id="kn-search" value="${escapeHTML(st.koineQuery || '')}" placeholder="Search Greek (πνεῦμα), transliteration (pneuma), Strong's (G4151), gloss, or Bible verse (John 3, Rom 8, LXX)…" style="width:420px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:12.5px"/>
+          <button type="button" class="btn btn-primary" style="padding:3px 9px" id="kn-add">+ Add Koine Term</button>
+          ${st.koineQuery ? `<button type="button" class="small-btn" id="kn-clear">Clear</button>` : ''}
+        </div>
+        <span class="mini-card-sub">SQLite <code>koine_lexicon</code> · Polytonic + Transliterated + Strong’s + Bible Verse Cross-Refs</span>
+      </div>
+      <div class="lib-grid-scroll">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+          <span class="mini-card-sub">Quick Cross-Ref Filters:</span>
+          ${['pneuma', 'logos', 'agape', 'charis', 'pistis', 'metanoia', 'John 1', 'Rom 8', '1 Cor 13', 'LXX'].map((q) => `<button type="button" class="small-btn" data-kn-quick="${escapeHTML(q)}">${escapeHTML(q)}</button>`).join('')}
+        </div>
+        <div class="css-ref-grid">
+          ${st.koineItems.map((k) => {
+            const verses = (k.bibleVerses || '').split(';').map((v) => v.trim()).filter(Boolean);
+            return `
+              <div class="mini-card css-ref-card">
+                <div>
+                  <div class="mini-card-head">
+                    <span>
+                      <strong style="font-size:16px;font-family:'Literata',Georgia,serif">${escapeHTML(k.greek)}</strong>
+                      <span style="margin-left:6px;color:var(--accent);font-weight:600">${escapeHTML(k.transliteration)}</span>
+                    </span>
+                    <span style="display:flex;gap:4px;align-items:center">
+                      ${k.strongs ? `<span class="lib-val-pill clean">${escapeHTML(k.strongs)}</span>` : ''}
+                      ${k.ntOccurrences ? `<span class="lib-val-pill muted">×${k.ntOccurrences} NT</span>` : ''}
+                      <span class="lib-val-pill muted">${escapeHTML(k.partOfSpeech)}</span>
+                      <button type="button" class="icon-mini" style="color:var(--error)" data-del-koine="${k.id}" title="Delete Koine entry">×</button>
+                    </span>
+                  </div>
+                  <div style="font-size:12.5px;line-height:1.5;margin-top:5px">${escapeHTML(k.definition)}</div>
+                  ${verses.length ? `
+                    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:7px;align-items:center">
+                      <span class="mini-card-sub" style="font-weight:600">Bible Cross-Refs:</span>
+                      ${verses.map((v) => `<button type="button" class="small-btn" style="padding:1px 6px;font-size:11px" data-kn-verse="${escapeHTML(v.split(':')[0])}" title="Filter Koine terms in ${escapeHTML(v.split(':')[0])}">${escapeHTML(v)}</button>`).join('')}
+                    </div>
+                  ` : ''}
+                  ${k.notes ? `<div class="mini-card-sub" style="margin-top:5px">${escapeHTML(k.notes)}</div>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('') || '<div class="mini-card-sub">No Koine Greek entries matched that query.</div>'}
+        </div>
+      </div>
+    ` : st.sub === 'coptic' ? `
+      <div class="reader-device-bar">
+        <div class="reader-tb-group" style="flex-wrap:wrap">
+          <input type="text" id="cp-search" value="${escapeHTML(st.copticQuery || '')}" placeholder="Search Coptic Unicode (ⲛⲟⲩⲧⲉ, ϣⲁϫⲉ), transliteration (noute, shaje), dialect (Sahidic/Bohairic), or gloss…" style="width:420px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:12.5px"/>
+          <button type="button" class="btn btn-primary" style="padding:3px 9px" id="cp-add">+ Add Coptic Term</button>
+          ${st.copticQuery ? `<button type="button" class="small-btn" id="cp-clear">Clear</button>` : ''}
+        </div>
+        <span class="mini-card-sub">SQLite <code>coptic_lexicon</code> · Unicode Coptic (U+2C80) + Demotic Letters + Sahidic/Bohairic</span>
+      </div>
+      <div class="lib-grid-scroll">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+          <span class="mini-card-sub">Quick Filters:</span>
+          ${['noute', 'shaje', 'pneuma', 'Sahidic', 'Bohairic', 'Egyptian', 'Greek'].map((q) => `<button type="button" class="small-btn" data-cp-quick="${escapeHTML(q)}">${escapeHTML(q)}</button>`).join('')}
+        </div>
+        <div class="css-ref-grid">
+          ${st.copticItems.map((c) => `
+            <div class="mini-card css-ref-card">
+              <div>
+                <div class="mini-card-head">
+                  <span>
+                    <strong style="font-size:17px">${escapeHTML(c.coptic)}</strong>
+                    <span style="margin-left:6px;color:var(--accent);font-weight:600">${escapeHTML(c.transliteration)}</span>
+                  </span>
+                  <span style="display:flex;gap:4px;align-items:center">
+                    <span class="lib-val-pill clean">${escapeHTML(c.dialect)}</span>
+                    <span class="lib-val-pill ${String(c.origin || '').toLowerCase().includes('greek') ? 'warn' : 'muted'}">${escapeHTML(c.origin)}</span>
+                    <button type="button" class="icon-mini" style="color:var(--error)" data-del-coptic="${c.id}" title="Delete Coptic entry">×</button>
+                  </span>
+                </div>
+                <div style="font-size:12.5px;line-height:1.5;margin-top:5px">${escapeHTML(c.definition)}</div>
+                ${c.bibleVerses ? `<div class="mini-card-sub" style="margin-top:5px"><strong>Refs:</strong> ${escapeHTML(c.bibleVerses)}</div>` : ''}
+                ${c.notes ? `<div class="mini-card-sub" style="margin-top:3px">${escapeHTML(c.notes)}</div>` : ''}
+              </div>
+            </div>
+          `).join('') || '<div class="mini-card-sub">No Coptic entries matched that query.</div>'}
         </div>
       </div>
     ` : st.sub === 'eo-vortaro' ? `
@@ -218,7 +427,10 @@ export async function renderDictionariesTab(container, tab, hooks) {
               <div>
                 <div class="mini-card-head">
                   <strong style="font-size:14px">${escapeHTML(it.word)}</strong>
-                  <span class="lib-val-pill muted">${escapeHTML(it.partOfSpeech)}</span>
+                  <span style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+                    ${it.unuaLibro ? '<span class="lib-val-pill clean" title="Original 1887 Zamenhof Unua Libro Vortaro">★ Unua Libro (1887)</span>' : ''}
+                    <span class="lib-val-pill muted">${escapeHTML(it.partOfSpeech)}</span>
+                  </span>
                 </div>
                 <div style="font-size:12.5px;line-height:1.5;margin-top:4px">${escapeHTML(it.definition)}</div>
               </div>
@@ -360,6 +572,228 @@ export async function renderDictionariesTab(container, tab, hooks) {
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
     });
   });
+  const runProjectHarvest = async () => {
+    st.sub = 'project';
+    st.harvestBusy = true;
+    renderDictionariesTab(container, tab, hooks);
+    try {
+      const rep = await api.harvestProjectWords();
+      st.harvestReport = rep;
+      const sel = {};
+      for (const c of (rep?.candidates || [])) {
+        // Typo-Guard default: ONLY pre-select "safe" candidates; leave typo-suspects UNCHECKED for review!
+        if (c.status === 'safe') sel[c.lower] = true;
+      }
+      st.harvestSelected = sel;
+      st.harvestFilter = 'all';
+      hooks.toast(`Scanned ${rep.filesScanned} file(s): ${rep.safeCount} safe candidate(s), ${rep.suspectCount} flagged for typo review`);
+    } catch (err) {
+      hooks.toast(`Project word scan failed: ${err}`);
+    } finally {
+      st.harvestBusy = false;
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    }
+  };
+
+  container.querySelector('#dc-harvest-project')?.addEventListener('click', runProjectHarvest);
+  container.querySelector('#pj-run-harvest')?.addEventListener('click', runProjectHarvest);
+  container.querySelector('#pj-close-review')?.addEventListener('click', () => {
+    st.harvestReport = null;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelectorAll('[data-hf]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.harvestFilter = b.dataset.hf;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelectorAll('[data-hchk]').forEach((chk) => {
+    chk.addEventListener('change', () => {
+      st.harvestSelected[chk.dataset.hchk] = chk.checked;
+      const n = Object.keys(st.harvestSelected).filter((k) => st.harvestSelected[k]).length;
+      const btnP = container.querySelector('#pj-commit-proj');
+      const btnG = container.querySelector('#pj-commit-global');
+      if (btnP) { btnP.textContent = `+ Save ${n} to Project Dictionary`; btnP.disabled = n === 0; }
+      if (btnG) btnG.disabled = n === 0;
+    });
+  });
+  container.querySelector('#pj-sel-safe')?.addEventListener('click', () => {
+    st.harvestSelected = {};
+    for (const c of (st.harvestReport?.candidates || [])) {
+      if (c.status === 'safe') st.harvestSelected[c.lower] = true;
+    }
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelector('#pj-sel-all')?.addEventListener('click', () => {
+    st.harvestSelected = {};
+    for (const c of (st.harvestReport?.candidates || [])) st.harvestSelected[c.lower] = true;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelector('#pj-sel-none')?.addEventListener('click', () => {
+    st.harvestSelected = {};
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelectorAll('[data-hjump]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (hooks.openFileAtLine) hooks.openFileAtLine(b.dataset.hjump, Number(b.dataset.hline) || 1);
+      else if (hooks.openFile) hooks.openFile(b.dataset.hjump);
+    });
+  });
+  const buildSelectedEntries = () => (st.harvestReport?.candidates || [])
+    .filter((c) => st.harvestSelected[c.lower])
+    .map((c) => ({
+      word: c.word,
+      partOfSpeech: c.isProperNoun ? 'proper-noun' : 'project-term',
+      definition: c.context ? `${c.reason} — "${c.context}"` : c.reason,
+      occurrences: c.count || 1,
+    }));
+  container.querySelector('#pj-commit-proj')?.addEventListener('click', async () => {
+    const entries = buildSelectedEntries();
+    if (!entries.length) return;
+    try {
+      const saved = await api.saveProjectDictionaryWords(entries);
+      hooks.toast(`Saved ${saved} reviewed word(s) to this project's dictionary!`);
+      st.harvestReport = null;
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    } catch (err) { hooks.toast(`Save failed: ${err}`); }
+  });
+  container.querySelector('#pj-commit-global')?.addEventListener('click', async () => {
+    const entries = buildSelectedEntries();
+    if (!entries.length) return;
+    try {
+      const saved = await api.saveGlobalDictionaryWords(entries);
+      hooks.toast(`Saved ${saved} reviewed word(s) to Global Studio Dictionary!`);
+      st.harvestReport = null;
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    } catch (err) { hooks.toast(`Save failed: ${err}`); }
+  });
+  container.querySelector('#pj-search')?.addEventListener('input', (e) => {
+    st.projQuery = e.target.value;
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks).then(() => {
+      const inp = container.querySelector('#pj-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+  });
+  container.querySelector('#pj-add-word')?.addEventListener('click', async () => {
+    const w = window.prompt('Word to add to THIS project\'s dictionary (e.g. character name, place, dialect):');
+    if (!w || !w.trim()) return;
+    const pos = window.prompt('Category (e.g. proper-noun, character, place, term):', 'proper-noun') || 'project-term';
+    const def = window.prompt(`Optional note / definition for "${w.trim()}":`, '') || '';
+    try {
+      await api.saveProjectDictionaryWords([{ word: w.trim(), partOfSpeech: pos.trim(), definition: def.trim(), occurrences: 1 }]);
+      hooks.toast(`Saved "${w.trim()}" to Project Dictionary`);
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    } catch (err) { hooks.toast(`Save failed: ${err}`); }
+  });
+  container.querySelector('#pj-clear-all')?.addEventListener('click', async () => {
+    if (!window.confirm('Clear all saved project-level dictionary words for this EPUB project?')) return;
+    await api.clearProjectDictionary();
+    hooks.toast('Cleared project dictionary');
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelectorAll('[data-del-pword]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      await api.deleteProjectDictionaryWord(Number(b.dataset.delPword));
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+
+  // Koine Greek SQLite Lexicon controls
+  container.querySelector('#kn-search')?.addEventListener('input', (e) => {
+    st.koineQuery = e.target.value;
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks).then(() => {
+      const inp = container.querySelector('#kn-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+  });
+  container.querySelector('#kn-clear')?.addEventListener('click', () => {
+    st.koineQuery = '';
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelectorAll('[data-kn-quick], [data-kn-verse]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.koineQuery = b.dataset.knQuick || b.dataset.knVerse || '';
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelector('#kn-add')?.addEventListener('click', async () => {
+    const greek = window.prompt('Koine Greek word (polytonic or monotonic, e.g. φιλοξενία):');
+    if (!greek || !greek.trim()) return;
+    const translit = window.prompt('Latin transliteration (e.g. philoxenia):', '') || '';
+    const strongs = window.prompt('Strong\'s number (optional, e.g. G5381):', '') || '';
+    const def = window.prompt('Definition / gloss:', '') || '';
+    if (!def.trim()) return;
+    const verses = window.prompt('Bible verse cross-references (semicolon-separated, e.g. Rom 12:13; Heb 13:2):', '') || '';
+    try {
+      await api.saveKoineEntry({ greek: greek.trim(), transliteration: translit.trim(), partOfSpeech: 'noun', strongs: strongs.trim(), definition: def.trim(), bibleVerses: verses.trim() });
+      hooks.toast(`Saved Koine entry "${greek.trim()}" to SQLite koine_lexicon`);
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    } catch (err) { hooks.toast(`Save failed: ${err}`); }
+  });
+  container.querySelectorAll('[data-del-koine]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      await api.deleteKoineEntry(Number(b.dataset.delKoine));
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+
+  // Coptic Greek SQLite Lexicon controls
+  container.querySelector('#cp-search')?.addEventListener('input', (e) => {
+    st.copticQuery = e.target.value;
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks).then(() => {
+      const inp = container.querySelector('#cp-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+  });
+  container.querySelector('#cp-clear')?.addEventListener('click', () => {
+    st.copticQuery = '';
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelectorAll('[data-cp-quick]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.copticQuery = b.dataset.cpQuick || '';
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelector('#cp-add')?.addEventListener('click', async () => {
+    const coptic = window.prompt('Coptic word (Unicode U+2C80, e.g. ⲛⲟⲩⲧⲉ):');
+    if (!coptic || !coptic.trim()) return;
+    const translit = window.prompt('Latin transliteration (e.g. noute):', '') || '';
+    const dialect = window.prompt('Dialect (Sahidic or Bohairic):', 'Sahidic') || 'Sahidic';
+    const origin = window.prompt('Origin (Egyptian or Greek Loanword):', 'Egyptian') || 'Egyptian';
+    const def = window.prompt('Definition / gloss:', '') || '';
+    if (!def.trim()) return;
+    const verses = window.prompt('Scripture / Nag Hammadi cross-references (optional):', '') || '';
+    try {
+      await api.saveCopticEntry({ coptic: coptic.trim(), transliteration: translit.trim(), dialect: dialect.trim(), origin: origin.trim(), partOfSpeech: 'noun', definition: def.trim(), bibleVerses: verses.trim() });
+      hooks.toast(`Saved Coptic entry "${coptic.trim()}" to SQLite coptic_lexicon`);
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    } catch (err) { hooks.toast(`Save failed: ${err}`); }
+  });
+  container.querySelectorAll('[data-del-coptic]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      await api.deleteCopticEntry(Number(b.dataset.delCoptic));
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+
   container.querySelector('#dc-import-library')?.addEventListener('click', async () => {
     const btn = container.querySelector('#dc-import-library');
     if (btn) { btn.disabled = true; btn.textContent = 'Indexing Library…'; }
@@ -370,7 +804,7 @@ export async function renderDictionariesTab(container, tab, hooks) {
       renderDictionariesTab(container, tab, hooks);
     } catch (err) {
       hooks.toast(`Library vocabulary scan failed: ${err}`);
-      if (btn) { btn.disabled = false; btn.textContent = '📚 Index All EPUB Library Words'; }
+      if (btn) { btn.disabled = false; btn.textContent = '📚 Index Library EPUBs'; }
     }
   });
   container.querySelector('#dc-import-epub')?.addEventListener('click', async () => {
@@ -846,21 +1280,64 @@ export async function renderScanOCRTab(container, tab, hooks) {
 // =============================================================================
 export async function renderGitTab(container, tab, hooks) {
   if (!tab.gitState) {
-    tab.gitState = { status: null, diffText: '', diffFile: '', commitMsg: '', loaded: false };
+    tab.gitState = {
+      sub: 'changes',
+      status: null,
+      vcsEnv: null,
+      tlsUrl: '',
+      tlsKind: 'git',
+      tlsReport: null,
+      tlsPins: [],
+      tlsBusy: false,
+      diffText: '',
+      diffFile: '',
+      commitMsg: '',
+      loaded: false,
+    };
   }
   const st = tab.gitState;
   if (!st.loaded) {
-    try { st.status = await api.gitStatus(); st.loaded = true; } catch (_) { st.status = { hasGit: false, isRepo: false }; }
+    // Render a seamless immediate loading shell before awaiting background Git/VCS inspection
+    container.className = 'special-tab-view reader-shell';
+    container.innerHTML = `
+      <div class="reader-toolbar">
+        <div class="reader-tb-group">
+          <span class="reader-book-title">Universal VCS &amp; TLS Guard (Git · SVN · Fossil)</span>
+          <span class="lib-val-pill muted">Loading repository…</span>
+        </div>
+      </div>
+      <div class="empty-state" style="opacity:0.75">Inspecting repository status, branches, commits &amp; TLS pins…</div>
+    `;
+    try {
+      const [gs, vcsEnv, pins] = await Promise.all([
+        api.gitStatus().catch(() => ({ hasGit: false, isRepo: false })),
+        api.vcsEnvironment().catch(() => ({ detected: 'none', hasGit: false, hasSvn: false, hasFossil: false })),
+        api.listVCSTLSPins().catch(() => []),
+      ]);
+      st.status = gs;
+      st.vcsEnv = vcsEnv;
+      st.tlsPins = pins || [];
+      if (!st.tlsUrl && gs?.remote) st.tlsUrl = gs.remote;
+      st.loaded = true;
+    } catch (_) {
+      st.status = { hasGit: false, isRepo: false };
+    }
   }
   const gs = st.status || {};
+  const venv = st.vcsEnv || {};
+  const rep = st.tlsReport;
 
   container.className = 'special-tab-view reader-shell';
   container.innerHTML = `
     <div class="reader-toolbar">
-      <div class="reader-tb-group">
-        <span class="reader-book-title">Git &amp; GitHub SCM</span>
+      <div class="reader-tb-group" style="flex-wrap:wrap">
+        <span class="reader-book-title">Universal VCS &amp; TLS Guard (Git · SVN · Fossil)</span>
+        <div class="seg-group">
+          <button class="seg-btn ${st.sub === 'changes' ? 'active' : ''}" data-gtsub="changes">Changes &amp; Diffs</button>
+          <button class="seg-btn ${st.sub === 'tls' ? 'active' : ''}" data-gtsub="tls">🛡️ TLS Guard &amp; Cert Pinning (${st.tlsPins.length})</button>
+        </div>
         ${gs.isRepo ? `<span class="lib-val-pill clean">⎇ ${escapeHTML(gs.branch || 'HEAD')}</span>` : ''}
-        ${gs.remote ? `<span class="mini-card-sub" title="${escapeHTML(gs.remote)}">${escapeHTML(gs.remote)}</span>` : ''}
+        ${venv.provider ? `<span class="lib-val-pill muted">${escapeHTML(venv.provider)}</span>` : ''}
       </div>
       <div class="reader-tb-group">
         ${gs.isRepo ? `
@@ -868,14 +1345,115 @@ export async function renderGitTab(container, tab, hooks) {
             ${(gs.branches || []).map((b) => `<option value="${escapeHTML(b)}" ${b === gs.branch ? 'selected' : ''}>${escapeHTML(b)}</option>`).join('')}
           </select>
           <button type="button" class="small-btn" id="gt-new-br">+ Branch</button>
-          <button type="button" class="small-btn" id="gt-pull">↓ Pull</button>
-          <button type="button" class="small-btn" id="gt-push">↑ Push</button>
+          <button type="button" class="small-btn" id="gt-pull" title="Pre-flight TLS Guard checks remote HTTPS certificate before pulling">↓ Pull (TLS Guard)</button>
+          <button type="button" class="small-btn" id="gt-push" title="Pre-flight TLS Guard checks remote HTTPS certificate before pushing">↑ Push (TLS Guard)</button>
         ` : (gs.hasGit ? '<button type="button" class="btn btn-primary" style="padding:3px 10px" id="gt-init">Initialize Git Repository</button>' : '')}
         <button type="button" class="small-btn" id="gt-refresh">↻ Refresh</button>
       </div>
     </div>
 
-    ${!gs.hasGit ? '<div class="empty-state">Git is not installed on PATH. Install Git to manage branches, diffs, commits, and GitHub push/pull directly inside Studio.</div>' : !gs.isRepo ? '<div class="empty-state">The currently open project is not yet a Git repository. Click "Initialize Git Repository" above.</div>' : `
+    ${st.sub === 'tls' ? `
+      <div class="reader-device-bar">
+        <div class="reader-tb-group" style="flex-wrap:wrap;flex:1">
+          <select id="gt-tls-kind" class="reader-select" title="VCS Engine">
+            <option value="git" ${st.tlsKind === 'git' ? 'selected' : ''}>Git (GitHub / GitLab / Codeberg / Forgejo / Self-Hosted)</option>
+            <option value="svn" ${st.tlsKind === 'svn' ? 'selected' : ''}>Subversion (SVN · HTTPS)</option>
+            <option value="fossil" ${st.tlsKind === 'fossil' ? 'selected' : ''}>Fossil SCM (HTTPS)</option>
+          </select>
+          <input type="text" id="gt-tls-url" value="${escapeHTML(st.tlsUrl || '')}" placeholder="https://github.com/…, https://codeberg.org/…, https://git.yourserver.tld/repo.git" style="flex:1;min-width:280px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:12px"/>
+          <button type="button" class="btn btn-primary" style="padding:3px 10px" id="gt-tls-check" ${st.tlsBusy ? 'disabled' : ''}>${st.tlsBusy ? 'Scrutinising TLS…' : '🛡️ Scrutinise Certificate'}</button>
+        </div>
+        <div class="reader-tb-group">
+          <span class="lib-val-pill ${venv.hasGit ? 'clean' : 'muted'}">git ${venv.hasGit ? '✓' : '—'}</span>
+          <span class="lib-val-pill ${venv.hasSvn ? 'clean' : 'muted'}">svn ${venv.hasSvn ? '✓' : 'opt'}</span>
+          <span class="lib-val-pill ${venv.hasFossil ? 'clean' : 'muted'}">fossil ${venv.hasFossil ? '✓' : 'opt'}</span>
+        </div>
+      </div>
+
+      <div class="lib-grid-scroll">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+          <span class="mini-card-sub">Quick Scrutiny Presets:</span>
+          ${[
+            ['GitHub', 'https://github.com/'],
+            ['GitLab', 'https://gitlab.com/'],
+            ['Codeberg', 'https://codeberg.org/'],
+            ['Forgejo', 'https://codeberg.org/forgejo/forgejo.git'],
+          ].map(([lbl, u]) => `<button type="button" class="small-btn" data-tls-preset="${escapeHTML(u)}">${escapeHTML(lbl)}</button>`).join('')}
+        </div>
+
+        ${rep ? `
+          <div class="mini-card" style="margin-bottom:14px;border-left:4px solid ${rep.status === 'trusted' || rep.status === 'ssh-bypass' ? 'var(--ok,#22c55e)' : rep.status === 'warning' ? 'var(--warning,#f59e0b)' : 'var(--error,#ef4444)'}">
+            <div class="mini-card-head" style="flex-wrap:wrap;gap:6px">
+              <span><strong>${escapeHTML(rep.host || rep.remoteUrl)}</strong> · ${escapeHTML(rep.provider || 'Remote')} (${escapeHTML(rep.vcsKind || 'git')})</span>
+              <span style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+                <span class="lib-val-pill ${rep.status === 'trusted' || rep.status === 'ssh-bypass' ? 'clean' : rep.status === 'warning' ? 'warn' : 'err'}">${escapeHTML(rep.status.toUpperCase())}</span>
+                ${rep.tlsVersion ? `<span class="lib-val-pill muted">${escapeHTML(rep.tlsVersion)}</span>` : ''}
+                ${rep.pinState ? `<span class="lib-val-pill ${rep.pinState === 'matched' || rep.pinState === 'self-signed-pinned' ? 'clean' : rep.pinState === 'pin-mismatch' ? 'err' : 'muted'}">Pin: ${escapeHTML(rep.pinState)}</span>` : ''}
+                ${rep.chain && rep.chain.length ? `<button type="button" class="btn btn-primary" style="padding:2px 9px" id="gt-tls-pin" title="Save this server's SPKI &amp; Leaf SHA-256 into SQLite vcs_tls_pins">${rep.systemTrusted ? '📌 Pin Host SPKI' : '📌 Explicitly Trust &amp; Pin Self-Hosted Cert'}</button>` : ''}
+              </span>
+            </div>
+            <p style="font-size:12.5px;margin:6px 0 8px;font-weight:600">${escapeHTML(rep.summary)}</p>
+            ${rep.gitSslVerify ? `<div class="mini-card-sub" style="margin-bottom:8px">Git <code>http.sslVerify</code>: <strong>${escapeHTML(rep.gitSslVerify)}</strong></div>` : ''}
+
+            <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px">
+              ${(rep.findings || []).map((f) => `
+                <div style="padding:6px 8px;border-radius:4px;border:1px solid var(--border);background:${f.severity === 'critical' ? 'rgba(239,68,68,0.10)' : f.severity === 'warning' ? 'rgba(245,158,11,0.08)' : 'var(--bg-elev)'}">
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                    <span class="lib-val-pill ${f.severity === 'critical' ? 'err' : f.severity === 'warning' ? 'warn' : f.severity === 'ok' ? 'clean' : 'muted'}">${escapeHTML(f.code)}</span>
+                    <strong style="font-size:12.5px">${escapeHTML(f.title)}</strong>
+                  </div>
+                  <div class="mini-card-sub" style="margin-top:3px">${escapeHTML(f.detail)}</div>
+                </div>
+              `).join('')}
+            </div>
+
+            ${(rep.chain || []).length ? `
+              <div class="mini-card-head" style="margin-bottom:6px"><span>Verified Certificate Chain (${rep.chain.length})</span></div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                ${rep.chain.map((c, idx) => `
+                  <div class="mini-card" style="padding:8px 10px">
+                    <div class="mini-card-head">
+                      <strong>${idx === 0 ? 'Leaf' : idx === rep.chain.length - 1 ? 'Root / Top' : `Intermediate #${idx}`}: ${escapeHTML(c.subjectCn || '(no CN)')}</strong>
+                      <span class="lib-val-pill ${c.daysLeft < 14 ? 'warn' : 'muted'}">Expires ${escapeHTML(c.notAfter)} (${c.daysLeft}d) · ${escapeHTML(c.keyInfo)}</span>
+                    </div>
+                    <div class="mini-card-sub">Issuer: <strong>${escapeHTML(c.issuerCn)}</strong> ${c.issuerOrg ? `(${escapeHTML(c.issuerOrg)})` : ''} · Sig: ${escapeHTML(c.sigAlgorithm)} ${c.isSelfSigned ? '· Self-Signed' : ''}</div>
+                    <div class="mini-card-sub" style="font-family:monospace;word-break:break-all;margin-top:3px">SPKI: ${escapeHTML(c.spkiSha256)}</div>
+                    <div class="mini-card-sub" style="font-family:monospace;word-break:break-all">Leaf SHA-256: ${escapeHTML(c.leafSha256)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        ` : `
+          <div class="mini-card" style="margin-bottom:14px">
+            <div class="mini-card-head"><span>GitHub-Desktop-Style Universal TLS Scrutiny — Built in Pure Go</span><span class="lib-val-pill clean">Anti-On-Path Exfil ✓</span></div>
+            <p class="mini-card-sub" style="line-height:1.55">Before every <strong>Pull</strong> and <strong>Push</strong>, Studio’s TLS Guard automatically checks: (1) No plaintext <code>http://</code> or <code>git://</code> downgrade; (2) <code>git config http.sslVerify</code> was not silently disabled; (3) TLS 1.2/1.3 + strong keys &amp; OS root verification; (4) On-path corporate / MITM proxy issuer detection (Zscaler, Netskope, Blue Coat, mitmproxy, rogue local roots on GitHub/GitLab/Codeberg); and (5) <strong>Universal SQLite SPKI Certificate Pinning (TOFU)</strong> across GitHub, GitLab, Codeberg, Forgejo/Gitea, self-hosted Git servers, SVN, and Fossil!</p>
+          </div>
+        `}
+
+        <div class="mini-card-head" style="margin-bottom:8px">
+          <span>Pinned VCS Hosts in SQLite (<code>vcs_tls_pins</code> — ${st.tlsPins.length})</span>
+          <span class="mini-card-sub">Backed up automatically with studio.db</span>
+        </div>
+        <div class="css-ref-grid">
+          ${st.tlsPins.map((p) => `
+            <div class="mini-card">
+              <div class="mini-card-head">
+                <strong>${escapeHTML(p.host)}</strong>
+                <span>
+                  <span class="lib-val-pill clean">${escapeHTML(p.vcsKind)} · ${escapeHTML(p.provider)}</span>
+                  ${p.allowSelfSign ? '<span class="lib-val-pill warn">Self-Signed</span>' : ''}
+                  <button type="button" class="icon-mini" style="color:var(--error)" data-del-pin="${escapeHTML(p.host)}" title="Remove TLS Pin">×</button>
+                </span>
+              </div>
+              <div class="mini-card-sub">Issuer: ${escapeHTML(p.issuerCn || '—')} · Expires: ${escapeHTML(p.notAfter || '—')}</div>
+              <div class="mini-card-sub" style="font-family:monospace;word-break:break-all;margin-top:3px">${escapeHTML(p.spkiSha256)}</div>
+              ${p.notes ? `<div class="mini-card-sub" style="margin-top:3px">${escapeHTML(p.notes)}</div>` : ''}
+            </div>
+          `).join('') || '<div class="mini-card-sub">No pinned hosts yet. Scrutinise any HTTPS remote above (or run Pull/Push) to record its SPKI fingerprint.</div>'}
+        </div>
+      </div>
+    ` : !gs.hasGit ? '<div class="empty-state">Git is not installed on PATH. Install Git to manage branches, diffs, commits, and push/pull directly inside Studio (you can still use 🛡️ TLS Guard above to scrutinise any remote HTTPS host!).</div>' : !gs.isRepo ? '<div class="empty-state">The currently open project is not yet a Git repository. Click "Initialize Git Repository" above, or switch to 🛡️ TLS Guard to scrutinise any Git/SVN/Fossil remote.</div>' : `
       <div class="reader-body">
         <aside class="reader-toc" style="width:300px">
           <div class="reader-toc-head" style="display:flex;justify-content:space-between;align-items:center">
@@ -922,6 +1500,51 @@ export async function renderGitTab(container, tab, hooks) {
   `;
 
   const reload = () => { st.loaded = false; renderGitTab(container, tab, hooks); };
+  container.querySelectorAll('[data-gtsub]').forEach((b) => {
+    b.addEventListener('click', () => { st.sub = b.dataset.gtsub; renderGitTab(container, tab, hooks); });
+  });
+  container.querySelector('#gt-tls-kind')?.addEventListener('change', (e) => { st.tlsKind = e.target.value; });
+  container.querySelector('#gt-tls-url')?.addEventListener('input', (e) => { st.tlsUrl = e.target.value; });
+  const runTLSScrutiny = async () => {
+    if (!st.tlsUrl.trim()) { hooks.toast('Enter an HTTPS remote URL to scrutinise'); return; }
+    st.tlsBusy = true;
+    renderGitTab(container, tab, hooks);
+    try {
+      st.tlsReport = await api.inspectRemoteTLS(st.tlsUrl.trim(), st.tlsKind);
+      hooks.toast(st.tlsReport?.summary || 'TLS check complete');
+    } catch (err) {
+      hooks.toast(`TLS scrutiny failed: ${err}`);
+    } finally {
+      st.tlsBusy = false;
+      renderGitTab(container, tab, hooks);
+    }
+  };
+  container.querySelector('#gt-tls-check')?.addEventListener('click', runTLSScrutiny);
+  container.querySelectorAll('[data-tls-preset]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.tlsUrl = b.dataset.tlsPreset;
+      runTLSScrutiny();
+    });
+  });
+  container.querySelector('#gt-tls-pin')?.addEventListener('click', async () => {
+    const allowSelf = !st.tlsReport?.systemTrusted;
+    const notes = window.prompt(`Optional trust note for ${st.tlsReport?.host || st.tlsUrl}:`, allowSelf ? 'Approved self-hosted VCS server' : `Verified ${st.tlsReport?.provider || 'remote'}`) ?? '';
+    try {
+      const pin = await api.pinRemoteTLS(st.tlsUrl.trim(), st.tlsKind, allowSelf, notes);
+      hooks.toast(`Pinned SPKI for ${pin.host} in SQLite!`);
+      st.tlsReport = await api.inspectRemoteTLS(st.tlsUrl.trim(), st.tlsKind);
+      st.loaded = false;
+      renderGitTab(container, tab, hooks);
+    } catch (err) { hooks.toast(`Pin failed: ${err}`); }
+  });
+  container.querySelectorAll('[data-del-pin]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      await api.deleteVCSTLSPin(b.dataset.delPin);
+      hooks.toast(`Removed TLS pin for ${b.dataset.delPin}`);
+      st.loaded = false;
+      renderGitTab(container, tab, hooks);
+    });
+  });
   container.querySelector('#gt-refresh')?.addEventListener('click', reload);
   container.querySelector('#gt-init')?.addEventListener('click', async () => {
     try { await api.gitInit(); hooks.toast('Initialized Git repository'); reload(); } catch (err) { hooks.toast(String(err)); }
@@ -968,10 +1591,10 @@ export async function renderGitTab(container, tab, hooks) {
     try { await api.gitSwitchBranch(b.trim(), true); hooks.toast(`Created branch ${b.trim()}`); reload(); } catch (err) { hooks.toast(String(err)); }
   });
   container.querySelector('#gt-pull')?.addEventListener('click', async () => {
-    try { const out = await api.gitPull(); hooks.toast(`Pull: ${out || 'Up to date'}`); reload(); } catch (err) { hooks.toast(`Pull failed: ${err}`); }
+    try { const out = await api.gitPull(); hooks.toast(`Pull: ${out || 'Up to date'}`); reload(); } catch (err) { hooks.toast(`Pull blocked/failed: ${err}`); }
   });
   container.querySelector('#gt-push')?.addEventListener('click', async () => {
-    try { const out = await api.gitPush(); hooks.toast(`Push complete ${out || ''}`); reload(); } catch (err) { hooks.toast(`Push failed: ${err}`); }
+    try { const out = await api.gitPush(); hooks.toast(`Push complete ${out || ''}`); reload(); } catch (err) { hooks.toast(`Push blocked/failed: ${err}`); }
   });
 }
 
@@ -1409,348 +2032,4 @@ export async function renderBusinessCRMTab(container, tab, hooks) {
     reload();
   }));
   container.querySelectorAll('[data-del-comp]').forEach((b) => b.addEventListener('click', async () => { await api.deleteCRMCompliance(Number(b.dataset.delComp)); reload(); }));
-}
-
-// =============================================================================
-// 7. BUILT-IN JUKEBOX TAB (SomaFM Live Radio + Spotify + Local ~/Music)
-// =============================================================================
-function parseEmbeddableMediaURL(rawUrl) {
-  const u = String(rawUrl || '').trim();
-  if (!u) return null;
-  // YouTube playlist (?list=...)
-  const listM = u.match(/[?&]list=([a-zA-Z0-9_-]+)/);
-  const vidM = u.match(/(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/)([a-zA-Z0-9_-]{11})/);
-  if (vidM && listM) {
-    return { embedUrl: `https://www.youtube-nocookie.com/embed/${vidM[1]}?list=${listM[1]}&rel=0`, label: 'YouTube Playlist' };
-  }
-  if (vidM) {
-    return { embedUrl: `https://www.youtube-nocookie.com/embed/${vidM[1]}?rel=0`, label: 'YouTube Mix' };
-  }
-  if (listM) {
-    return { embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=${listM[1]}`, label: 'YouTube Playlist' };
-  }
-  // Spotify playlist / album / track
-  const spotM = u.match(/open\.spotify\.com\/(playlist|album|track)\/([a-zA-Z0-9]+)/);
-  if (spotM) {
-    return { embedUrl: `https://open.spotify.com/embed/${spotM[1]}/${spotM[2]}?utm_source=generator&theme=0`, label: `Spotify ${spotM[1]}` };
-  }
-  // Internet Archive embed
-  const archM = u.match(/archive\.org\/(?:details|embed)\/([a-zA-Z0-9_.-]+)/);
-  if (archM) {
-    return { embedUrl: `https://archive.org/embed/${archM[1]}`, label: 'Internet Archive' };
-  }
-  return null;
-}
-
-export async function renderJukeboxTab(container, tab, hooks) {
-  if (!tab.jbState) {
-    tab.jbState = {
-      data: null,
-      savedMixes: null,
-      subtab: 'mixes', // 'radio' | 'mixes' | 'local'
-      customDir: '',
-      filter: '',
-      nowTitle: '',
-      nowSub: '',
-      nowUrl: '',
-      nowNonce: 0,
-      audioStatus: '',
-      activeMixId: 'odysseus-waves',
-      useAltEmbed: false,
-      customTitleInput: '',
-      customInput: '',
-    };
-  }
-  const st = tab.jbState;
-  if (!st.data) {
-    try { st.data = await api.loadJukebox(st.customDir); } catch (_) { st.data = { musicDir: '', stations: [], mixes: [], tracks: [] }; }
-  }
-  if (st.savedMixes === null) {
-    try {
-      const settings = await api.getSettings();
-      const parsed = JSON.parse(settings?.jukeboxSavedMixes || '[]');
-      st.savedMixes = Array.isArray(parsed) ? parsed : [];
-    } catch (_) {
-      st.savedMixes = [];
-    }
-  }
-  const d = st.data;
-  const mixes = [...(d.mixes || []), ...(st.savedMixes || [])];
-  const activeMix = mixes.find((m) => m.id === st.activeMixId) || mixes[0] || null;
-  const q = (st.filter || '').trim().toLowerCase();
-  const visibleTracks = (d.tracks || []).filter((t) => !q || t.title.toLowerCase().includes(q) || t.folder.toLowerCase().includes(q));
-  const isLiveRadio = st.nowUrl && (st.nowUrl.includes('/radio/') || st.nowUrl.startsWith('/jukebox-radio/'));
-  const audioSrc = st.nowUrl
-    ? (isLiveRadio ? `${st.nowUrl}${st.nowUrl.includes('?') ? '&' : '?'}t=${st.nowNonce}` : st.nowUrl)
-    : '';
-  const currentEmbedUrl = activeMix
-    ? (st.useAltEmbed && activeMix.altEmbedUrl ? activeMix.altEmbedUrl : activeMix.embedUrl)
-    : '';
-
-  container.className = 'special-tab-view reader-shell';
-  container.innerHTML = `
-    <div class="reader-toolbar">
-      <div class="reader-tb-group">
-        <span class="reader-book-title">Studio Jukebox</span>
-        <div class="seg-group">
-          <button type="button" class="seg-btn ${st.subtab === 'radio' ? 'active' : ''}" data-jb-tab="radio">📻 SomaFM Live (${(d.stations || []).length})</button>
-          <button type="button" class="seg-btn ${st.subtab === 'mixes' ? 'active' : ''}" data-jb-tab="mixes">🌌 Odysseus &amp; The Journey (${mixes.length})</button>
-          <button type="button" class="seg-btn ${st.subtab === 'local' ? 'active' : ''}" data-jb-tab="local">🎵 Local Music (${(d.tracks || []).length})</button>
-        </div>
-      </div>
-      <div class="reader-tb-group">
-        <button type="button" class="small-btn" id="jb-odysseus-ch">Odysseus Channel ↗</button>
-        <button type="button" class="small-btn" id="jb-spotify">Spotify Web ↗</button>
-        <button type="button" class="small-btn" id="jb-pick-dir">Music Folder…</button>
-        <button type="button" class="small-btn" id="jb-rescan">↻ Rescan</button>
-      </div>
-    </div>
-
-    <div class="reader-device-bar" style="padding:8px 14px">
-      <div style="flex:1;min-width:180px">
-        <strong style="color:var(--fg-strong)">${escapeHTML(st.nowTitle || 'SomaFM Live Streaming & Local Audio Player')}</strong>
-        <div class="mini-card-sub" id="jb-status-line">${escapeHTML(st.audioStatus || st.nowSub || `Select a SomaFM station (direct local streaming proxy) or local track from ${d.musicDir || '~/Music'}`)}</div>
-      </div>
-      <audio id="jb-audio" controls preload="none" ${audioSrc ? `src="${escapeHTML(audioSrc)}"` : ''} style="width:390px;max-width:52%"></audio>
-      ${st.nowUrl ? '<button type="button" class="small-btn" id="jb-stop">⏹ Stop</button>' : ''}
-    </div>
-
-    ${st.subtab === 'radio' ? `
-      <div class="reader-body" style="overflow-y:auto;padding:16px">
-        <div class="reader-toc-head" style="margin-bottom:10px">SomaFM Live Focus Radio — Real-Time Loopback Stream Proxy (Auto-Failover across ice1–ice6)</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(290px, 1fr));gap:10px">
-          ${(d.stations || []).map((s) => `
-            <div class="mini-card ${st.nowUrl === s.streamUrl ? 'active-btn' : ''}" style="cursor:pointer" data-jb-url="${escapeHTML(s.streamUrl)}" data-jb-title="${escapeHTML(s.name)}" data-jb-sub="${escapeHTML(s.genre + ' — ' + s.description)}">
-              <div class="mini-card-head">
-                <span>${st.nowUrl === s.streamUrl ? '🔊' : '▶'} ${escapeHTML(s.name)}</span>
-                <span class="lib-val-pill muted">${escapeHTML(s.genre)}</span>
-              </div>
-              <div class="mini-card-sub">${escapeHTML(s.description)}</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    ` : st.subtab === 'mixes' ? `
-      <div class="reader-body" style="display:grid;grid-template-columns:360px 1fr;overflow:hidden">
-        <div class="lib-grid-scroll" style="border-right:1px solid var(--border);display:flex;flex-direction:column;gap:10px">
-          <div class="reader-toc-head">Odysseus Chillwave &amp; GTA IV Radio</div>
-          ${mixes.map((m) => `
-            <div class="mini-card ${activeMix && activeMix.id === m.id ? 'active-btn' : ''}" style="cursor:pointer" data-jb-mix="${escapeHTML(m.id)}">
-              <div class="mini-card-head">
-                <span>▶ ${escapeHTML(m.title)}</span>
-                <span style="display:flex;align-items:center;gap:4px">
-                  <span class="lib-val-pill muted">${escapeHTML(m.genre || 'Mix')}</span>
-                  ${m.isCustom ? `<button type="button" class="icon-mini" data-del-mix="${escapeHTML(m.id)}" title="Remove saved mix">×</button>` : ''}
-                </span>
-              </div>
-              <div class="mini-card-sub" style="margin-top:3px">${escapeHTML(m.subtitle || '')}</div>
-              ${m.description ? `<div class="mini-card-sub" style="margin-top:4px">${escapeHTML(m.description)}</div>` : ''}
-            </div>
-          `).join('')}
-
-          <div class="mini-card" style="margin-top:4px">
-            <div class="mini-card-head">
-              <span>+ Save &amp; Embed Odysseus / Spotify / YouTube Mix</span>
-            </div>
-            <div class="mini-card-sub" style="margin:4px 0 6px">Pin any YouTube mix/playlist (e.g. Odysseus <em>MIDNIGHT</em>, <em>PYRAMIDS</em>, <em>Wavesurfer</em>, <em>Offworld</em>, <em>Peripheral</em>), Spotify playlist, or Archive.org mix permanently:</div>
-            <input type="text" id="jb-custom-title" value="${escapeHTML(st.customTitleInput)}" placeholder="Title (e.g. Odysseus — MIDNIGHT Chillwave)" style="width:100%;box-sizing:border-box;margin-bottom:5px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 6px;font-size:11.5px"/>
-            <div style="display:flex;gap:6px">
-              <input type="text" id="jb-custom-url" value="${escapeHTML(st.customInput)}" placeholder="https://youtube.com/watch?v=... or open.spotify.com/..." style="flex:1;min-width:0;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 6px;font-size:11.5px"/>
-              <button type="button" class="btn btn-primary" style="padding:3px 9px" id="jb-load-custom">Save &amp; Play</button>
-            </div>
-            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-              <button type="button" class="small-btn" id="jb-browse-odysseus">Browse @OdysseusOfficial ↗</button>
-              <button type="button" class="small-btn" id="jb-browse-odysseus-links">Odysseus Playlists Hub ↗</button>
-            </div>
-          </div>
-
-          ${activeMix && activeMix.tracks && activeMix.tracks.length ? `
-            <div class="mini-card">
-              <div class="mini-card-head"><span>The Journey — Official Tracklist (${activeMix.tracks.length})</span></div>
-              <ol style="margin:6px 0 0 18px;padding:0;font-size:11.5px;line-height:1.55;color:var(--fg-muted)">
-                ${activeMix.tracks.map((tr) => `<li>${escapeHTML(tr)}</li>`).join('')}
-              </ol>
-            </div>
-          ` : ''}
-        </div>
-
-        <div style="display:flex;flex-direction:column;overflow:hidden;background:var(--bg-workbench)">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;border-bottom:1px solid var(--border);background:var(--bg-sidebar)">
-            <div>
-              <strong style="color:var(--fg-strong)">${escapeHTML(activeMix?.title || 'Embedded Player')}</strong>
-              <div class="mini-card-sub">${escapeHTML(activeMix?.subtitle || '')}</div>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${activeMix && activeMix.altEmbedUrl ? `
-                <button type="button" class="small-btn" id="jb-toggle-alt">${st.useAltEmbed ? 'Switch to Primary YouTube Embed' : (activeMix.altEmbedUrl.includes('spotify') ? 'Switch to Spotify Playlist Embed' : 'Switch to Internet Archive Backup')}</button>
-              ` : ''}
-              ${activeMix?.externalURL || activeMix?.externalUrl ? `
-                <button type="button" class="small-btn" id="jb-open-mix-ext">Open in Browser ↗</button>
-              ` : ''}
-            </div>
-          </div>
-          <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:14px;min-height:0">
-            ${currentEmbedUrl ? `
-              <iframe
-                id="jb-embed-frame"
-                src="${escapeHTML(currentEmbedUrl)}"
-                referrerpolicy="strict-origin-when-cross-origin"
-                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                allowfullscreen
-                style="width:100%;height:100%;max-width:1080px;max-height:620px;border:1px solid var(--border);border-radius:8px;background:#000"
-                title="Studio Jukebox Embedded Mix"
-              ></iframe>
-            ` : '<div class="mini-card-sub">Select a curated mix or paste a YouTube / Spotify URL to embed.</div>'}
-          </div>
-        </div>
-      </div>
-    ` : `
-      <div class="reader-body" style="overflow-y:auto;padding:14px">
-        <div class="reader-toc-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
-          <span>Local Music (${visibleTracks.length}) — ${escapeHTML(d.musicDir || '~/Music')}</span>
-          <input type="text" id="jb-filter" value="${escapeHTML(st.filter)}" placeholder="Filter tracks…" style="width:220px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:3px;padding:3px 7px;font-size:12px"/>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:5px">
-          ${visibleTracks.map((t) => `
-            <div class="lib-compact-row ${st.nowUrl === t.streamUrl ? 'selected' : ''}" data-jb-url="${escapeHTML(t.streamUrl)}" data-jb-title="${escapeHTML(t.title)}" data-jb-sub="${escapeHTML(t.folder + ' · ' + t.ext.toUpperCase() + ' · ' + fmtSize(t.sizeBytes))}">
-              <span class="tab-badge">${escapeHTML(t.ext.slice(1).toUpperCase())}</span>
-              <div style="flex:1;min-width:0">
-                <div class="lib-card-title">${escapeHTML(t.title)}</div>
-                <div class="lib-card-author">${escapeHTML(t.folder)} · ${fmtSize(t.sizeBytes)}</div>
-              </div>
-              <span class="mini-card-sub">▶</span>
-            </div>
-          `).join('') || `<div class="mini-card-sub" style="padding:12px">No local audio tracks found in <code>${escapeHTML(d.musicDir || '~/Music')}</code>. Click “Music Folder…” to pick your library.</div>`}
-        </div>
-      </div>
-    `}
-  `;
-
-  const audioEl = container.querySelector('#jb-audio');
-  const statusEl = container.querySelector('#jb-status-line');
-  if (audioEl && audioSrc) {
-    audioEl.addEventListener('playing', () => {
-      st.audioStatus = `● Live — ${st.nowSub}`;
-      if (statusEl) statusEl.textContent = st.audioStatus;
-    });
-    audioEl.addEventListener('waiting', () => {
-      st.audioStatus = `Buffering live stream…`;
-      if (statusEl) statusEl.textContent = st.audioStatus;
-    });
-    audioEl.addEventListener('error', () => {
-      st.audioStatus = `Stream unavailable (check internet connection or click another SomaFM station)`;
-      if (statusEl) statusEl.textContent = st.audioStatus;
-    });
-    if (st._shouldAutoplay) {
-      st._shouldAutoplay = false;
-      audioEl.load();
-      audioEl.play().catch(() => {});
-    }
-  }
-
-  container.querySelectorAll('[data-jb-tab]').forEach((b) => {
-    b.addEventListener('click', () => {
-      st.subtab = b.dataset.jbTab;
-      renderJukeboxTab(container, tab, hooks);
-    });
-  });
-
-  container.querySelector('#jb-odysseus-ch')?.addEventListener('click', () => api.openExternalURL('https://www.youtube.com/@OdysseusOfficial/videos').catch(() => {}));
-  container.querySelector('#jb-browse-odysseus')?.addEventListener('click', () => api.openExternalURL('https://www.youtube.com/@OdysseusOfficial/videos').catch(() => {}));
-  container.querySelector('#jb-browse-odysseus-links')?.addEventListener('click', () => api.openExternalURL('https://linktr.ee/odysseusclub').catch(() => {}));
-  container.querySelector('#jb-spotify').addEventListener('click', () => api.openExternalURL('https://open.spotify.com').catch(() => {}));
-  container.querySelector('#jb-pick-dir').addEventListener('click', async () => {
-    const dir = await api.chooseDirectoryDialog('Choose Local Music Folder').catch(() => '');
-    if (dir) {
-      st.customDir = dir;
-      st.data = null;
-      st.subtab = 'local';
-      renderJukeboxTab(container, tab, hooks);
-    }
-  });
-  container.querySelector('#jb-rescan').addEventListener('click', () => {
-    st.data = null;
-    renderJukeboxTab(container, tab, hooks);
-  });
-  container.querySelector('#jb-stop')?.addEventListener('click', () => {
-    if (audioEl) { audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load(); }
-    st.nowUrl = '';
-    st.nowTitle = '';
-    st.nowSub = '';
-    st.audioStatus = '';
-    renderJukeboxTab(container, tab, hooks);
-  });
-  container.querySelector('#jb-filter')?.addEventListener('input', (e) => {
-    st.filter = e.target.value;
-    renderJukeboxTab(container, tab, hooks).then(() => {
-      const inp = container.querySelector('#jb-filter');
-      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-    });
-  });
-  container.querySelectorAll('[data-jb-url]').forEach((el) => {
-    el.addEventListener('click', () => {
-      st.nowUrl = el.dataset.jbUrl;
-      st.nowTitle = el.dataset.jbTitle;
-      st.nowSub = el.dataset.jbSub;
-      st.nowNonce = Date.now();
-      st.audioStatus = 'Connecting to SomaFM live stream…';
-      st._shouldAutoplay = true;
-      renderJukeboxTab(container, tab, hooks);
-    });
-  });
-  container.querySelectorAll('[data-jb-mix]').forEach((el) => {
-    el.addEventListener('click', (ev) => {
-      if (ev.target.closest('[data-del-mix]')) return;
-      st.activeMixId = el.dataset.jbMix;
-      st.useAltEmbed = false;
-      renderJukeboxTab(container, tab, hooks);
-    });
-  });
-  container.querySelectorAll('[data-del-mix]').forEach((btn) => {
-    btn.addEventListener('click', async (ev) => {
-      ev.stopPropagation();
-      const id = btn.dataset.delMix;
-      st.savedMixes = (st.savedMixes || []).filter((m) => m.id !== id);
-      if (st.activeMixId === id) st.activeMixId = 'odysseus-waves';
-      await api.setSetting('jukeboxSavedMixes', JSON.stringify(st.savedMixes)).catch(() => {});
-      hooks.toast('Removed saved mix');
-      renderJukeboxTab(container, tab, hooks);
-    });
-  });
-  container.querySelector('#jb-toggle-alt')?.addEventListener('click', () => {
-    st.useAltEmbed = !st.useAltEmbed;
-    renderJukeboxTab(container, tab, hooks);
-  });
-  container.querySelector('#jb-open-mix-ext')?.addEventListener('click', () => {
-    const url = activeMix?.externalUrl || activeMix?.externalURL;
-    if (url) api.openExternalURL(url).catch(() => {});
-  });
-  container.querySelector('#jb-load-custom')?.addEventListener('click', async () => {
-    const raw = (container.querySelector('#jb-custom-url')?.value || '').trim();
-    const titleVal = (container.querySelector('#jb-custom-title')?.value || '').trim();
-    st.customInput = raw;
-    st.customTitleInput = titleVal;
-    const parsed = parseEmbeddableMediaURL(raw);
-    if (!parsed) {
-      hooks.toast('Paste a valid YouTube video/playlist, Spotify playlist, or Archive.org URL');
-      return;
-    }
-    const newMix = {
-      id: `custom-${Date.now()}`,
-      title: titleVal || `${parsed.label}`,
-      subtitle: raw,
-      genre: parsed.label,
-      embedUrl: parsed.embedUrl,
-      externalUrl: raw,
-      isCustom: true,
-    };
-    st.savedMixes = [...(st.savedMixes || []), newMix];
-    st.activeMixId = newMix.id;
-    st.useAltEmbed = false;
-    st.customInput = '';
-    st.customTitleInput = '';
-    await api.setSetting('jukeboxSavedMixes', JSON.stringify(st.savedMixes)).catch(() => {});
-    hooks.toast(`Saved "${newMix.title}" to Studio Jukebox`);
-    renderJukeboxTab(container, tab, hooks);
-  });
 }

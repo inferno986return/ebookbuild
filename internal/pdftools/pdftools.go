@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inferno986return/ebookbuild/internal/procutil"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
@@ -89,7 +90,7 @@ func ExtractText(pdfPath string) (string, string, error) {
 		return "", "", err
 	}
 	if p := findExecutable("pdftotext", "pdftotext.exe"); p != "" {
-		cmd := exec.Command(p, "-enc", "UTF-8", absPath, "-")
+		cmd := procutil.Command(p, "-enc", "UTF-8", absPath, "-")
 		out, err := cmd.Output()
 		if err == nil && len(bytes.TrimSpace(out)) > 0 {
 			return string(out), "pdftotext", nil
@@ -166,7 +167,7 @@ func MergePDFs(inputs []string, outputPath string) (*OperationResult, error) {
 		args := []string{"--empty", "--pages"}
 		args = append(args, inputs...)
 		args = append(args, "--", outputPath)
-		if out, err := exec.Command(qpdf, args...).CombinedOutput(); err != nil {
+		if out, err := procutil.Command(qpdf, args...).CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("qpdf merge failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		st, _ := os.Stat(outputPath)
@@ -175,7 +176,7 @@ func MergePDFs(inputs []string, outputPath string) (*OperationResult, error) {
 	if gs := findExecutable("gs", "gswin64c", "gswin64c.exe"); gs != "" {
 		args := []string{"-dBATCH", "-dNOPAUSE", "-q", "-sDEVICE=pdfwrite", "-sOutputFile=" + outputPath}
 		args = append(args, inputs...)
-		if out, err := exec.Command(gs, args...).CombinedOutput(); err != nil {
+		if out, err := procutil.Command(gs, args...).CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("Ghostscript merge failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		st, _ := os.Stat(outputPath)
@@ -204,7 +205,7 @@ func SplitPDF(inputPath, pageRange, outputPath string) (*OperationResult, error)
 	}
 	if qpdf := findExecutable("qpdf", "qpdf.exe"); qpdf != "" {
 		args := []string{"--empty", "--pages", inputPath, pageRange, "--", outputPath}
-		if out, err := exec.Command(qpdf, args...).CombinedOutput(); err != nil {
+		if out, err := procutil.Command(qpdf, args...).CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("qpdf split failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		st, _ := os.Stat(outputPath)
@@ -228,7 +229,7 @@ func CompressPDF(inputPath, outputPath, preset string) (*OperationResult, error)
 			"-dPDFSETTINGS=/" + preset, "-dNOPAUSE", "-dQUIET", "-dBATCH",
 			"-sOutputFile=" + outputPath, inputPath,
 		}
-		if out, err := exec.Command(gs, args...).CombinedOutput(); err != nil {
+		if out, err := procutil.Command(gs, args...).CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("Ghostscript compress failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		st, _ := os.Stat(outputPath)
@@ -236,7 +237,7 @@ func CompressPDF(inputPath, outputPath, preset string) (*OperationResult, error)
 	}
 	if qpdf := findExecutable("qpdf", "qpdf.exe"); qpdf != "" {
 		args := []string{"--stream-data=compress", "--object-streams=generate", inputPath, outputPath}
-		if out, err := exec.Command(qpdf, args...).CombinedOutput(); err != nil {
+		if out, err := procutil.Command(qpdf, args...).CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("qpdf compress failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		st, _ := os.Stat(outputPath)
@@ -259,7 +260,7 @@ func EncryptPDF(inputPath, outputPath, userPass, ownerPass string) (*OperationRe
 	}
 	if qpdf := findExecutable("qpdf", "qpdf.exe"); qpdf != "" {
 		args := []string{"--encrypt", userPass, ownerPass, "256", "--", inputPath, outputPath}
-		if out, err := exec.Command(qpdf, args...).CombinedOutput(); err != nil {
+		if out, err := procutil.Command(qpdf, args...).CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("qpdf encrypt failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		st, _ := os.Stat(outputPath)
@@ -281,10 +282,10 @@ func HTMLToPDF(htmlContent, outputPath string) (*OperationResult, error) {
 	defer os.Remove(tmpHTML)
 
 	fileURL := "file:///" + strings.TrimPrefix(filepath.ToSlash(tmpHTML), "/")
-	cmd := exec.Command(br, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--print-to-pdf="+outputPath, fileURL)
+	cmd := procutil.Command(br, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--print-to-pdf="+outputPath, fileURL)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		// Retry with legacy --headless flag for older Chromium builds
-		cmd2 := exec.Command(br, "--headless", "--disable-gpu", "--print-to-pdf="+outputPath, fileURL)
+		cmd2 := procutil.Command(br, "--headless", "--disable-gpu", "--print-to-pdf="+outputPath, fileURL)
 		if out2, err2 := cmd2.CombinedOutput(); err2 != nil {
 			return nil, fmt.Errorf("headless PDF print failed: %v (%s / %s)", err2, strings.TrimSpace(string(out)), strings.TrimSpace(string(out2)))
 		}

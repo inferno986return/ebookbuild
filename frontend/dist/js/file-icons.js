@@ -46,8 +46,6 @@ export function getFileIconHTML(ext = '', isDir = false, isOpen = false, kind = 
       return docBadge('#FF6B6B', 'PDF', 'PDF Toolkit');
     case 'scan-ocr':
       return svgWrap('#38BDF8', '<rect x="2" y="3" width="12" height="10" rx="1.4" fill="currentColor" fill-opacity="0.14"/><line x1="2" y1="8" x2="14" y2="8" stroke-width="1.6"/>', 'Scan & OCR');
-    case 'jukebox':
-      return svgWrap('#50FA7B', '<path d="M6.5 11.8V4l6.5-1.4v7.6"/><circle cx="4.8" cy="11.8" r="1.7" fill="currentColor" fill-opacity="0.3"/><circle cx="11.3" cy="10.2" r="1.7" fill="currentColor" fill-opacity="0.3"/>', 'Jukebox');
     case 'git':
       return svgWrap('#F97316', '<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="6" r="1.5"/><path d="M4.5 5.5v5M4.5 10.5c0-3 7-1.5 7-3"/>', 'Git & SCM');
     case 'onix':
@@ -79,7 +77,18 @@ export function getFileIconHTML(ext = '', isDir = false, isOpen = false, kind = 
     case '.smil':
     case '.pls':
     case '.ttml':
-      return svgWrap('#4EC9B0', '<path d="M4.8 4.8L1.8 8l3 3.2M11.2 4.8L14.2 8l-3 3.2M7.2 8h1.6"/>', 'EPUB XML / OPF / NCX / SMIL');
+    case '.docbook':
+      return svgWrap('#4EC9B0', '<path d="M4.8 4.8L1.8 8l3 3.2M11.2 4.8L14.2 8l-3 3.2M7.2 8h1.6"/>', 'EPUB XML / OPF / NCX / DocBook');
+    case '.rtf':
+      return docBadge('#38BDF8', 'RTF', 'Rich Text Format');
+    case '.docx':
+    case '.odt':
+    case '.pages':
+      return docBadge('#2B579A', e.slice(1, 4).toUpperCase(), `Document (${e.slice(1).toUpperCase()})`);
+    case '.bibisco2':
+      return docBadge('#A855F7', 'BIB', 'bibisco Novel Project');
+    case '.bibis':
+      return docBadge('#F1FA8C', 'BIB', 'Bibis-Go Project JSON');
     case '.vtt':
       return docBadge('#4EC9B0', 'VTT', 'WebVTT Subtitles');
     case '.php':
@@ -87,6 +96,7 @@ export function getFileIconHTML(ext = '', isDir = false, isOpen = false, kind = 
       return docBadge('#8892BF', 'PHP', 'PHP / WordPress');
     case '.tex':
     case '.latex':
+    case '.ltx':
     case '.sty':
     case '.bib':
       return docBadge('#3D6117', 'TeX', 'LaTeX');

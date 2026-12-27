@@ -18,12 +18,15 @@ export function detectLanguageLabel(ext) {
     case '.ncx':
     case '.smil':
     case '.pls':
-    case '.ttml': return 'XML / EPUB';
+    case '.ttml':
+    case '.docbook': return 'XML / EPUB';
     case '.vtt': return 'WebVTT';
     case '.svg': return 'SVG';
     case '.css': return 'CSS';
     case '.json':
-    case '.jsonc': return 'JSON';
+    case '.jsonc':
+    case '.bibis': return 'JSON / Bibis-Go';
+    case '.rtf': return 'RTF (Rich Text)';
     case '.md':
     case '.markdown': return 'Markdown';
     case '.js':
@@ -33,6 +36,7 @@ export function detectLanguageLabel(ext) {
     case '.phtml': return 'PHP / WordPress';
     case '.tex':
     case '.latex':
+    case '.ltx':
     case '.sty':
     case '.cls':
     case '.bib': return 'LaTeX';
@@ -103,7 +107,7 @@ export function highlightCode(text, ext, cssSymbols = null) {
       .replace(/^(\s*(?:[-*+]|\d+\.)\s)/gm, '<span class="syn-keyword">$1</span>');
   }
 
-  if (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.opf' || e === '.ncx' || e === '.svg' || e === '.smil' || e === '.pls' || e === '.ttml') {
+  if (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.opf' || e === '.ncx' || e === '.svg' || e === '.smil' || e === '.pls' || e === '.ttml' || e === '.docbook') {
     const checkCSS = (e === '.xhtml' || e === '.html' || e === '.htm') && cssSymbols && cssSymbols.files && cssSymbols.files.length > 0;
     const defClasses = checkCSS ? (cssSymbols.classes || {}) : null;
     const defIDs = checkCSS ? (cssSymbols.ids || {}) : null;
@@ -152,8 +156,22 @@ export function highlightCode(text, ext, cssSymbols = null) {
     return m.restore(s);
   }
 
-  // LaTeX / LyX (.tex, .latex, .sty, .cls, .bib, .lyx)
-  if (e === '.tex' || e === '.latex' || e === '.sty' || e === '.cls' || e === '.bib' || e === '.lyx') {
+  // Rich Text Format (.rtf) — plaintext importable manuscript format
+  if (e === '.rtf') {
+    const m = maskTokens(safe, [
+      { re: /\\\*\\[a-zA-Z]+(?:-?\d+)?/g, cls: 'syn-comment' },
+      { re: /\\'[0-9a-fA-F]{2}|\\u-?\d+\??/g, cls: 'syn-string' },
+    ]);
+    let s = m.text
+      .replace(/(\\(?:rtf\d*|ansi|ansicpg\d+|deff\d+|fonttbl|colortbl|stylesheet|info|pard|par|line|tab|sect|page|b0?|i0?|ul0?|ulnone|fs\d+|f\d+|cf\d+|qc|ql|qr|qj|fi-?\d+|li\d+|ri\d+|sb\d+|sa\d+|sl\d+|footnote|header|footer|title|author)\b)/g, '<span class="syn-keyword">$1</span>')
+      .replace(/(\\[a-zA-Z]+)(-?\d+)?/g, (_, cw, num) => `<span class="syn-tag">${cw}</span>${num ? `<span class="syn-number">${num}</span>` : ''}`)
+      .replace(/(\\[{}~_\\-])/g, '<span class="syn-attr">$1</span>')
+      .replace(/([{}])/g, '<span class="syn-heading">$1</span>');
+    return m.restore(s);
+  }
+
+  // LaTeX / LyX (.tex, .latex, .ltx, .sty, .cls, .bib, .lyx)
+  if (e === '.tex' || e === '.latex' || e === '.ltx' || e === '.sty' || e === '.cls' || e === '.bib' || e === '.lyx') {
     const m = maskTokens(safe, [
       { re: /(^|[^\\])(%.*$)/gm, cls: 'syn-comment' },
       { re: /\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, cls: 'syn-string' },
@@ -196,7 +214,7 @@ export function highlightCode(text, ext, cssSymbols = null) {
       .replace(/(#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|%|pt|in|vh|vw)?\b)/g, '<span class="syn-number">$1</span>');
   }
 
-  if (e === '.json' || e === '.jsonc') {
+  if (e === '.json' || e === '.jsonc' || e === '.bibis') {
     const m = maskTokens(safe, [
       ...(e === '.jsonc' ? [{ re: /\/\*[\s\S]*?\*\/|\/\/.*$/gm, cls: 'syn-comment' }] : []),
     ]);

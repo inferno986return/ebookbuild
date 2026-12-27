@@ -36,7 +36,6 @@ import {
   renderGitTab,
   renderONIXTab,
   renderBusinessCRMTab,
-  renderJukeboxTab,
 } from './production-tabs.js';
 import { BUNDLED_FONT_NAMES, bundledFontFaceCSS, READER_FONT_STACKS, DEVICE_PRESETS, rewriteSerifFallback } from './fonts.js';
 import { getFileIconHTML } from './file-icons.js';
@@ -965,7 +964,6 @@ const openScanOCRTab = () => openSpecialSingletonTab('studio::scan-ocr', 'scan-o
 const openGitTab = () => openSpecialSingletonTab('studio::git', 'git', 'Git & GitHub SCM', '.git', 'gitState');
 const openONIXTab = () => openSpecialSingletonTab('studio::onix', 'onix', 'ONIX for Books 3.0', '.onix');
 const openBusinessCRMTab = () => openSpecialSingletonTab('studio::business-crm', 'business-crm', 'Business & ITILv5 CRM', '.bizcrm', 'bizState');
-const openJukeboxTab = () => openSpecialSingletonTab('studio::jukebox', 'jukebox', 'Studio Jukebox', '.jukebox');
 
 function openHelpCenterTab(sectionId = '') {
   const key = 'studio::help';
@@ -1510,7 +1508,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'jukebox' || tab.kind === 'help') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'help') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
@@ -1538,7 +1536,6 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
       'git': 'Studio › Git & GitHub Source Control',
       'onix': 'Studio › ONIX for Books 3.0 Generator',
       'business-crm': 'Studio › Business Management (1-Page Marketing, ITILv5, Cyber Essentials & ISO 9001)',
-      'jukebox': 'Studio › Jukebox (SomaFM · Spotify · ~/Music)',
       'help': 'Studio › Comprehensive Help & Micropublisher Handbook',
     };
     breadcrumb.textContent = specialBC[tab.kind] || tab.name;
@@ -1547,6 +1544,10 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
       toast,
       getSetting: (k) => state.settings?.[k],
       openFile: (p) => openFile(p),
+      openFileAtLine: async (p, line) => {
+        await openFile(p);
+        if (Number(line) > 0) setTimeout(() => jumpToEditorLine(Number(line)), 60);
+      },
       openEPUB: (p) => openEPUBInReaderTab(p),
       openPDF: (p) => openPDFInReaderTab(p),
       showDiagnostics: (diags, label) => {
@@ -1597,12 +1598,16 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
         if (act === 'library') openLibraryTab();
         else if (act === 'rulelist') showPreflightRulelistModal();
         else if (act === 'dict') { openDictionariesTab(); const t = state.openTabs.find((x) => x.kind === 'esperanto'); if (t) { t.dictState = { ...(t.dictState || {}), sub: 'eo-vortaro', lang: 'eo', eoWord: 'pomarbaro', query: 'pomarbaro', loaded: false }; renderActiveEditor(); } }
+        else if (act === 'koine') { openDictionariesTab(); const t = state.openTabs.find((x) => x.kind === 'esperanto'); if (t) { t.dictState = { ...(t.dictState || {}), sub: 'koine', loaded: false }; renderActiveEditor(); } }
+        else if (act === 'coptic') { openDictionariesTab(); const t = state.openTabs.find((x) => x.kind === 'esperanto'); if (t) { t.dictState = { ...(t.dictState || {}), sub: 'coptic', loaded: false }; renderActiveEditor(); } }
+        else if (act === 'project-dict') { openDictionariesTab(); const t = state.openTabs.find((x) => x.kind === 'esperanto'); if (t) { t.dictState = { ...(t.dictState || {}), sub: 'project', loaded: false }; renderActiveEditor(); } }
         else if (act === 'charmap') openCharMapTab();
         else if (act === 'onix') openONIXTab();
         else if (act === 'scan') openScanOCRTab();
         else if (act === 'cssref') openCSSRefTab();
         else if (act === 'pdftools') openPDFToolkitTab();
       },
+      openExternalURL: (url) => api.openExternalURL(url).catch(() => {}),
     };
 
     if (tab.kind === 'epub-reader') renderEPUBReaderTab(specialView, tab, hooks);
@@ -1619,7 +1624,6 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
     else if (tab.kind === 'git') renderGitTab(specialView, tab, hooks);
     else if (tab.kind === 'onix') renderONIXTab(specialView, tab, hooks);
     else if (tab.kind === 'business-crm') renderBusinessCRMTab(specialView, tab, hooks);
-    else if (tab.kind === 'jukebox') renderJukeboxTab(specialView, tab, hooks);
     else if (tab.kind === 'help') renderHelpCenterTab(specialView, tab, hooks);
     else if (tab.kind === 'image-preview') renderImagePreviewTab(specialView, tab, hooks);
     else if (tab.kind === 'library') renderLibraryTab(specialView, tab, hooks);
@@ -2340,7 +2344,7 @@ function renderSidebar() {
     git: 'GIT & GITHUB SCM',
     scan: 'SCAN & OCR',
     crm: 'MICROPUBLISHER CRM',
-    jukebox: 'STUDIO JUKEBOX',
+    help: 'HELP & HANDBOOK',
     settings: 'STUDIO SETTINGS',
   };
   $('sidebar-title').textContent = titleMap[state.activeView] || 'STUDIO';
@@ -2391,15 +2395,6 @@ function renderSidebar() {
         </div>`;
       $('sb-open-scan')?.addEventListener('click', openScanOCRTab);
       $('sb-open-pdftools')?.addEventListener('click', openPDFToolkitTab);
-      break;
-    case 'jukebox':
-      body.innerHTML = `
-        <div class="side-section">
-          <h4>Studio Jukebox</h4>
-          <p class="mini-card-sub">Listen to ad-free SomaFM ambient radio, launch Spotify, or stream tracks from <code>~/Music</code> while writing &amp; proofing.</p>
-          <button class="btn btn-primary btn-block" id="sb-open-jukebox">Open Studio Jukebox Tab</button>
-        </div>`;
-      $('sb-open-jukebox')?.addEventListener('click', openJukeboxTab);
       break;
     case 'crm':
       renderCRMView(body);
@@ -2599,6 +2594,50 @@ function renderExplorerView(actions, body) {
     updateStatusBar();
   });
 
+  const translations = state.project.stats?.translations || [];
+  const transByPath = new Map(translations.map((t) => [t.folderPath, t]));
+
+  if (translations.length) {
+    const transBox = document.createElement('div');
+    transBox.className = 'side-section';
+    transBox.style.paddingBottom = '6px';
+    transBox.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+        <span style="font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--fg-dim)">🌐 Translations (${translations.length})</span>
+        <span class="mini-card-sub">${state.project.stats.trimWidthIn || 5}×${state.project.stats.trimHeightIn || 8}"</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        ${translations.map((tr) => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 7px;border:1px solid var(--border);border-radius:4px;background:var(--bg-elev);font-size:11.5px">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHTML(tr.folderPath)}">
+              <strong>${escapeHTML(tr.label)}</strong>${tr.languageCode ? ` <span class="mini-card-sub">(${escapeHTML(tr.languageCode)})</span>` : ''}
+            </span>
+            <span class="lib-val-pill clean" style="white-space:nowrap" title="${tr.chapterFiles} file(s)">${(tr.totalWords || 0).toLocaleString()}w · ~${tr.estimatedPages || 0}p</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    body.appendChild(transBox);
+  }
+
+  const guessLangForFolder = (name) => {
+    const low = String(name || '').toLowerCase();
+    const map = {
+      english: 'en', en: 'en', 'en-gb': 'en-GB', 'en-us': 'en-US',
+      esperanto: 'eo', eo: 'eo',
+      french: 'fr', francais: 'fr', français: 'fr', fr: 'fr',
+      spanish: 'es', espanol: 'es', español: 'es', es: 'es',
+      german: 'de', deutsch: 'de', de: 'de',
+      italian: 'it', italiano: 'it', it: 'it',
+      greek: 'el', el: 'el', koine: 'grc', grc: 'grc', coptic: 'cop',
+      latin: 'la', la: 'la',
+      russian: 'ru', ru: 'ru', bulgarian: 'bg', bg: 'bg', ukrainian: 'uk', uk: 'uk', serbian: 'sr', sr: 'sr',
+      japanese: 'ja', ja: 'ja', korean: 'ko', ko: 'ko', chinese: 'zh-Hans', vietnamese: 'vi', vi: 'vi',
+      portuguese: 'pt', pt: 'pt', dutch: 'nl', nl: 'nl', polish: 'pl', pl: 'pl',
+    };
+    return map[low] || low.slice(0, 2);
+  };
+
   const frag = document.createDocumentFragment();
   function walk(nodes, depth) {
     for (const n of nodes || []) {
@@ -2607,12 +2646,14 @@ function renderExplorerView(actions, body) {
       row.style.paddingLeft = `${10 + depth * 14}px`;
 
       const expanded = state.expandedDirs.has(n.path);
+      const trInfo = n.isDir ? transByPath.get(n.path) : null;
       row.innerHTML = `
         <span class="tree-caret">${n.isDir ? (expanded ? '▾' : '▸') : ''}</span>
         ${getFileIconHTML(n.ext, n.isDir, expanded)}
         <span class="tree-name" title="${escapeHTML(n.path)}">${escapeHTML(n.name)}</span>
-        ${n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : ''}
+        ${trInfo ? `<span class="lib-val-pill clean" style="font-size:10px;padding:0 5px;margin-left:auto" title="Marked translation: ${escapeHTML(trInfo.label)} (${trInfo.totalWords.toLocaleString()} words, ~${trInfo.estimatedPages} pages)">🌐 ${(trInfo.languageCode || trInfo.label).toUpperCase()} · ${trInfo.totalWords.toLocaleString()}w · ~${trInfo.estimatedPages}p</span>` : (n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : '')}
         <span class="tree-row-actions">
+          ${n.isDir ? `<button type="button" class="tree-act-btn" data-tree-trans="${escapeHTML(n.path)}" title="${trInfo ? 'Edit or unmark Translation Folder' : 'Mark folder as a Translation (separate word & page count)'}">🌐</button>` : ''}
           <button type="button" class="tree-act-btn" data-tree-rename="${escapeHTML(n.path)}" title="Rename">✎</button>
           <button type="button" class="tree-act-btn" data-tree-copy="${escapeHTML(n.path)}" title="Duplicate / Copy">⧉</button>
           <button type="button" class="tree-act-btn danger" data-tree-delete="${escapeHTML(n.path)}" title="Delete">✕</button>
@@ -2627,6 +2668,30 @@ function renderExplorerView(actions, body) {
         } else {
           openFile(n.path);
         }
+      });
+      row.querySelector('[data-tree-trans]')?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const existing = transByPath.get(n.path);
+        if (existing) {
+          const remove = window.confirm(`"${n.path}" is marked as translation "${existing.label}" (${existing.languageCode || '—'}).\n\nClick OK to UNMARK this folder as a translation, or Cancel to keep it.`);
+          if (!remove) return;
+          try {
+            state.project.stats = await api.unsetTranslationFolder(n.path);
+            renderSidebar();
+            updateStatusBar();
+            toast(`Unmarked translation folder "${n.path}"`);
+          } catch (err) { toast(`Update failed: ${err}`); }
+          return;
+        }
+        const label = window.prompt(`Translation label for folder "${n.path}" (e.g. English, Esperanto):`, n.name);
+        if (!label || !label.trim()) return;
+        const langCode = window.prompt(`BCP-47 language code for "${label.trim()}" (e.g. en, eo, fr, es):`, guessLangForFolder(label.trim())) ?? '';
+        try {
+          state.project.stats = await api.setTranslationFolder(n.path, langCode.trim(), label.trim());
+          renderSidebar();
+          updateStatusBar();
+          toast(`Marked "${n.path}" as ${label.trim()} translation — word & page counts now tracked separately!`);
+        } catch (err) { toast(`Mark translation failed: ${err}`); }
       });
       row.querySelector('[data-tree-rename]')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3995,7 +4060,16 @@ function updateStatusBar() {
   }
   if (state.project?.stats) {
     const s = state.project.stats;
-    $('status-book-stats').textContent = `Book: ${s.totalWords.toLocaleString()} words (~${s.estimatedPages} pp @ ${s.trimWidthIn}×${s.trimHeightIn}")`;
+    const trs = s.translations || [];
+    const activeRel = tab && (!tab.kind || tab.kind === 'file') ? String(tab.path || '') : '';
+    const activeTr = activeRel ? trs.find((t) => activeRel === t.folderPath || activeRel.startsWith(t.folderPath + '/')) : null;
+    if (activeTr) {
+      $('status-book-stats').textContent = `🌐 ${activeTr.label}: ${(activeTr.totalWords || 0).toLocaleString()} words (~${activeTr.estimatedPages || 0} pp @ ${s.trimWidthIn}×${s.trimHeightIn}")`;
+    } else if (trs.length) {
+      $('status-book-stats').textContent = trs.map((t) => `${(t.languageCode || t.label).toUpperCase()}: ${(t.totalWords || 0).toLocaleString()}w (~${t.estimatedPages || 0}p)`).join(' · ');
+    } else {
+      $('status-book-stats').textContent = `Book: ${s.totalWords.toLocaleString()} words (~${s.estimatedPages} pp @ ${s.trimWidthIn}×${s.trimHeightIn}")`;
+    }
   } else {
     $('status-book-stats').textContent = 'No project open';
   }
@@ -4602,23 +4676,31 @@ function showDraculaProModal() {
 
 function showImportModal() {
   openModal(`
-    <h2>Import Manuscript</h2>
-    <p>Inspired by <code>legacy/chooseimport.py</code> &amp; <code>importfile.py</code> — convert manuscripts into clean EPUB 3 XHTML inside your active project.</p>
+    <h2>Import Manuscript (100% Pure Go)</h2>
+    <p>Convert manuscripts directly into clean Motley Press EPUB 3 XHTML inside your active project — zero external tools required.</p>
     <label class="check-row" style="margin-bottom:12px">
       <input type="checkbox" id="imp-spine" checked /> Automatically append imported chapter to Spine / TOC (<code>metadata.json</code>)
     </label>
     <div class="welcome-action-list">
       <button class="welcome-btn" id="imp-doc">
-        <span>Import via Document (.docx, .md, .txt, .html, .xhtml, .odt, .tex)</span>
-        <small>Built-in Go</small>
+        <span>Word, Apple Pages, LibreOffice &amp; RTF (.docx, .pages, .odt, .rtf)</span>
+        <small>Pure Go</small>
+      </button>
+      <button class="welcome-btn" id="imp-bibis">
+        <span>bibisco &amp; Bibis-Go Novel Projects (.bibisco2, .bibis, .json, .db)</span>
+        <small>Pure Go</small>
+      </button>
+      <button class="welcome-btn" id="imp-tex">
+        <span>LaTeX / TeX, Markdown, HTML &amp; Plain Text (.tex, .latex, .md, .html, .txt)</span>
+        <small>Pure Go</small>
       </button>
       <button class="welcome-btn" id="imp-pdf">
-        <span>Import via PDF (.pdf)</span>
-        <small>pdftotext</small>
+        <span>PDF Document (Smart Paragraph Reflow &amp; Hyphenation Healing)</span>
+        <small>Pure Go / pdftotext</small>
       </button>
-      <button class="welcome-btn" disabled style="opacity:0.5;cursor:not-allowed">
-        <span>Import via OCR (Tesseract)</span>
-        <small>Planned</small>
+      <button class="welcome-btn" id="imp-ocr">
+        <span>Scan &amp; OCR (Webcam / Scanner → Windows WinRT / Tesseract OCR)</span>
+        <small>Open OCR Tab</small>
       </button>
     </div>
     <div class="modal-footer">
@@ -4651,7 +4733,10 @@ function showImportModal() {
     }
   };
   $('imp-doc').addEventListener('click', runImport);
+  $('imp-bibis').addEventListener('click', runImport);
+  $('imp-tex').addEventListener('click', runImport);
   $('imp-pdf').addEventListener('click', runImport);
+  $('imp-ocr').addEventListener('click', () => { closeModal(); openScanOCRTab(); });
 }
 
 function showAboutModal() {
@@ -4944,7 +5029,6 @@ function buildChromeContext() {
     openGitTab: () => openGitTab(),
     openONIXTab: () => openONIXTab(),
     openBusinessCRMTab: () => openBusinessCRMTab(),
-    openJukeboxTab: () => openJukeboxTab(),
     runTypographyLint: () => runTypographyLint(),
     runTypographyFix: () => runTypographyFix(),
     openMarkdownReaderTab: () => openMarkdownReaderTab(),
@@ -5150,8 +5234,6 @@ function bindActivityBar() {
         openGitTab();
       } else if (view === 'scan') {
         openScanOCRTab();
-      } else if (view === 'jukebox') {
-        openJukeboxTab();
       } else if (view === 'help') {
         openHelpCenterTab();
       }
@@ -5287,7 +5369,7 @@ function buildCommandPaletteCommands() {
     { label: 'Tools: Scan & OCR', kbd: '', run: () => ctx.openScanOCRTab() },
     { label: 'Tools: Multi-Language Dictionaries', kbd: '', run: () => ctx.openDictionariesTab() },
     { label: 'Tools: Git & GitHub Source Control', kbd: '', run: () => ctx.openGitTab() },
-    { label: 'Tools: Studio Jukebox', kbd: '', run: () => ctx.openJukeboxTab() },
+    { label: 'Tools: Focus Music & Recommended Reading Guide', kbd: '', run: () => ctx.openHelpCenterTab('music-reading') },
     { label: 'Theme: Motley Press Dark', kbd: '', run: () => ctx.setTheme('motley-dark') },
     { label: 'Theme: Motley Press Light', kbd: '', run: () => ctx.setTheme('motley-light') },
     { label: 'Theme: Dracula', kbd: '', run: () => ctx.setTheme('dracula') },

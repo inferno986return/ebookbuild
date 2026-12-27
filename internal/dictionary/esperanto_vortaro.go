@@ -1,14 +1,21 @@
 package dictionary
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/inferno986return/ebookbuild/internal/db"
+)
 
 // eoRootInfo represents a lexical root in the built-in Esperanto Vortaro.
 type eoRootInfo struct {
-	Root  string // canonical lowercase Unicode root (e.g. "pom", "arb", "libr")
-	Gloss string // primary English meaning(s)
-	POS   string // inherent base POS: "n", "v", "a", "adv", "prep", "pron", "num", "conj", "intj"
-	Tag   string // semantic hint for predictive composition: "fruit", "tree", "food", "animal", "body", "place", "book", "person", "color", ""
+	Root      string // canonical lowercase Unicode root (e.g. "pom", "arb", "libr")
+	Gloss     string // primary English meaning(s)
+	POS       string // inherent base POS: "n", "v", "a", "adv", "prep", "pron", "num", "conj", "intj"
+	Tag       string // semantic hint for predictive composition: "fruit", "tree", "food", "animal", "body", "place", "book", "person", "color", ""
+	UnuaLibro bool   // true if present in L. L. Zamenhof's original 1887 Unua Libro Vortaro
 }
+
+var eoUnuaLibroSet = map[string]bool{}
 
 // eoAffixInfo defines an official or productive compounding Esperanto prefix or suffix.
 type eoAffixInfo struct {
@@ -1467,9 +1474,70 @@ func init() {
 			if g == "" {
 				g = p.meaning + " (" + s.desc + ")"
 			}
-			eoStandalone[w] = eoRootInfo{Root: w, POS: s.pos, Gloss: g + " [correlative: " + p.form + "- + -" + s.form + "]"}
+			eoStandalone[w] = eoRootInfo{Root: w, POS: s.pos, Gloss: g + " [correlative: " + p.form + "- + -" + s.form + "]", UnuaLibro: true}
+			eoUnuaLibroSet[w] = true
 		}
 	}
+
+	// Merge ALL original 1887 Zamenhof Unua Libro Vortaro entries (~920 roots/words)
+	// and flag every single one with UnuaLibro = true.
+	for _, u := range db.UnuaLibroEntries {
+		root := strings.ToLower(strings.TrimSpace(u.Root))
+		head := strings.ToLower(strings.TrimSpace(u.Headword))
+		if root == "" {
+			continue
+		}
+		eoUnuaLibroSet[root] = true
+		if head != "" {
+			eoUnuaLibroSet[strings.TrimRight(head, "!")] = true
+		}
+		if u.POS == "ending" || u.POS == "prefix" || u.POS == "suffix" {
+			continue
+		}
+		isStandalone := u.POS == "prep" || u.POS == "conj" || u.POS == "pron" || u.POS == "num" || u.POS == "particle" || u.POS == "article" || u.POS == "interj" || (u.POS == "adv" && !strings.HasSuffix(head, "e"))
+		if isStandalone {
+			if ex, ok := eoStandalone[root]; ok {
+				ex.UnuaLibro = true
+				eoStandalone[root] = ex
+			} else {
+				eoStandalone[root] = eoRootInfo{Root: root, POS: u.POS, Gloss: u.Gloss, UnuaLibro: true}
+			}
+			continue
+		}
+		shortPOS := u.POS
+		switch u.POS {
+		case "noun":
+			shortPOS = "n"
+		case "verb":
+			shortPOS = "v"
+		case "adj":
+			shortPOS = "a"
+		}
+		if ex, ok := eoRoots[root]; ok {
+			ex.UnuaLibro = true
+			eoRoots[root] = ex
+		} else {
+			eoRoots[root] = eoRootInfo{Root: root, POS: shortPOS, Gloss: u.Gloss, UnuaLibro: true}
+		}
+	}
+}
+
+// IsUnuaLibroWord reports whether an Esperanto word or root originates in Zamenhof's 1887 Unua Libro.
+func IsUnuaLibroWord(word string) bool {
+	w := NormalizeEsperanto(word)
+	if w == "" {
+		return false
+	}
+	if eoUnuaLibroSet[w] {
+		return true
+	}
+	if r, ok := eoRoots[w]; ok && r.UnuaLibro {
+		return true
+	}
+	if s, ok := eoStandalone[w]; ok && s.UnuaLibro {
+		return true
+	}
+	return false
 }
 
 // EsperantoAffixCatalog returns the full reference lists of official prefixes,
@@ -1479,6 +1547,7 @@ type EsperantoAffixCatalog struct {
 	CompoundPrefixes []eoAffixInfo `json:"compoundPrefixes"`
 	OfficialSuffixes []eoAffixInfo `json:"officialSuffixes"`
 	RootCount        int           `json:"rootCount"`
+	UnuaLibroCount   int           `json:"unuaLibroCount"`
 }
 
 func GetEsperantoAffixCatalog() EsperantoAffixCatalog {
@@ -1487,6 +1556,7 @@ func GetEsperantoAffixCatalog() EsperantoAffixCatalog {
 		CompoundPrefixes: eoCompoundPrefixes,
 		OfficialSuffixes: eoOfficialSuffixes,
 		RootCount:        len(eoRoots) + len(eoStandalone),
+		UnuaLibroCount:   len(db.UnuaLibroEntries),
 	}
 }
 

@@ -208,7 +208,7 @@ export function createMenuModel(ctx) {
         { label: 'Business CRM (1-Page Marketing, ITILv5, Cyber Essentials & ISO 9001)', action: () => ctx.openBusinessCRMTab() },
         { label: 'Multi-Language Dictionaries & Esperanto 101', action: () => ctx.openDictionariesTab() },
         { label: 'Git & GitHub Source Control', action: () => ctx.openGitTab() },
-        { label: 'Studio Jukebox (SomaFM · Spotify · ~/Music)', action: () => ctx.openJukeboxTab() },
+        { label: 'Focus Music & Listening Guide…', action: () => ctx.openHelpCenterTab('music-reading') },
         { label: 'Studio Notes (OneNote-Style · SQLite)', action: () => ctx.openNotesTab() },
         { label: 'Unicode Character Map & HTML Entities', action: () => ctx.openCharMapTab() },
         { label: 'Font Licensing Manager', action: () => ctx.openCRMTab('fonts') },

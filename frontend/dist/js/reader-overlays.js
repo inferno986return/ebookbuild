@@ -184,10 +184,11 @@ async function showSelectionPopover({ selectedText, projectPath, fileHref, clien
       if (dictFound) {
         dictHTML = `
           <div class="pop-dict">
-            <div class="pop-dict-head">
+            <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px">
               <strong>${escapeHTML(res.entry.word)}</strong>
               <span class="pop-dict-pos">${escapeHTML(res.entry.partOfSpeech)}</span>
               <span class="pop-dict-src">${escapeHTML(res.entry.source)}</span>
+              ${res.entry.unuaLibro ? '<span class="lib-val-pill clean" title="Original L. L. Zamenhof 1887 Unua Libro Vortaro (unua_libro = true)">★ Unua Libro (1887)</span>' : ''}
             </div>
             <div class="pop-dict-def">${escapeHTML(res.entry.definition)}</div>
           </div>

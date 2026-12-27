@@ -5,7 +5,6 @@ import (
 	"crypto/md5"
 	"crypto/sha256"
 	"crypto/sha512"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
@@ -57,6 +56,13 @@ type opfLibraryDoc struct {
 			IDRef string `xml:"idref,attr"`
 		} `xml:"itemref"`
 	} `xml:"spine"`
+	Guide struct {
+		References []struct {
+			Type  string `xml:"type,attr"`
+			Title string `xml:"title,attr"`
+			Href  string `xml:"href,attr"`
+		} `xml:"reference"`
+	} `xml:"guide"`
 }
 
 // ExtractLibraryBook inspects an .epub file on disk and returns a populated LibraryBook
@@ -130,7 +136,7 @@ func ExtractLibraryBook(epubPath, shelf string) (db.LibraryBook, error) {
 	}
 
 	var opf opfLibraryDoc
-	if err := xml.Unmarshal(opfData, &opf); err != nil {
+	if err := unmarshalXMLPermissive(opfData, &opf); err != nil {
 		return book, err
 	}
 
@@ -164,45 +170,17 @@ func ExtractLibraryBook(epubPath, shelf string) (db.LibraryBook, error) {
 		}
 	}
 
-	// Resolve cover image (EPUB 3 properties="cover-image" -> EPUB 2 meta cover -> filename heuristic)
+	// Resolve cover image robustly across EPUB 3, EPUB 2, ADE / InDesign / Calibre de-DRMed quirks:
+	// 1. EPUB 3 properties="cover-image"
+	// 2. EPUB 2 <meta name="cover" content="..."> (matching by ID OR href, image OR cover XHTML wrapper)
+	// 3. EPUB 2 <guide><reference type="cover" href="..."/></guide>
+	// 4. First spine XHTML item (extracts <img> / <svg><image xlink:href="..."/> even for ISBN-named covers)
+	// 5. Filename heuristic (*cover* among manifest images)
 	opfDir := path.Dir(opfPath)
 	if opfDir == "." {
 		opfDir = ""
 	}
-	var coverHref, coverMime string
-	for _, it := range opf.Manifest.Items {
-		if strings.HasPrefix(it.MediaType, "image/") {
-			for _, p := range strings.Fields(it.Properties) {
-				if p == "cover-image" {
-					coverHref = joinArchivePath(opfDir, it.Href)
-					coverMime = it.MediaType
-				}
-			}
-			if coverHref == "" && coverMetaID != "" && it.ID == coverMetaID {
-				coverHref = joinArchivePath(opfDir, it.Href)
-				coverMime = it.MediaType
-			}
-		}
-	}
-	if coverHref == "" {
-		for _, it := range opf.Manifest.Items {
-			if strings.HasPrefix(it.MediaType, "image/") && strings.Contains(strings.ToLower(path.Base(it.Href)), "cover") {
-				coverHref = joinArchivePath(opfDir, it.Href)
-				coverMime = it.MediaType
-				break
-			}
-		}
-	}
-	if coverHref != "" {
-		if covFile, exists := filesByPath[coverHref]; exists {
-			if imgBytes, err := readZipEntry(covFile); err == nil && len(imgBytes) > 0 && len(imgBytes) <= 4*1024*1024 {
-				if coverMime == "" {
-					coverMime = MimeForArchivePath(coverHref)
-				}
-				book.CoverDataURL = fmt.Sprintf("data:%s;base64,%s", coverMime, base64.StdEncoding.EncodeToString(imgBytes))
-			}
-		}
-	}
+	book.CoverDataURL = extractBestEPUBCoverDataURL(filesByPath, opfDir, opf, coverMetaID)
 
 	// Run native Go EPUB validation so warnings/errors (or clean pass) show immediately in the Library metadata column.
 	diags := ValidateEPUB(absPath)

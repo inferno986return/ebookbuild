@@ -122,8 +122,11 @@ func ValidateEPUB(epubPath string) []Diagnostic {
 	}
 
 	// Check 3: Package OPF
-	opfPath := cdoc.Rootfiles[0].FullPath
+	opfPath := path.Clean(strings.TrimPrefix(filepath.ToSlash(cdoc.Rootfiles[0].FullPath), "/"))
 	opfFile, ok := filesByName[opfPath]
+	if !ok {
+		opfFile, ok = lookupZipEntryCI(filesByName, opfPath)
+	}
 	if !ok {
 		add("error", "OPF-002", opfPath, 0, fmt.Sprintf("OPF package file %q referenced by container.xml not found.", opfPath))
 		return diags
@@ -134,9 +137,16 @@ func ValidateEPUB(epubPath string) []Diagnostic {
 		return diags
 	}
 	var opf opfDoc
-	if err := xml.Unmarshal(opfData, &opf); err != nil {
+	if err := unmarshalXMLPermissive(opfData, &opf); err != nil {
 		add("error", "RSC-005", opfPath, xmlErrLine(err), fmt.Sprintf("Invalid XML in OPF: %v", err))
 		return diags
+	}
+
+	// Check 3b: Detect lingering non-font DRM encryption (e.g. incomplete ADE/ADEPT de-DRM)
+	if encFile, hasEnc := lookupZipEntryCI(filesByName, "META-INF/encryption.xml"); hasEnc {
+		if encBytes, eerr := readZipFile(encFile); eerr == nil && hasNonFontEncryption(encBytes) {
+			add("warning", "DRM-001", "META-INF/encryption.xml", 1, "Archive still declares encrypted non-font content (possible ADEPT/DRM leftover); encrypted covers or chapters cannot render until decrypted.")
+		}
 	}
 
 	if len(opf.Metadata.Title) == 0 || strings.TrimSpace(opf.Metadata.Title[0]) == "" {
@@ -160,11 +170,15 @@ func ValidateEPUB(epubPath string) []Diagnostic {
 		if strings.Contains(it.Properties, "nav") {
 			hasNav = true
 		}
-		fullHref := it.Href
-		if opfDir != "." && opfDir != "" {
-			fullHref = path.Join(opfDir, it.Href)
-		}
+		fullHref := joinArchivePath(opfDir, it.Href)
 		zf, exists := filesByName[fullHref]
+		if !exists {
+			if ciFile, ciOK := lookupZipEntryCI(filesByName, fullHref); ciOK {
+				zf = ciFile
+				exists = true
+				add("warning", "RSC-001", fullHref, 0, fmt.Sprintf("Manifest item %q (id=%s) matches archive entry %q only case-insensitively.", fullHref, it.ID, ciFile.Name))
+			}
+		}
 		if !exists {
 			add("error", "RSC-001", fullHref, 0, fmt.Sprintf("Manifest item %q (id=%s) is missing from EPUB archive.", fullHref, it.ID))
 			continue
@@ -260,6 +274,7 @@ func checkXMLWellFormedDetailed(data []byte) (int, int, error) {
 	dec := xml.NewDecoder(strings.NewReader(src))
 	dec.Strict = true
 	dec.Entity = xml.HTMLEntity
+	dec.CharsetReader = permissiveXMLCharsetReader
 	for {
 		prevOff := dec.InputOffset()
 		_, err := dec.Token()

@@ -27,9 +27,9 @@ func TestMultiLanguageLookupAndEPUBCorpusImport(t *testing.T) {
 	if e, ok := Lookup(store, "parolas"); !ok || e.Word != "paroli" {
 		t.Fatalf("expected Esperanto parolas -> paroli, got ok=%v e=%+v", ok, e)
 	}
-	// Koine Greek
-	if e, ok := Lookup(store, "λόγος"); !ok || e.Source != "built-in (grc)" {
-		t.Fatalf("expected Koine Greek logos, got ok=%v e=%+v", ok, e)
+	// Koine Greek (now served from dedicated SQLite koine_lexicon with Strong's & Bible verse cross-refs)
+	if e, ok := Lookup(store, "λόγος"); !ok || e.Source != "koine (sqlite)" {
+		t.Fatalf("expected Koine Greek logos from SQLite koine_lexicon, got ok=%v e=%+v", ok, e)
 	}
 
 	// Synthetic EPUB vocabulary corpus scan

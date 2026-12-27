@@ -102,17 +102,72 @@ var builtIn = map[string]entry{
 	"xhtml":         {"noun", "Extensible HyperText Markup Language — strict XML-compliant HTML required inside EPUB files."},
 }
 
-// Lookup searches the SQLite custom dictionary first, then the built-in offline dictionary with stem fallback.
+// Lookup searches SQLite custom dictionary, Koine/Coptic SQLite lexicons, built-in offline dictionaries,
+// inflection stems, and the predictive Esperanto Vortaro.
 func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
+	return LookupForProject(store, "", rawWord)
+}
+
+// LookupForProject behaves like Lookup but also checks the active EPUB project's scoped
+// project_dictionary SQLite table first so book-specific proper nouns and terms resolve cleanly.
+func LookupForProject(store *db.Store, projectPath, rawWord string) (db.DictionaryEntry, bool) {
 	cleaned := cleanWord(rawWord)
 	if cleaned == "" {
 		return db.DictionaryEntry{}, false
+	}
+
+	// 0. Project-scoped dictionary in SQLite (book-specific character names, places, dialect)
+	if store != nil && projectPath != "" {
+		if e, ok := store.LookupProjectWord(projectPath, cleaned); ok {
+			return e, true
+		}
 	}
 
 	// 1. Custom user/studio glossary in SQLite
 	if store != nil {
 		if e, ok := store.LookupCustomWord(cleaned); ok {
 			return e, true
+		}
+	}
+
+	// 1b. Dedicated Koine Greek SQLite lexicon (Greek script, accent-stripped Greek, transliteration like "pneuma", Strong's)
+	if store != nil {
+		if ke, ok := store.LookupKoineWord(strings.TrimSpace(rawWord)); ok {
+			def := fmtKoineLookupDef(ke)
+			return db.DictionaryEntry{
+				Word:         ke.Greek + " (" + ke.Transliteration + ")",
+				PartOfSpeech: ke.PartOfSpeech,
+				Definition:   def,
+				Source:       "koine (sqlite)",
+			}, true
+		}
+		if ke, ok := store.LookupKoineWord(cleaned); ok {
+			def := fmtKoineLookupDef(ke)
+			return db.DictionaryEntry{
+				Word:         ke.Greek + " (" + ke.Transliteration + ")",
+				PartOfSpeech: ke.PartOfSpeech,
+				Definition:   def,
+				Source:       "koine (sqlite)",
+			}, true
+		}
+		// 1c. Dedicated Coptic Greek SQLite lexicon (Coptic Unicode or transliteration like "noute", "shaje")
+		if ce, ok := store.LookupCopticWord(strings.TrimSpace(rawWord)); ok {
+			def := fmtCopticLookupDef(ce)
+			return db.DictionaryEntry{
+				Word:         ce.Coptic + " (" + ce.Transliteration + ")",
+				PartOfSpeech: ce.PartOfSpeech,
+				Definition:   def,
+				Source:       "coptic (sqlite)",
+			}, true
+		}
+		if ce, ok := store.LookupCopticWord(cleaned); ok {
+			def := fmtCopticLookupDef(ce)
+			return db.DictionaryEntry{
+				Word:         ce.Coptic + " (" + ce.Transliteration + ")",
+				PartOfSpeech: ce.PartOfSpeech,
+				Definition:   def,
+				Source:       "coptic (sqlite)",
+			}, true
 		}
 	}
 
@@ -132,11 +187,16 @@ func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
 		if e.Variant != "" {
 			def += " [" + e.Variant + "]"
 		}
+		ul := e.UnuaLibro
+		if !ul && e.Language == "eo" {
+			ul = IsUnuaLibroWord(e.Word) || AnalyzeEsperantoWord(e.Word).UnuaLibro
+		}
 		return db.DictionaryEntry{
 			Word:         e.Word,
 			PartOfSpeech: e.PartOfSpeech,
 			Definition:   def,
 			Source:       "built-in (" + e.Language + ")",
+			UnuaLibro:    ul,
 		}, true
 	}
 
@@ -161,17 +221,21 @@ func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
 			if e.Variant != "" {
 				def += " [" + e.Variant + "]"
 			}
+			ul := e.UnuaLibro
+			if !ul && e.Language == "eo" {
+				ul = IsUnuaLibroWord(e.Word) || AnalyzeEsperantoWord(e.Word).UnuaLibro
+			}
 			return db.DictionaryEntry{
 				Word:         e.Word,
 				PartOfSpeech: e.PartOfSpeech,
 				Definition:   def,
 				Source:       "built-in (" + e.Language + ")",
+				UnuaLibro:    ul,
 			}, true
 		}
 	}
 
-	// 4. Predictive Esperanto Vortaro & Agglutinative/Affix Morphological Analyzer
-	// Recognizes full Esperanto roots, correlatives, stacked prefixes/suffixes, and compounds (e.g. pomarbaro -> apple orchard)
+	// 4. Predictive Esperanto Vortaro & Agglutinative/Affix Morphological Analyzer (incl. 1887 Unua Libro)
 	if eo := AnalyzeEsperantoWord(rawWord); eo.Recognized && eo.Confidence >= 0.7 {
 		def := eo.Predicted
 		if eo.Breakdown != "" && eo.Breakdown != eo.Normalized {
@@ -186,7 +250,21 @@ func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
 			PartOfSpeech: eo.PartOfSpeech,
 			Definition:   def,
 			Source:       src,
+			UnuaLibro:    eo.UnuaLibro,
 		}, true
+	}
+
+	// 4b. Direct SQLite esperanto_vortaro fallback (covers every 1887 Unua Libro headword & root)
+	if store != nil {
+		if ev, ok := store.LookupEsperantoVortaro(NormalizeEsperanto(rawWord)); ok {
+			return db.DictionaryEntry{
+				Word:         ev.Headword,
+				PartOfSpeech: ev.PartOfSpeech,
+				Definition:   ev.Definition,
+				Source:       "esperanto_vortaro (sqlite)",
+				UnuaLibro:    ev.UnuaLibro,
+			}, true
+		}
 	}
 
 	return db.DictionaryEntry{Word: cleaned}, false

@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/inferno986return/ebookbuild/internal/procutil"
 )
 
 var (
@@ -987,7 +989,7 @@ func RunExternalEPUBCheck(epubPath string) EPUBCheckRunResult {
 
 func findEPUBCheckCommand(epubPath string) (*exec.Cmd, string) {
 	if bin, err := exec.LookPath("epubcheck"); err == nil {
-		return exec.Command(bin, epubPath), bin
+		return procutil.Command(bin, epubPath), bin
 	}
 	var candidates []string
 	if envJar := strings.TrimSpace(os.Getenv("EPUBCHECK_JAR")); envJar != "" {
@@ -1017,7 +1019,7 @@ func findEPUBCheckCommand(epubPath string) (*exec.Cmd, string) {
 	if javaBin, err := exec.LookPath("java"); err == nil {
 		for _, jar := range candidates {
 			if info, err := os.Stat(jar); err == nil && !info.IsDir() {
-				return exec.Command(javaBin, "-jar", jar, epubPath), javaBin + " -jar " + jar
+				return procutil.Command(javaBin, "-jar", jar, epubPath), javaBin + " -jar " + jar
 			}
 		}
 	}

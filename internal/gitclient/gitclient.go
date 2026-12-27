@@ -2,8 +2,12 @@ package gitclient
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
+	"sync"
+
+	"github.com/inferno986return/ebookbuild/internal/procutil"
 )
 
 // FileStatus represents one changed file in `git status --porcelain`.
@@ -49,8 +53,10 @@ func runGit(dir string, args ...string) (string, error) {
 	if bin == "" {
 		return "", fmt.Errorf("git is not installed on PATH")
 	}
-	cmd := exec.Command(bin, args...)
+	cmd := procutil.Command(bin, args...)
 	cmd.Dir = dir
+	// Prevent git from ever spawning hidden credential/terminal prompts.
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.CombinedOutput()
 	txt := strings.TrimRight(string(out), "\r\n")
 	if err != nil {
@@ -60,6 +66,7 @@ func runGit(dir string, args ...string) (string, error) {
 }
 
 // Inspect returns full Git status, branches, remote URL, and recent commit log for dir.
+// Runs read-only git queries concurrently with CREATE_NO_WINDOW so loading is instant and silent.
 func Inspect(dir string) RepoStatus {
 	st := RepoStatus{
 		HasGit:   gitBin() != "",
@@ -75,14 +82,52 @@ func Inspect(dir string) RepoStatus {
 	}
 	st.IsRepo = true
 
-	if br, err := runGit(dir, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
-		st.Branch = strings.TrimSpace(br)
-	}
-	if rem, err := runGit(dir, "remote", "get-url", "origin"); err == nil {
-		st.Remote = strings.TrimSpace(rem)
-	}
-	if por, err := runGit(dir, "status", "--porcelain=v1"); err == nil && por != "" {
-		for _, line := range strings.Split(por, "\n") {
+	var (
+		wg         sync.WaitGroup
+		branchOut  string
+		remoteOut  string
+		statusOut  string
+		branchList string
+		logOut     string
+	)
+	wg.Add(5)
+	go func() {
+		defer wg.Done()
+		if br, err := runGit(dir, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+			branchOut = strings.TrimSpace(br)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if rem, err := runGit(dir, "remote", "get-url", "origin"); err == nil {
+			remoteOut = strings.TrimSpace(rem)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if por, err := runGit(dir, "status", "--porcelain=v1"); err == nil {
+			statusOut = por
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if brs, err := runGit(dir, "branch", "--format=%(refname:short)"); err == nil {
+			branchList = brs
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if lo, err := runGit(dir, "log", "-n", "25", "--pretty=format:%H|%h|%an|%ad|%s", "--date=short"); err == nil {
+			logOut = lo
+		}
+	}()
+	wg.Wait()
+
+	st.Branch = branchOut
+	st.Remote = remoteOut
+
+	if statusOut != "" {
+		for _, line := range strings.Split(statusOut, "\n") {
 			if len(line) < 4 {
 				continue
 			}
@@ -100,14 +145,14 @@ func Inspect(dir string) RepoStatus {
 			})
 		}
 	}
-	if brs, err := runGit(dir, "branch", "--format=%(refname:short)"); err == nil && brs != "" {
-		for _, line := range strings.Split(brs, "\n") {
+	if branchList != "" {
+		for _, line := range strings.Split(branchList, "\n") {
 			if t := strings.TrimSpace(line); t != "" {
 				st.Branches = append(st.Branches, t)
 			}
 		}
 	}
-	if logOut, err := runGit(dir, "log", "-n", "25", "--pretty=format:%H|%h|%an|%ad|%s", "--date=short"); err == nil && logOut != "" {
+	if logOut != "" {
 		for _, line := range strings.Split(logOut, "\n") {
 			parts := strings.SplitN(line, "|", 5)
 			if len(parts) == 5 {

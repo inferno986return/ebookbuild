@@ -35,7 +35,6 @@ import (
 	"github.com/inferno986return/ebookbuild/internal/epub"
 	"github.com/inferno986return/ebookbuild/internal/gitclient"
 	"github.com/inferno986return/ebookbuild/internal/importer"
-	"github.com/inferno986return/ebookbuild/internal/jukebox"
 	"github.com/inferno986return/ebookbuild/internal/mediaview"
 	"github.com/inferno986return/ebookbuild/internal/onix"
 	"github.com/inferno986return/ebookbuild/internal/pdfium"
@@ -58,7 +57,6 @@ type App struct {
 	pdfiumSessions map[string]*pdfium.Session
 	cbzSessions    map[string]*docreaders.CBZSession
 	assetSessions  map[string]string
-	radioProxy     *jukebox.RadioProxy
 	portableMode   bool
 	fileHashCache  map[string][2]string
 	watchCancel   context.CancelFunc
@@ -157,11 +155,6 @@ func NewApp(store *db.Store) *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	if rp, err := jukebox.StartRadioProxy(); err == nil {
-		a.mu.Lock()
-		a.radioProxy = rp
-		a.mu.Unlock()
-	}
 }
 
 func (a *App) domReady(ctx context.Context) {
@@ -171,16 +164,11 @@ func (a *App) domReady(ctx context.Context) {
 func (a *App) shutdown(ctx context.Context) {
 	a.stopWorkspaceWatcher()
 	a.mu.Lock()
-	rp := a.radioProxy
-	a.radioProxy = nil
 	pSess := a.pdfiumSessions
 	a.pdfiumSessions = make(map[string]*pdfium.Session)
 	a.mu.Unlock()
 	for _, s := range pSess {
 		s.Close()
-	}
-	if rp != nil {
-		_ = rp.Close()
 	}
 	if a.store != nil {
 		_ = a.store.Close()
@@ -441,7 +429,7 @@ func (a *App) OpenProject(dirPath string) (*ProjectState, error) {
 		trimH = meta.Print.TrimHeightIn
 		formFactor = meta.Print.FormFactor
 	}
-	stats := workspace.ComputeStats(absDir, trimW, trimH, formFactor)
+	stats := a.computeStatsForDir(absDir, trimW, trimH, formFactor)
 
 	proj := db.Project{
 		Name:           filepath.Base(absDir),
@@ -1489,13 +1477,63 @@ func (a *App) SaveFile(relOrAbsPath, content string) (workspace.ProjectStats, er
 	if meta, err := epub.LoadMetadata(a.projectDir); err == nil && meta.Print != nil {
 		trimW, trimH, ff = meta.Print.TrimWidthIn, meta.Print.TrimHeightIn, meta.Print.FormFactor
 	}
-	stats := workspace.ComputeStats(a.projectDir, trimW, trimH, ff)
+	stats := a.computeStatsForDir(a.projectDir, trimW, trimH, ff)
 	if proj, err := a.store.GetProjectByPath(a.projectDir); err == nil {
 		proj.WordCount = stats.TotalWords
 		proj.EstimatedPages = stats.EstimatedPages
 		_, _ = a.store.UpsertProject(proj)
 	}
 	return stats, nil
+}
+
+func (a *App) computeStatsForDir(dir string, trimW, trimH float64, formFactor string) workspace.ProjectStats {
+	var specs []workspace.TranslationFolderSpec
+	if a.store != nil && dir != "" {
+		if rows, err := a.store.ListProjectTranslations(dir); err == nil {
+			for _, r := range rows {
+				specs = append(specs, workspace.TranslationFolderSpec{
+					FolderPath:   r.FolderPath,
+					LanguageCode: r.LanguageCode,
+					Label:        r.Label,
+				})
+			}
+		}
+	}
+	return workspace.ComputeStatsWithTranslations(dir, trimW, trimH, formFactor, specs)
+}
+
+func (a *App) currentProjectStats() workspace.ProjectStats {
+	if a.projectDir == "" {
+		return workspace.ProjectStats{}
+	}
+	trimW, trimH, ff := 5.0, 8.0, "paperback"
+	if meta, err := epub.LoadMetadata(a.projectDir); err == nil && meta.Print != nil {
+		trimW, trimH, ff = meta.Print.TrimWidthIn, meta.Print.TrimHeightIn, meta.Print.FormFactor
+	}
+	return a.computeStatsForDir(a.projectDir, trimW, trimH, ff)
+}
+
+// SetTranslationFolder marks a folder inside the active project (e.g. "English" or "Esperanto")
+// as an independent translation edition so its word and estimated print page counts are tracked separately.
+func (a *App) SetTranslationFolder(folderPath, languageCode, label string) (workspace.ProjectStats, error) {
+	if a.projectDir == "" {
+		return workspace.ProjectStats{}, fmt.Errorf("no project folder open")
+	}
+	if err := a.store.SaveProjectTranslation(a.projectDir, folderPath, languageCode, label); err != nil {
+		return workspace.ProjectStats{}, err
+	}
+	return a.currentProjectStats(), nil
+}
+
+// UnsetTranslationFolder removes the translation marker from a folder in the active project.
+func (a *App) UnsetTranslationFolder(folderPath string) (workspace.ProjectStats, error) {
+	if a.projectDir == "" {
+		return workspace.ProjectStats{}, fmt.Errorf("no project folder open")
+	}
+	if err := a.store.DeleteProjectTranslation(a.projectDir, folderPath); err != nil {
+		return workspace.ProjectStats{}, err
+	}
+	return a.currentProjectStats(), nil
 }
 
 func (a *App) CreateFile(relPath, content string) error {
@@ -2291,7 +2329,10 @@ func (a *App) ImportFileDialog(addToSpine bool) (*importer.ImportResult, error) 
 	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
 		Title: "Import Manuscript into Project",
 		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "Manuscripts (*.docx, *.md, *.txt, *.html, *.xhtml, *.pdf, *.odt, *.tex)", Pattern: "*.docx;*.md;*.markdown;*.txt;*.html;*.xhtml;*.pdf;*.odt;*.tex"},
+			{DisplayName: "All Supported Manuscripts (*.docx, *.pages, *.odt, *.rtf, *.tex, *.bibisco2, *.bibis, *.pdf, *.md, *.txt, *.html)", Pattern: "*.docx;*.pages;*.odt;*.rtf;*.tex;*.latex;*.ltx;*.bibisco2;*.bibis;*.json;*.db;*.sqlite;*.pdf;*.md;*.markdown;*.txt;*.html;*.xhtml;*.htm"},
+			{DisplayName: "Word / Pages / LibreOffice / RTF (*.docx, *.pages, *.odt, *.rtf)", Pattern: "*.docx;*.pages;*.odt;*.rtf"},
+			{DisplayName: "bibisco / Bibis-Go Novel Projects (*.bibisco2, *.bibis, *.json, *.db, *.sqlite)", Pattern: "*.bibisco2;*.bibis;*.json;*.db;*.sqlite"},
+			{DisplayName: "LaTeX / TeX & PDF (*.tex, *.latex, *.ltx, *.pdf)", Pattern: "*.tex;*.latex;*.ltx;*.pdf"},
 			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 		},
 	})
@@ -2361,7 +2402,10 @@ type DictionaryLookupResult struct {
 }
 
 func (a *App) LookupWord(word string) DictionaryLookupResult {
-	e, ok := dictionary.Lookup(a.store, word)
+	a.mu.RLock()
+	proj := a.projectDir
+	a.mu.RUnlock()
+	e, ok := dictionary.LookupForProject(a.store, proj, word)
 	return DictionaryLookupResult{Found: ok, Entry: e}
 }
 
@@ -2528,7 +2572,141 @@ func (a *App) DeleteNote(id int64) error {
 // --- Wave C: Multi-Language Dictionary & EPUB Vocabulary Corpus Importer ---
 
 func (a *App) SearchDictionary(lang, query string) []dictionary.MultiLangEntry {
-	return dictionary.SearchLexicon(lang, query)
+	base := dictionary.SearchLexicon(lang, query)
+	if a.store == nil {
+		return base
+	}
+	l := strings.ToLower(strings.TrimSpace(lang))
+	if l == "grc" || (l == "all" && strings.TrimSpace(query) != "") {
+		if rows, err := a.store.SearchKoineLexicon(query); err == nil {
+			for _, k := range rows {
+				def := k.Definition
+				if k.BibleVerses != "" {
+					def += " · Verses: " + k.BibleVerses
+				}
+				variant := k.Transliteration
+				if k.Strongs != "" {
+					variant += " · " + k.Strongs
+				}
+				base = append(base, dictionary.MultiLangEntry{
+					Word:         k.Greek,
+					Language:     "grc",
+					PartOfSpeech: k.PartOfSpeech,
+					Definition:   def,
+					Variant:      variant,
+				})
+			}
+		}
+	}
+	if l == "cop" || (l == "all" && strings.TrimSpace(query) != "") {
+		if rows, err := a.store.SearchCopticLexicon(query); err == nil {
+			for _, c := range rows {
+				def := c.Definition
+				if c.BibleVerses != "" {
+					def += " · Refs: " + c.BibleVerses
+				}
+				base = append(base, dictionary.MultiLangEntry{
+					Word:         c.Coptic,
+					Language:     "cop",
+					PartOfSpeech: c.PartOfSpeech,
+					Definition:   def,
+					Variant:      c.Transliteration + " · " + c.Dialect + " (" + c.Origin + ")",
+				})
+			}
+		}
+	}
+	return base
+}
+
+// --- Koine Greek (NT/LXX + Bible Cross-Refs) & Coptic Greek SQLite Lexicons ---
+
+func (a *App) SearchKoineLexicon(query string) ([]db.KoineEntry, error) {
+	return a.store.SearchKoineLexicon(query)
+}
+
+func (a *App) SaveKoineEntry(entry db.KoineEntry) (db.KoineEntry, error) {
+	return a.store.SaveKoineEntry(entry)
+}
+
+func (a *App) DeleteKoineEntry(id int64) error {
+	return a.store.DeleteKoineEntry(id)
+}
+
+func (a *App) SearchCopticLexicon(query string) ([]db.CopticEntry, error) {
+	return a.store.SearchCopticLexicon(query)
+}
+
+func (a *App) SaveCopticEntry(entry db.CopticEntry) (db.CopticEntry, error) {
+	return a.store.SaveCopticEntry(entry)
+}
+
+func (a *App) DeleteCopticEntry(id int64) error {
+	return a.store.DeleteCopticEntry(id)
+}
+
+// --- Project-Level Scoped Dictionary & Typo-Guarded Harvester ---
+
+func (a *App) HarvestProjectWords() (*dictionary.ProjectHarvestReport, error) {
+	a.mu.RLock()
+	proj := a.projectDir
+	a.mu.RUnlock()
+	if proj == "" {
+		return nil, fmt.Errorf("open an EPUB project folder first")
+	}
+	return dictionary.HarvestProjectWords(a.store, proj)
+}
+
+func (a *App) ListProjectDictionary(query string) ([]db.ProjectDictEntry, error) {
+	a.mu.RLock()
+	proj := a.projectDir
+	a.mu.RUnlock()
+	if proj == "" {
+		return []db.ProjectDictEntry{}, nil
+	}
+	return a.store.ListProjectWords(proj, query)
+}
+
+func (a *App) SaveProjectDictionaryWords(entries []db.ProjectDictEntry) (int, error) {
+	a.mu.RLock()
+	proj := a.projectDir
+	a.mu.RUnlock()
+	if proj == "" {
+		return 0, fmt.Errorf("open an EPUB project folder first")
+	}
+	return a.store.SaveProjectWordsBatch(proj, entries)
+}
+
+func (a *App) SaveGlobalDictionaryWords(entries []db.ProjectDictEntry) (int, error) {
+	saved := 0
+	for _, e := range entries {
+		w := strings.TrimSpace(e.Word)
+		if w == "" {
+			continue
+		}
+		pos := strings.TrimSpace(e.PartOfSpeech)
+		if pos == "" {
+			pos = "term"
+		}
+		def := strings.TrimSpace(e.Definition)
+		if def == "" {
+			def = "Added from project vocabulary review."
+		}
+		if err := a.store.SaveCustomWord(w, pos, def); err == nil {
+			saved++
+		}
+	}
+	return saved, nil
+}
+
+func (a *App) DeleteProjectDictionaryWord(id int64) error {
+	return a.store.DeleteProjectWord(id)
+}
+
+func (a *App) ClearProjectDictionary() error {
+	a.mu.RLock()
+	proj := a.projectDir
+	a.mu.RUnlock()
+	return a.store.ClearProjectDictionary(proj)
 }
 
 func (a *App) AnalyzeEsperantoWord(word string) dictionary.EsperantoAnalysis {
@@ -2874,11 +3052,48 @@ func (a *App) GitSwitchBranch(branch string, create bool) (string, error) {
 }
 
 func (a *App) GitPull() (string, error) {
+	if _, err := gitclient.CheckBeforeTransfer(a.store, a.projectDir); err != nil {
+		return "", err
+	}
 	return gitclient.Pull(a.projectDir)
 }
 
 func (a *App) GitPush() (string, error) {
+	if _, err := gitclient.CheckBeforeTransfer(a.store, a.projectDir); err != nil {
+		return "", err
+	}
 	return gitclient.Push(a.projectDir)
+}
+
+// --- Universal VCS TLS Certificate Scrutiny & Pinning (GitHub, GitLab, Codeberg, Forgejo/Gitea, Self-Hosted, SVN/Fossil) ---
+
+func (a *App) VCSEnvironment() gitclient.VCSEnvironment {
+	return gitclient.DetectVCSEnvironment(a.projectDir)
+}
+
+func (a *App) InspectRemoteTLS(remoteURL, vcsKind string) *gitclient.TLSGuardReport {
+	target := strings.TrimSpace(remoteURL)
+	if target == "" && a.projectDir != "" {
+		st := gitclient.Inspect(a.projectDir)
+		target = st.Remote
+	}
+	return gitclient.InspectRemoteTLS(a.store, a.projectDir, target, gitclient.VCSKind(strings.ToLower(strings.TrimSpace(vcsKind))))
+}
+
+func (a *App) PinRemoteTLS(remoteURL, vcsKind string, allowSelfSign bool, notes string) (db.VCSTLSPin, error) {
+	rep := a.InspectRemoteTLS(remoteURL, vcsKind)
+	if rep == nil || len(rep.Chain) == 0 {
+		return db.VCSTLSPin{}, fmt.Errorf("could not retrieve TLS certificate chain for %s", remoteURL)
+	}
+	return gitclient.PinRemoteTLS(a.store, rep, allowSelfSign, notes)
+}
+
+func (a *App) ListVCSTLSPins() ([]db.VCSTLSPin, error) {
+	return a.store.ListVCSTLSPins()
+}
+
+func (a *App) DeleteVCSTLSPin(host string) error {
+	return a.store.DeleteVCSTLSPin(host)
 }
 
 // --- Wave C: ONIXEdit Replacement (Full ONIX for Books 3.0 Import, Edit, Validate & Export) ---
@@ -2969,44 +3184,3 @@ func (a *App) SaveCRMCompliance(c db.CRMComplianceItem) (db.CRMComplianceItem, e
 	return a.store.SaveCRMCompliance(c)
 }
 func (a *App) DeleteCRMCompliance(id int64) error { return a.store.DeleteCRMCompliance(id) }
-
-// --- Wave C: Built-In Jukebox (SomaFM Live Radio + Local ~/Music Player) ---
-
-type JukeboxLibrary struct {
-	MusicDir string                 `json:"musicDir"`
-	Stations []jukebox.RadioStation `json:"stations"`
-	Mixes    []jukebox.EmbeddedMix  `json:"mixes"`
-	Tracks   []jukebox.LocalTrack   `json:"tracks"`
-}
-
-func (a *App) LoadJukebox(customDir string) JukeboxLibrary {
-	a.mu.Lock()
-	if a.radioProxy == nil {
-		if rp, err := jukebox.StartRadioProxy(); err == nil {
-			a.radioProxy = rp
-		}
-	}
-	radioBase := ""
-	if a.radioProxy != nil {
-		radioBase = a.radioProxy.BaseURL()
-	}
-	a.mu.Unlock()
-
-	stations := jukebox.SomaFMStations()
-	if radioBase != "" {
-		for i := range stations {
-			stations[i].StreamURL = fmt.Sprintf("%s/radio/%s", radioBase, stations[i].ID)
-		}
-	}
-
-	dir, tracks, _ := jukebox.ScanLocalMusic(customDir, 500)
-	for i := range tracks {
-		tracks[i].StreamURL = a.registerAssetSession(tracks[i].FilePath)
-	}
-	return JukeboxLibrary{
-		MusicDir: dir,
-		Stations: stations,
-		Mixes:    jukebox.FeaturedMixes(),
-		Tracks:   tracks,
-	}
-}

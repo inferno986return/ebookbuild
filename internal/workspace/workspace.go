@@ -32,15 +32,34 @@ type SearchMatch struct {
 	Preview string `json:"preview"`
 }
 
-// ProjectStats holds word count and estimated print page count for quoting.
+// TranslationFolderSpec defines one folder marked as an independent translation edition.
+type TranslationFolderSpec struct {
+	FolderPath   string `json:"folderPath"`
+	LanguageCode string `json:"languageCode"`
+	Label        string `json:"label"`
+}
+
+// TranslationFolderStats tracks independent word & estimated page counts for a marked translation folder.
+type TranslationFolderStats struct {
+	FolderPath     string `json:"folderPath"`
+	LanguageCode   string `json:"languageCode"`
+	Label          string `json:"label"`
+	TotalWords     int    `json:"totalWords"`
+	EstimatedPages int    `json:"estimatedPages"`
+	ChapterFiles   int    `json:"chapterFiles"`
+}
+
+// ProjectStats holds word count and estimated print page count for quoting,
+// plus per-translation breakdown when folders are marked as separate translations.
 type ProjectStats struct {
-	TotalWords     int     `json:"totalWords"`
-	EstimatedPages int     `json:"estimatedPages"`
-	ChapterFiles   int     `json:"chapterFiles"`
-	AssetFiles     int     `json:"assetFiles"`
-	TrimWidthIn    float64 `json:"trimWidthIn"`
-	TrimHeightIn   float64 `json:"trimHeightIn"`
-	FormFactor     string  `json:"formFactor"`
+	TotalWords     int                      `json:"totalWords"`
+	EstimatedPages int                      `json:"estimatedPages"`
+	ChapterFiles   int                      `json:"chapterFiles"`
+	AssetFiles     int                      `json:"assetFiles"`
+	TrimWidthIn    float64                  `json:"trimWidthIn"`
+	TrimHeightIn   float64                  `json:"trimHeightIn"`
+	FormFactor     string                   `json:"formFactor"`
+	Translations   []TranslationFolderStats `json:"translations,omitempty"`
 }
 
 var (
@@ -135,6 +154,12 @@ func CountWords(content, ext string) int {
 // ComputeStats calculates total manuscript words and estimated print page count.
 // Default 5x8 in paperback uses ~250 words/page scaled proportionally by trim area.
 func ComputeStats(projectDir string, trimW, trimH float64, formFactor string) ProjectStats {
+	return ComputeStatsWithTranslations(projectDir, trimW, trimH, formFactor, nil)
+}
+
+// ComputeStatsWithTranslations computes manuscript stats and tracks each marked translation
+// folder's word count & estimated page count independently (e.g. English vs. Esperanto inside Lilio).
+func ComputeStatsWithTranslations(projectDir string, trimW, trimH float64, formFactor string, translations []TranslationFolderSpec) ProjectStats {
 	if trimW <= 0 {
 		trimW = 5.0
 	}
@@ -148,6 +173,62 @@ func ComputeStats(projectDir string, trimW, trimH float64, formFactor string) Pr
 		TrimWidthIn:  trimW,
 		TrimHeightIn: trimH,
 		FormFactor:   formFactor,
+	}
+
+	areaRatio := (trimW * trimH) / 40.0
+	wordsPerPage := math.Max(120, 250.0*areaRatio)
+
+	// Compute independent stats for each marked translation folder (scanning XHTML, HTML, Markdown & TXT)
+	if len(translations) > 0 {
+		tStats := make([]TranslationFolderStats, 0, len(translations))
+		for _, spec := range translations {
+			rel := strings.Trim(filepath.ToSlash(strings.TrimSpace(spec.FolderPath)), "/")
+			if rel == "" {
+				continue
+			}
+			fullDir, err := SafeJoin(projectDir, rel)
+			if err != nil {
+				continue
+			}
+			info, err := os.Stat(fullDir)
+			if err != nil || !info.IsDir() {
+				continue
+			}
+			lbl := strings.TrimSpace(spec.Label)
+			if lbl == "" {
+				lbl = filepath.Base(fullDir)
+			}
+			ts := TranslationFolderStats{
+				FolderPath:   rel,
+				LanguageCode: strings.ToLower(strings.TrimSpace(spec.LanguageCode)),
+				Label:        lbl,
+			}
+			_ = filepath.WalkDir(fullDir, func(p string, d fs.DirEntry, werr error) error {
+				if werr != nil || d.IsDir() {
+					if d != nil && d.IsDir() && strings.HasPrefix(d.Name(), ".") {
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				if strings.HasPrefix(d.Name(), ".") || strings.EqualFold(d.Name(), "nav.xhtml") {
+					return nil
+				}
+				ext := strings.ToLower(filepath.Ext(p))
+				switch ext {
+				case ".xhtml", ".html", ".htm", ".md", ".markdown", ".txt":
+					ts.ChapterFiles++
+					if raw, rerr := os.ReadFile(p); rerr == nil {
+						ts.TotalWords += CountWords(string(raw), ext)
+					}
+				}
+				return nil
+			})
+			if ts.TotalWords > 0 {
+				ts.EstimatedPages = int(math.Ceil(float64(ts.TotalWords) / wordsPerPage))
+			}
+			tStats = append(tStats, ts)
+		}
+		stats.Translations = tStats
 	}
 
 	contentRoot := projectDir
@@ -178,9 +259,6 @@ func ComputeStats(projectDir string, trimW, trimH float64, formFactor string) Pr
 		return nil
 	})
 
-	// Base 250 words per page for 5x8 (40 sq in), scaled by trim area
-	areaRatio := (trimW * trimH) / 40.0
-	wordsPerPage := math.Max(120, 250.0*areaRatio)
 	if stats.TotalWords > 0 {
 		stats.EstimatedPages = int(math.Ceil(float64(stats.TotalWords) / wordsPerPage))
 	}

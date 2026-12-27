@@ -26,6 +26,8 @@ export const api = {
   openSampleProject: () => backend().OpenSampleProject(),
   openProject: (dirPath) => backend().OpenProject(dirPath),
   refreshProject: () => backend().RefreshProject(),
+  setTranslationFolder: (folderPath, languageCode = '', label = '') => backend().SetTranslationFolder(folderPath || '', languageCode || '', label || ''),
+  unsetTranslationFolder: (folderPath) => backend().UnsetTranslationFolder(folderPath || ''),
   createNewProject: (parentDir, folderName, title, author, publisher, formFactor, trimW, trimH) =>
     backend().CreateNewProject(parentDir, folderName, title, author, publisher, formFactor, Number(trimW), Number(trimH)),
   listRecentProjects: () => backend().ListRecentProjects(),
@@ -151,11 +153,23 @@ export const api = {
   saveNote: (note) => backend().SaveNote(note),
   deleteNote: (id) => backend().DeleteNote(id),
 
-  // Wave C: Multi-Language Dictionary & EPUB Corpus Importer (+ Esperanto Predictive Vortaro)
+  // Wave C: Multi-Language Dictionary & EPUB Corpus Importer (+ Esperanto Predictive Vortaro, Koine/Coptic SQLite & Project Dictionary)
   searchDictionary: (lang = 'all', query = '') => backend().SearchDictionary(lang || 'all', query || ''),
   analyzeEsperantoWord: (word) => backend().AnalyzeEsperantoWord(word || ''),
   getEsperantoAffixCatalog: () => backend().GetEsperantoAffixCatalog(),
   importEPUBVocabDialog: () => backend().ImportEPUBVocabDialog(),
+  searchKoineLexicon: (query = '') => backend().SearchKoineLexicon(query || ''),
+  saveKoineEntry: (entry) => backend().SaveKoineEntry(entry),
+  deleteKoineEntry: (id) => backend().DeleteKoineEntry(id),
+  searchCopticLexicon: (query = '') => backend().SearchCopticLexicon(query || ''),
+  saveCopticEntry: (entry) => backend().SaveCopticEntry(entry),
+  deleteCopticEntry: (id) => backend().DeleteCopticEntry(id),
+  harvestProjectWords: () => backend().HarvestProjectWords(),
+  listProjectDictionary: (query = '') => backend().ListProjectDictionary(query || ''),
+  saveProjectDictionaryWords: (entries) => backend().SaveProjectDictionaryWords(entries || []),
+  saveGlobalDictionaryWords: (entries) => backend().SaveGlobalDictionaryWords(entries || []),
+  deleteProjectDictionaryWord: (id) => backend().DeleteProjectDictionaryWord(id),
+  clearProjectDictionary: () => backend().ClearProjectDictionary(),
 
   // Wave C: PDF Toolkit
   pdfToolsStatus: () => backend().PDFToolsStatus(),
@@ -189,7 +203,7 @@ export const api = {
   runImageOCRWithEngine: (imagePath, lang, engine) => backend().RunImageOCRWithEngine(imagePath, lang || 'eng', engine || 'auto'),
   saveOCRAsChapter: (title, text, targetRel, addToSpine) => backend().SaveOCRAsChapter(title, text, targetRel || '', Boolean(addToSpine)),
 
-  // Wave C: Git & SCM
+  // Wave C: Git & Universal VCS SCM (+ Anti-MITM TLS Certificate Scrutiny & Pinning for Git/SVN/Fossil)
   gitStatus: () => backend().GitStatus(),
   gitInit: () => backend().GitInit(),
   gitStage: (relPath) => backend().GitStage(relPath || ''),
@@ -199,6 +213,11 @@ export const api = {
   gitSwitchBranch: (branch, create) => backend().GitSwitchBranch(branch, Boolean(create)),
   gitPull: () => backend().GitPull(),
   gitPush: () => backend().GitPush(),
+  vcsEnvironment: () => backend().VCSEnvironment(),
+  inspectRemoteTLS: (remoteURL = '', vcsKind = 'git') => backend().InspectRemoteTLS(remoteURL || '', vcsKind || 'git'),
+  pinRemoteTLS: (remoteURL = '', vcsKind = 'git', allowSelfSign = false, notes = '') => backend().PinRemoteTLS(remoteURL || '', vcsKind || 'git', Boolean(allowSelfSign), notes || ''),
+  listVCSTLSPins: () => backend().ListVCSTLSPins(),
+  deleteVCSTLSPin: (host) => backend().DeleteVCSTLSPin(host || ''),
 
   // Wave C: ONIXEdit Replacement (ONIX for Books 3.0 Import, Edit, Validate & Export)
   loadONIXFromProject: () => backend().LoadONIXFromProject(),
@@ -218,7 +237,4 @@ export const api = {
   listCRMCompliance: () => backend().ListCRMCompliance(),
   saveCRMCompliance: (c) => backend().SaveCRMCompliance(c),
   deleteCRMCompliance: (id) => backend().DeleteCRMCompliance(id),
-
-  // Wave C: Jukebox (SomaFM + Local ~/Music)
-  loadJukebox: (customDir = '') => backend().LoadJukebox(customDir || ''),
 };

@@ -22,6 +22,7 @@ type MultiLangEntry struct {
 	PartOfSpeech string `json:"partOfSpeech"`
 	Definition   string `json:"definition"`
 	Variant      string `json:"variant,omitempty"`
+	UnuaLibro    bool   `json:"unuaLibro,omitempty"`
 }
 
 var multiLangLexicon = []MultiLangEntry{
@@ -215,6 +216,9 @@ func SearchLexicon(lang, query string) []MultiLangEntry {
 				continue
 			}
 			if q == "" || strings.Contains(strings.ToLower(e.Word), q) || strings.Contains(strings.ToLower(e.Definition), q) || strings.Contains(strings.ToLower(e.Variant), q) {
+				if IsUnuaLibroWord(e.Word) || AnalyzeEsperantoWord(e.Word).UnuaLibro {
+					e.UnuaLibro = true
+				}
 				eoItems = append(eoItems, e)
 			}
 		}
@@ -222,6 +226,15 @@ func SearchLexicon(lang, query string) []MultiLangEntry {
 			return eoItems[:250]
 		}
 		return eoItems
+	}
+
+	// Dedicated Original Zamenhof Unua Libro (1887) Vortaro filter
+	if l == "eo-1887" {
+		items := SearchUnuaLibroVortaro(query, 1000)
+		sort.SliceStable(items, func(i, j int) bool {
+			return strings.ToLower(items[i].Word) < strings.ToLower(items[j].Word)
+		})
+		return items
 	}
 
 	// Include full Esperanto Vortaro + predictive hits when searching "all"
@@ -238,6 +251,11 @@ func SearchLexicon(lang, query string) []MultiLangEntry {
 		if l != "" && l != "all" && strings.ToLower(e.Language) != l {
 			if !(l == "el" && e.Language == "grc") && !(l == "en" && (e.Language == "en-GB" || e.Language == "en-US")) {
 				continue
+			}
+		}
+		if e.Language == "eo" && !e.UnuaLibro {
+			if IsUnuaLibroWord(e.Word) || AnalyzeEsperantoWord(e.Word).UnuaLibro {
+				e.UnuaLibro = true
 			}
 		}
 		if q == "" || strings.Contains(strings.ToLower(e.Word), q) || strings.Contains(strings.ToLower(e.Definition), q) || strings.Contains(strings.ToLower(e.Variant), q) {

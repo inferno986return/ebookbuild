@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/inferno986return/ebookbuild/internal/procutil"
 )
 
 // ScanEnvironment summarizes locally installed scanner drivers (WIA/TWAIN/NAPS2/SANE),
@@ -91,13 +93,13 @@ func DetectEnvironment() ScanEnvironment {
 	if tess := findBin("tesseract", "tesseract.exe"); tess != "" {
 		env.HasTesseract = true
 		env.TesseractPath = tess
-		if out, err := exec.Command(tess, "--version").CombinedOutput(); err == nil {
+		if out, err := procutil.Command(tess, "--version").CombinedOutput(); err == nil {
 			lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 			if len(lines) > 0 {
 				env.TesseractVer = strings.TrimSpace(lines[0])
 			}
 		}
-		if out, err := exec.Command(tess, "--list-langs").CombinedOutput(); err == nil {
+		if out, err := procutil.Command(tess, "--list-langs").CombinedOutput(); err == nil {
 			langs := make([]string, 0)
 			for i, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 				t := strings.TrimSpace(l)
@@ -116,7 +118,7 @@ func DetectEnvironment() ScanEnvironment {
 
 	if runtime.GOOS == "windows" {
 		psLangs := `[Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime] | Out-Null; [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object { $_.LanguageTag }`
-		if out, err := exec.Command("powershell", "-NoProfile", "-Command", psLangs).Output(); err == nil {
+		if out, err := procutil.Command("powershell", "-NoProfile", "-Command", psLangs).Output(); err == nil {
 			for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 				if t := strings.TrimSpace(line); t != "" {
 					env.WindowsOCRLangs = append(env.WindowsOCRLangs, t)
@@ -137,7 +139,7 @@ func DetectEnvironment() ScanEnvironment {
 		env.Scanners = append(env.Scanners, "SANE (scanimage)")
 	}
 	if runtime.GOOS == "windows" {
-		if out, err := exec.Command("powershell", "-NoProfile", "-Command",
+		if out, err := procutil.Command("powershell", "-NoProfile", "-Command",
 			`(New-Object -ComObject WIA.DeviceManager).DeviceInfos | ForEach-Object { $_.Properties("Name").Value }`).Output(); err == nil {
 			for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 				if t := strings.TrimSpace(line); t != "" {
@@ -180,7 +182,7 @@ func AcquirePage(outputDir string, dpi int, format, driver string) (string, erro
 			}
 		}
 		args := []string{"-o", outFile, "--driver", drv, "--dpi", fmt.Sprintf("%d", dpi)}
-		if out, err := exec.Command(naps2, args...).CombinedOutput(); err != nil {
+		if out, err := procutil.Command(naps2, args...).CombinedOutput(); err != nil {
 			return "", fmt.Errorf("NAPS2 scan failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		return outFile, nil
@@ -193,7 +195,7 @@ $img = $dlg.ShowAcquireImage()
 if ($null -eq $img) { exit 2 }
 $img.SaveFile('%s')
 `, strings.ReplaceAll(outFile, `'`, `''`))
-		if out, err := exec.Command("powershell", "-NoProfile", "-STA", "-Command", psScript).CombinedOutput(); err != nil {
+		if out, err := procutil.Command("powershell", "-NoProfile", "-STA", "-Command", psScript).CombinedOutput(); err != nil {
 			return "", fmt.Errorf("Windows WIA acquisition cancelled or failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		return outFile, nil
@@ -206,7 +208,7 @@ $img.SaveFile('%s')
 		} else if format == "png" {
 			fmtArg = "png"
 		}
-		cmd := exec.Command(scanimage, "--resolution", fmt.Sprintf("%d", dpi), "--format="+fmtArg)
+		cmd := procutil.Command(scanimage, "--resolution", fmt.Sprintf("%d", dpi), "--format="+fmtArg)
 		data, err := cmd.Output()
 		if err != nil {
 			return "", fmt.Errorf("SANE scanimage failed: %w", err)
@@ -279,7 +281,7 @@ func RunOCRWithEngine(imagePath, lang, engine string) (*OCRResult, error) {
 	tess := findBin("tesseract", "tesseract.exe")
 	if tess != "" {
 		start := time.Now()
-		cmd := exec.Command(tess, absPath, "stdout", "-l", lang, "--psm", "3")
+		cmd := procutil.Command(tess, absPath, "stdout", "-l", lang, "--psm", "3")
 		out, err := cmd.Output()
 		if err != nil {
 			if eng == "auto" && runtime.GOOS == "windows" {
@@ -383,7 +385,7 @@ $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult]
 `, safePath, safeLang)
 
 	start := time.Now()
-	out, err := exec.Command("powershell", "-NoProfile", "-Command", psScript).CombinedOutput()
+	out, err := procutil.Command("powershell", "-NoProfile", "-Command", psScript).CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("Windows Built-in OCR failed: %v (%s)", err, strings.TrimSpace(string(out)))
 	}

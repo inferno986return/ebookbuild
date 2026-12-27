@@ -106,6 +106,7 @@ type DictionaryEntry struct {
 	PartOfSpeech string `json:"partOfSpeech"`
 	Definition   string `json:"definition"`
 	Source       string `json:"source"` // built-in or custom
+	UnuaLibro    bool   `json:"unuaLibro"`
 }
 
 // LibraryBook represents an EPUB or PDF cataloged in Ebookbuild Studio's built-in Library.
@@ -511,6 +512,23 @@ CREATE TABLE IF NOT EXISTS crm_compliance (
 		`CREATE INDEX IF NOT EXISTS idx_notes_filename ON studio_notes(linked_file_name)`,
 	} {
 		_, _ = s.db.Exec(idx)
+	}
+
+	// Dedicated SQLite lexicons for Koine Greek (NT/LXX + Bible verse cross-refs), Coptic Greek, and Project-Scoped Dictionaries.
+	if err := s.migrateKoineAndCoptic(); err != nil {
+		return err
+	}
+	if err := s.migrateProjectDictionary(); err != nil {
+		return err
+	}
+	if err := s.migrateVCSTLSPins(); err != nil {
+		return err
+	}
+	if err := s.migrateEsperantoVortaro(); err != nil {
+		return err
+	}
+	if err := s.migrateProjectTranslations(); err != nil {
+		return err
 	}
 
 	// Seed default settings and serif fonts mentioned in WISHLIST.md if fresh DB.

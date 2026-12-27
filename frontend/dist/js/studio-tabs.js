@@ -2261,7 +2261,7 @@ export async function renderLibraryTab(container, tab, hooks) {
   const coverMarkup = (b) => {
     const src = bookCoverSrc(b);
     if (src) {
-      return `<img loading="lazy" src="${src}" alt="${escapeHTML(b.title)}" />`;
+      return `<img loading="lazy" src="${src}" alt="${escapeHTML(b.title)}" data-lib-img-fallback="${escapeHTML(b.title)}" data-lib-img-author="${escapeHTML(b.author || 'Unknown Author')}" onerror="const d=document.createElement('div');d.className='lib-cover-fallback';const t=document.createElement('div');t.className='lib-cover-fallback-title';t.textContent=this.dataset.libImgFallback||'';const a=document.createElement('div');a.className='lib-cover-fallback-author';a.textContent=this.dataset.libImgAuthor||'';d.append(t,a);this.replaceWith(d);" />`;
     }
     if (b.mediaType === 'pdf') {
       return `<div class="lib-cover-fallback lib-cover-pdf">

@@ -8,7 +8,6 @@ import (
 	"html"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -33,8 +32,9 @@ var (
 	reOrderedLst = regexp.MustCompile(`^\d+\.\s+(.*)$`)
 )
 
-// ImportDocument converts .md, .txt, .html, .xhtml, .docx (pure Go) — or .pdf via pdftotext if available —
-// into clean EPUB 3 XHTML ready for OEBPS/. Inspired by legacy/chooseimport.py and legacy/importfile.py.
+// ImportDocument converts Word (.docx), Apple Pages (.pages), LibreOffice (.odt),
+// LaTeX/TeX (.tex/.latex), RTF (.rtf), bibisco (.bibisco2), Bibis-Go (.bibis/.json/.db),
+// PDF (.pdf), Markdown (.md), HTML/XHTML, and plain text into clean EPUB 3 XHTML — 100% pure Go.
 func ImportDocument(sourcePath string) (*ImportResult, error) {
 	ext := strings.ToLower(filepath.Ext(sourcePath))
 	base := strings.TrimSuffix(filepath.Base(sourcePath), filepath.Ext(sourcePath))
@@ -67,7 +67,53 @@ func ImportDocument(sourcePath string) (*ImportResult, error) {
 			return nil, err
 		}
 		bodyHTML = text
-		note = "Converted Word (.docx) paragraphs using built-in Go OOXML parser."
+		note = "Converted Word (.docx) with headings, bold/italic, lists, quotes & links using pure-Go OOXML parser."
+
+	case ".odt":
+		text, err := extractODTBody(sourcePath)
+		if err != nil {
+			return nil, err
+		}
+		bodyHTML = text
+		note = "Converted LibreOffice Writer (.odt) with headings, styles, lists & footnotes using pure-Go ODF parser."
+
+	case ".rtf":
+		text, err := extractRTFBody(sourcePath)
+		if err != nil {
+			return nil, err
+		}
+		bodyHTML = text
+		note = "Converted Rich Text Format (.rtf) with bold/italic, Unicode & smart quotes using pure-Go RTF parser."
+
+	case ".tex", ".latex", ".ltx":
+		text, texTitle, err := extractLaTeXBody(sourcePath)
+		if err != nil {
+			return nil, err
+		}
+		if texTitle != "" {
+			title = texTitle
+		}
+		bodyHTML = text
+		note = "Converted LaTeX/TeX with chapters/sections, quotes, lists, accents & footnotes using pure-Go parser."
+
+	case ".pages":
+		text, pNote, err := extractApplePagesBody(sourcePath)
+		if err != nil {
+			return nil, err
+		}
+		bodyHTML = text
+		note = pNote
+
+	case ".bibisco2", ".bibis", ".json", ".db", ".sqlite", ".sqlite3":
+		text, bTitle, bNote, err := extractBibiscoOrBibisGo(sourcePath)
+		if err != nil {
+			return nil, err
+		}
+		if bTitle != "" {
+			title = bTitle
+		}
+		bodyHTML = text
+		note = bNote
 
 	case ".html", ".xhtml", ".htm":
 		raw, err := os.ReadFile(sourcePath)
@@ -81,39 +127,31 @@ func ImportDocument(sourcePath string) (*ImportResult, error) {
 				if closeIdx := strings.LastIndex(strings.ToLower(inner), "</body>"); closeIdx != -1 {
 					inner = inner[:closeIdx]
 				}
-				bodyHTML = strings.TrimSpace(inner)
+				bodyHTML = sanitizeImportedHTML(inner)
 			}
 		} else {
-			bodyHTML = strings.TrimSpace(content)
+			bodyHTML = sanitizeImportedHTML(content)
 		}
 		note = "Imported HTML/XHTML body into EPUB 3 document template."
 
 	case ".pdf":
-		pdftotext, err := exec.LookPath("pdftotext")
+		text, pNote, err := extractPDFBodySmart(sourcePath)
 		if err != nil {
-			return nil, fmt.Errorf("PDF import requires 'pdftotext' (poppler-utils) on PATH; install poppler-utils or export to .docx/.md first")
+			return nil, err
 		}
-		out, err := exec.Command(pdftotext, sourcePath, "-").Output()
-		if err != nil {
-			return nil, fmt.Errorf("pdftotext failed: %w", err)
-		}
-		bodyHTML = plainTextToXHTMLBody(string(out))
-		note = "Extracted PDF text via pdftotext into clean EPUB 3 XHTML."
+		bodyHTML = text
+		note = pNote
 
-	case ".odt", ".tex", ".docbook", ".rtf":
-		pandoc, err := exec.LookPath("pandoc")
+	case ".docbook":
+		out, err := runPandocFallback(sourcePath)
 		if err != nil {
-			return nil, fmt.Errorf("%s import uses pandoc (as in legacy/importfile.py), which is not currently on PATH", ext)
+			return nil, fmt.Errorf(".docbook import requires pandoc on PATH: %w", err)
 		}
-		out, err := exec.Command(pandoc, sourcePath, "-t", "html5").Output()
-		if err != nil {
-			return nil, fmt.Errorf("pandoc conversion failed: %w", err)
-		}
-		bodyHTML = strings.TrimSpace(string(out))
-		note = fmt.Sprintf("Converted %s via pandoc.", ext)
+		bodyHTML = out
+		note = "Converted DocBook via pandoc."
 
 	default:
-		return nil, fmt.Errorf("unsupported import format %q (supported: .md, .txt, .docx, .html, .xhtml, .pdf, .odt, .tex)", ext)
+		return nil, fmt.Errorf("unsupported import format %q (supported: .docx, .odt, .pages, .rtf, .tex, .latex, .bibisco2, .bibis, .pdf, .md, .txt, .html, .xhtml)", ext)
 	}
 
 	xhtml := wrapEPUB3XHTML(title, bodyHTML)
@@ -334,18 +372,41 @@ func extractDocxBody(docxPath string) (string, error) {
 	defer zr.Close()
 
 	var docXML []byte
+	rels := make(map[string]string)
+
 	for _, f := range zr.File {
-		if f.Name == "word/document.xml" {
-			rc, err := f.Open()
-			if err != nil {
-				return "", err
+		switch f.Name {
+		case "word/document.xml":
+			if rc, err := f.Open(); err == nil {
+				docXML, _ = io.ReadAll(rc)
+				rc.Close()
 			}
-			docXML, err = io.ReadAll(rc)
-			rc.Close()
-			if err != nil {
-				return "", err
+		case "word/_rels/document.xml.rels":
+			if rc, err := f.Open(); err == nil {
+				if relBytes, err := io.ReadAll(rc); err == nil {
+					rdec := xml.NewDecoder(bytes.NewReader(relBytes))
+					for {
+						tok, err := rdec.Token()
+						if err != nil {
+							break
+						}
+						if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "Relationship" {
+							var id, target string
+							for _, a := range se.Attr {
+								if a.Name.Local == "Id" {
+									id = a.Value
+								} else if a.Name.Local == "Target" {
+									target = a.Value
+								}
+							}
+							if id != "" && target != "" {
+								rels[id] = target
+							}
+						}
+					}
+				}
+				rc.Close()
 			}
-			break
 		}
 	}
 	if len(docXML) == 0 {
@@ -355,9 +416,24 @@ func extractDocxBody(docxPath string) (string, error) {
 	dec := xml.NewDecoder(bytes.NewReader(docXML))
 	var out strings.Builder
 	var curPara strings.Builder
+	var curRun strings.Builder
+
 	inPara := false
+	inRun := false
+	inRunProps := false
 	inText := false
-	isHeading := false
+	inList := false
+	blockTag := "p"
+	isListItem := false
+	runBold, runItalic, runSup, runSub := false, false, false, false
+	linkHref := ""
+
+	closeList := func() {
+		if inList {
+			out.WriteString("</ul>\n")
+			inList = false
+		}
+	}
 
 	for {
 		tok, err := dec.Token()
@@ -372,39 +448,165 @@ func extractDocxBody(docxPath string) (string, error) {
 			switch t.Name.Local {
 			case "p":
 				inPara = true
-				isHeading = false
+				blockTag = "p"
+				isListItem = false
 				curPara.Reset()
 			case "pStyle":
-				for _, a := range t.Attr {
-					if a.Name.Local == "val" && strings.HasPrefix(strings.ToLower(a.Value), "heading") {
-						isHeading = true
+				if inPara {
+					for _, a := range t.Attr {
+						if a.Name.Local == "val" {
+							v := strings.ToLower(a.Value)
+							switch {
+							case v == "title":
+								blockTag = "h1"
+							case v == "subtitle":
+								blockTag = "h2"
+							case strings.HasPrefix(v, "heading"):
+								lvl := strings.TrimPrefix(v, "heading")
+								lvl = strings.TrimSpace(lvl)
+								if len(lvl) == 1 && lvl[0] >= '1' && lvl[0] <= '6' {
+									blockTag = "h" + lvl
+								} else {
+									blockTag = "h2"
+								}
+							case strings.Contains(v, "quote") || strings.Contains(v, "intensequote"):
+								blockTag = "blockquote"
+							case strings.Contains(v, "list"):
+								isListItem = true
+							}
+						}
+					}
+				}
+			case "numPr":
+				if inPara {
+					isListItem = true
+				}
+			case "hyperlink":
+				if inPara {
+					linkHref = ""
+					for _, a := range t.Attr {
+						if a.Name.Local == "id" {
+							if target, ok := rels[a.Value]; ok {
+								linkHref = target
+							}
+						}
+					}
+					if linkHref != "" {
+						curPara.WriteString(`<a href="` + html.EscapeString(linkHref) + `">`)
+					}
+				}
+			case "r":
+				if inPara {
+					inRun = true
+					runBold, runItalic, runSup, runSub = false, false, false, false
+					curRun.Reset()
+				}
+			case "rPr":
+				if inRun {
+					inRunProps = true
+				}
+			case "b":
+				if inRunProps {
+					runBold = !isOOXMLFalse(t.Attr)
+				}
+			case "i":
+				if inRunProps {
+					runItalic = !isOOXMLFalse(t.Attr)
+				}
+			case "vertAlign":
+				if inRunProps {
+					for _, a := range t.Attr {
+						if a.Name.Local == "val" {
+							if a.Value == "superscript" {
+								runSup = true
+							} else if a.Value == "subscript" {
+								runSub = true
+							}
+						}
 					}
 				}
 			case "t":
-				inText = true
+				if inRun {
+					inText = true
+				}
+			case "br":
+				if inRun {
+					curRun.WriteString("<br/>")
+				}
+			case "tab":
+				if inRun {
+					curRun.WriteString(" ")
+				}
 			}
 		case xml.CharData:
-			if inPara && inText {
-				curPara.Write(t)
+			if inPara && inRun && inText {
+				curRun.WriteString(html.EscapeString(string(t)))
 			}
 		case xml.EndElement:
 			switch t.Name.Local {
 			case "t":
 				inText = false
+			case "rPr":
+				inRunProps = false
+			case "r":
+				if inRun {
+					seg := curRun.String()
+					if seg != "" {
+						if runSup {
+							seg = "<sup>" + seg + "</sup>"
+						}
+						if runSub {
+							seg = "<sub>" + seg + "</sub>"
+						}
+						if runItalic {
+							seg = "<em>" + seg + "</em>"
+						}
+						if runBold {
+							seg = "<strong>" + seg + "</strong>"
+						}
+						curPara.WriteString(seg)
+					}
+					inRun = false
+				}
+			case "hyperlink":
+				if linkHref != "" {
+					curPara.WriteString("</a>")
+					linkHref = ""
+				}
 			case "p":
-				text := strings.TrimSpace(curPara.String())
-				if text != "" {
-					if isHeading {
-						out.WriteString("<h2>" + html.EscapeString(text) + "</h2>\n")
+				txt := strings.TrimSpace(curPara.String())
+				if txt != "" {
+					if isListItem && blockTag == "p" {
+						if !inList {
+							out.WriteString("<ul>\n")
+							inList = true
+						}
+						out.WriteString("  <li>" + txt + "</li>\n")
 					} else {
-						out.WriteString("<p>" + html.EscapeString(text) + "</p>\n")
+						closeList()
+						if blockTag == "blockquote" {
+							out.WriteString("<blockquote><p>" + txt + "</p></blockquote>\n")
+						} else {
+							out.WriteString("<" + blockTag + ">" + txt + "</" + blockTag + ">\n")
+						}
 					}
 				}
 				inPara = false
 			}
 		}
 	}
+	closeList()
 	return strings.TrimSpace(out.String()), nil
+}
+
+func isOOXMLFalse(attrs []xml.Attr) bool {
+	for _, a := range attrs {
+		if a.Name.Local == "val" {
+			v := strings.ToLower(a.Value)
+			return v == "0" || v == "false" || v == "off"
+		}
+	}
+	return false
 }
 
 func indentBlock(s, prefix string) string {

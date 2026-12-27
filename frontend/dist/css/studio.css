@@ -2290,6 +2290,58 @@ html, body {
   border-top: 1px solid var(--border);
 }
 
+/* Clean, table-free structured lists for the Help & Micropublisher Handbook */
+.help-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 8px 0 4px;
+}
+
+.help-kv-item {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 8px 11px;
+  background: var(--bg-editor);
+  font-size: 12.6px;
+  line-height: 1.58;
+}
+
+.help-kv-item:hover {
+  border-left-color: var(--accent);
+}
+
+.help-kv-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+
+.help-kv-head strong {
+  color: var(--fg-strong);
+  font-size: 13px;
+}
+
+.help-kv-meta {
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.help-kv-body {
+  color: var(--fg);
+}
+
+.help-two-col-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 7px;
+  margin: 8px 0 4px;
+}
+
 /* Status Bar — Crisp Monochrome Black & White VS Code Chrome */
 .statusbar {
   height: 24px;
