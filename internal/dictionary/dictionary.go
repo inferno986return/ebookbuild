@@ -300,25 +300,70 @@ func lookupMultiLang(langNorm, cleaned string) (db.DictionaryEntry, bool) {
 	return db.DictionaryEntry{}, false
 }
 
+func enrichEntryWithBrand(store *db.Store, cleaned string, e db.DictionaryEntry) db.DictionaryEntry {
+	if store == nil {
+		return e
+	}
+	if b, ok := store.LookupBrand(cleaned); ok {
+		badge := b.SourceBadge()
+		if !strings.Contains(e.Source, badge) {
+			if e.Source != "" {
+				e.Source = e.Source + " · " + badge
+			} else {
+				e.Source = badge
+			}
+		}
+		note := b.FormatDictionaryDefinition()
+		if !strings.Contains(e.Definition, b.Owner) || b.Owner == "" {
+			e.Definition = e.Definition + "\n\n[" + badge + " · " + b.Display + "] " + note
+		}
+	}
+	return e
+}
+
+func lookupBrandDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store == nil {
+		return db.DictionaryEntry{}, false
+	}
+	b, ok := store.LookupBrand(cleaned)
+	if !ok {
+		b, ok = store.LookupBrand(strings.TrimSpace(rawWord))
+	}
+	if !ok {
+		return db.DictionaryEntry{}, false
+	}
+	pos := "proper noun (" + b.Sector + ")"
+	if b.MarkType == "genericised" {
+		pos = "noun (genericised)"
+	}
+	return db.DictionaryEntry{
+		Word:         b.Display,
+		PartOfSpeech: pos,
+		Definition:   b.FormatDictionaryDefinition(),
+		Synonyms:     b.GenericTerm,
+		Source:       b.SourceBadge(),
+	}, true
+}
+
 func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntry, bool) {
 	if langNorm == "en-gb" || langNorm == "en-us" {
 		if m := multiLangByLangWord[langNorm]; m != nil {
 			if e, ok := m[cleaned]; ok {
-				return formatMultiLangEntry(e), true
+				return enrichEntryWithBrand(store, cleaned, formatMultiLangEntry(e)), true
 			}
 		}
 	}
 	if e, ok := builtIn[cleaned]; ok {
-		return db.DictionaryEntry{
+		return enrichEntryWithBrand(store, cleaned, db.DictionaryEntry{
 			Word:         cleaned,
 			PartOfSpeech: e.pos,
 			Definition:   e.def,
 			Source:       "built-in (en)",
-		}, true
+		}), true
 	}
 	if m := multiLangByLangWord["en"]; m != nil {
 		if e, ok := m[cleaned]; ok {
-			return formatMultiLangEntry(e), true
+			return enrichEntryWithBrand(store, cleaned, formatMultiLangEntry(e)), true
 		}
 	}
 	if store != nil {
@@ -331,15 +376,18 @@ func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntr
 			if src == "" {
 				src = "OEWN 2026"
 			}
-			return db.DictionaryEntry{
+			return enrichEntryWithBrand(store, cleaned, db.DictionaryEntry{
 				Word:         we.Display,
 				PartOfSpeech: pos,
 				Definition:   we.Definition,
 				Synonyms:     we.Synonyms,
 				Antonyms:     we.Antonyms,
 				Source:       src,
-			}, true
+			}), true
 		}
+	}
+	if be, ok := lookupBrandDirect(store, cleaned, cleaned); ok {
+		return be, true
 	}
 	for _, c := range stemCandidates(cleaned) {
 		if e, ok := builtIn[c]; ok {
@@ -491,15 +539,20 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 			if src == "" {
 				src = "OEWN 2026"
 			}
-			return db.DictionaryEntry{
+			return enrichEntryWithBrand(store, cleaned, db.DictionaryEntry{
 				Word:         we.Display,
 				PartOfSpeech: pos,
 				Definition:   we.Definition,
 				Synonyms:     we.Synonyms,
 				Antonyms:     we.Antonyms,
 				Source:       src,
-			}, true
+			}), true
 		}
+	}
+
+	// 2d. Dedicated Brands, Trademarks & Service Marks SQLite table (IT, FIRE/Finance, Pharma, Food, FTSE/Fortune 500, In-App)
+	if be, ok := lookupBrandDirect(store, rawWord, cleaned); ok {
+		return be, true
 	}
 
 	// 3. Inflection fallback (English plurals/-ed/-ing + Esperanto -j/-n/-as/-is/-os/-us/-u)

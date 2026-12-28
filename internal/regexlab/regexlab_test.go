@@ -65,3 +65,24 @@ func TestUnicodeUTF16OffsetsAndMultiHitParagraphSearch(t *testing.T) {
 		}
 	}
 }
+
+func TestHighVolumeEvaluateAndPerMatchReplacedExpansion(t *testing.T) {
+	var sb strings.Builder
+	for i := 1; i <= 250; i++ {
+		sb.WriteString("<p>Line “")
+		sb.WriteString(strings.Repeat("x", i%7+1))
+		sb.WriteString("” with <i>word")
+		sb.WriteString(string(rune('A' + (i % 26))))
+		sb.WriteString("</i> end.</p>\n")
+	}
+	res := Evaluate(sb.String(), `<i>(word[A-Z])</i>`, `<em>$1</em>`, true, true, false, false, false)
+	if !res.Valid || res.MatchCount != 250 {
+		t.Fatalf("expected 250 matches, got valid=%v count=%d", res.Valid, res.MatchCount)
+	}
+	if res.Matches[0].Line != 1 || res.Matches[249].Line != 250 {
+		t.Fatalf("line index mismatch: first=%d last=%d", res.Matches[0].Line, res.Matches[249].Line)
+	}
+	if res.Matches[0].Replaced != "<em>wordB</em>" {
+		t.Fatalf("expected precomputed capture replacement '<em>wordB</em>', got %q", res.Matches[0].Replaced)
+	}
+}

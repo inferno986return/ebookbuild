@@ -15,13 +15,14 @@ import (
 // Start and End are UTF-16 code-unit offsets (exact 1:1 match for JavaScript strings & textarea.setSelectionRange,
 // even when prose contains curly quotes “ ” ’, em-dashes —, Esperanto ĉ/ĝ/ŝ, or Greek/CJK!).
 type MatchSpan struct {
-	Start   int      `json:"start"`
-	End     int      `json:"end"`
-	Line    int      `json:"line"`
-	Column  int      `json:"column"`
-	EndCol  int      `json:"endColumn"`
-	Text    string   `json:"text"`
-	Groups  []string `json:"groups"`
+	Start    int      `json:"start"`
+	End      int      `json:"end"`
+	Line     int      `json:"line"`
+	Column   int      `json:"column"`
+	EndCol   int      `json:"endColumn"`
+	Text     string   `json:"text"`
+	Replaced string   `json:"replaced,omitempty"`
+	Groups   []string `json:"groups"`
 }
 
 // EvalResult holds the result of evaluating a Go RE2 pattern (and optional replacement) on text.
@@ -98,6 +99,47 @@ func utf8ByteToUTF16Table(s string) []int {
 	return tbl
 }
 
+// lineIndex precomputes newline byte offsets once in O(N) so thousands of match lookups are O(log L).
+type lineIndex struct {
+	starts []int
+	u16    []int
+}
+
+func buildLineIndex(s string, u16Table []int) lineIndex {
+	starts := make([]int, 1, 128)
+	starts[0] = 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\n' {
+			starts = append(starts, i+1)
+		}
+	}
+	return lineIndex{starts: starts, u16: u16Table}
+}
+
+func (li lineIndex) locate(byteOff int) (int, int) {
+	if byteOff < 0 {
+		byteOff = 0
+	}
+	if byteOff >= len(li.u16) {
+		byteOff = len(li.u16) - 1
+	}
+	lo, hi := 0, len(li.starts)-1
+	for lo <= hi {
+		mid := (lo + hi) >> 1
+		if li.starts[mid] <= byteOff {
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	lineIdx := hi
+	if lineIdx < 0 {
+		lineIdx = 0
+	}
+	col := li.u16[byteOff] - li.u16[li.starts[lineIdx]] + 1
+	return lineIdx + 1, col
+}
+
 // Evaluate runs Go RE2 matching and optional capture-group replacement ($1, ${name}, \t, \n) on input text.
 func Evaluate(text, pattern, replacement string, caseSensitive, multiline, dotAll, wholeWord, literal bool) EvalResult {
 	re, err := Compile(pattern, caseSensitive, multiline, dotAll, wholeWord, literal)
@@ -105,14 +147,21 @@ func Evaluate(text, pattern, replacement string, caseSensitive, multiline, dotAl
 		return EvalResult{Valid: false, Error: err.Error(), Matches: []MatchSpan{}}
 	}
 
-	rawLocs := re.FindAllStringSubmatchIndex(text, 10000)
+	rawLocs := re.FindAllStringSubmatchIndex(text, 25000)
 	u16Table := utf8ByteToUTF16Table(text)
+	lIdx := buildLineIndex(text, u16Table)
+	expandedRepl := replacement
+	if !literal {
+		expandedRepl = unescapeReplacement(replacement)
+	}
+
 	matches := make([]MatchSpan, 0, len(rawLocs))
+	var replBuf []byte
 	for _, loc := range rawLocs {
 		bStart, bEnd := loc[0], loc[1]
-		line, col := byteOffsetToLineCol(text, bStart)
-		_, endCol := byteOffsetToLineCol(text, bEnd)
-		groups := make([]string, 0)
+		line, col := lIdx.locate(bStart)
+		_, endCol := lIdx.locate(bEnd)
+		groups := make([]string, 0, max(0, (len(loc)-2)/2))
 		for g := 2; g+1 < len(loc); g += 2 {
 			if loc[g] >= 0 && loc[g+1] >= 0 {
 				groups = append(groups, text[loc[g]:loc[g+1]])
@@ -120,14 +169,20 @@ func Evaluate(text, pattern, replacement string, caseSensitive, multiline, dotAl
 				groups = append(groups, "")
 			}
 		}
+		matchRepl := replacement
+		if !literal {
+			replBuf = re.ExpandString(replBuf[:0], expandedRepl, text, loc)
+			matchRepl = string(replBuf)
+		}
 		matches = append(matches, MatchSpan{
-			Start:  u16Table[bStart],
-			End:    u16Table[bEnd],
-			Line:   line,
-			Column: col,
-			EndCol: endCol,
-			Text:   text[bStart:bEnd],
-			Groups: groups,
+			Start:    u16Table[bStart],
+			End:      u16Table[bEnd],
+			Line:     line,
+			Column:   col,
+			EndCol:   endCol,
+			Text:     text[bStart:bEnd],
+			Replaced: matchRepl,
+			Groups:   groups,
 		})
 	}
 
@@ -136,7 +191,6 @@ func Evaluate(text, pattern, replacement string, caseSensitive, multiline, dotAl
 		if literal {
 			replaced = re.ReplaceAllLiteralString(text, replacement)
 		} else {
-			expandedRepl := unescapeReplacement(replacement)
 			replaced = re.ReplaceAllString(text, expandedRepl)
 		}
 	}

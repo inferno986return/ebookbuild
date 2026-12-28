@@ -18,23 +18,59 @@ const AUTO_PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"' };
 const CLOSING_PAIR_CHARS = new Set([')', ']', '}', '"']);
 const TITLE_MINOR_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'in', 'nor', 'of', 'on', 'or', 'per', 'so', 'the', 'to', 'up', 'via', 'yet']);
 
-// Undo-preserving textarea edit helper (WebView2 / Chromium safe for both insert and delete)
-export function replaceTextareaRange(input, start, end, text, nextSelStart = null, nextSelEnd = null) {
-  input.focus();
-  input.setSelectionRange(start, end);
+// Mandatory / standard default attributes for EPUB 2.0.1 & EPUB 3+ XHTML/HTML tags when auto-closing bare <tag>
+const EPUB_DEFAULT_TAG_COMPLETIONS = {
+  a:      { insert: ' href=""></a>', caretOffset: 7 },
+  img:    { insert: ' src="" alt="" />', caretOffset: 6, isVoid: true },
+  link:   { insert: ' rel="stylesheet" type="text/css" href="" />', caretOffset: 40, isVoid: true },
+  meta:   { insert: ' name="" content="" />', caretOffset: 7, isVoid: true },
+  area:   { insert: ' shape="rect" coords="" href="" alt="" />', caretOffset: 22, isVoid: true },
+  input:  { insert: ' type="text" name="" />', caretOffset: 7, isVoid: true },
+  source: { insert: ' src="" type="" />', caretOffset: 6, isVoid: true },
+  track:  { insert: ' src="" kind="subtitles" srclang="en" />', caretOffset: 6, isVoid: true },
+  audio:  { insert: ' controls="controls" src=""></audio>', caretOffset: 26 },
+  video:  { insert: ' controls="controls" src=""></video>', caretOffset: 26 },
+  iframe: { insert: ' src="" title=""></iframe>', caretOffset: 6 },
+  object: { insert: ' data="" type=""></object>', caretOffset: 7 },
+  abbr:   { insert: ' title=""></abbr>', caretOffset: 8 },
+  style:  { insert: ' type="text/css"></style>', caretOffset: 17 },
+  script: { insert: ' type="text/javascript"></script>', caretOffset: 23 },
+  time:   { insert: ' datetime=""></time>', caretOffset: 11 },
+  bdo:    { insert: ' dir="ltr"></bdo>', caretOffset: 6 },
+  br:     { insert: ' />', caretOffset: 3, isVoid: true },
+  hr:     { insert: ' />', caretOffset: 3, isVoid: true },
+};
+
+// Undo-preserving textarea edit helper (WebView2 / Chromium safe, fast on bulk Replace All,
+// and never double-dispatches 'input' events!). Returns true if an 'input' event was already fired.
+export function replaceTextareaRange(input, start, end, text, nextSelStart = null, nextSelEnd = null, opts = {}) {
+  const prevActive = opts.preserveFocus ? document.activeElement : null;
+  const prevScrollTop = input.scrollTop;
+  const prevScrollLeft = input.scrollLeft;
   const prevVal = input.value;
   const expectedChanged = start !== end || text.length > 0;
+  const isHugeBulk = (end - start) > 16000 || text.length > 16000;
+
   let applied = false;
-  try {
-    if (text === '') {
-      applied = document.execCommand('delete', false);
-    } else {
-      applied = document.execCommand('insertText', false, text);
+  let firedInput = false;
+  // For small/normal edits, execCommand preserves native Ctrl+Z undo cleanly;
+  // for huge bulk Replace All (>16KB), setRangeText avoids WebView2 execCommand stalls!
+  if (!isHugeBulk) {
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(start, end);
+    try {
+      if (text === '') {
+        applied = document.execCommand('delete', false);
+      } else {
+        applied = document.execCommand('insertText', false, text);
+      }
+      if (applied && (!expectedChanged || input.value !== prevVal)) {
+        firedInput = true;
+      }
+    } catch (_) {
+      applied = false;
     }
-  } catch (_) {
-    applied = false;
   }
-  // Guard against Chromium/WebView2 returning true on a no-op execCommand
   if (!applied || (expectedChanged && input.value === prevVal)) {
     if (typeof input.setRangeText === 'function') {
       input.setRangeText(text, start, end, 'end');
@@ -42,11 +78,20 @@ export function replaceTextareaRange(input, start, end, text, nextSelStart = nul
       input.value = input.value.slice(0, start) + text + input.value.slice(end);
     }
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    firedInput = true;
   }
   if (nextSelStart !== null) {
     const endPos = nextSelEnd !== null ? nextSelEnd : nextSelStart;
     input.setSelectionRange(nextSelStart, endPos);
   }
+  if (opts.preserveScroll) {
+    input.scrollTop = prevScrollTop;
+    input.scrollLeft = prevScrollLeft;
+  }
+  if (prevActive && prevActive !== input && typeof prevActive.focus === 'function') {
+    prevActive.focus({ preventScroll: true });
+  }
+  return firedInput;
 }
 
 export function getIndentUnit(indentStyle, indentSize) {
@@ -398,23 +443,52 @@ export function handleEditorKeydown(e, input, ctx) {
     return true;
   }
 
-  // Auto-close XHTML/HTML/XML tags when typing '>'
+  // Auto-close XHTML/HTML/XML tags when typing '>' (with EPUB 2.0.1 & 3+ mandatory default attributes!)
   if (e.key === '>' && !e.ctrlKey && !e.metaKey && !e.altKey && XHTML_EXTS.has((ctx.ext || '').toLowerCase())) {
     const s = input.selectionStart ?? 0;
     const end = input.selectionEnd ?? s;
     if (s === end) {
-      const before = input.value.slice(Math.max(0, s - 220), s);
-      const openM = before.match(/<([a-zA-Z][a-zA-Z0-9:-]*)(?:\s[^<>]*)?$/);
+      const before = input.value.slice(Math.max(0, s - 260), s);
+      const openM = before.match(/<([a-zA-Z][a-zA-Z0-9:-]*)(\s[^<>]*)?$/);
       if (openM && !before.endsWith('/')) {
         const tag = openM[1];
-        if (!VOID_TAGS.has(tag.toLowerCase())) {
-          // Don't double-close if closing tag is already right after caret
-          const after = input.value.slice(end, end + tag.length + 4);
-          if (!after.toLowerCase().startsWith(`</${tag.toLowerCase()}>`)) {
+        const tagLow = tag.toLowerCase();
+        const attrPart = openM[2] || '';
+        const hasAttrs = attrPart.trim().length > 0;
+        const after = input.value.slice(end, end + tag.length + 4);
+        const alreadyClosed = after.toLowerCase().startsWith(`</${tagLow}>`);
+
+        // 1. Bare tag with EPUB 2.0.1 / 3+ mandatory default attributes (e.g. <a> -> <a href=""></a>, <img> -> <img src="" alt="" />)
+        const defSpec = EPUB_DEFAULT_TAG_COMPLETIONS[tagLow];
+        if (!hasAttrs && defSpec && !alreadyClosed) {
+          e.preventDefault();
+          const ins = attrPart.length > 0 ? defSpec.insert.trimStart() : defSpec.insert;
+          const delta = attrPart.length > 0 ? defSpec.caretOffset - 1 : defSpec.caretOffset;
+          replaceTextareaRange(input, s, end, ins, s + delta, s + delta);
+          return true;
+        }
+
+        // 2. Void XHTML tags with existing attributes (e.g. <img src="cover.jpg"> -> ensure alt="" & valid XHTML '/>')
+        if (VOID_TAGS.has(tagLow)) {
+          if (tagLow === 'img' && !/\balt\s*=/i.test(attrPart)) {
             e.preventDefault();
-            replaceTextareaRange(input, s, end, `></${tag}>`, s + 1, s + 1);
+            const prefix = before.endsWith(' ') ? '' : ' ';
+            const ins = `${prefix}alt="" />`;
+            const caretPos = s + prefix.length + 5;
+            replaceTextareaRange(input, s, end, ins, caretPos, caretPos);
             return true;
           }
+          e.preventDefault();
+          const ins = before.endsWith(' ') ? '/>' : ' />';
+          replaceTextareaRange(input, s, end, ins, s + ins.length, s + ins.length);
+          return true;
+        }
+
+        // 3. Standard non-void XHTML element auto-close
+        if (!alreadyClosed) {
+          e.preventDefault();
+          replaceTextareaRange(input, s, end, `></${tag}>`, s + 1, s + 1);
+          return true;
         }
       }
     }

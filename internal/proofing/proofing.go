@@ -153,6 +153,7 @@ type proseSpan struct {
 	byteEnd   int
 	text      string
 	lang      string // optional inline xml:lang / lang override
+	inAnchor  bool   // true when text is already inside an <a href="...">...</a> element
 }
 
 var (
@@ -245,6 +246,15 @@ func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 			return docLang
 		}
 
+		inAnchor := func() bool {
+			for i := len(openStack) - 1; i >= 0; i-- {
+				if openStack[i].tag == "a" {
+					return true
+				}
+			}
+			return false
+		}
+
 		emit := func(s, e int) {
 			if skipTag != "" || e <= s {
 				return
@@ -253,7 +263,7 @@ func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 			if strings.TrimSpace(seg) == "" {
 				return
 			}
-			spans = append(spans, proseSpan{byteStart: s, byteEnd: e, text: seg, lang: curLang()})
+			spans = append(spans, proseSpan{byteStart: s, byteEnd: e, text: seg, lang: curLang(), inAnchor: inAnchor()})
 		}
 
 		pos := 0
@@ -541,7 +551,7 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 
 		// 1. PURPLE (Smart / Publishing / Typography Hints)
 		if opts.EnablePurple {
-			runSmartRules(sp, lang, opts.Ext, overlapsMasked, urlRanges, addIssue)
+			runSmartRules(content, sp, lang, opts.Ext, overlapsMasked, urlRanges, addIssue)
 		}
 
 		// 2. GREEN (Grammar & Agreement Rules)
@@ -1699,7 +1709,47 @@ var (
 	reLoanwords    = regexp.MustCompile(`(?i)\b(zeitgeist|schadenfreude|savoir-faire|raison d['’]être|magnum opus|ipso facto|de facto|status quo|vice versa|alter ego|coup d['’]état|faux pas)\b`)
 )
 
+func isArchiveURL(u string) bool {
+	ul := strings.ToLower(u)
+	for _, host := range []string{
+		"archive.org", "archive.today", "archive.is", "archive.ph",
+		"archive.fo", "archive.li", "archive.md", "archive.vn",
+		"perma.cc", "ghostarchive.org", "webcitation.org",
+	} {
+		if strings.Contains(ul, host) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasNearbyArchiveMirror checks the same paragraph/list-item/line block in fullContent
+// right after a URL for a paired archive.org / archive.today / archive.ph / perma.cc snapshot.
+func hasNearbyArchiveMirror(fullContent string, absEnd int) bool {
+	if absEnd < 0 || absEnd >= len(fullContent) {
+		return false
+	}
+	limit := absEnd + 420
+	if limit > len(fullContent) {
+		limit = len(fullContent)
+	}
+	window := fullContent[absEnd:limit]
+	// Stop at the end of the current block element or blank line so a different citation doesn't mask this one
+	for _, boundary := range []string{"</p>", "</li>", "</div>", "</td>", "\n\n", "\r\n\r\n"} {
+		if idx := strings.Index(strings.ToLower(window), boundary); idx >= 0 {
+			window = window[:idx]
+		}
+	}
+	for _, u := range reURL.FindAllString(window, -1) {
+		if isArchiveURL(u) {
+			return true
+		}
+	}
+	return false
+}
+
 func runSmartRules(
+	fullContent string,
 	sp proseSpan,
 	lang string,
 	ext string,
@@ -1789,17 +1839,36 @@ func runSmartRules(
 		}
 	}
 
-	// 5. Bare external URLs without archive.org/archive.today
+	// 5. External URLs: check BOTH whether wrapped in <a href> AND whether paired with an archive mirror in the same block!
 	for _, loc := range urlRanges {
 		u := sp.text[loc[0]:loc[1]]
-		ul := strings.ToLower(u)
-		if strings.Contains(ul, "archive.org") || strings.Contains(ul, "archive.today") || strings.Contains(ul, "archive.is") || strings.Contains(ul, "archive.ph") || strings.Contains(ul, "archive.fo") {
+		if isArchiveURL(u) {
 			continue
 		}
-		if isMarkupExt(ext) {
-			addIssue(CatSmart, "SM-URL", lang, sp.byteStart+loc[0], sp.byteStart+loc[1], u,
-				"Publishing hint: bare URL in prose — wrap in <a> & pair with archive.org snapshot",
-				[]string{`<a href="` + u + `">` + u + `</a>`})
+		if !isMarkupExt(ext) {
+			continue
+		}
+		absStart := sp.byteStart + loc[0]
+		absEnd := sp.byteStart + loc[1]
+		hasArchive := hasNearbyArchiveMirror(fullContent, absEnd)
+		if sp.inAnchor {
+			// Already inside <a href="...">: completely clean if paired with an archive mirror!
+			if hasArchive {
+				continue
+			}
+			addIssue(CatSmart, "SM-URL-ARCHIVE", lang, absStart, absEnd, u,
+				"Link-rot hint: external link has no paired archive.org / archive.today / archive.ph snapshot",
+				nil)
+		} else {
+			if hasArchive {
+				addIssue(CatSmart, "SM-URL", lang, absStart, absEnd, u,
+					"Publishing hint: bare URL in prose — wrap in <a href=\"...\">",
+					[]string{`<a href="` + u + `">` + u + `</a>`})
+			} else {
+				addIssue(CatSmart, "SM-URL", lang, absStart, absEnd, u,
+					"Publishing hint: bare URL in prose — wrap in <a> & pair with archive.org / archive.ph snapshot",
+					[]string{`<a href="` + u + `">` + u + `</a>`})
+			}
 		}
 	}
 

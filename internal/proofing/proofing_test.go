@@ -139,3 +139,48 @@ func TestInlineLangTagInheritanceAndNesting(t *testing.T) {
 		t.Errorf("expected exactly 1 ST-UKUS warning for outer 'color' (not inside <span lang=\"en-US\">), got %d: %+v", ukusCount, rep.Issues)
 	}
 }
+
+func TestArchivedURLAnchorHasZeroPurpleWarning(t *testing.T) {
+	store, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer store.Close()
+
+	doc := `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en-GB">
+<body>
+<p>Archived link: <a href="https://www.historyofhomeopathy.au/cook.html">https://www.historyofhomeopathy.au/cook.html</a> (archive: <a href="https://archive.ph/hBifA">https://archive.ph/hBifA</a>)</p>
+<p>Unarchived link: <a href="https://eo.wikipedia.org/wiki/Edith_Alleyne_Sinnotte">https://eo.wikipedia.org/wiki/Edith_Alleyne_Sinnotte</a> (archive: )</p>
+<p>Bare URL with archive: https://welearnwelsh.com/blog/common-welsh-surnames/ (archive: https://archive.ph/kvXR1)</p>
+</body>
+</html>`
+
+	rep := CheckDocument(doc, Options{
+		Language:     "en-GB",
+		Ext:          ".xhtml",
+		EnablePurple: true,
+	}, store)
+
+	for _, it := range rep.Issues {
+		if strings.Contains(it.Text, "historyofhomeopathy.au") {
+			t.Fatalf("expected ZERO purple URL warning for <a> paired with archive.ph mirror, got %+v", it)
+		}
+	}
+	foundArchiveHint := false
+	foundBareHint := false
+	for _, it := range rep.Issues {
+		if it.Code == "SM-URL-ARCHIVE" && strings.Contains(it.Text, "eo.wikipedia.org") {
+			foundArchiveHint = true
+		}
+		if it.Code == "SM-URL" && strings.Contains(it.Text, "welearnwelsh.com") {
+			foundBareHint = true
+		}
+	}
+	if !foundArchiveHint {
+		t.Errorf("expected SM-URL-ARCHIVE for unarchived <a> link, got %+v", rep.Issues)
+	}
+	if !foundBareHint {
+		t.Errorf("expected SM-URL for bare non-<a> URL, got %+v", rep.Issues)
+	}
+}

@@ -25,7 +25,7 @@ type WebsterEntry struct {
 	Antonyms   string `json:"antonyms,omitempty"`
 }
 
-const modernDictSchemaVersion = "oewn2026-v3"
+const modernDictSchemaVersion = "oewn2026-v5"
 
 var (
 	websterSeedMu    sync.Mutex
@@ -127,6 +127,7 @@ CREATE TABLE webster_dict (
 // at startup so interactive hover/selection lookups in the editor respond in <0.2ms.
 func (s *Store) WarmModernDictionary() {
 	_ = s.ensureWebsterSeeded()
+	_ = s.ensureBrandsSeeded()
 }
 
 // LookupWebsterWord looks up an exact word (case-insensitive) in Studio's offline Modern English Dictionary

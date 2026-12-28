@@ -41,11 +41,13 @@ var studioTables = []string{
 	"esperanto_vortaro",
 	"koine_lexicon",
 	"coptic_lexicon",
+	"brands_trademarks",
 	"regex_catalog",
 	"file_history",
 	"crm_leads",
 	"crm_services",
 	"crm_compliance",
+	"crm_portfolio",
 }
 
 func fileSHA256(p string) (string, int64, error) {

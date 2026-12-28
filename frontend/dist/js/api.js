@@ -238,6 +238,10 @@ export const api = {
   listCRMCompliance: () => backend().ListCRMCompliance(),
   saveCRMCompliance: (c) => backend().SaveCRMCompliance(c),
   deleteCRMCompliance: (id) => backend().DeleteCRMCompliance(id),
+  listCRMPortfolioLive: () => backend().ListCRMPortfolioLive(),
+  saveCRMPortfolioItem: (item) => backend().SaveCRMPortfolioItem(item),
+  deleteCRMPortfolioItem: (id) => backend().DeleteCRMPortfolioItem(Number(id) || 0),
+  importActiveProjectToPortfolio: () => backend().ImportActiveProjectToPortfolio(),
 
   // JetBrains-style Local History (SQLite automatic & labeled per-file revisions)
   listFileHistory: (relOrAbsPath) => backend().ListFileHistory(relOrAbsPath || ''),
@@ -257,6 +261,7 @@ export const api = {
 
   // Offline Modern English Dictionary (OEWN 2026 + Concise Webster 1913 in SQLite)
   searchWebsterDict: (query, limit = 60) => backend().SearchWebsterDict(query || '', Number(limit) || 60),
+  searchBrands: (query = '', sector = 'all', limit = 80) => backend().SearchBrands(query || '', sector || 'all', Number(limit) || 80),
   websterWordCount: () => backend().WebsterWordCount(),
   initProjectMetadata: () => backend().InitProjectMetadata(),
   setFileLocale: (relPath, locale) => backend().SetFileLocale(relPath || '', locale || 'auto'),

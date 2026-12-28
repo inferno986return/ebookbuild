@@ -2289,40 +2289,219 @@ export async function renderONIXTab(container, tab, hooks) {
 }
 
 // =============================================================================
-// 6. BUSINESS MANAGEMENT CRM (1-Page Marketing Plan, ITILv5, Cyber Essentials / ISO 9001)
+// 6. BUSINESS MANAGEMENT CRM (Portfolio ↔ IDE Bridge, 1-Page Marketing, ITILv5, Compliance)
 // =============================================================================
+const PORTFOLIO_STAGES = [
+  { id: 'concept', label: 'Concept', cls: 'muted' },
+  { id: 'drafting', label: 'Drafting', cls: 'muted' },
+  { id: 'editing', label: 'Editing', cls: 'warn' },
+  { id: 'typesetting', label: 'Typesetting', cls: 'warn' },
+  { id: 'preflight', label: 'Pre-Flight', cls: 'warn' },
+  { id: 'published', label: 'Published', cls: 'clean' },
+  { id: 'backlist', label: 'Backlist', cls: 'clean' },
+];
+
 export async function renderBusinessCRMTab(container, tab, hooks) {
   if (!tab.bizState) {
-    tab.bizState = { sub: 'marketing', leads: [], services: [], compliance: [], loaded: false };
+    tab.bizState = {
+      sub: 'portfolio',
+      portfolio: [],
+      stageFilter: 'all',
+      query: '',
+      editItem: null,
+      showForm: false,
+      leads: [],
+      services: [],
+      compliance: [],
+      loaded: false,
+    };
   }
   const st = tab.bizState;
   if (!st.loaded) {
-    const [leads, services, compliance] = await Promise.all([
+    const [portfolio, leads, services, compliance] = await Promise.all([
+      api.listCRMPortfolioLive().catch(() => []),
       api.listCRMLeads().catch(() => []),
       api.listCRMServices().catch(() => []),
       api.listCRMCompliance().catch(() => []),
     ]);
+    st.portfolio = portfolio || [];
     st.leads = leads || [];
     st.services = services || [];
     st.compliance = compliance || [];
     st.loaded = true;
   }
 
+  const totalTitles = st.portfolio.length;
+  const inProdCount = st.portfolio.filter((p) => ['concept', 'drafting', 'editing', 'typesetting', 'preflight'].includes(p.stage)).length;
+  const pubCount = st.portfolio.filter((p) => ['published', 'backlist'].includes(p.stage)).length;
+  const totalWords = st.portfolio.reduce((acc, p) => acc + (p.wordCount || 0), 0);
+  const totalOpenTasks = st.portfolio.reduce((acc, p) => acc + (p.openTasks || 0), 0);
+  const totalBuilds = st.portfolio.reduce((acc, p) => acc + (p.totalBuilds || 0), 0);
+
+  const qLow = (st.query || '').trim().toLowerCase();
+  const filteredPortfolio = st.portfolio.filter((p) => {
+    if (st.stageFilter !== 'all' && p.stage !== st.stageFilter) return false;
+    if (!qLow) return true;
+    const hay = `${p.title} ${p.subtitle} ${p.author} ${p.imprint} ${p.series} ${p.language} ${p.isbnEpub} ${p.isbnPrint} ${p.channels} ${p.projectPath}`.toLowerCase();
+    return hay.includes(qLow);
+  });
+
+  const stageMeta = (s) => PORTFOLIO_STAGES.find((x) => x.id === s) || { id: s, label: s || 'drafting', cls: 'muted' };
+  const ef = st.editItem || {};
+
   container.className = 'special-tab-view reader-shell';
   container.innerHTML = `
     <div class="reader-toolbar">
       <div class="reader-tb-group">
-        <span class="reader-book-title">Micropublisher Business Management (SQLite)</span>
+        <span class="reader-book-title">Micropublisher Business Management &amp; Portfolio (SQLite)</span>
         <div class="seg-group">
+          <button class="seg-btn ${st.sub === 'portfolio' ? 'active' : ''}" data-bz="portfolio">📚 Portfolio &amp; IDE (${st.portfolio.length})</button>
           <button class="seg-btn ${st.sub === 'marketing' ? 'active' : ''}" data-bz="marketing">1-Page Marketing &amp; Leads (${st.leads.length})</button>
           <button class="seg-btn ${st.sub === 'itil' ? 'active' : ''}" data-bz="itil">ITILv5 Service &amp; Request Catalog (${st.services.length})</button>
           <button class="seg-btn ${st.sub === 'compliance' ? 'active' : ''}" data-bz="compliance">Cyber Essentials / ISO 9001 (${st.compliance.length})</button>
         </div>
       </div>
+      ${st.sub === 'portfolio' ? `
+        <div class="reader-tb-group">
+          <button type="button" class="small-btn" id="bz-port-import-active" title="Sync the currently open IDE project into your Portfolio">✨ Sync Active IDE Book</button>
+          <button type="button" class="small-btn" id="bz-port-toggle-form">${st.showForm ? '✕ Hide Form' : '+ Add Book Title'}</button>
+          <button type="button" class="small-btn" id="bz-port-refresh" title="Refresh live IDE word counts, Git, Builds &amp; Tasks">↻ Refresh Live Dev</button>
+        </div>
+      ` : ''}
     </div>
 
     <div class="lib-grid-scroll">
-      ${st.sub === 'marketing' ? `
+      ${st.sub === 'portfolio' ? `
+        <div class="mini-card" style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between">
+          <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px">
+            <span><strong>${totalTitles}</strong> Titles</span>
+            <span><strong>${inProdCount}</strong> In Production</span>
+            <span><strong>${pubCount}</strong> Published / Backlist</span>
+            <span><strong>${totalWords.toLocaleString()}</strong> Linked Words</span>
+            <span><strong>${totalOpenTasks}</strong> Open Dev Tasks</span>
+            <span><strong>${totalBuilds}</strong> EPUB Builds</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <input type="text" id="bz-port-search" value="${escapeHTML(st.query)}" placeholder="Filter title, author, ISBN, imprint…" style="width:210px;padding:4px 8px;font-size:12px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px"/>
+            <select id="bz-port-stage-filter" style="padding:4px 6px;font-size:12px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px">
+              <option value="all" ${st.stageFilter === 'all' ? 'selected' : ''}>All Stages</option>
+              ${PORTFOLIO_STAGES.map((ps) => `<option value="${ps.id}" ${st.stageFilter === ps.id ? 'selected' : ''}>${ps.label}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        ${st.showForm ? `
+          <div class="mini-card" style="margin-bottom:14px;border-color:var(--accent)">
+            <div class="mini-card-head">
+              <strong>${ef.id ? `Edit Portfolio Title: ${escapeHTML(ef.title)}` : 'Add New Book / Edition to Micropublisher Portfolio'}</strong>
+              <button type="button" class="icon-mini" id="bz-port-cancel-edit">×</button>
+            </div>
+            <form id="bz-port-form" style="display:grid;grid-template-columns:1.2fr 1.2fr 1fr 140px;gap:8px;margin-top:8px">
+              <input type="hidden" name="id" value="${ef.id || 0}"/>
+              <input type="text" name="title" required value="${escapeHTML(ef.title || '')}" placeholder="Book Title *"/>
+              <input type="text" name="subtitle" value="${escapeHTML(ef.subtitle || '')}" placeholder="Subtitle"/>
+              <input type="text" name="author" value="${escapeHTML(ef.author || '')}" placeholder="Author / Translator"/>
+              <select name="stage">
+                ${PORTFOLIO_STAGES.map((ps) => `<option value="${ps.id}" ${(ef.stage || 'typesetting') === ps.id ? 'selected' : ''}>${ps.label}</option>`).join('')}
+              </select>
+              <input type="text" name="imprint" value="${escapeHTML(ef.imprint || 'Motley Press')}" placeholder="Imprint (e.g. Motley Press)"/>
+              <input type="text" name="series" value="${escapeHTML(ef.series || '')}" placeholder="Series / Collection"/>
+              <input type="text" name="language" value="${escapeHTML(ef.language || 'en-GB')}" placeholder="Language (en-GB, eo, en-US)"/>
+              <input type="text" name="releaseDate" value="${escapeHTML(ef.releaseDate || '')}" placeholder="Release YYYY-MM-DD"/>
+              <input type="text" name="isbnEpub" value="${escapeHTML(ef.isbnEpub || '')}" placeholder="ISBN-13 (EPUB)"/>
+              <input type="text" name="isbnPrint" value="${escapeHTML(ef.isbnPrint || '')}" placeholder="ISBN-13 (Print)"/>
+              <input type="text" name="formats" value="${escapeHTML(ef.formats || 'EPUB 3, 5×8″ Paperback')}" placeholder="Formats"/>
+              <input type="text" name="trimSize" value="${escapeHTML(ef.trimSize || '5×8 in')}" placeholder="Trim Size"/>
+              <input type="text" name="retailPrice" value="${escapeHTML(ef.retailPrice || '')}" placeholder="Retail Price (e.g. £4.99 / £11.99)"/>
+              <input type="text" name="unitCost" value="${escapeHTML(ef.unitCost || '')}" placeholder="Print Unit Cost / Margin"/>
+              <input type="text" name="channels" value="${escapeHTML(ef.channels || 'Direct (DRM-Free), Google Play, Kobo, KDP, Apple Books')}" placeholder="Distribution Channels" style="grid-column:3 / span 2"/>
+              <div style="grid-column:1 / span 3;display:flex;gap:6px">
+                <input type="text" name="projectPath" id="bz-port-path-inp" value="${escapeHTML(ef.projectPath || '')}" placeholder="Linked Local IDE Book Project Folder (enables live word count, Git, Tasks, ONIX &amp; 1-click Build!)" style="flex:1"/>
+                <button type="button" class="small-btn" id="bz-port-browse-dir">📁 Browse…</button>
+              </div>
+              <button type="submit" class="btn btn-primary">${ef.id ? '✓ Update Title' : '+ Save to Portfolio'}</button>
+              <input type="text" name="notes" value="${escapeHTML(ef.notes || '')}" placeholder="Rights, archival provenance, editorial &amp; marketing notes…" style="grid-column:1 / span 4"/>
+            </form>
+          </div>
+        ` : ''}
+
+        <div class="css-ref-grid">
+          ${filteredPortfolio.map((p) => {
+            const sm = stageMeta(p.stage);
+            const hasLink = Boolean(p.projectPath);
+            const totalT = (p.openTasks || 0) + (p.doneTasks || 0);
+            return `
+              <div class="mini-card" style="${p.isActiveInIde ? 'border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft)' : ''}">
+                <div class="mini-card-head" style="align-items:flex-start;gap:8px">
+                  <div>
+                    <strong style="font-size:13.5px">${escapeHTML(p.title)}</strong>
+                    ${p.subtitle ? `<div class="mini-card-sub" style="margin-top:1px">${escapeHTML(p.subtitle)}</div>` : ''}
+                  </div>
+                  <div style="display:flex;gap:4px;align-items:center;flex-shrink:0">
+                    ${p.isActiveInIde ? '<span class="lib-val-pill clean" title="Currently open in the IDE">● Open in IDE</span>' : ''}
+                    <button type="button" class="lib-val-pill ${sm.cls}" style="cursor:pointer;border:none" data-cycle-port="${p.id}" title="Click to advance production stage">${escapeHTML(sm.label)}</button>
+                    <button type="button" class="icon-mini" data-edit-port="${p.id}" title="Edit title details">✎</button>
+                    <button type="button" class="icon-mini" data-del-port="${p.id}" title="Remove from portfolio">×</button>
+                  </div>
+                </div>
+
+                <div class="mini-card-sub" style="margin-top:6px;line-height:1.55">
+                  <strong>Author:</strong> ${escapeHTML(p.author || '—')}
+                  · <strong>Imprint:</strong> ${escapeHTML(p.imprint || '—')}
+                  ${p.series ? ` · <strong>Series:</strong> ${escapeHTML(p.series)}` : ''}
+                  · <strong>Lang:</strong> <code>${escapeHTML(p.language || 'en-GB')}</code>
+                </div>
+                <div class="mini-card-sub" style="margin-top:3px;line-height:1.55">
+                  ${p.formats ? `<strong>Formats:</strong> ${escapeHTML(p.formats)}` : ''}
+                  ${p.trimSize ? ` (${escapeHTML(p.trimSize)})` : ''}
+                  ${p.retailPrice ? ` · <strong>Price:</strong> ${escapeHTML(p.retailPrice)}` : ''}
+                  ${p.unitCost ? ` · <strong>Cost:</strong> ${escapeHTML(p.unitCost)}` : ''}
+                  ${p.releaseDate ? ` · <strong>Release:</strong> ${escapeHTML(p.releaseDate)}` : ''}
+                </div>
+                ${(p.isbnEpub || p.isbnPrint) ? `
+                  <div class="mini-card-sub" style="margin-top:3px">
+                    ${p.isbnEpub ? `<strong>EPUB ISBN:</strong> <code>${escapeHTML(p.isbnEpub)}</code> ` : ''}
+                    ${p.isbnPrint ? `<strong>Print ISBN:</strong> <code>${escapeHTML(p.isbnPrint)}</code>` : ''}
+                  </div>
+                ` : ''}
+                ${p.channels ? `<div class="mini-card-sub" style="margin-top:3px"><strong>Channels:</strong> ${escapeHTML(p.channels)}</div>` : ''}
+
+                ${hasLink ? `
+                  <div style="margin-top:8px;padding:7px 9px;background:var(--bg-elevated,rgba(255,255,255,0.03));border:1px solid var(--border);border-radius:5px">
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;margin-bottom:6px">
+                      <span class="lib-val-pill ${p.projectExists ? 'clean' : 'err'}">${p.projectExists ? '✓ IDE Linked' : '⚠ Folder Missing'}</span>
+                      ${p.wordCount ? `<span class="lib-val-pill muted">📝 ${p.wordCount.toLocaleString()} words (~${p.estPages} pp)</span>` : ''}
+                      ${totalT ? `<span class="lib-val-pill ${p.openTasks === 0 ? 'clean' : 'warn'}">✅ Tasks ${p.doneTasks}/${totalT}</span>` : ''}
+                      ${p.lastBuildStatus ? `<span class="lib-val-pill ${p.lastBuildStatus === 'ok' ? 'clean' : 'err'}">📦 Build: ${escapeHTML(p.lastBuildStatus)} (${p.totalBuilds})</span>` : '<span class="lib-val-pill muted">📦 Not built yet</span>'}
+                      ${p.onixRevisions ? `<span class="lib-val-pill clean">🏷 ONIX v${p.onixRevisions}</span>` : ''}
+                      ${p.hasMetadataJson ? '<span class="lib-val-pill clean">metadata.json ✓</span>' : ''}
+                      ${p.gitBranch ? `<span class="lib-val-pill muted">🌿 ${escapeHTML(p.gitBranch)}</span>` : ''}
+                      ${p.translations ? `<span class="lib-val-pill muted">🌐 ${p.translations} translation(s)</span>` : ''}
+                    </div>
+                    <div class="mini-card-sub" style="font-family:var(--editor-font-family);font-size:10.5px;margin-bottom:6px;word-break:break-all">${escapeHTML(p.projectPath)}</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px">
+                      <button type="button" class="small-btn" data-port-open="${p.id}" ${!p.projectExists ? 'disabled' : ''}>📂 Open in IDE</button>
+                      <button type="button" class="small-btn" data-port-build="${p.id}" ${!p.projectExists ? 'disabled' : ''}>🔨 Build EPUB</button>
+                      <button type="button" class="small-btn" data-port-onix="${p.id}" ${!p.projectExists ? 'disabled' : ''}>📦 ONIX 3.0</button>
+                      <button type="button" class="small-btn" data-port-tasks="${p.id}" ${!p.projectExists ? 'disabled' : ''}>📋 Tasks</button>
+                      <button type="button" class="small-btn" data-port-git="${p.id}" ${!p.projectExists ? 'disabled' : ''}>🌿 Git</button>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="mini-card-sub" style="margin-top:8px;opacity:0.8">Not linked to a local IDE project folder yet — click <strong>✎</strong> to link for live word counts, builds &amp; ONIX sync.</div>
+                `}
+
+                ${p.notes ? `<div style="margin-top:6px;font-size:12px;line-height:1.45">${escapeHTML(p.notes)}</div>` : ''}
+              </div>
+            `;
+          }).join('') || `
+            <div class="mini-card" style="grid-column:1 / -1;text-align:center;padding:24px">
+              <strong>Your Micropublisher Portfolio is empty</strong>
+              <div class="mini-card-sub" style="margin:6px 0 12px">Click <strong>✨ Sync Active IDE Book</strong> above to pull in your open project’s metadata, word count, Kanban tasks, Git branch, ONIX revisions, and EPUB build status automatically — or add a planned title!</div>
+            </div>
+          `}
+        </div>
+      ` : st.sub === 'marketing' ? `
         <div class="mini-card" style="margin-bottom:14px">
           <div class="mini-card-head"><span>Add Lead / Prospect / Customer (1-Page Marketing Plan · 90-Day Business Builder)</span></div>
           <form id="bz-lead-form" style="display:grid;grid-template-columns:1fr 120px 1fr 1fr;gap:8px;margin-top:8px">
@@ -2411,6 +2590,145 @@ export async function renderBusinessCRMTab(container, tab, hooks) {
   container.querySelectorAll('[data-bz]').forEach((b) => {
     b.addEventListener('click', () => { st.sub = b.dataset.bz; renderBusinessCRMTab(container, tab, hooks); });
   });
+
+  // Portfolio handlers
+  container.querySelector('#bz-port-refresh')?.addEventListener('click', reload);
+  container.querySelector('#bz-port-toggle-form')?.addEventListener('click', () => {
+    st.showForm = !st.showForm;
+    if (!st.showForm) st.editItem = null;
+    renderBusinessCRMTab(container, tab, hooks);
+  });
+  container.querySelector('#bz-port-cancel-edit')?.addEventListener('click', () => {
+    st.showForm = false;
+    st.editItem = null;
+    renderBusinessCRMTab(container, tab, hooks);
+  });
+  container.querySelector('#bz-port-search')?.addEventListener('input', (e) => {
+    st.query = e.target.value;
+    renderBusinessCRMTab(container, tab, hooks);
+  });
+  container.querySelector('#bz-port-stage-filter')?.addEventListener('change', (e) => {
+    st.stageFilter = e.target.value;
+    renderBusinessCRMTab(container, tab, hooks);
+  });
+  container.querySelector('#bz-port-import-active')?.addEventListener('click', async () => {
+    try {
+      const saved = await api.importActiveProjectToPortfolio();
+      hooks.toast(`Synced "${saved.title}" from IDE into Portfolio`);
+      reload();
+    } catch (err) {
+      hooks.toast(`Sync failed: ${err}`);
+    }
+  });
+  container.querySelector('#bz-port-browse-dir')?.addEventListener('click', async () => {
+    try {
+      const dir = await api.chooseDirectoryDialog('Link Local IDE Book Project Folder');
+      if (dir) {
+        const inp = container.querySelector('#bz-port-path-inp');
+        if (inp) inp.value = dir;
+      }
+    } catch (_) {}
+  });
+  container.querySelector('#bz-port-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    await api.saveCRMPortfolioItem({
+      id: Number(fd.get('id') || 0),
+      title: fd.get('title'),
+      subtitle: fd.get('subtitle'),
+      author: fd.get('author'),
+      imprint: fd.get('imprint'),
+      series: fd.get('series'),
+      language: fd.get('language'),
+      stage: fd.get('stage'),
+      formats: fd.get('formats'),
+      isbnEpub: fd.get('isbnEpub'),
+      isbnPrint: fd.get('isbnPrint'),
+      trimSize: fd.get('trimSize'),
+      retailPrice: fd.get('retailPrice'),
+      unitCost: fd.get('unitCost'),
+      releaseDate: fd.get('releaseDate'),
+      channels: fd.get('channels'),
+      projectPath: fd.get('projectPath'),
+      notes: fd.get('notes'),
+    });
+    hooks.toast('Saved title to Micropublisher Portfolio');
+    st.showForm = false;
+    st.editItem = null;
+    reload();
+  });
+  container.querySelectorAll('[data-edit-port]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const item = st.portfolio.find((x) => x.id === Number(b.dataset.editPort));
+      if (!item) return;
+      st.editItem = { ...item };
+      st.showForm = true;
+      renderBusinessCRMTab(container, tab, hooks);
+    });
+  });
+  container.querySelectorAll('[data-del-port]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      await api.deleteCRMPortfolioItem(Number(b.dataset.delPort));
+      hooks.toast('Removed title from Portfolio');
+      reload();
+    });
+  });
+  container.querySelectorAll('[data-cycle-port]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const item = st.portfolio.find((x) => x.id === Number(b.dataset.cyclePort));
+      if (!item) return;
+      const ids = PORTFOLIO_STAGES.map((x) => x.id);
+      const nextStage = ids[(ids.indexOf(item.stage) + 1) % ids.length];
+      await api.saveCRMPortfolioItem({ ...item, stage: nextStage });
+      reload();
+    });
+  });
+  const ensureProjectOpen = async (item) => {
+    if (!item || !item.projectPath) return false;
+    if (!item.isActiveInIde && hooks.openProjectByPath) {
+      await hooks.openProjectByPath(item.projectPath);
+    }
+    return true;
+  };
+  container.querySelectorAll('[data-port-open]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const item = st.portfolio.find((x) => x.id === Number(b.dataset.portOpen));
+      if (await ensureProjectOpen(item)) {
+        hooks.openSidebarView?.('explorer');
+        hooks.toast(`Opened "${item.title}" in IDE`);
+        reload();
+      }
+    });
+  });
+  container.querySelectorAll('[data-port-build]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const item = st.portfolio.find((x) => x.id === Number(b.dataset.portBuild));
+      if (await ensureProjectOpen(item)) {
+        await hooks.buildActiveProject?.();
+        reload();
+      }
+    });
+  });
+  container.querySelectorAll('[data-port-onix]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const item = st.portfolio.find((x) => x.id === Number(b.dataset.portOnix));
+      if (await ensureProjectOpen(item)) hooks.openONIXStudio?.();
+    });
+  });
+  container.querySelectorAll('[data-port-tasks]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const item = st.portfolio.find((x) => x.id === Number(b.dataset.portTasks));
+      if (await ensureProjectOpen(item)) hooks.openSidebarView?.('crm');
+    });
+  });
+  container.querySelectorAll('[data-port-git]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const item = st.portfolio.find((x) => x.id === Number(b.dataset.portGit));
+      if (await ensureProjectOpen(item)) hooks.openGitStudio?.();
+    });
+  });
+
+  // Marketing, ITIL, Compliance handlers
   container.querySelector('#bz-lead-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);

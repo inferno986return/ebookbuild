@@ -1550,6 +1550,80 @@ func (a *App) UnsetTranslationFolder(folderPath string) (workspace.ProjectStats,
 	return a.currentProjectStats(), nil
 }
 
+// filenameToTitleCase converts a file stem like "chapter-01_the_beginning" or "chapter1"
+// into crisp English Title Case ("Chapter 01 the Beginning", "Chapter 1") for <title> & <h1>.
+func filenameToTitleCase(stem string) string {
+	s := strings.TrimSpace(stem)
+	if s == "" {
+		return "Untitled"
+	}
+	// Insert a space at letter->digit boundaries (e.g. "chapter12" -> "chapter 12")
+	var spaced strings.Builder
+	var prev rune
+	for i, r := range s {
+		if r == '-' || r == '_' || r == '.' {
+			spaced.WriteRune(' ')
+			prev = ' '
+			continue
+		}
+		if i > 0 && ((prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z')) && (r >= '0' && r <= '9') {
+			spaced.WriteRune(' ')
+		}
+		spaced.WriteRune(r)
+		prev = r
+	}
+	minor := map[string]bool{
+		"a": true, "an": true, "and": true, "as": true, "at": true, "but": true,
+		"by": true, "for": true, "in": true, "nor": true, "of": true, "on": true,
+		"or": true, "per": true, "the": true, "to": true, "vs": true, "via": true,
+	}
+	words := strings.Fields(spaced.String())
+	for i, w := range words {
+		low := strings.ToLower(w)
+		if i > 0 && i < len(words)-1 && minor[low] {
+			words[i] = low
+			continue
+		}
+		runes := []rune(low)
+		if len(runes) > 0 {
+			if runes[0] >= 'a' && runes[0] <= 'z' {
+				runes[0] = runes[0] - 'a' + 'A'
+			}
+			words[i] = string(runes)
+		}
+	}
+	if len(words) == 0 {
+		return "Untitled"
+	}
+	return strings.Join(words, " ")
+}
+
+func (a *App) detectDefaultStylesheetHref(relPath string) string {
+	dir := path.Dir(filepath.ToSlash(relPath))
+	if dir == "." {
+		dir = ""
+	}
+	// Check common project stylesheet locations
+	candidates := []string{
+		"OEBPS/styles/stylesheet.css",
+		"OEBPS/styles/zstylesheet.css",
+		"OEBPS/Styles/stylesheet.css",
+		"OEBPS/stylesheet.css",
+		"EPUB/styles/stylesheet.css",
+		"styles/stylesheet.css",
+	}
+	for _, c := range candidates {
+		if full, err := workspace.SafeJoin(a.projectDir, c); err == nil {
+			if _, serr := os.Stat(full); serr == nil {
+				if rel, rerr := filepath.Rel(filepath.FromSlash(dir), filepath.FromSlash(c)); rerr == nil {
+					return filepath.ToSlash(rel)
+				}
+			}
+		}
+	}
+	return "styles/stylesheet.css"
+}
+
 func (a *App) CreateFile(relPath, content string) error {
 	if a.projectDir == "" {
 		return fmt.Errorf("no project open")
@@ -1563,7 +1637,13 @@ func (a *App) CreateFile(relPath, content string) error {
 	}
 	if content == "" {
 		lower := strings.ToLower(relPath)
-		title := strings.TrimSuffix(filepath.Base(relPath), filepath.Ext(relPath))
+		stem := strings.TrimSuffix(filepath.Base(relPath), filepath.Ext(relPath))
+		title := filenameToTitleCase(stem)
+		lang := "en"
+		if meta, merr := a.GetMetadata(); merr == nil && strings.TrimSpace(meta.Language) != "" {
+			lang = strings.TrimSpace(meta.Language)
+		}
+		cssHref := a.detectDefaultStylesheetHref(relPath)
 		switch {
 		case strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".markdown"):
 			content = fmt.Sprintf("# %s\n\nBegin drafting in **Markdown**. Convert this draft directly into an EPUB 3 XHTML chapter from the *Book* menu or toolbar.\n", title)
@@ -1585,24 +1665,48 @@ func (a *App) CreateFile(relPath, content string) error {
 			content = "#!/usr/bin/env python3\n\ndef main():\n    print(\"Ebookbuild Python helper ready\")\n\nif __name__ == \"__main__\":\n    main()\n"
 		case strings.HasSuffix(lower, ".cmd") || strings.HasSuffix(lower, ".bat"):
 			content = "@echo off\nREM Ebookbuild Studio Batch Script\nsetlocal\necho Building e-book assets...\nendlocal\n"
-		case strings.HasSuffix(lower, ".xhtml") || strings.HasSuffix(lower, ".html"):
-			content = fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+		case strings.HasSuffix(lower, ".xhtml"):
+			// EPUB 3+ Semantic XHTML5 Boilerplate (with Title-Cased filename in <title> & <header><h1>)
+			content = fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="%s" lang="%s">
 <head>
-	<meta charset="utf-8"/>
+	<meta charset="utf-8" />
 	<title>%s</title>
-	<link rel="stylesheet" type="text/css" href="styles/stylesheet.css"/>
+	<link rel="stylesheet" type="text/css" href="%s" />
 </head>
 
 <body>
-	<h1 class="heading">%s</h1>
+	<header>
+		<h1 class="heading">%s</h1>
+	</header>
 
 	<p class="noindent">Begin writing here…</p>
 		<p>Continuation paragraphs are indented with two tabs.</p>
 </body>
 </html>
-`, title, title)
+`, lang, lang, title, cssHref, title)
+		case strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm"):
+			// EPUB 2.0.1 Strict XHTML 1.1 Boilerplate (with Title-Cased filename in <title> & <h1>)
+			content = fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="%s">
+<head>
+	<meta http-equiv="Content-Type" content="application/xhtml+xml; charset=utf-8" />
+	<title>%s</title>
+	<link rel="stylesheet" type="text/css" href="%s" />
+</head>
+
+<body>
+	<div class="header">
+		<h1 class="heading">%s</h1>
+	</div>
+
+	<p class="noindent">Begin writing here…</p>
+		<p>Continuation paragraphs are indented with two tabs.</p>
+</body>
+</html>
+`, lang, title, cssHref, title)
 		}
 	}
 	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
@@ -3205,6 +3309,166 @@ func (a *App) SaveCRMCompliance(c db.CRMComplianceItem) (db.CRMComplianceItem, e
 }
 func (a *App) DeleteCRMCompliance(id int64) error { return a.store.DeleteCRMCompliance(id) }
 
+// PortfolioLiveItem combines a persisted CRM Portfolio title with live IDE/Git/Build/ONIX telemetry.
+type PortfolioLiveItem struct {
+	db.CRMPortfolioItem
+	ProjectExists    bool   `json:"projectExists"`
+	IsActiveInIDE    bool   `json:"isActiveInIde"`
+	WordCount        int    `json:"wordCount"`
+	EstPages         int    `json:"estPages"`
+	OpenTasks        int    `json:"openTasks"`
+	DoneTasks        int    `json:"doneTasks"`
+	TotalBuilds      int    `json:"totalBuilds"`
+	LastBuildAt      string `json:"lastBuildAt"`
+	LastBuildStatus  string `json:"lastBuildStatus"`
+	LastBuildFile    string `json:"lastBuildFile"`
+	ONIXRevisions    int    `json:"onixRevisions"`
+	Translations     int    `json:"translations"`
+	ProjectDictWords int    `json:"projectDictWords"`
+	HasMetadataJSON  bool   `json:"hasMetadataJson"`
+	GitBranch        string `json:"gitBranch"`
+}
+
+func readGitBranchFast(dir string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, ".git", "HEAD"))
+	if err != nil {
+		return ""
+	}
+	line := strings.TrimSpace(string(raw))
+	const pref = "ref: refs/heads/"
+	if strings.HasPrefix(line, pref) {
+		return strings.TrimPrefix(line, pref)
+	}
+	if len(line) >= 7 {
+		return line[:7]
+	}
+	return ""
+}
+
+func (a *App) ListCRMPortfolioLive() ([]PortfolioLiveItem, error) {
+	items, err := a.store.ListCRMPortfolio()
+	if err != nil {
+		return nil, err
+	}
+	a.mu.RLock()
+	activeDir := a.projectDir
+	a.mu.RUnlock()
+
+	out := make([]PortfolioLiveItem, 0, len(items))
+	for _, it := range items {
+		live := PortfolioLiveItem{CRMPortfolioItem: it}
+		pp := strings.TrimSpace(it.ProjectPath)
+		if pp != "" {
+			if st, serr := os.Stat(pp); serr == nil && st.IsDir() {
+				live.ProjectExists = true
+				live.GitBranch = readGitBranchFast(pp)
+				if mp := epub.ResolveMetadataPath(pp); mp != "" {
+					if _, merr := os.Stat(mp); merr == nil {
+						live.HasMetadataJSON = true
+					}
+				}
+			}
+			live.IsActiveInIDE = activeDir != "" && strings.EqualFold(filepath.Clean(activeDir), filepath.Clean(pp))
+			m := a.store.GetProjectDevMetrics(pp)
+			live.WordCount = m.WordCount
+			if m.WordCount > 0 {
+				live.EstPages = (m.WordCount + 249) / 250
+			}
+			live.OpenTasks = m.OpenTasks
+			live.DoneTasks = m.DoneTasks
+			live.TotalBuilds = m.TotalBuilds
+			live.LastBuildAt = m.LastBuildAt
+			live.LastBuildStatus = m.LastBuildStatus
+			live.LastBuildFile = filepath.Base(m.LastBuildFile)
+			if live.LastBuildFile == "." {
+				live.LastBuildFile = ""
+			}
+			live.ONIXRevisions = m.ONIXRevisions
+			live.Translations = m.Translations
+			live.ProjectDictWords = m.ProjectDictWords
+		}
+		out = append(out, live)
+	}
+	return out, nil
+}
+
+func (a *App) SaveCRMPortfolioItem(item db.CRMPortfolioItem) (db.CRMPortfolioItem, error) {
+	return a.store.SaveCRMPortfolioItem(item)
+}
+
+func (a *App) DeleteCRMPortfolioItem(id int64) error {
+	return a.store.DeleteCRMPortfolioItem(id)
+}
+
+// ImportActiveProjectToPortfolio syncs the currently open IDE book project (title, author, imprint,
+// language, ISBN, trim size, and folder link) into the CRM Portfolio in one click.
+func (a *App) ImportActiveProjectToPortfolio() (db.CRMPortfolioItem, error) {
+	a.mu.RLock()
+	dir := a.projectDir
+	a.mu.RUnlock()
+	if dir == "" {
+		return db.CRMPortfolioItem{}, fmt.Errorf("no book project is currently open in the IDE")
+	}
+	meta, err := a.GetMetadata()
+	if err != nil || meta == nil {
+		meta = &epub.Metadata{Title: filepath.Base(dir), Language: "en-GB"}
+	}
+	author := strings.TrimSpace(meta.Creator)
+	if author == "" {
+		author = strings.TrimSpace(meta.Creator1)
+	}
+	series := ""
+	if meta.Collection != nil {
+		series = strings.TrimSpace(meta.Collection.Name)
+	}
+	trimSize := "5x8 in"
+	if meta.Print != nil && meta.Print.TrimWidthIn > 0 && meta.Print.TrimHeightIn > 0 {
+		trimSize = fmt.Sprintf("%gx%g in", meta.Print.TrimWidthIn, meta.Print.TrimHeightIn)
+	}
+	existing, _ := a.store.FindCRMPortfolioByProjectPath(dir)
+	item := db.CRMPortfolioItem{
+		Title:       meta.Title,
+		Subtitle:    meta.TitleShort,
+		Author:      author,
+		Imprint:     meta.Publisher,
+		Series:      series,
+		Language:    meta.Language,
+		Stage:       "typesetting",
+		Formats:     "EPUB 3, 5x8 Paperback",
+		ISBNEpub:    meta.ISBN,
+		TrimSize:    trimSize,
+		ReleaseDate: meta.Date,
+		Channels:    "Direct (DRM-Free), Google Play, Kobo, KDP, Apple Books",
+		ProjectPath: dir,
+	}
+	if existing != nil {
+		item.ID = existing.ID
+		item.Stage = existing.Stage
+		item.Series = existing.Series
+		item.Formats = existing.Formats
+		item.ISBNPrint = existing.ISBNPrint
+		item.TrimSize = existing.TrimSize
+		item.RetailPrice = existing.RetailPrice
+		item.UnitCost = existing.UnitCost
+		item.ReleaseDate = existing.ReleaseDate
+		item.Channels = existing.Channels
+		item.Notes = existing.Notes
+		if item.Title == "" {
+			item.Title = existing.Title
+		}
+		if item.Author == "" {
+			item.Author = existing.Author
+		}
+		if item.Imprint == "" {
+			item.Imprint = existing.Imprint
+		}
+		if item.ISBNEpub == "" {
+			item.ISBNEpub = existing.ISBNEpub
+		}
+	}
+	return a.store.SaveCRMPortfolioItem(item)
+}
+
 // --- JetBrains-Style Local History (SQLite per-file revisions & manual labels) ---
 
 func (a *App) resolveHistoryPath(relOrAbsPath string) (string, error) {
@@ -3344,6 +3608,10 @@ func (a *App) GetWEBChapter(book string, chapter int) ([]db.WEBVerse, error) {
 
 func (a *App) SearchWebsterDict(query string, limit int) ([]db.WebsterEntry, error) {
 	return a.store.SearchWebsterDict(query, limit)
+}
+
+func (a *App) SearchBrands(query, sector string, limit int) ([]db.BrandEntry, error) {
+	return a.store.SearchBrands(query, sector, limit)
 }
 
 func (a *App) WebsterWordCount() int {

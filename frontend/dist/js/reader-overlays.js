@@ -247,6 +247,16 @@ async function showSelectionPopover({
       dictFound = Boolean(res.found);
       const langBadge = langHint ? `<span class="lib-val-pill muted" title="Inherited from enclosing xml:lang / lang tag">🌐 ${escapeHTML(langHint)}</span>` : '';
       if (dictFound) {
+        const srcStr = String(res.entry.source || '');
+        const tmBadge = srcStr.includes('Service Mark')
+          ? '<span class="lib-val-pill warn" title="Active registered service mark (®/℠) — capitalise properly and avoid generic use in published prose">®/℠ Service Mark</span>'
+          : srcStr.includes('Trademark ®')
+            ? '<span class="lib-val-pill warn" title="Active registered trademark (®) — capitalise properly and avoid generic use in published prose">® Registered Trademark</span>'
+            : srcStr.includes('Standard Mark')
+              ? '<span class="lib-val-pill muted" title="Unregistered / common-law standard trademark (™) — capitalise properly">™ Standard Mark</span>'
+              : srcStr.includes('Genericised')
+                ? '<span class="lib-val-pill clean" title="Former trademark now genericised into standard lowercase English usage">✓ Genericised Trademark</span>'
+                : '';
         const synHTML = res.entry.synonyms ? `<div class="pop-dict-thes" style="margin-top:5px;font-size:11px"><strong style="color:var(--accent)">Synonyms:</strong> ${escapeHTML(res.entry.synonyms)}</div>` : '';
         const antHTML = res.entry.antonyms ? `<div class="pop-dict-thes" style="margin-top:3px;font-size:11px"><strong style="color:var(--warning,#eab308)">Antonyms:</strong> ${escapeHTML(res.entry.antonyms)}</div>` : '';
         dictHTML = `
@@ -255,6 +265,7 @@ async function showSelectionPopover({
               <strong>${escapeHTML(res.entry.word)}</strong>
               <span class="pop-dict-pos">${escapeHTML(res.entry.partOfSpeech)}</span>
               <span class="pop-dict-src">${escapeHTML(res.entry.source)}</span>
+              ${tmBadge}
               ${langBadge}
               ${res.entry.unuaLibro ? '<span class="lib-val-pill clean" title="Original L. L. Zamenhof 1887 Unua Libro Vortaro (unua_libro = true)">★ Unua Libro (1887)</span>' : ''}
               ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted" title="Official 1905 Fundamento Universala Vortaro">🏛 UV 1905</span>' : ''}
@@ -621,6 +632,16 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
   const pop = document.createElement('div');
   pop.className = 'studio-popover';
   if (res.found) {
+    const srcStr = String(res.entry.source || '');
+    const tmBadge = srcStr.includes('Service Mark')
+      ? '<span class="lib-val-pill warn" title="Active registered service mark (®/℠) — capitalise properly and avoid generic use in published prose">®/℠ Service Mark</span>'
+      : srcStr.includes('Trademark ®')
+        ? '<span class="lib-val-pill warn" title="Active registered trademark (®) — capitalise properly and avoid generic use in published prose">® Registered Trademark</span>'
+        : srcStr.includes('Standard Mark')
+          ? '<span class="lib-val-pill muted" title="Unregistered / common-law standard trademark (™) — capitalise properly">™ Standard Mark</span>'
+          : srcStr.includes('Genericised')
+            ? '<span class="lib-val-pill clean" title="Former trademark now genericised into standard lowercase English usage">✓ Genericised Trademark</span>'
+            : '';
     const syns = (res.entry.synonyms || '').split(',').map((s) => s.trim()).filter(Boolean);
     const ants = (res.entry.antonyms || '').split(',').map((s) => s.trim()).filter(Boolean);
     const synRow = syns.length ? `
@@ -643,6 +664,7 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
           <strong>${escapeHTML(res.entry.word)}</strong>
           <span class="pop-dict-pos">${escapeHTML(res.entry.partOfSpeech || '')}</span>
           <span class="pop-dict-src">${escapeHTML(res.entry.source || '')}</span>
+          ${tmBadge}
           ${langBadge}
           ${res.entry.unuaLibro ? '<span class="lib-val-pill clean">★ Unua Libro (1887)</span>' : ''}
           ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted">🏛 UV 1905</span>' : ''}
