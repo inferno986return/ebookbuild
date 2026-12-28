@@ -233,7 +233,7 @@ func ComputeStatsWithTranslations(projectDir string, trimW, trimH float64, formF
 
 	contentRoot := projectDir
 	if meta, err := epub.LoadMetadata(projectDir); err == nil {
-		cand := filepath.Join(projectDir, meta.ContainerFolder)
+		cand := meta.ResolveContainerDir(projectDir)
 		if info, err := os.Stat(cand); err == nil && info.IsDir() {
 			contentRoot = cand
 		}
@@ -331,8 +331,14 @@ func Search(projectDir, query string, maxResults int) ([]SearchMatch, error) {
 	return matches, err
 }
 
-// CreateStarterProject initializes a clean EPUB 3.3 book project with Motley Press styling.
+// CreateStarterProject initializes a clean EPUB 3.3 book project with Motley Press styling (English default).
 func CreateStarterProject(targetDir, title, author, publisher, formFactor string, trimW, trimH float64) error {
+	return CreateStarterProjectWithLanguage(targetDir, title, author, publisher, formFactor, "en", trimW, trimH)
+}
+
+// CreateStarterProjectWithLanguage initializes a clean EPUB 3.3 book project in the chosen BCP-47 language
+// (e.g. en-GB, en-US, pt-PT, pt-BR, pt, eo, fr, es, it, de, nb, nn, mt, cy, ga, gd, grc).
+func CreateStarterProjectWithLanguage(targetDir, title, author, publisher, formFactor, language string, trimW, trimH float64) error {
 	if title == "" {
 		title = "Untitled Book"
 	}
@@ -345,11 +351,36 @@ func CreateStarterProject(targetDir, title, author, publisher, formFactor string
 	if formFactor == "" {
 		formFactor = "paperback"
 	}
+	lang := strings.TrimSpace(language)
+	if lang == "" {
+		lang = "en"
+	}
 	if trimW <= 0 {
 		trimW = 5.0
 	}
 	if trimH <= 0 {
 		trimH = 8.0
+	}
+
+	tocTitle, ch1Label, ch1Sub, titlePageLabel := "Contents", "Chapter 1", "Beginning", "Title Page"
+	lowLang := strings.ToLower(lang)
+	switch {
+	case lowLang == "pt" || strings.HasPrefix(lowLang, "pt-"):
+		tocTitle, ch1Label, ch1Sub, titlePageLabel = "Índice", "Capítulo 1", "Início", "Folha de Rosto"
+	case lowLang == "eo":
+		tocTitle, ch1Label, ch1Sub, titlePageLabel = "Enhavo", "Ĉapitro 1", "Komenco", "Titolpaĝo"
+	case lowLang == "fr" || strings.HasPrefix(lowLang, "fr-"):
+		tocTitle, ch1Label, ch1Sub, titlePageLabel = "Sommaire", "Chapitre 1", "Début", "Page de titre"
+	case lowLang == "es" || strings.HasPrefix(lowLang, "es-"):
+		tocTitle, ch1Label, ch1Sub, titlePageLabel = "Índice", "Capítulo 1", "Comienzo", "Portada"
+	case lowLang == "it" || strings.HasPrefix(lowLang, "it-"):
+		tocTitle, ch1Label, ch1Sub, titlePageLabel = "Indice", "Capitolo 1", "Inizio", "Frontespizio"
+	case lowLang == "de" || strings.HasPrefix(lowLang, "de-"):
+		tocTitle, ch1Label, ch1Sub, titlePageLabel = "Inhalt", "Kapitel 1", "Anfang", "Titelseite"
+	case lowLang == "nb" || lowLang == "nn" || lowLang == "no":
+		tocTitle, ch1Label, ch1Sub, titlePageLabel = "Innhold", "Kapittel 1", "Begynnelse", "Tittelside"
+	case lowLang == "mt":
+		tocTitle, ch1Label, ch1Sub, titlePageLabel = "Werrej", "Kapitlu 1", "Bidu", "Paġna tat-Titlu"
 	}
 
 	dirs := []string{
@@ -449,7 +480,7 @@ span.initial {
 
 	titlePage := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="%s" lang="%s">
 <head>
 	<meta charset="utf-8"/>
 	<title>%s</title>
@@ -464,24 +495,24 @@ span.initial {
 	<p class="noindent top3" style="text-align:center;">%s</p>
 </body>
 </html>
-`, title, title, author, publisher)
+`, lang, lang, title, title, author, publisher)
 	if err := os.WriteFile(filepath.Join(targetDir, "OEBPS", "title.xhtml"), []byte(titlePage), 0o644); err != nil {
 		return err
 	}
 
 	ch1 := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="%s" lang="%s">
 <head>
 	<meta charset="utf-8"/>
-	<title>Chapter 1</title>
+	<title>%s</title>
 	<link rel="stylesheet" type="text/css" href="styles/stylesheet.css"/>
 </head>
 
 <body>
-	<h1 class="heading">Chapter 1</h1>
+	<h1 class="heading">%s</h1>
 
-	<h2 class="heading">Beginning</h2>
+	<h2 class="heading">%s</h2>
 
 	<p class="noindent"><span class="initial">I</span>t begins here. Edit this XHTML chapter in Ebookbuild Studio and watch the live EPUB preview update as you craft your edition for %s.</p>
 		<p>Continuation paragraphs are indented with two tabs in the XHTML source and carry a standard first-line indent in print and e-readers.</p>
@@ -491,7 +522,7 @@ span.initial {
 		<p>Subsequent paragraphs after the break resume their two-tab source indentation automatically.</p>
 </body>
 </html>
-`, publisher)
+`, lang, lang, ch1Label, ch1Label, ch1Sub, publisher)
 	if err := os.WriteFile(filepath.Join(targetDir, "OEBPS", "chapter1.xhtml"), []byte(ch1), 0o644); err != nil {
 		return err
 	}
@@ -517,7 +548,7 @@ span.initial {
 		Layout:           &epub.Layout{Type: "Reflowable"},
 		EnableNcx:        true,
 		NavDocFile:       "nav.xhtml",
-		TocTitle:         "Contents",
+		TocTitle:         tocTitle,
 		LastModified:     true,
 		OpfName:          "content.opf",
 		CompressionLevel: 9,
@@ -531,19 +562,19 @@ span.initial {
 		Creator1Role:     "aut",
 		Publisher:        publisher,
 		ISBN:             "-",
-		Language:         "en",
+		Language:         lang,
 		Rights:           "All rights reserved",
 		EnableGuide:      true,
 		StartReadingFile: "chapter1.xhtml",
-		StartReadingPage: "Chapter 1",
+		StartReadingPage: ch1Label,
 		Print: &epub.PrintSpec{
 			FormFactor:   formFactor,
 			TrimWidthIn:  trimW,
 			TrimHeightIn: trimH,
 		},
 		Pages: []epub.Page{
-			{PageName: "Title Page", FileName: "title.xhtml"},
-			{PageName: "Chapter 1", FileName: "chapter1.xhtml"},
+			{PageName: titlePageLabel, FileName: "title.xhtml"},
+			{PageName: ch1Label, FileName: "chapter1.xhtml"},
 		},
 	}
 	return epub.SaveMetadata(targetDir, meta)

@@ -72,6 +72,8 @@ import {
 } from './proofing-ui.js';
 import { renderHelpCenterTab, HELP_SECTIONS } from './help-center.js';
 import { initScripturePanel, openScripturePanelQuery } from './scripture-panel.js';
+import { initMapPanel, refreshMapPanelFromEditor, openMapPanelQuery } from './map-panel.js';
+import { applyFocusModeHTML, applyTypewriterScroll, initMarkdownPowerFeatures } from './markdown-power.js';
 import { initEditorContextAndDictOverlay, closeEditorContextMenu } from './editor-context.js';
 import {
   renderDictionariesTab,
@@ -188,6 +190,7 @@ const state = {
   outputLogs: [],
   previewVisible: true,
   scriptureVisible: false,
+  mapVisible: false,
   statusBarVisible: true,
   editorDictOverlay: true,
   fileLocales: {},        // relPath -> locale ('en-GB', 'en-US', 'eo', etc.) from SQLite project_file_locales
@@ -204,8 +207,10 @@ const state = {
   showWhitespaceInTags: false, // Hide grey space dots & tab arrows inside <...> HTML/XML tags by default (VS Code style)
   editorInlineStyles: true, // Render <b>/<strong>/<i>/<em> as bold & italic inside editor
   stickyScroll: true,       // JetBrains / VS Code Sticky Scroll Scope Header
+  focusMode: false,         // iA Writer-style paragraph focus dimming
+  typewriterMode: false,    // iA Writer-style vertical cursor centering
   proofingEnabled: true,    // MS Word-style 4-colour wavy spelling & grammar proofing
-  proofingLang: 'auto',     // auto | en-GB | en-US | fr | es | it | de | eo | grc
+  proofingLang: 'auto',     // auto | en-GB | en-US | pt | pt-PT | pt-BR | fr | es | it | de | eo | grc
   proofRed: true,
   proofGreen: true,
   proofBlue: true,
@@ -510,9 +515,14 @@ function showFileLocaleModal(relPath) {
     ['en-US', 'English — US / American (en-US) · e.g. US stories, US editions'],
     ['eo', 'Esperanto (eo) · Full Vortaro + Agglutination'],
     ['fr', 'French — Français (fr)'],
-    ['es', 'Spanish — Español (es)'],
+    ['es-ES', 'Spanish — Castilian / Spain (es-ES)'],
+    ['es-419', 'Spanish — Latin America (es-419)'],
+    ['es', 'Spanish — General (es)'],
     ['it', 'Italian — Italiano (it)'],
     ['de', 'German — Deutsch (de)'],
+    ['pt-PT', 'Portuguese — European (pt-PT)'],
+    ['pt-BR', 'Portuguese — Brazilian (pt-BR)'],
+    ['pt', 'Portuguese — Português (pt)'],
     ['grc', 'Koine / Polytonic Greek (grc)'],
   ];
   openModal(`
@@ -623,6 +633,47 @@ function toggleScripturePane(show, initialQuery = '') {
 
 function openScripturePanel(refOrQuery = '') {
   toggleScripturePane(true, refOrQuery);
+}
+
+function toggleMapPane(show, initialQuery = '') {
+  state.mapVisible = Boolean(show);
+  const pane = $('map-pane');
+  const resizer = $('map-resizer');
+  const btn = $('btn-toggle-map');
+  pane?.classList.toggle('hidden', !state.mapVisible);
+  resizer?.classList.toggle('hidden', !state.mapVisible);
+  btn?.classList.toggle('active', state.mapVisible);
+  if (state.mapVisible && pane) {
+    initMapPanel(pane, {
+      onClose: () => toggleMapPane(false),
+      getActiveEditorContent: () => {
+        const tab = getActiveTab();
+        if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return { path: '', content: '' };
+        return { path: tab.path || '', content: tab.content || '' };
+      },
+      onJumpToLine: (lineNum) => {
+        if (lineNum > 0) jumpToEditorLine(lineNum);
+      },
+      onInsertText: (txt) => {
+        const ed = $('code-input');
+        const tab = getActiveTab();
+        if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+          navigator.clipboard?.writeText(txt).catch(() => {});
+          toast('Copied coordinates comment to clipboard (open a chapter to insert directly)');
+          return;
+        }
+        editorInsertSnippet(ed, txt);
+        toast('Inserted geo-coordinates comment at cursor (Ctrl+Z to undo)');
+        setTimeout(() => refreshMapPanelFromEditor(false), 120);
+      },
+      toast,
+    });
+    if (initialQuery) openMapPanelQuery(initialQuery);
+  }
+}
+
+function openMapPanel(query = '') {
+  toggleMapPane(true, query);
 }
 
 function applyStickyScrollSetting(enabled, persist = true) {
@@ -2546,6 +2597,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
     updateProofingStatusPill(tab);
   }
   renderPreflightStrip();
+  if (state.mapVisible) refreshMapPanelFromEditor(false);
 
   if (jumpLine > 0) {
     const lines = tab.content.split('\n');
@@ -2585,6 +2637,10 @@ function updateCodeHighlight(tab) {
   }
   if (fwOpen && state.findMatches && state.findMatches.length) {
     rendered = overlayFindHighlightsHTML(rendered, state.findMatches, state.findIndex);
+  }
+  if (state.focusMode) {
+    const ed = $('code-input');
+    rendered = applyFocusModeHTML(rendered, content, ed ? (ed.selectionStart || 0) : 0);
   }
   hl.innerHTML = rendered + '\n';
   const lineCount = content.split('\n').length;
@@ -3320,6 +3376,7 @@ function renderWelcome() {
             <button class="welcome-btn" id="welcome-new"><span>New Book Project…</span><small>5×8" Starter</small></button>
             <button class="welcome-btn" id="welcome-open-file"><span>Open Any File…</span><small>Ctrl+Shift+O</small></button>
             <button class="welcome-btn" id="welcome-open"><span>Open Project Folder…</span><small>metadata.json</small></button>
+            <button class="welcome-btn" id="welcome-import-epub"><span>Import .epub Archive into Project…</span><small>Unpack &amp; Fix</small></button>
             ${sampleBtn}
             <button class="welcome-btn" id="welcome-reader"><span>Open EPUB / PDF in Reader…</span><small>1/2-Page + Full</small></button>
             <button class="welcome-btn" id="welcome-regex"><span>Go RE2 Regex Lab &amp; Reference</span><small>Test &amp; Replace</small></button>
@@ -3341,6 +3398,7 @@ function renderWelcome() {
   $('welcome-new')?.addEventListener('click', showNewProjectModal);
   $('welcome-open-file')?.addEventListener('click', handleOpenAnyFileDialog);
   $('welcome-open')?.addEventListener('click', handleOpenProjectDialog);
+  $('welcome-import-epub')?.addEventListener('click', handleImportEPUBProject);
   $('welcome-sample')?.addEventListener('click', handleOpenSample);
   $('welcome-reader')?.addEventListener('click', openBookReaderDialog);
   $('welcome-regex')?.addEventListener('click', openRegexLabTab);
@@ -3671,14 +3729,14 @@ function renderExplorerView(actions, body) {
       english: 'en', en: 'en', 'en-gb': 'en-GB', 'en-us': 'en-US',
       esperanto: 'eo', eo: 'eo',
       french: 'fr', francais: 'fr', français: 'fr', fr: 'fr',
-      spanish: 'es', espanol: 'es', español: 'es', es: 'es',
+      spanish: 'es', espanol: 'es', español: 'es', es: 'es', 'es-es': 'es-ES', castilian: 'es-ES', castellano: 'es-ES', spain: 'es-ES', 'es-419': 'es-419', latam: 'es-419', latinoamerica: 'es-419', mexico: 'es-419', argentina: 'es-419',
       german: 'de', deutsch: 'de', de: 'de',
       italian: 'it', italiano: 'it', it: 'it',
       greek: 'el', el: 'el', koine: 'grc', grc: 'grc', coptic: 'cop',
       latin: 'la', la: 'la',
       russian: 'ru', ru: 'ru', bulgarian: 'bg', bg: 'bg', ukrainian: 'uk', uk: 'uk', serbian: 'sr', sr: 'sr',
       japanese: 'ja', ja: 'ja', korean: 'ko', ko: 'ko', chinese: 'zh-Hans', vietnamese: 'vi', vi: 'vi',
-      portuguese: 'pt', pt: 'pt', dutch: 'nl', nl: 'nl', polish: 'pl', pl: 'pl',
+      portuguese: 'pt', portugues: 'pt', 'português': 'pt', pt: 'pt', 'pt-pt': 'pt-PT', 'pt-br': 'pt-BR', portugal: 'pt-PT', brasil: 'pt-BR', brazil: 'pt-BR', brasileiro: 'pt-BR', dutch: 'nl', nl: 'nl', polish: 'pl', pl: 'pl',
     };
     return map[low] || low.slice(0, 2);
   };
@@ -3875,50 +3933,314 @@ function renderExplorerView(actions, body) {
   body.appendChild(frag);
 }
 
-function renderSpineView(actions, body) {
-  if (!state.project || !state.project.hasMetadata) {
-    body.innerHTML = '<div class="side-section"><p class="mini-card-sub">Open a project containing <code>metadata.json</code> to manage the EPUB spine &amp; TOC.</p></div>';
+async function handleImportEPUBProject() {
+  try {
+    const ps = await api.importEPUBProjectDialog();
+    if (!ps) return;
+    await applyProjectState(ps);
+    toast(`Imported .epub project “${ps.metadata?.title || ps.name}” (${ps.metadata?.pages?.length || 0} spine entries)`);
+  } catch (err) {
+    toast(`EPUB import failed: ${err}`);
+  }
+}
+
+async function showMetadataReferenceModal() {
+  let refJSON = '';
+  try {
+    refJSON = await api.getStandardMetadataReference();
+  } catch (err) {
+    toast(`Could not load reference schema: ${err}`);
     return;
   }
+  $('modal-card').classList.add('modal-card-wide');
+  openModal(`
+    <h3>📋 Standard <code>metadata.json</code> Built-In Reference</h3>
+    <p class="mini-card-sub" style="margin-bottom:8px">Canonical Ebookbuild Studio / Motley Press manifest format driving <code>content.opf</code>, <code>toc.ncx</code>, <code>nav.xhtml</code>, recursive TOC subheadings, Kindle <code>&lt;guide&gt;</code>, and ONIX 3 exports.</p>
+    <pre style="max-height:56vh;overflow:auto;padding:10px;background:var(--bg-workbench);border:1px solid var(--border);border-radius:5px;font-size:11.5px;line-height:1.45;font-family:var(--editor-font-family)">${escapeHTML(refJSON)}</pre>
+    <div class="modal-footer">
+      <button type="button" class="btn" id="m-ref-copy">Copy Reference JSON</button>
+      ${state.project && !state.project.hasMetadata ? '<button type="button" class="btn btn-primary" id="m-ref-init">Auto-Detect &amp; Create metadata.json</button>' : ''}
+      <button type="button" class="btn" id="m-ref-close">Close</button>
+    </div>
+  `);
+  $('m-ref-copy')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(refJSON).catch(() => {});
+    toast('Copied standard metadata.json reference to clipboard');
+  });
+  $('m-ref-init')?.addEventListener('click', async () => {
+    closeModal();
+    $('modal-card').classList.remove('modal-card-wide');
+    try {
+      const ps = await api.initProjectMetadata();
+      await applyProjectState(ps);
+      renderSidebar();
+      toast('Auto-detected & created metadata.json for this project!');
+    } catch (err) {
+      toast(`Init metadata.json failed: ${err}`);
+    }
+  });
+  $('m-ref-close')?.addEventListener('click', () => {
+    $('modal-card').classList.remove('modal-card-wide');
+    closeModal();
+  });
+}
+
+function sanitizeSpineTitleHTML(raw) {
+  // Allow only harmless <i>/<em>/<sup>/<sub> inline formatting inside pageName (e.g. "<i>All for Love</i>")
+  const esc = escapeHTML(String(raw || 'Untitled'));
+  return esc
+    .replace(/&lt;(\/?(?:i|em|b|strong|sup|sub))&gt;/gi, '<$1>');
+}
+
+function resolveSpineFilePath(fileName, meta) {
+  const base = String(fileName || '').split('#')[0].replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!base) return '';
+  const files = flattenProjectFiles(state.project?.tree || []);
+  const normList = files.map((f) => ({ raw: f.path, norm: String(f.path || '').replace(/\\/g, '/').replace(/^\.\//, '') }));
+
+  const candidates = [];
+  const prefix = String(meta?.resolvedContentPrefix || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const rootF = String(meta?.rootFolder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const contF = String(meta?.containerFolder || 'OEBPS').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+
+  if (prefix) candidates.push(`${prefix}/${base}`);
+  if (rootF && contF && contF !== '.') candidates.push(`${rootF}/${contF}/${base}`);
+  if (contF && contF !== '.') candidates.push(`${contF}/${base}`);
+  if (rootF) candidates.push(`${rootF}/${base}`);
+  candidates.push(base);
+
+  for (const c of candidates) {
+    const low = c.toLowerCase();
+    const hit = normList.find((x) => x.norm.toLowerCase() === low);
+    if (hit) return hit.raw;
+  }
+  // Fallback: match by suffix or basename anywhere in project tree
+  const baseLow = base.toLowerCase();
+  const suffixHit = normList.find((x) => x.norm.toLowerCase().endsWith('/' + baseLow) || x.norm.toLowerCase() === baseLow);
+  if (suffixHit) return suffixHit.raw;
+  return candidates[0];
+}
+
+async function openSpineHref(fileName, meta) {
+  const [basePart, frag] = String(fileName || '').split('#');
+  const resolvedPath = resolveSpineFilePath(basePart, meta);
+  if (!resolvedPath) {
+    toast('No file path specified for this spine entry');
+    return;
+  }
+  await openFile(resolvedPath);
+  if (frag) {
+    const tab = getActiveTab();
+    if (tab && typeof tab.content === 'string') {
+      const escFrag = frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`\\bid\\s*=\\s*["']${escFrag}["']`, 'i');
+      const lines = tab.content.split(/\r?\n/);
+      const idx = lines.findIndex((ln) => re.test(ln));
+      if (idx >= 0) {
+        setTimeout(() => jumpToEditorLine(idx + 1), 40);
+      }
+    }
+  }
+}
+
+const spineExpandedSet = new Set();
+
+function renderSpineView(actions, body) {
+  actions.innerHTML = '';
+  const mkAct = (label, title, onClick) => {
+    const b = document.createElement('button');
+    b.className = 'icon-mini';
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener('click', onClick);
+    actions.appendChild(b);
+  };
+  mkAct('📋', 'View Built-In Standard metadata.json Reference Schema', showMetadataReferenceModal);
+
+  if (!state.project) {
+    body.innerHTML = `
+      <div class="side-section">
+        <p class="mini-card-sub" style="margin-bottom:10px">Open a book project or unpack an existing <code>.epub</code> archive to inspect and manage its spine &amp; TOC hierarchy.</p>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="btn btn-primary btn-block" id="sp-open-proj">Open Project Folder…</button>
+          <button class="btn btn-block" id="sp-import-epub">📦 Import .epub Archive into Project…</button>
+          <button class="btn btn-block" id="sp-view-ref">📋 View Standard metadata.json Reference</button>
+        </div>
+      </div>
+    `;
+    $('sp-open-proj')?.addEventListener('click', handleOpenProjectDialog);
+    $('sp-import-epub')?.addEventListener('click', handleImportEPUBProject);
+    $('sp-view-ref')?.addEventListener('click', showMetadataReferenceModal);
+    return;
+  }
+
+  if (!state.project.hasMetadata) {
+    body.innerHTML = `
+      <div class="side-section">
+        <p class="mini-card-sub" style="margin-bottom:10px">No <code>metadata.json</code> was found in <strong>${escapeHTML(state.project.name)}</strong> (checked root and book subfolders).</p>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="btn btn-primary btn-block" id="sp-init-meta">✨ Auto-Detect &amp; Create metadata.json</button>
+          <button class="btn btn-block" id="sp-view-ref">📋 View Standard metadata.json Reference</button>
+        </div>
+      </div>
+    `;
+    $('sp-init-meta')?.addEventListener('click', async () => {
+      try {
+        const ps = await api.initProjectMetadata();
+        await applyProjectState(ps);
+        renderSidebar();
+        toast('Generated metadata.json from project chapters!');
+      } catch (err) {
+        toast(`Failed to initialize metadata.json: ${err}`);
+      }
+    });
+    $('sp-view-ref')?.addEventListener('click', showMetadataReferenceModal);
+    return;
+  }
+
   const meta = state.project.metadata;
   const pages = meta.pages || [];
-  const container = meta.containerFolder || 'OEBPS';
+  const metaRel = meta.resolvedMetadataPath || 'metadata.json';
+
+  mkAct('+', 'Add Page to Spine', () => {
+    const fileName = window.prompt('XHTML filename inside container folder (e.g. chapter-new.xhtml):', 'chapter-new.xhtml');
+    if (!fileName || !fileName.trim()) return;
+    const pageName = window.prompt('TOC Display Title:', fileName.trim().replace(/\.[^.]+$/, ''));
+    if (pageName === null) return;
+    meta.pages = [...pages, { pageName: pageName.trim() || fileName.trim(), fileName: fileName.trim() }];
+    api.saveMetadata(meta).then((ps) => {
+      state.project = ps;
+      renderSidebar();
+      toast(`Added “${pageName.trim() || fileName.trim()}” to spine`);
+    }).catch((err) => toast(`Save failed: ${err}`));
+  });
+  mkAct('⊞', 'Expand All Subheadings', () => {
+    const addAll = (arr, prefix) => {
+      (arr || []).forEach((item, i) => {
+        const key = `${prefix}/${i}`;
+        if (item.subheadings?.length) {
+          spineExpandedSet.add(key);
+          addAll(item.subheadings, key);
+        }
+      });
+    };
+    addAll(pages, 'root');
+    renderSpineView(actions, body);
+  });
+  mkAct('⊟', 'Collapse All Subheadings', () => {
+    spineExpandedSet.clear();
+    renderSpineView(actions, body);
+  });
+
+  const countAllNodes = (arr) => (arr || []).reduce((acc, p) => acc + 1 + countAllNodes(p.subheadings), 0);
+  const totalTOCEntries = countAllNodes(pages);
 
   const list = document.createElement('div');
   list.className = 'side-section';
-  list.innerHTML = `<h4>Reading Order (${pages.length} entries)</h4>`;
+  list.innerHTML = `
+    <div class="spine-meta-bar">
+      <span style="font-weight:600;color:var(--fg-strong)">📄 ${escapeHTML(metaRel)}</span>
+      <span class="mini-card-sub" style="margin-left:auto">EPUB ${escapeHTML(meta.epubVersion || '3.3')}</span>
+      <div style="width:100%;display:flex;gap:4px;margin-top:4px">
+        <button class="small-btn" id="sp-open-meta-json" style="flex:1">Edit JSON</button>
+        <button class="small-btn" id="sp-ref-schema" style="flex:1">Reference</button>
+      </div>
+    </div>
+    <h4>Reading Order (${pages.length} spine · ${totalTOCEntries} TOC entries)</h4>
+  `;
+
+  list.querySelector('#sp-open-meta-json')?.addEventListener('click', () => openFile(metaRel));
+  list.querySelector('#sp-ref-schema')?.addEventListener('click', showMetadataReferenceModal);
+
+  const renderSubtree = (subItems, keyPrefix, depth) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'spine-sub-list';
+    (subItems || []).forEach((sub, si) => {
+      const subKey = `${keyPrefix}/${si}`;
+      const hasKids = Array.isArray(sub.subheadings) && sub.subheadings.length > 0;
+      const expanded = spineExpandedSet.has(subKey);
+      const frag = String(sub.fileName || '').includes('#') ? '#' + String(sub.fileName).split('#')[1] : '';
+
+      const row = document.createElement('div');
+      row.className = 'spine-sub-row';
+      row.title = `${sub.fileName || ''} — Click to jump`;
+      row.innerHTML = `
+        ${hasKids ? `<button class="spine-chevron" type="button" data-toggle="${subKey}">${expanded ? '▾' : '▸'}</button>` : '<span style="width:14px;display:inline-block;text-align:center;opacity:0.45">·</span>'}
+        <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sanitizeSpineTitleHTML(sub.pageName)}</span>
+        ${frag ? `<span class="spine-frag">${escapeHTML(frag)}</span>` : ''}
+      `;
+      row.querySelector('[data-toggle]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (spineExpandedSet.has(subKey)) spineExpandedSet.delete(subKey);
+        else spineExpandedSet.add(subKey);
+        renderSpineView(actions, body);
+      });
+      row.addEventListener('click', () => openSpineHref(sub.fileName, meta));
+      wrap.appendChild(row);
+
+      if (hasKids && expanded) {
+        wrap.appendChild(renderSubtree(sub.subheadings, subKey, depth + 1));
+      }
+    });
+    return wrap;
+  };
 
   pages.forEach((p, idx) => {
+    const key = `root/${idx}`;
+    const hasKids = Array.isArray(p.subheadings) && p.subheadings.length > 0;
+    const expanded = spineExpandedSet.has(key);
+    const subCount = countAllNodes(p.subheadings);
+
     const card = document.createElement('div');
-    card.className = 'mini-card';
+    card.className = 'spine-card';
     card.innerHTML = `
-      <div class="mini-card-head">
-        <span style="cursor:pointer" data-jump="${escapeHTML(p.fileName)}">${idx + 1}. ${escapeHTML(p.pageName)}</span>
-        <span>
+      <div class="spine-row">
+        <div class="spine-title-btn" data-jump="${idx}" title="Open ${escapeHTML(p.fileName || '')}">
+          ${hasKids ? `<button class="spine-chevron" type="button" data-toggle="${key}">${expanded ? '▾' : '▸'}</button>` : '<span style="width:14px;display:inline-block;text-align:center;opacity:0.45">•</span>'}
+          <span style="opacity:0.6;font-size:10.5px">${idx + 1}.</span>
+          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sanitizeSpineTitleHTML(p.pageName)}</span>
+          ${p.type === 'cover' ? '<span class="spine-cover-pill">Cover</span>' : ''}
+        </div>
+        <span style="display:flex;gap:2px;flex-shrink:0">
           <button class="icon-mini" data-up="${idx}" title="Move Up">↑</button>
           <button class="icon-mini" data-down="${idx}" title="Move Down">↓</button>
+          <button class="icon-mini" data-del="${idx}" title="Remove from Spine">×</button>
         </span>
       </div>
-      <div class="mini-card-sub">${escapeHTML(p.fileName)}${p.subheadings?.length ? ` · ${p.subheadings.length} subheadings` : ''}</div>
+      <div class="mini-card-sub" style="padding-left:19px">${escapeHTML(p.fileName || '')}${subCount > 0 ? ` · ${subCount} subheading${subCount === 1 ? '' : 's'}` : ''}</div>
     `;
-    card.querySelector('[data-jump]').addEventListener('click', () => {
-      const base = p.fileName.split('#')[0];
-      openFile(`${container}/${base}`);
+    card.querySelector('[data-toggle]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (spineExpandedSet.has(key)) spineExpandedSet.delete(key);
+      else spineExpandedSet.add(key);
+      renderSpineView(actions, body);
     });
-    card.querySelector('[data-up]').addEventListener('click', async () => {
+    card.querySelector('[data-jump]')?.addEventListener('click', () => openSpineHref(p.fileName, meta));
+    card.querySelector('[data-up]')?.addEventListener('click', async () => {
       if (idx === 0) return;
       [meta.pages[idx - 1], meta.pages[idx]] = [meta.pages[idx], meta.pages[idx - 1]];
       state.project = await api.saveMetadata(meta);
       renderSidebar();
       toast('Updated spine order');
     });
-    card.querySelector('[data-down]').addEventListener('click', async () => {
+    card.querySelector('[data-down]')?.addEventListener('click', async () => {
       if (idx >= meta.pages.length - 1) return;
       [meta.pages[idx + 1], meta.pages[idx]] = [meta.pages[idx], meta.pages[idx + 1]];
       state.project = await api.saveMetadata(meta);
       renderSidebar();
       toast('Updated spine order');
     });
+    card.querySelector('[data-del]')?.addEventListener('click', async () => {
+      if (!window.confirm(`Remove “${p.pageName}” from metadata.json spine? (The XHTML file on disk is kept.)`)) return;
+      meta.pages.splice(idx, 1);
+      state.project = await api.saveMetadata(meta);
+      renderSidebar();
+      toast('Removed entry from spine');
+    });
+
+    if (hasKids && expanded) {
+      card.appendChild(renderSubtree(p.subheadings, key, 1));
+    }
     list.appendChild(card);
   });
 
@@ -4433,7 +4755,32 @@ function renderMetadataView(body) {
       </div>
       <div class="field-row">
         <div class="field"><label>Subject / Category</label><input type="text" name="subject" value="${escapeHTML(m.subject || '')}" placeholder="e.g. Fiction, Esperanto"/></div>
-        <div class="field"><label>Language (BCP-47)</label><input type="text" name="language" value="${escapeHTML(m.language || 'en')}"/></div>
+        <div class="field">
+          <label>Language (BCP-47)</label>
+          <input type="text" name="language" list="bcp47-lang-list" value="${escapeHTML(m.language || 'en')}" placeholder="e.g. en-GB, pt-PT, pt-BR, eo"/>
+          <datalist id="bcp47-lang-list">
+            <option value="en-GB">English (UK)</option>
+            <option value="en-US">English (US)</option>
+            <option value="pt-PT">Portuguese (European · pt-PT)</option>
+            <option value="pt-BR">Portuguese (Brazilian · pt-BR)</option>
+            <option value="pt">Portuguese (pt)</option>
+            <option value="eo">Esperanto (eo)</option>
+            <option value="fr">French (fr)</option>
+            <option value="es-ES">Spanish — Castilian (es-ES)</option>
+            <option value="es-419">Spanish — Latin America (es-419)</option>
+            <option value="es">Spanish (es)</option>
+            <option value="it">Italian (it)</option>
+            <option value="de">German (de)</option>
+            <option value="nb">Norwegian Bokmål (nb)</option>
+            <option value="nn">Norwegian Nynorsk (nn)</option>
+            <option value="mt">Maltese (mt)</option>
+            <option value="cy">Welsh (cy)</option>
+            <option value="ga">Irish (ga)</option>
+            <option value="gd">Scottish Gaelic (gd)</option>
+            <option value="grc">Koine / Polytonic Greek (grc)</option>
+            <option value="la">Latin (la)</option>
+          </datalist>
+        </div>
       </div>
       <div class="field"><label>Book Description / Blurb</label><textarea name="description" rows="4" placeholder="Catalog &amp; ONIX blurb…">${escapeHTML(m.description || '')}</textarea></div>
       <div class="field"><label>Rights / Licence</label><input type="text" name="rights" value="${escapeHTML(m.rights || '')}"/></div>
@@ -5108,15 +5455,20 @@ function renderSettingsView(body) {
     </div>
     <div class="side-section">
       <h4>Spelling &amp; Grammar Proofing (MS Word Wavy)</h4>
-      <label class="check-row"><input type="checkbox" id="set-proof-en" ${state.proofingEnabled ? 'checked' : ''}/> Live Wavy Underlines (EN, FR, ES, IT, DE, EO, Koine)</label>
+      <label class="check-row"><input type="checkbox" id="set-proof-en" ${state.proofingEnabled ? 'checked' : ''}/> Live Wavy Underlines (EN, PT, FR, ES, IT, DE, EO, Koine)</label>
       <div class="field" style="margin-top:6px">
         <label>Proofing Language</label>
         <select id="set-proof-lang">
           <option value="auto" ${state.proofingLang === 'auto' ? 'selected' : ''}>Auto-Detect (xml:lang + Prose)</option>
           <option value="en-GB" ${state.proofingLang === 'en-GB' ? 'selected' : ''}>English (UK · en-GB)</option>
           <option value="en-US" ${state.proofingLang === 'en-US' ? 'selected' : ''}>English (US · en-US)</option>
+          <option value="pt-PT" ${state.proofingLang === 'pt-PT' ? 'selected' : ''}>Portuguese (European · pt-PT)</option>
+          <option value="pt-BR" ${state.proofingLang === 'pt-BR' ? 'selected' : ''}>Portuguese (Brazilian · pt-BR)</option>
+          <option value="pt" ${state.proofingLang === 'pt' ? 'selected' : ''}>Portuguese (Português · pt)</option>
           <option value="fr" ${state.proofingLang === 'fr' ? 'selected' : ''}>French (Français)</option>
-          <option value="es" ${state.proofingLang === 'es' ? 'selected' : ''}>Spanish (Español)</option>
+          <option value="es-ES" ${state.proofingLang === 'es-ES' ? 'selected' : ''}>Spanish — Castilian / Spain (es-ES)</option>
+          <option value="es-419" ${state.proofingLang === 'es-419' ? 'selected' : ''}>Spanish — Latin America (es-419)</option>
+          <option value="es" ${state.proofingLang === 'es' ? 'selected' : ''}>Spanish (Español · General)</option>
           <option value="it" ${state.proofingLang === 'it' ? 'selected' : ''}>Italian (Italiano)</option>
           <option value="de" ${state.proofingLang === 'de' ? 'selected' : ''}>German (Deutsch)</option>
           <option value="eo" ${state.proofingLang === 'eo' ? 'selected' : ''}>Esperanto (Full Vortaro + Agglutination)</option>
@@ -5137,6 +5489,39 @@ function renderSettingsView(body) {
         <select id="set-quote-mode">
           <option value="curly" ${(state.settings.styleQuoteMode || 'curly') === 'curly' ? 'selected' : ''}>Curly Typographic (“ ” ‘ ’ ′ ″)</option>
           <option value="straight" ${state.settings.styleQuoteMode === 'straight' ? 'selected' : ''}>Straight ASCII (" ')</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Dash Convention (Clauses vs Quote Attribution)</label>
+        <select id="set-dash-mode">
+          <option value="auto" ${(state.settings.styleDashMode || 'auto') === 'auto' ? 'selected' : ''}>Auto (en-GB: spaced – clauses + — attributions; en-US: closed —)</option>
+          <option value="uk-en-em-attribution" ${state.settings.styleDashMode === 'uk-en-em-attribution' ? 'selected' : ''}>UK / Motley (spaced – clauses · — quote attributions)</option>
+          <option value="us-em-closed" ${state.settings.styleDashMode === 'us-em-closed' ? 'selected' : ''}>US Closed Em Dash (word—word)</option>
+          <option value="off" ${state.settings.styleDashMode === 'off' ? 'selected' : ''}>Off (Allow Any Dash)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Honourific Abbreviation Dots (Mr. / Dr. / St.)</label>
+        <select id="set-honorific-dots">
+          <option value="us" ${(state.settings.styleHonorificDots || 'us') === 'us' ? 'selected' : ''}>US / Motley — With Period (Mr., Mrs., Dr., St.)</option>
+          <option value="uk" ${state.settings.styleHonorificDots === 'uk' ? 'selected' : ''}>Strict UK — Omit Period (Mr, Mrs, Dr, St)</option>
+          <option value="either" ${state.settings.styleHonorificDots === 'either' ? 'selected' : ''}>Allow Both</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Clock Time Separator (6:30 pm vs 6.30pm)</label>
+        <select id="set-time-fmt">
+          <option value="us-colon" ${(state.settings.styleTimeFormat || 'us-colon') === 'us-colon' ? 'selected' : ''}>US / Motley — Colon (6:30 pm)</option>
+          <option value="uk-dot" ${state.settings.styleTimeFormat === 'uk-dot' ? 'selected' : ''}>Strict UK — Dot (6.30pm)</option>
+          <option value="either" ${state.settings.styleTimeFormat === 'either' ? 'selected' : ''}>Allow Both</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Latin Abbreviations (i.e. / e.g.) Comma</label>
+        <select id="set-ieeg-comma">
+          <option value="either" ${(state.settings.styleIeEgComma || 'either') === 'either' ? 'selected' : ''}>Allow Both (e.g. an apple / e.g., an apple)</option>
+          <option value="uk" ${state.settings.styleIeEgComma === 'uk' ? 'selected' : ''}>UK — No Comma (e.g. an apple)</option>
+          <option value="us" ${state.settings.styleIeEgComma === 'us' ? 'selected' : ''}>US — Trailing Comma (e.g., an apple)</option>
         </select>
       </div>
       <label class="check-row"><input type="checkbox" id="set-ellipsis-space" ${state.settings.styleSpaceBeforeEllipsis === 'on' ? 'checked' : ''}/> Require space before ellipsis ( …)</label>
@@ -5161,7 +5546,8 @@ function renderSettingsView(body) {
       <div class="mini-card-sub" style="margin-bottom:4px">Mode: <strong>${state.appInfo?.portableMode ? 'Portable (Beside .exe)' : 'Standard User Profile'}</strong></div>
       <div class="mini-card-sub" style="word-break:break-all;margin-bottom:8px">${escapeHTML(state.appInfo?.dbPath || 'Not connected')}</div>
       <div style="display:flex;flex-direction:column;gap:6px">
-        <button class="btn btn-primary btn-block" id="set-db-backup">💾 Backup Studio DB (Clean Snapshot)…</button>
+        <button class="btn btn-primary btn-block" id="set-db-explore">🔍 Explore Studio SQLite DB (Read-Only)</button>
+        <button class="btn btn-block" id="set-db-backup">💾 Backup Studio DB (Clean Snapshot)…</button>
         <button class="btn btn-block" id="set-db-merge">🔀 Smart Merge Portable Backup…</button>
         <button class="btn btn-block" id="set-db-restore">♻ Restore Full Backup (Replace)…</button>
         <button class="btn btn-block" id="set-db-portable">🧳 Enable Portable Mode (Beside .exe)</button>
@@ -5169,6 +5555,7 @@ function renderSettingsView(body) {
       </div>
     </div>
   `;
+  $('set-db-explore')?.addEventListener('click', openStudioDB);
   $('set-db-backup')?.addEventListener('click', async () => {
     try {
       const sum = await api.backupStudioDBDialog();
@@ -5222,6 +5609,18 @@ function renderSettingsView(body) {
     state.settings.styleQuoteMode = e.target.value;
     await api.setSetting('styleQuoteMode', e.target.value).catch(() => {});
   });
+  const bindModularStyle = (id, key) => {
+    $(id)?.addEventListener('change', async (e) => {
+      state.settings[key] = e.target.value;
+      await api.setSetting(key, e.target.value).catch(() => {});
+      const t = getActiveTab();
+      if (t && isProofableTab(t)) runProofingForTab(t);
+    });
+  };
+  bindModularStyle('set-dash-mode', 'styleDashMode');
+  bindModularStyle('set-honorific-dots', 'styleHonorificDots');
+  bindModularStyle('set-time-fmt', 'styleTimeFormat');
+  bindModularStyle('set-ieeg-comma', 'styleIeEgComma');
   $('set-ellipsis-space')?.addEventListener('change', async (e) => {
     state.settings.styleSpaceBeforeEllipsis = e.target.checked ? 'on' : 'off';
     await api.setSetting('styleSpaceBeforeEllipsis', state.settings.styleSpaceBeforeEllipsis).catch(() => {});
@@ -5273,6 +5672,7 @@ async function runLivePreflightForTab(tab) {
     state.diagnostics = [...(fresh || []), ...others];
     renderProblems();
     renderPreflightStrip();
+  if (state.mapVisible) refreshMapPanelFromEditor(false);
     updateActiveLineAndGutter();
   } catch (_) {}
 }
@@ -5354,6 +5754,7 @@ function jumpDiagnostic(dir = 1) {
     openFile(d.file, d.line || 1, d.column || 1, d.endColumn || 0);
   }
   renderPreflightStrip();
+  if (state.mapVisible) refreshMapPanelFromEditor(false);
   const loc = d.line ? `Ln ${d.line}${d.column ? ', Col ' + d.column : ''}` : d.file;
   toast(`[${(d.severity || 'info').toUpperCase()}] ${loc} (${d.code}): ${d.message}`);
 }
@@ -5511,6 +5912,7 @@ async function handleRunEPUBCheck() {
     state.diagnostics = res.diagnostics || [];
     renderProblems();
     renderPreflightStrip();
+  if (state.mapVisible) refreshMapPanelFromEditor(false);
     updateActiveLineAndGutter();
     selectPanelTab('problems');
     if (res.available) {
@@ -5737,6 +6139,7 @@ async function handleValidate() {
     state.diagnostics = await api.runProjectPreflight();
     renderProblems();
     renderPreflightStrip();
+  if (state.mapVisible) refreshMapPanelFromEditor(false);
     updateActiveLineAndGutter();
     selectPanelTab('problems');
     const errs = state.diagnostics.filter((d) => d.severity === 'error').length;
@@ -5770,6 +6173,33 @@ function showNewProjectModal() {
       </div>
       <div class="field-row">
         <div class="field">
+          <label>Book Language (BCP-47)</label>
+          <select name="language">
+            <option value="en-GB">English (UK · en-GB)</option>
+            <option value="en-US">English (US · en-US)</option>
+            <option value="pt-PT">Portuguese — European (pt-PT)</option>
+            <option value="pt-BR">Portuguese — Brazilian (pt-BR)</option>
+            <option value="pt">Portuguese (pt)</option>
+            <option value="eo">Esperanto (eo)</option>
+            <option value="fr">French — Français (fr)</option>
+            <option value="es-ES">Spanish — Castilian / Spain (es-ES)</option>
+            <option value="es-419">Spanish — Latin America (es-419)</option>
+            <option value="es">Spanish — Español (es)</option>
+            <option value="it">Italian — Italiano (it)</option>
+            <option value="de">German — Deutsch (de)</option>
+            <option value="nb">Norwegian Bokmål (nb)</option>
+            <option value="nn">Norwegian Nynorsk (nn)</option>
+            <option value="mt">Maltese (mt)</option>
+            <option value="cy">Welsh — Cymraeg (cy)</option>
+            <option value="ga">Irish — Gaeilge (ga)</option>
+            <option value="gd">Scottish Gaelic (gd)</option>
+            <option value="grc">Koine / Polytonic Greek (grc)</option>
+          </select>
+        </div>
+        <div class="field"><label>Folder Name</label><input type="text" name="folderName" required placeholder="my-new-book"/></div>
+      </div>
+      <div class="field-row">
+        <div class="field">
           <label>Print Form Factor</label>
           <select name="formFactor">
             <option value="paperback">Paperback</option>
@@ -5778,11 +6208,12 @@ function showNewProjectModal() {
             <option value="chapbook">Stapled Chapbook</option>
           </select>
         </div>
-        <div class="field"><label>Folder Name</label><input type="text" name="folderName" required placeholder="my-new-book"/></div>
-      </div>
-      <div class="field-row">
-        <div class="field"><label>Trim Width (in)</label><input type="number" step="0.1" name="trimW" value="5.0"/></div>
-        <div class="field"><label>Trim Height (in)</label><input type="number" step="0.1" name="trimH" value="8.0"/></div>
+        <div class="field"><label>Trim Width × Height (in)</label>
+          <div style="display:flex;gap:6px">
+            <input type="number" step="0.1" name="trimW" value="5.0" style="width:50%"/>
+            <input type="number" step="0.1" name="trimH" value="8.0" style="width:50%"/>
+          </div>
+        </div>
       </div>
       <div class="field">
         <label>Parent Folder</label>
@@ -5809,7 +6240,7 @@ function showNewProjectModal() {
       const ps = await api.createNewProject(
         fd.get('parentDir'), fd.get('folderName'), fd.get('title'),
         fd.get('author'), fd.get('publisher'), fd.get('formFactor'),
-        fd.get('trimW'), fd.get('trimH')
+        fd.get('trimW'), fd.get('trimH'), fd.get('language') || 'en-GB'
       );
       closeModal();
       await applyProjectState(ps);
@@ -6628,10 +7059,104 @@ function showFindHistoryMenu(anchorBtn, histKey, targetTextarea, onPicked) {
 }
 
 function bindFindWidget() {
+  const widget = $('find-widget');
+  const resizeHandle = $('fw-resize-handle');
   const findEl = $('fw-find');
   const replEl = $('fw-replace');
   let findHistIdx = -1;
   let replHistIdx = -1;
+
+  // Dynamic 100% Text-Editor Width by default (auto-scales whenever sidebar/preview/map/scripture/window changes).
+  // Dragging #fw-resize-handle pins a custom width (still clamped dynamically via ResizeObserver); double-click resets to Dynamic 100%.
+  const FW_WIDTH_KEY = 'ebs.findWidgetWidth';
+  const stageEl = $('editor-stage');
+  let pinnedWidth = null;
+
+  const setAutoFullWidth = (save = false) => {
+    pinnedWidth = null;
+    if (!widget) return;
+    widget.classList.remove('fw-pinned');
+    widget.style.width = '';
+    if (save) {
+      try { localStorage.removeItem(FW_WIDTH_KEY); } catch (_) {}
+    }
+  };
+
+  const applyPinnedWidth = (wPx, save = false) => {
+    if (!widget) return;
+    const stageW = stageEl?.getBoundingClientRect().width || window.innerWidth;
+    const maxW = Math.max(360, Math.floor(stageW - 20));
+    // If dragged nearly full-width, snap back to clean Dynamic 100% Auto
+    if (wPx >= maxW - 14) {
+      setAutoFullWidth(save);
+      return;
+    }
+    const clamped = Math.max(340, Math.min(maxW, Math.round(wPx)));
+    pinnedWidth = clamped;
+    widget.classList.add('fw-pinned');
+    widget.style.width = `${clamped}px`;
+    if (save) {
+      try { localStorage.setItem(FW_WIDTH_KEY, String(clamped)); } catch (_) {}
+    }
+  };
+
+  // Start in Dynamic 100% Auto by default; if the user previously pinned a narrower width, clamp it dynamically
+  try {
+    const savedW = parseInt(localStorage.getItem(FW_WIDTH_KEY) || '', 10);
+    if (Number.isFinite(savedW) && savedW >= 340) applyPinnedWidth(savedW, false);
+    else setAutoFullWidth(false);
+  } catch (_) {
+    setAutoFullWidth(false);
+  }
+
+  // Keep Find & Replace dynamically fitted whenever editor-stage resizes (opening/closing file tree, previewer, map, scripture, or OS window)
+  if (stageEl && typeof ResizeObserver !== 'undefined') {
+    const fwRO = new ResizeObserver(() => {
+      if (!widget || widget.classList.contains('hidden')) return;
+      if (pinnedWidth !== null) {
+        const stageW = stageEl.getBoundingClientRect().width;
+        const maxW = Math.max(360, Math.floor(stageW - 20));
+        if (pinnedWidth >= maxW - 8) {
+          widget.classList.remove('fw-pinned');
+          widget.style.width = '';
+        } else {
+          widget.classList.add('fw-pinned');
+          widget.style.width = `${Math.max(340, pinnedWidth)}px`;
+        }
+      }
+    });
+    fwRO.observe(stageEl);
+  }
+
+  if (resizeHandle && widget) {
+    resizeHandle.title = 'Drag to adjust width · Double-click to snap back to Dynamic 100% Editor Width';
+    resizeHandle.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startW = widget.getBoundingClientRect().width;
+      resizeHandle.classList.add('dragging');
+      document.body.style.cursor = 'ew-resize';
+      const onMove = (ev) => {
+        applyPinnedWidth(startW + (startX - ev.clientX), false);
+      };
+      const onUp = () => {
+        resizeHandle.classList.remove('dragging');
+        document.body.style.cursor = '';
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (pinnedWidth !== null) applyPinnedWidth(widget.getBoundingClientRect().width, true);
+        else setAutoFullWidth(true);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+    resizeHandle.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      setAutoFullWidth(true);
+      toast('Find & Replace set to Dynamic 100% Editor Width');
+    });
+  }
 
   findEl.addEventListener('input', () => { findHistIdx = -1; scheduleInFileFind(45); });
   replEl.addEventListener('input', () => {
@@ -6980,6 +7505,8 @@ function buildChromeContext() {
     isPreviewVisible: () => state.previewVisible,
     isScriptureVisible: () => state.scriptureVisible,
     toggleScripture: () => toggleScripturePane(!state.scriptureVisible),
+    isMapVisible: () => state.mapVisible,
+    toggleMap: () => toggleMapPane(!state.mapVisible),
     isStatusBarVisible: () => state.statusBarVisible,
     toggleStatusBar: () => {
       applyStatusBarSetting(!state.statusBarVisible, true);
@@ -7006,6 +7533,23 @@ function buildChromeContext() {
       applyStickyScrollSetting(!state.stickyScroll, true);
       toast(`Sticky Scroll Scope Header ${state.stickyScroll ? 'enabled' : 'hidden'}`);
     },
+    isFocusModeEnabled: () => state.focusMode,
+    toggleFocusMode: () => {
+      state.focusMode = !state.focusMode;
+      const t = getActiveTab();
+      if (t && !t.isBinary && (!t.kind || t.kind === 'file')) updateCodeHighlight(t);
+      toast(`Focus Mode ${state.focusMode ? 'enabled (active paragraph highlighted)' : 'disabled'}`);
+    },
+    isTypewriterModeEnabled: () => state.typewriterMode,
+    toggleTypewriterMode: () => {
+      state.typewriterMode = !state.typewriterMode;
+      if (state.typewriterMode) applyTypewriterScroll($('code-input'), getEditorMetrics().lineHeight);
+      toast(`Typewriter Scrolling ${state.typewriterMode ? 'enabled' : 'disabled'}`);
+    },
+    openSharedTemplates: () => showSharedTemplatesModal(),
+    saveActiveAsTemplate: () => saveActiveFileAsTemplate(),
+    insertNextCitation: () => insertNextCitationAtCursor(),
+    renumberReferences: () => renumberActiveFileReferences(),
     isProofingEnabled: () => state.proofingEnabled,
     toggleProofing: () => {
       applyProofingSettings({ enabled: !state.proofingEnabled }, true);
@@ -7094,6 +7638,7 @@ function buildChromeContext() {
     saveAll: () => saveAllTabs(),
     closeActiveTab: () => { if (state.activeTabPath) closeTab(state.activeTabPath); },
     openImport: () => showImportModal(),
+    importEPUBProject: () => handleImportEPUBProject(),
     buildEPUB: () => handleBuildEPUB(),
     validate: () => handleValidate(),
     showPreflightRulelist: () => showPreflightRulelistModal(),
@@ -7232,6 +7777,10 @@ function bindTopBar() {
     toggleScripturePane(!state.scriptureVisible);
   });
 
+  $('btn-toggle-map')?.addEventListener('click', () => {
+    toggleMapPane(!state.mapVisible);
+  });
+
   $('status-editor-dict')?.addEventListener('click', () => {
     applyEditorDictOverlaySetting(!state.editorDictOverlay, true);
     toast(`Editor Dictionary Overlay ${state.editorDictOverlay ? 'enabled' : 'disabled'}`);
@@ -7241,6 +7790,18 @@ function bindTopBar() {
     const t = getActiveTab();
     showFileLocaleModal(t && (!t.kind || t.kind === 'file') ? t.path : '');
   });
+
+  const replaceEditorRange = (start, end, replacement) => {
+    const ed = $('code-input');
+    const tab = getActiveTab();
+    if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
+    ed.focus();
+    ed.setSelectionRange(start, end);
+    if (!document.execCommand || !document.execCommand('insertText', false, replacement)) {
+      ed.setRangeText(replacement, start, end, 'end');
+    }
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  };
 
   initEditorContextAndDictOverlay($('code-input'), {
     getActiveTab,
@@ -7254,6 +7815,10 @@ function bindTopBar() {
     onIntentionActions: () => triggerIntentionActions(),
     onWrap: (before, after, ph) => editorWrapSelection($('code-input'), before, after, ph),
     onInsertText: (txt) => editorInsertSnippet($('code-input'), txt),
+    onReplaceRange: replaceEditorRange,
+    onInsertCitation: () => insertNextCitationAtCursor(),
+    onRenumberReferences: () => renumberActiveFileReferences(),
+    onSaveAsTemplate: () => saveActiveFileAsTemplate(),
     onFindText: (txt) => {
       openFindWidget(false);
       const inp = $('fw-find');
@@ -7261,6 +7826,36 @@ function bindTopBar() {
     },
     toast,
   });
+
+  initMarkdownPowerFeatures($('code-input'), {
+    getActiveTab,
+    getLineHeight: () => getEditorMetrics().lineHeight,
+    onWrap: (before, after, ph) => editorWrapSelection($('code-input'), before, after, ph),
+    onReplaceRange: replaceEditorRange,
+    onInsertCitation: () => insertNextCitationAtCursor(),
+    onOpenEntitiesTable: () => {
+      openCharMapTab();
+      const cmTab = state.openTabs.find((t) => t.kind === 'charmap');
+      if (cmTab) {
+        cmTab.cmState = { ...(cmTab.cmState || {}), mode: 'entities' };
+        renderActiveEditor();
+      }
+    },
+    toast,
+  });
+
+  // Update Focus Mode & Typewriter Scroll on cursor movement
+  const syncFocusAndTypewriter = () => {
+    if (state.focusMode) {
+      const t = getActiveTab();
+      if (t && !t.isBinary && (!t.kind || t.kind === 'file')) updateCodeHighlight(t);
+    }
+    if (state.typewriterMode) {
+      applyTypewriterScroll($('code-input'), getEditorMetrics().lineHeight);
+    }
+  };
+  $('code-input')?.addEventListener('keyup', syncFocusAndTypewriter);
+  $('code-input')?.addEventListener('click', syncFocusAndTypewriter);
 
   $('btn-toggle-panel').addEventListener('click', () => {
     state.panelVisible = !state.panelVisible;
@@ -7374,6 +7969,7 @@ function bindResizers() {
   dragH($('sidebar-resizer'), $('sidebar'), 'width', 190, 520, false);
   dragH($('preview-resizer'), $('preview-pane'), 'width', 260, 820, true);
   dragH($('scripture-resizer'), $('scripture-pane'), 'width', 280, 680, true);
+  dragH($('map-resizer'), $('map-pane'), 'width', 300, 760, true);
   dragH($('panel-resizer'), $('bottom-panel'), 'height', 90, 520, true);
 }
 
@@ -7805,6 +8401,12 @@ function bindKeyboardShortcuts() {
     } else if (k === 'b' && e.altKey && !e.shiftKey) {
       e.preventDefault();
       $('btn-toggle-scripture')?.click();
+    } else if (k === 'm' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      $('btn-toggle-map')?.click();
+    } else if (k === 'r' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      insertNextCitationAtCursor();
     } else if (k === 'b' && !e.shiftKey) {
       e.preventDefault();
       $('btn-toggle-sidebar').click();
@@ -7835,6 +8437,252 @@ function bindKeyboardShortcuts() {
       toggleEditorComment();
     }
   });
+}
+
+// --- Shared Cross-Project Page Templates (About the Author, Imprint, Publisher, Indicia) ---
+
+async function showSharedTemplatesModal() {
+  let templates = [];
+  try {
+    templates = (await api.listPageTemplates()) || [];
+  } catch (err) {
+    toast(`Failed to load shared templates: ${err}`);
+    return;
+  }
+  const hasProj = Boolean(state.project);
+  $('modal-card').classList.add('modal-card-wide');
+  openModal(`
+    <h3>📄 Shared Cross-Project Page Templates (SQLite)</h3>
+    <p class="mini-card-sub" style="margin-bottom:10px">Reuse standard pages — such as <code>abouttheauthor.xhtml</code>, imprint catalogues, publisher colophons, and indicia — across every book project. Placeholders <code>{{TITLE}}</code>, <code>{{AUTHOR}}</code>, <code>{{PUBLISHER}}</code>, <code>{{ISBN}}</code>, <code>{{YEAR}}</code>, <code>{{LANG}}</code>, and <code>{{CSS_HREF}}</code> auto-fill from the active project’s <code>metadata.json</code>.</p>
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+      ${getActiveTab() && !getActiveTab().isBinary ? '<button type="button" class="btn btn-primary" id="tpl-save-current">+ Save Active Page as Shared Template</button>' : ''}
+      <button type="button" class="btn" id="tpl-new-blank">+ New Custom Template</button>
+    </div>
+    <div style="max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px" id="tpl-list-host">
+      ${templates.map((t) => `
+        <div class="mini-card" data-tpl-id="${t.id}">
+          <div class="mini-card-head">
+            <span><strong>${escapeHTML(t.name)}</strong> <span class="lib-val-pill muted">${escapeHTML(t.category)}</span></span>
+            <span class="mini-card-sub"><code>${escapeHTML(t.defaultFilename)}</code></span>
+          </div>
+          ${t.description ? `<div class="mini-card-sub" style="margin:4px 0 6px">${escapeHTML(t.description)}</div>` : ''}
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${hasProj ? `<button type="button" class="btn btn-sm btn-primary" data-tpl-apply="${t.id}">+ Insert into Current Book</button>` : '<span class="mini-card-sub">Open a book project to insert</span>'}
+            <button type="button" class="btn btn-sm" data-tpl-edit="${t.id}">Edit</button>
+            <button type="button" class="btn btn-sm" data-tpl-del="${t.id}">Delete</button>
+          </div>
+        </div>
+      `).join('') || '<div class="mini-card-sub">No shared templates saved yet.</div>'}
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn" id="tpl-close">Close</button>
+    </div>
+  `);
+
+  $('tpl-close')?.addEventListener('click', () => {
+    $('modal-card').classList.remove('modal-card-wide');
+    closeModal();
+  });
+  $('tpl-save-current')?.addEventListener('click', () => {
+    $('modal-card').classList.remove('modal-card-wide');
+    closeModal();
+    saveActiveFileAsTemplate();
+  });
+  $('tpl-new-blank')?.addEventListener('click', () => {
+    openTemplateEditorModal({ name: '', category: 'Imprint', defaultFilename: 'imprint.xhtml', language: 'en-GB', description: '', content: '' });
+  });
+
+  $('tpl-list-host')?.querySelectorAll('[data-tpl-apply]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const tpl = templates.find((x) => x.id === Number(btn.dataset.tplApply));
+      if (!tpl) return;
+      const fn = window.prompt(`Filename to create inside active project:`, tpl.defaultFilename);
+      if (!fn || !fn.trim()) return;
+      const addSpine = window.confirm(`Also append “${tpl.name}” (${fn.trim()}) to metadata.json spine?`);
+      try {
+        const relPath = await api.applyPageTemplateToProject(tpl.id, fn.trim(), addSpine);
+        $('modal-card').classList.remove('modal-card-wide');
+        closeModal();
+        const ps = await api.openProject(state.project.path);
+        await applyProjectState(ps);
+        await openFile(relPath);
+        toast(`Inserted shared template “${tpl.name}” → ${relPath}`);
+      } catch (err) {
+        toast(`Apply template failed: ${err}`);
+      }
+    });
+  });
+
+  $('tpl-list-host')?.querySelectorAll('[data-tpl-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tpl = templates.find((x) => x.id === Number(btn.dataset.tplEdit));
+      if (tpl) openTemplateEditorModal(tpl);
+    });
+  });
+
+  $('tpl-list-host')?.querySelectorAll('[data-tpl-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const tpl = templates.find((x) => x.id === Number(btn.dataset.tplDel));
+      if (!tpl || !window.confirm(`Delete shared template “${tpl.name}”?`)) return;
+      await api.deletePageTemplate(tpl.id).catch(() => {});
+      showSharedTemplatesModal();
+    });
+  });
+}
+
+function openTemplateEditorModal(tpl) {
+  $('modal-card').classList.add('modal-card-wide');
+  openModal(`
+    <h3>${tpl.id ? 'Edit Shared Page Template' : 'Save Shared Cross-Project Page Template'}</h3>
+    <form id="tpl-edit-form">
+      <div class="field-row">
+        <div class="field"><label>Template Name</label><input type="text" name="name" required value="${escapeHTML(tpl.name || '')}" placeholder="e.g. About Virginia Moriconi"/></div>
+        <div class="field"><label>Category</label>
+          <select name="category">
+            ${['Author Bio', 'Imprint', 'Publisher', 'Indicia / Colophon', 'Back Matter', 'Front Matter', 'Custom'].map((c) => `<option value="${c}" ${tpl.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Default Filename</label><input type="text" name="defaultFilename" required value="${escapeHTML(tpl.defaultFilename || 'page.xhtml')}" placeholder="abouttheauthor.xhtml"/></div>
+        <div class="field"><label>Language (BCP-47)</label><input type="text" name="language" value="${escapeHTML(tpl.language || 'en-GB')}"/></div>
+      </div>
+      <div class="field"><label>Short Description</label><input type="text" name="description" value="${escapeHTML(tpl.description || '')}" placeholder="When &amp; where to reuse this page…"/></div>
+      <div class="field"><label>XHTML / Markdown Content</label><textarea name="content" rows="12" style="font-family:var(--editor-font-family);font-size:11.5px">${escapeHTML(tpl.content || '')}</textarea></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="tpl-ed-cancel">Back</button>
+        <button type="submit" class="btn btn-primary">Save Shared Template</button>
+      </div>
+    </form>
+  `);
+  $('tpl-ed-cancel')?.addEventListener('click', showSharedTemplatesModal);
+  $('tpl-edit-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await api.savePageTemplate({
+        id: tpl.id || 0,
+        name: fd.get('name'),
+        slug: tpl.slug || '',
+        category: fd.get('category'),
+        defaultFilename: fd.get('defaultFilename'),
+        language: fd.get('language'),
+        description: fd.get('description'),
+        content: fd.get('content'),
+      });
+      toast(`Saved shared template “${fd.get('name')}”`);
+      showSharedTemplatesModal();
+    } catch (err) {
+      toast(`Save template failed: ${err}`);
+    }
+  });
+}
+
+function saveActiveFileAsTemplate() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML or Markdown page first to save it as a shared template');
+    return;
+  }
+  const baseName = (tab.name || 'page.xhtml');
+  const guessTitle = baseName.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+  openTemplateEditorModal({
+    id: 0,
+    name: guessTitle,
+    category: /author/i.test(baseName) ? 'Author Bio' : /imprint/i.test(baseName) ? 'Imprint' : /indicia|copyright/i.test(baseName) ? 'Indicia / Colophon' : 'Publisher',
+    defaultFilename: baseName,
+    language: getEffectiveLocaleForTab(tab) || 'en-GB',
+    description: `Saved from ${tab.path}`,
+    content: tab.content || '',
+  });
+}
+
+// --- Auto-Numbered Citations & References (XHTML cit-N/ref-N & Markdown [^N]) ---
+
+function insertNextCitationAtCursor() {
+  const ed = $('code-input');
+  const tab = getActiveTab();
+  if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML or Markdown chapter first');
+    return;
+  }
+  const text = ed.value || '';
+  const caret = ed.selectionStart || 0;
+  const isMD = /\.(?:md|markdown)$/i.test(tab.ext || tab.name || '');
+
+  if (isMD) {
+    let maxN = 0;
+    for (const m of text.matchAll(/\[\^(\d+)\]/g)) {
+      const n = parseInt(m[1], 10);
+      if (n > maxN) maxN = n;
+    }
+    const nextN = maxN + 1;
+    const callout = `[^${nextN}]`;
+    const defLine = `\n\n[^${nextN}]: Reference ${nextN} — Author, *Title* (Year), p. .`;
+    const updated = text.slice(0, caret) + callout + text.slice(ed.selectionEnd || caret) + defLine;
+    ed.focus();
+    ed.setSelectionRange(0, text.length);
+    if (!document.execCommand || !document.execCommand('insertText', false, updated)) {
+      ed.value = updated;
+    }
+    ed.setSelectionRange(caret + callout.length, caret + callout.length);
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+    toast(`Inserted Markdown footnote [^${nextN}] and bottom definition (Ctrl+Z to undo)`);
+    return;
+  }
+
+  // XHTML bidirectional citation callout + bottom reference paragraph
+  let maxN = 0;
+  for (const m of text.matchAll(/\b(?:cit|ref)-(\d+)\b/gi)) {
+    const n = parseInt(m[1], 10);
+    if (n > maxN) maxN = n;
+  }
+  const nextN = maxN + 1;
+  const callout = `<a id="cit-${nextN}" href="#ref-${nextN}"><sup>${nextN}</sup></a>`;
+  const refBlock = `\n\t<p class="noindent ref top"><a id="ref-${nextN}" href="#cit-${nextN}">${nextN}.</a> Reference note…</p>\n`;
+
+  let next = text.slice(0, caret) + callout + text.slice(ed.selectionEnd || caret);
+  const bodyCloseIdx = next.search(/<\/body\s*>/i);
+  if (bodyCloseIdx >= 0) {
+    const hasHR = /<hr\b[^>]*\/?>/i.test(next.slice(Math.max(0, bodyCloseIdx - 4000), bodyCloseIdx));
+    const prefix = hasHR ? '' : '\n\t<hr />\n';
+    next = next.slice(0, bodyCloseIdx) + prefix + refBlock + next.slice(bodyCloseIdx);
+  } else {
+    next += refBlock;
+  }
+  ed.focus();
+  ed.setSelectionRange(0, text.length);
+  if (!document.execCommand || !document.execCommand('insertText', false, next)) {
+    ed.value = next;
+  }
+  ed.setSelectionRange(caret + callout.length, caret + callout.length);
+  ed.dispatchEvent(new Event('input', { bubbles: true }));
+  toast(`Inserted citation #${nextN} (cit-${nextN} ↔ ref-${nextN}) — Ctrl+Z to undo`);
+}
+
+async function renumberActiveFileReferences() {
+  const ed = $('code-input');
+  const tab = getActiveTab();
+  if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML or Markdown chapter first');
+    return;
+  }
+  try {
+    const res = await api.renumberDocumentReferences(ed.value || '', tab.ext || '.xhtml');
+    if (res && typeof res.content === 'string' && res.content !== ed.value) {
+      const oldScroll = ed.scrollTop;
+      ed.focus();
+      ed.setSelectionRange(0, ed.value.length);
+      if (!document.execCommand || !document.execCommand('insertText', false, res.content)) {
+        ed.value = res.content;
+      }
+      ed.scrollTop = oldScroll;
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    toast(res?.summary || 'Checked references');
+  } catch (err) {
+    toast(`Renumber references failed: ${err}`);
+  }
 }
 
 init();

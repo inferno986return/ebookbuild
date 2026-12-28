@@ -100,7 +100,7 @@ func Build(projectDir string) (*BuildResult, error) {
 	res.EpubVersion = string(meta.EpubVersion)
 	logf("Ebookbuild Studio Go Engine — Building %q (EPUB %s)", meta.Title, meta.EpubVersion)
 
-	oebpsDir := filepath.Join(projectDir, meta.ContainerFolder)
+	oebpsDir := meta.ResolveContainerDir(projectDir)
 	if info, err := os.Stat(oebpsDir); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("container folder %q does not exist in %s", meta.ContainerFolder, projectDir)
 	}

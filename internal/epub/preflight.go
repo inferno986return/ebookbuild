@@ -742,7 +742,7 @@ func RunProjectPreflight(projectDir string, cfg PreflightRuleConfig) []Diagnosti
 	}
 	preflightMetadataStruct("metadata.json", meta, cfg, &diags)
 
-	oebpsDir := filepath.Join(projectDir, meta.ContainerFolder)
+	oebpsDir := meta.ResolveContainerDir(projectDir)
 	if info, serr := os.Stat(oebpsDir); serr != nil || !info.IsDir() {
 		addPreflightDiagPos(&diags, cfg, "PRE-EPUB-001", "metadata.json", "", 1, 1,
 			fmt.Sprintf("Container folder %q does not exist.", meta.ContainerFolder))

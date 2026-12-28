@@ -178,6 +178,7 @@
   --syn-key: #9CDCFE;
   --syn-number: #B5CEA8;
   --syn-keyword: #C586C0;
+  --syn-entity: #C586C0;
   --syn-prop: #9CDCFE;
 }
 
@@ -218,6 +219,7 @@
   --syn-key: #0451A5;
   --syn-number: #098658;
   --syn-keyword: #AF00DB;
+  --syn-entity: #AF00DB;
   --syn-prop: #E50000;
 }
 
@@ -259,6 +261,7 @@
   --syn-key: #8BE9FD;
   --syn-number: #BD93F9;
   --syn-keyword: #FF79C6;
+  --syn-entity: #BD93F9;
   --syn-prop: #8BE9FD;
 }
 
@@ -300,6 +303,7 @@
   --syn-key: #036A96;
   --syn-number: #644AC9;
   --syn-keyword: #A3144D;
+  --syn-entity: #644AC9;
   --syn-prop: #036A96;
 }
 
@@ -341,6 +345,7 @@
   --syn-key: #268BD2;
   --syn-number: #D33682;
   --syn-keyword: #859900;
+  --syn-entity: #6C71C4;
   --syn-prop: #B58900;
 }
 
@@ -382,6 +387,7 @@
   --syn-key: #268BD2;
   --syn-number: #D33682;
   --syn-keyword: #859900;
+  --syn-entity: #6C71C4;
   --syn-prop: #B58900;
 }
 
@@ -1491,6 +1497,7 @@ html, body {
 .syn-key     { color: var(--syn-key); }
 .syn-number  { color: var(--syn-number); }
 .syn-keyword { color: var(--syn-keyword); }
+.syn-entity  { color: var(--syn-entity, #BD93F9); font-weight: 600; }
 .syn-heading { color: var(--accent); font-weight: 700; }
 .syn-bold    { color: var(--fg-strong); font-weight: 700; }
 .syn-italic  { color: var(--syn-attr); font-style: italic; }
@@ -2873,23 +2880,46 @@ html, body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
-/* --- VS Code In-Editor Find & Replace Widget (Go RE2) --- */
+/* --- VS Code In-Editor Find & Replace Widget (Go RE2 · Dynamic 100% Width + Optional Drag Sash) --- */
 .find-widget {
   position: absolute;
   top: 8px;
-  right: 18px;
+  left: 10px;
+  right: 10px;
+  width: auto;
   z-index: 25;
   background: var(--bg-sidebar);
   border: 1px solid var(--border-strong);
   border-top: 2px solid var(--accent);
   border-radius: 6px;
-  padding: 6px 8px;
+  padding: 6px 8px 6px 12px;
   display: flex;
   flex-direction: column;
   gap: 5px;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
-  min-width: 560px;
-  max-width: min(760px, calc(100% - 28px));
+  min-width: 340px;
+  max-width: calc(100% - 20px);
+}
+
+.find-widget.fw-pinned {
+  left: auto;
+  right: 14px;
+}
+
+.fw-resize-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  border-radius: 5px 0 0 5px;
+  transition: background 0.12s ease;
+}
+
+.fw-resize-handle:hover,
+.fw-resize-handle.dragging {
+  background: var(--accent);
 }
 
 .find-row {
@@ -6217,4 +6247,329 @@ mark.find-hit-cur {
   text-align: center;
   color: var(--fg-muted);
   font-size: 12px;
+}
+
+/* --- Right-Panel Map Viewer (Leaflet.js + OpenStreetMap + What3Words) --- */
+.map-pane {
+  width: 410px;
+  min-width: 300px;
+  max-width: 760px;
+  background: var(--bg-sidebar);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.mp-osm-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: rgba(34, 197, 94, 0.16);
+  color: #22c55e;
+}
+.mp-search-row {
+  display: flex;
+  gap: 4px;
+}
+.mp-search-row input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-input);
+  color: var(--fg-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 4px 7px;
+  font-size: 11.5px;
+}
+.mp-layer-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.mp-w3w-cfg {
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-workbench);
+}
+.mp-status-msg {
+  font-size: 11px;
+  color: var(--accent);
+  line-height: 1.35;
+}
+.mp-map-wrap {
+  position: relative;
+  height: 290px;
+  min-height: 210px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  background: #1b2430;
+}
+.mp-map-canvas {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+.mp-offline-banner {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 500;
+  background: rgba(18, 18, 22, 0.9);
+  color: #fde68a;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.mp-offline-box {
+  padding: 24px 14px;
+  text-align: center;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.mp-leaflet-pin {
+  background: transparent;
+  border: none;
+}
+.mp-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mp-section-head {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mp-count-pill {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 6px;
+  font-size: 10px;
+  color: var(--fg-strong);
+}
+.mp-selected-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mp-sel-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-strong);
+  line-height: 1.35;
+}
+.mp-sel-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.mp-sel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mp-ext-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.mp-w3w-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(225, 31, 38, 0.16);
+  color: #f87171;
+  font-weight: 600;
+}
+.mp-line-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+}
+.mp-file-pins {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mp-pin-item {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mp-pin-item:hover,
+.mp-pin-item.active {
+  border-color: var(--accent);
+  background: var(--bg-workbench);
+}
+.mp-pin-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mp-pin-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-pin-item-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  font-size: 10.5px;
+  color: var(--fg-muted);
+}
+.mp-empty-hint {
+  font-size: 11.5px;
+  color: var(--fg-muted);
+  line-height: 1.45;
+}
+
+/* --- Hierarchical Book Spine & TOC Tree --- */
+.spine-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 11px;
+}
+.spine-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 5px 7px;
+  margin-bottom: 5px;
+}
+.spine-card:hover {
+  border-color: var(--border-strong);
+}
+.spine-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.spine-title-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--fg-strong);
+  line-height: 1.3;
+}
+.spine-title-btn:hover {
+  color: var(--accent);
+}
+.spine-chevron {
+  background: none;
+  border: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 10px;
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.spine-chevron:hover { color: var(--fg-strong); }
+.spine-cover-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(211, 31, 38, 0.18);
+  color: var(--accent);
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+.spine-sub-list {
+  margin-top: 4px;
+  margin-left: 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.spine-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-size: 11.2px;
+  color: var(--fg-text);
+  cursor: pointer;
+}
+.spine-sub-row:hover {
+  background: var(--bg-workbench);
+  color: var(--fg-strong);
+}
+.spine-frag {
+  font-family: var(--font-mono);
+  font-size: 9.8px;
+  color: var(--fg-muted);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* --- Focus Mode & Markdown Slash-Command Menu --- */
+.fm-dim-line {
+  opacity: 0.34;
+  transition: opacity 0.14s ease;
+}
+.fm-active-line {
+  opacity: 1;
+}
+.slash-cmd-menu {
+  min-width: 310px;
+  max-width: 380px;
+}
+.slash-active {
+  background: var(--bg-selection, rgba(211, 31, 38, 0.2)) !important;
+  color: var(--fg-strong) !important;
 }

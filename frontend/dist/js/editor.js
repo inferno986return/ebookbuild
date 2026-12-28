@@ -94,10 +94,15 @@ function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableI
   let boldDepth = 0;
   let italicDepth = 0;
 
+  const highlightEntities = (s) => s.replace(
+    /&amp;([a-zA-Z][a-zA-Z0-9]{1,31}|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});/g,
+    (full) => `<span class="syn-entity">${full}</span>`
+  );
+
   const emitText = (chunk) => {
     if (!chunk) return;
     if (!enableInlineStyles || (boldDepth <= 0 && italicDepth <= 0)) {
-      out += chunk;
+      out += highlightEntities(chunk);
       return;
     }
     const cls = boldDepth > 0 && italicDepth > 0
@@ -107,7 +112,7 @@ function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableI
         : 'syn-inline-italic';
     // Split on newlines so each line's span stays self-contained for whitespace/indent decorators.
     const parts = chunk.split('\n');
-    out += parts.map((p) => (p ? `<span class="${cls}">${p}</span>` : '')).join('\n');
+    out += parts.map((p) => (p ? `<span class="${cls}">${highlightEntities(p)}</span>` : '')).join('\n');
   };
 
   let m;
@@ -145,7 +150,7 @@ function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableI
               return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}<span class="${cls}" data-css-kind="id" data-css-name="${trimmedId}">${inner}</span>${q}</span>`;
             }
           }
-          return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${rawVal}</span>`;
+          return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${highlightEntities(rawVal)}</span>`;
         });
 
       out += `<span class="syn-tag">${open}</span>${hiAttrs}<span class="syn-tag">${close}</span>`;
@@ -170,6 +175,95 @@ function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableI
   return out;
 }
 
+// CommonMark-grade nested asterisk/underscore emphasis parser!
+// Properly handles ***bold italic***, **bold *italic* bold**, ***italic* bold**, **bold *italic***,
+// *italic **bold** italic*, and ___nested___ without regex backtracking bugs.
+function parseMarkdownEmphasis(str, { highlightMode = false } = {}) {
+  const src = String(str || '');
+  // Split into tokens: delimiter runs (*+ or _+) and normal text chunks (skipping already-rendered HTML tags)
+  const tokens = [];
+  const re = /(<[^>]+>)|(\*+)|(_+)/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    if (m.index > last) tokens.push({ type: 'text', text: src.slice(last, m.index) });
+    if (m[1]) {
+      tokens.push({ type: 'html', text: m[1] });
+    } else {
+      const ch = m[2] ? '*' : '_';
+      const len = m[0].length;
+      const before = m.index > 0 ? src[m.index - 1] : '';
+      const after = re.lastIndex < src.length ? src[re.lastIndex] : '';
+      const wsBefore = !before || /\s/.test(before);
+      const wsAfter = !after || /\s/.test(after);
+      const punctBefore = !wsBefore && /[^\p{L}\p{N}_]/u.test(before);
+      const punctAfter = !wsAfter && /[^\p{L}\p{N}_]/u.test(after);
+      const leftFlank = !wsAfter && (!punctAfter || wsBefore || punctBefore);
+      const rightFlank = !wsBefore && (!punctBefore || wsAfter || punctAfter);
+      // Underscore intra-word restriction (e.g. snake_case_var stays literal)
+      const canOpen = ch === '*' ? leftFlank : (leftFlank && (!rightFlank || punctBefore));
+      const canClose = ch === '*' ? rightFlank : (rightFlank && (!leftFlank || punctAfter));
+      tokens.push({
+        type: 'delim',
+        ch,
+        origLen: len,
+        rem: len,
+        canOpen,
+        canClose,
+        openTags: [],
+        closeTags: [],
+      });
+    }
+    last = re.lastIndex;
+  }
+  if (last < src.length) tokens.push({ type: 'text', text: src.slice(last) });
+
+  // Match closing delimiter runs against innermost compatible opening delimiter runs
+  for (let c = 0; c < tokens.length; c++) {
+    const closer = tokens[c];
+    if (closer.type !== 'delim' || !closer.canClose || closer.rem <= 0) continue;
+    while (closer.rem > 0) {
+      let openerIdx = -1;
+      for (let o = c - 1; o >= 0; o--) {
+        const cand = tokens[o];
+        if (cand.type !== 'delim' || cand.ch !== closer.ch || !cand.canOpen || cand.rem <= 0) continue;
+        // CommonMark rule of 3 for dual-flanking delimiters
+        if ((closer.canOpen || cand.canClose) && (closer.origLen + cand.origLen) % 3 === 0 && (closer.origLen % 3 !== 0 || cand.origLen % 3 !== 0)) {
+          continue;
+        }
+        openerIdx = o;
+        break;
+      }
+      if (openerIdx === -1) break;
+      const opener = tokens[openerIdx];
+      const use = (opener.rem >= 2 && closer.rem >= 2) ? 2 : 1;
+      opener.rem -= use;
+      closer.rem -= use;
+      if (highlightMode) {
+        const cls = use === 2 ? 'syn-bold' : 'syn-italic';
+        const mark = opener.ch.repeat(use);
+        opener.openTags.unshift(`<span class="${cls}">${mark}`);
+        closer.closeTags.push(`${mark}</span>`);
+      } else {
+        const tag = use === 2 ? 'strong' : 'em';
+        opener.openTags.unshift(`<${tag}>`);
+        closer.closeTags.push(`</${tag}>`);
+      }
+    }
+  }
+
+  let out = '';
+  for (const t of tokens) {
+    if (t.type !== 'delim') {
+      out += t.text;
+    } else {
+      // Order: unmatched closing tags -> remaining literal delimiters -> opening tags
+      out += t.closeTags.join('') + (t.rem > 0 ? t.ch.repeat(t.rem) : '') + t.openTags.join('');
+    }
+  }
+  return out;
+}
+
 export function highlightCode(text, ext, cssSymbols = null, opts = null) {
   const safe = escapeHTML(text);
   const e = (ext || '').toLowerCase();
@@ -182,19 +276,25 @@ export function highlightCode(text, ext, cssSymbols = null, opts = null) {
   }
 
   if (e === '.md' || e === '.markdown') {
-    let md = safe
-      .replace(/^(#{1,6}\s.*)$/gm, '<span class="syn-heading">$1</span>')
-      .replace(/^(&gt;\s?.*)$/gm, '<span class="syn-quote">$1</span>')
-      .replace(/^(```.*)$/gm, '<span class="syn-comment">$1</span>');
-    if (inlineStyles) {
-      md = md
-        .replace(/(\*\*[^*\n]+\*\*)/g, '<span class="syn-bold">$1</span>')
-        .replace(/(^|[^*])(\*[^*\n]+\*)(?!\*)/g, '$1<span class="syn-italic">$2</span>');
-    }
-    return md
-      .replace(/(`[^`\n]+`)/g, '<span class="syn-code">$1</span>')
-      .replace(/(\[[^\]]+\]\([^)]+\))/g, '<span class="syn-link">$1</span>')
-      .replace(/^(\s*(?:[-*+]|\d+\.)\s)/gm, '<span class="syn-keyword">$1</span>');
+    return safe.split('\n').map((line) => {
+      if (/^#{1,6}\s/.test(line)) return `<span class="syn-heading">${line}</span>`;
+      if (/^```/.test(line)) return `<span class="syn-comment">${line}</span>`;
+      let l = line;
+      const codeMask = [];
+      l = l.replace(/(`[^`\n]+`)/g, (tok) => {
+        const idx = codeMask.length;
+        codeMask.push(`<span class="syn-code">${tok}</span>`);
+        return `\u0000MDC${idx}\u0000`;
+      });
+      l = l
+        .replace(/^(&gt;\s?.*)$/, '<span class="syn-quote">$1</span>')
+        .replace(/(\[[^\]]+\]\([^)]+\))/g, '<span class="syn-link">$1</span>')
+        .replace(/^(\s*(?:[-*+]|\d+\.)\s)/, '<span class="syn-keyword">$1</span>');
+      if (inlineStyles) {
+        l = parseMarkdownEmphasis(l, { highlightMode: true });
+      }
+      return l.replace(/\u0000MDC(\d+)\u0000/g, (_, idx) => codeMask[Number(idx)] || '');
+    }).join('\n');
   }
 
   if (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.opf' || e === '.ncx' || e === '.svg' || e === '.smil' || e === '.pls' || e === '.ttml' || e === '.docbook') {
@@ -451,12 +551,8 @@ export function renderMarkdownToHTML(md, opts = {}) {
         return `<sup class="md-fnref"><a href="#fn-${safeId}" id="fnref-${safeId}" epub:type="noteref" role="doc-noteref" class="footnote-ref">${safeId}</a></sup>`;
       })
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
-      .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/__(.+?)__/g, '<strong>$1</strong>')
-      .replace(/~~(.+?)~~/g, '<del>$1</del>')
-      .replace(/(^|[^\*])\*([^\*\n]+?)\*/g, '$1<em>$2</em>')
-      .replace(/(^|[^\w])_([^_\n]+?)_(?=[^\w]|$)/g, '$1<em>$2</em>');
+      .replace(/~~(.+?)~~/g, '<del>$1</del>');
+    out = parseMarkdownEmphasis(out, { highlightMode: false });
     return out.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '');
   };
 

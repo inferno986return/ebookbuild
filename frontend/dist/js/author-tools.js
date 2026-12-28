@@ -383,6 +383,76 @@ export async function renderCharMapTab(container, tab, hooks) {
         ${unsupported.length ? `<div class="reader-toc-head">Unsupported Languages (${unsupported.length})</div><div class="css-ref-grid" style="margin:8px 0 16px">${renderLangCards(unsupported, 'err')}</div>` : ''}
       </div>
     `;
+  } else if (st.mode === 'entities') {
+    const q = (st.query || '').trim().toLowerCase();
+    const extraEntities = [
+      [0x2034, '&tprime;', 'Triple Prime'], [0x2057, '&qprime;', 'Quadruple Prime'],
+      [0x2120, '&#8480;', 'Service Mark Sign'], [0x2212, '&minus;', 'Minus Sign'],
+      [0x2002, '&ensp;', 'En Space'], [0x2003, '&emsp;', 'Em Space'], [0x200B, '&#8203;', 'Zero-Width Space'],
+      [0x20B9, '&#8377;', 'Indian Rupee Sign'], [0x20A9, '&#8361;', 'Korean Won Sign'],
+    ];
+    const xmlCore = new Set([0x0026, 0x003C, 0x003E, 0x0022, 0x0027]);
+    const allEntries = Object.entries(NAMED_ENTITIES).map(([cpStr, [named, name]]) => ({
+      cp: Number(cpStr),
+      named,
+      name,
+    }));
+    extraEntities.forEach(([cp, named, name]) => {
+      if (!allEntries.some((x) => x.cp === cp)) allEntries.push({ cp, named, name });
+    });
+    allEntries.sort((a, b) => a.cp - b.cp);
+
+    const rows = allEntries.filter((it) => {
+      if (!q) return true;
+      const dec = `&#${it.cp};`;
+      const hex = `&#x${it.cp.toString(16).toUpperCase()};`;
+      const ucp = `u+${it.cp.toString(16).padStart(4, '0')}`;
+      return it.name.toLowerCase().includes(q)
+        || it.named.toLowerCase().includes(q)
+        || dec.includes(q)
+        || hex.toLowerCase().includes(q)
+        || ucp.includes(q)
+        || String.fromCodePoint(it.cp).toLowerCase() === q;
+    });
+
+    centerHTML = `
+      <div class="lib-grid-scroll" style="flex:1">
+        <div class="reader-toc-head" style="margin-bottom:8px">XML &amp; HTML Entity Reference Table (${rows.length} entries · EPUB 3 Safe Numeric Codes Highlighted)</div>
+        <table class="lib-meta-table" style="width:100%">
+          <thead>
+            <tr>
+              <th>Glyph</th>
+              <th>Entity Name</th>
+              <th>EPUB 3 / XML Safe</th>
+              <th>HTML4 Named</th>
+              <th>Hex / Unicode</th>
+              <th>Insert</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((it) => {
+              const ch = String.fromCodePoint(it.cp);
+              const xmlCode = xmlCore.has(it.cp) ? it.named : `&#${it.cp};`;
+              const hexCode = `&#x${it.cp.toString(16).toUpperCase()};`;
+              const ucp = `U+${it.cp.toString(16).toUpperCase().padStart(4, '0')}`;
+              return `
+                <tr>
+                  <td style="font-size:17px;text-align:center;font-family:${escapeHTML(previewFontCSS)}">${escapeHTML(displayGlyphLabel(it.cp))}</td>
+                  <td>${escapeHTML(it.name)} ${xmlCore.has(it.cp) ? '<span class="lib-val-pill clean" style="font-size:9.5px">XML Core</span>' : ''}</td>
+                  <td><code class="syn-entity">${escapeHTML(xmlCode)}</code></td>
+                  <td><code>${escapeHTML(it.named)}</code></td>
+                  <td><code>${escapeHTML(hexCode)}</code> <span class="mini-card-sub">${ucp}</span></td>
+                  <td style="white-space:nowrap">
+                    <button type="button" class="small-btn" data-ent-ins="${escapeHTML(xmlCode)}">Code</button>
+                    <button type="button" class="small-btn" data-ent-ins="${escapeHTML(ch)}">Glyph</button>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
   } else {
     centerHTML = `
       <div class="lib-grid-scroll" style="flex:1">
@@ -406,6 +476,7 @@ export async function renderCharMapTab(container, tab, hooks) {
           <button class="seg-btn ${st.mode === 'blocks' ? 'active' : ''}" data-cm-mode="blocks">Unicode Blocks</button>
           <button class="seg-btn ${st.mode === 'languages' ? 'active' : ''}" data-cm-mode="languages">By Language</button>
           <button class="seg-btn ${st.mode === 'hyperglot' ? 'active' : ''}" data-cm-mode="hyperglot">Hyperglot Support (${rep.supportedCount || 0}/${rep.totalLanguages || 0})</button>
+          <button class="seg-btn ${st.mode === 'entities' ? 'active' : ''}" data-cm-mode="entities">&amp; Entities Table</button>
           <button class="seg-btn ${st.mode === 'curated' ? 'active' : ''}" data-cm-mode="curated">Quick Sets</button>
         </div>
         <input type="text" id="cm-search" value="${escapeHTML(st.query)}" placeholder="Search U+2014, &mdash;, Greek, Esperanto…" style="width:210px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
@@ -512,6 +583,15 @@ export async function renderCharMapTab(container, tab, hooks) {
   });
   container.querySelectorAll('[data-cm-lang]').forEach((b) => {
     b.addEventListener('click', () => { st.langCode = b.dataset.cmLang; renderCharMapTab(container, tab, hooks); });
+  });
+  container.querySelectorAll('[data-ent-ins]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const txt = b.dataset.entIns || '';
+      if (!txt) return;
+      if (hooks.insertIntoLastEditor) hooks.insertIntoLastEditor(txt);
+      else navigator.clipboard?.writeText(txt).catch(() => {});
+      hooks.toast?.(`Inserted ${txt}`);
+    });
   });
   container.querySelectorAll('[data-hg-open-lang]').forEach((el) => {
     el.addEventListener('click', () => { st.mode = 'languages'; st.langCode = el.dataset.hgOpenLang; renderCharMapTab(container, tab, hooks); });

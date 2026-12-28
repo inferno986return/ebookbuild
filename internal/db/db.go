@@ -539,6 +539,9 @@ CREATE TABLE IF NOT EXISTS crm_compliance (
 	if err := s.migrateProjectTranslations(); err != nil {
 		return err
 	}
+	if err := s.migratePageTemplates(); err != nil {
+		return err
+	}
 
 	// Seed default settings and serif fonts mentioned in WISHLIST.md if fresh DB.
 	now := time.Now().UTC().Format(time.RFC3339)

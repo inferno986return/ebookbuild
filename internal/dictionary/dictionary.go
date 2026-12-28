@@ -100,6 +100,20 @@ var builtIn = map[string]entry{
 	"verso":         {"noun", "The left-hand (even-numbered) page of an open two-page book spread."},
 	"widow":         {"noun", "The last line of a paragraph stranded alone at the top of a new page."},
 	"xhtml":         {"noun", "Extensible HyperText Markup Language — strict XML-compliant HTML required inside EPUB files."},
+	// Core Editorial Abbreviations, Initialisms & Acronyms
+	"i.e.":          {"abbrev", "Latin 'id est' ('that is' / 'in other words') — abbreviation introducing a clarification or restatement; never capitalised mid-sentence (UK: 'i.e.'; US: 'i.e.,')."},
+	"e.g.":          {"abbrev", "Latin 'exempli gratia' ('for example') — abbreviation introducing illustrative examples; never forces capitalisation on the following word (e.g. an apple)."},
+	"m.d.":          {"initialism", "Doctor of Medicine (Latin Medicinae Doctor) — pronounced letter-by-letter ('em-dee'); US/traditional style uses dots (M.D.), UK style often omits them (MD)."},
+	"ph.d.":         {"initialism", "Doctor of Philosophy (Latin Philosophiae Doctor) — pronounced letter-by-letter; US style uses dots (Ph.D.), UK style commonly omits them (PhD)."},
+	"f.b.e.a.":      {"initialism", "Fellow of the British Esperanto Association (Diploma of Fellowship awarded by the BEA; e.g. E. Alleyne Sinnotte, F.B.E.A.)."},
+	"cf.":           {"abbrev", "Latin 'confer' ('compare' / 'consult') — scholarly abbreviation directing the reader to a contrasting or corroborating passage."},
+	"et al.":        {"abbrev", "Latin 'et alii' ('and others') — scholarly abbreviation used when citing works with multiple authors; note 'et' is a complete word so it takes no full stop."},
+	"ibid.":         {"abbrev", "Latin 'ibidem' ('in the same place') — footnote abbreviation referring to the immediately preceding cited source."},
+	"op. cit.":      {"abbrev", "Latin 'opere citato' ('in the work cited') — scholarly footnote abbreviation pointing back to a work already cited earlier."},
+	"viz.":          {"abbrev", "Latin 'videlicet' ('namely' / 'that is to say') — formal abbreviation introducing an exhaustive list."},
+	"vide":          {"verb (Latin)", "Latin imperative 'see' — scholarly cross-reference directing the reader to another page or source (e.g. 'vide p. 76')."},
+	"sic":           {"adv (Latin)", "Latin 'thus / so' — inserted in brackets [sic] to confirm that an unusual spelling or error appeared verbatim in the quoted original."},
+	"pp.":           {"abbrev", "Pages (plural abbreviation of 'p.' for page; e.g. '194 pp.' or 'pp. 12–18')."},
 }
 
 // Lookup searches SQLite custom dictionary, Koine/Coptic SQLite lexicons, built-in offline dictionaries,
@@ -144,6 +158,8 @@ func normalizeDictLang(lang string) string {
 		return "es"
 	case strings.HasPrefix(c, "it"):
 		return "it"
+	case strings.HasPrefix(c, "pt"):
+		return "pt"
 	default:
 		if idx := strings.IndexByte(c, '-'); idx > 0 {
 			return c[:idx]
@@ -345,6 +361,34 @@ func lookupBrandDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryE
 	}, true
 }
 
+func lookupOrgOrGovDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store == nil {
+		return db.DictionaryEntry{}, false
+	}
+	for _, probe := range []string{strings.TrimSpace(rawWord), cleaned} {
+		if probe == "" {
+			continue
+		}
+		if np, ok := store.LookupNonprofit(probe); ok {
+			return db.DictionaryEntry{
+				Word:         np.Display,
+				PartOfSpeech: "organisation / non-profit",
+				Definition:   np.FormatDictionaryDefinition(),
+				Source:       "Non-Profit / Charity",
+			}, true
+		}
+		if gd, ok := store.LookupGovDept(probe); ok {
+			return db.DictionaryEntry{
+				Word:         gd.Display,
+				PartOfSpeech: "government dept / agency",
+				Definition:   gd.FormatDictionaryDefinition(),
+				Source:       "Gov Dept / Agency",
+			}, true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
 func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntry, bool) {
 	if langNorm == "en-gb" || langNorm == "en-us" {
 		if m := multiLangByLangWord[langNorm]; m != nil {
@@ -388,6 +432,9 @@ func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntr
 	}
 	if be, ok := lookupBrandDirect(store, cleaned, cleaned); ok {
 		return be, true
+	}
+	if oe, ok := lookupOrgOrGovDirect(store, cleaned, cleaned); ok {
+		return oe, true
 	}
 	for _, c := range stemCandidates(cleaned) {
 		if e, ok := builtIn[c]; ok {
@@ -445,7 +492,7 @@ func IsKnownInLanguage(store *db.Store, rawWord, langHint string) bool {
 	case "cop":
 		_, ok := lookupCoptic(store, rawWord, cleaned)
 		return ok
-	case "fr", "de", "es", "it":
+	case "fr", "de", "es", "it", "pt":
 		_, ok := lookupMultiLang(normalizeDictLang(langHint), cleaned)
 		return ok
 	case "en", "en-gb", "en-us":
@@ -461,9 +508,49 @@ func IsKnownInLanguage(store *db.Store, rawWord, langHint string) bool {
 // Homographs like Esperanto "fine" (finally), "do" (therefore), or "sin" (oneself) resolve
 // to Esperanto when inside <span xml:lang="eo"> and to English when inside English prose.
 func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint string) (db.DictionaryEntry, bool) {
+	rawTrim := strings.TrimSpace(rawWord)
+	rawLow := strings.ToLower(strings.Trim(rawTrim, "()[]\"'“”‘’,;:!?"))
+
+	// Check exact dotted editorial abbreviations/initialisms first (e.g. "i.e.", "e.g.", "M.D.", "Ph.D.", "F.B.E.A.", "et al.")
+	if e, ok := builtIn[rawLow]; ok {
+		return db.DictionaryEntry{
+			Word:         rawTrim,
+			PartOfSpeech: e.pos,
+			Definition:   e.def,
+			Source:       "built-in (en)",
+		}, true
+	}
+	if !strings.HasSuffix(rawLow, ".") {
+		if e, ok := builtIn[rawLow+"."]; ok {
+			return db.DictionaryEntry{
+				Word:         rawTrim,
+				PartOfSpeech: e.pos,
+				Definition:   e.def,
+				Source:       "built-in (en)",
+			}, true
+		}
+	}
+
+	// Multi-word or exact entity lookup across Non-Profits/Charities, Government Departments, and Brands (e.g. "American Theater Wing", "HM Treasury", "BookBub")
+	if store != nil && rawTrim != "" {
+		if strings.Contains(rawTrim, " ") {
+			if oe, ok := lookupOrgOrGovDirect(store, rawTrim, rawLow); ok {
+				return oe, true
+			}
+			if be, ok := lookupBrandDirect(store, rawTrim, rawLow); ok {
+				return be, true
+			}
+		}
+	}
+
 	cleaned := cleanWord(rawWord)
 	if cleaned == "" {
 		return db.DictionaryEntry{}, false
+	}
+
+	// Exact non-profit / charity / government dept acronym or single-word name (e.g. "USO", "HMRC", "NASA", "RNLI", "Oxfam")
+	if oe, ok := lookupOrgOrGovDirect(store, rawTrim, cleaned); ok {
+		return oe, true
 	}
 
 	// 0. Project-scoped dictionary in SQLite (book-specific character names, places, dialect)
@@ -495,7 +582,7 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 		if e, ok := lookupCoptic(store, rawWord, cleaned); ok {
 			return e, true
 		}
-	case "fr", "de", "es", "it":
+	case "fr", "de", "es", "it", "pt":
 		if e, ok := lookupMultiLang(langNorm, cleaned); ok {
 			return e, true
 		}

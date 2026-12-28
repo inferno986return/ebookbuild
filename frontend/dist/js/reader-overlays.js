@@ -228,35 +228,42 @@ async function showSelectionPopover({
 }) {
   closeReaderPopovers();
   const mySeq = ++popoverSeq;
-  const words = selectedText.trim().split(/\s+/);
+  const trimmedSel = selectedText.trim();
+  const words = trimmedSel ? trimmedSel.split(/\s+/) : [];
+  // Support single words AND multi-word entities (e.g. "American Theater Wing", "HM Treasury", "Library of Congress", "et al.")
+  const lookupTerm = (words.length >= 1 && words.length <= 6 && trimmedSel.length <= 64) ? trimmedSel : '';
   const singleWord = words.length === 1 ? words[0] : '';
   const langHint = String(lang || '').trim();
 
-  if (dictionaryOnly && (!showDictionary || !singleWord)) {
+  if (dictionaryOnly && (!showDictionary || !lookupTerm)) {
     return;
   }
 
   let dictHTML = '';
   let dictWord = '';
   let dictFound = false;
-  if (singleWord && showDictionary) {
+  if (lookupTerm && showDictionary) {
     try {
-      const res = langHint ? await api.lookupWordInLang(singleWord, langHint) : await api.lookupWord(singleWord);
+      const res = langHint ? await api.lookupWordInLang(lookupTerm, langHint) : await api.lookupWord(lookupTerm);
       if (mySeq !== popoverSeq) return;
-      dictWord = res.entry?.word || singleWord;
+      dictWord = res.entry?.word || lookupTerm;
       dictFound = Boolean(res.found);
       const langBadge = langHint ? `<span class="lib-val-pill muted" title="Inherited from enclosing xml:lang / lang tag">🌐 ${escapeHTML(langHint)}</span>` : '';
       if (dictFound) {
         const srcStr = String(res.entry.source || '');
-        const tmBadge = srcStr.includes('Service Mark')
-          ? '<span class="lib-val-pill warn" title="Active registered service mark (®/℠) — capitalise properly and avoid generic use in published prose">®/℠ Service Mark</span>'
-          : srcStr.includes('Trademark ®')
-            ? '<span class="lib-val-pill warn" title="Active registered trademark (®) — capitalise properly and avoid generic use in published prose">® Registered Trademark</span>'
-            : srcStr.includes('Standard Mark')
-              ? '<span class="lib-val-pill muted" title="Unregistered / common-law standard trademark (™) — capitalise properly">™ Standard Mark</span>'
-              : srcStr.includes('Genericised')
-                ? '<span class="lib-val-pill clean" title="Former trademark now genericised into standard lowercase English usage">✓ Genericised Trademark</span>'
-                : '';
+        const tmBadge = srcStr.includes('Non-Profit')
+          ? '<span class="lib-val-pill clean" title="Non-Profit / Charity / NGO / Learned Society">🤝 Non-Profit / Charity</span>'
+          : srcStr.includes('Gov Dept')
+            ? '<span class="lib-val-pill muted" title="Government Department, Ministry, Agency, or National Institution">🏛 Gov Dept / Agency</span>'
+            : srcStr.includes('Service Mark')
+              ? '<span class="lib-val-pill warn" title="Active registered service mark (®/℠) — capitalise properly and avoid generic use in published prose">®/℠ Service Mark</span>'
+              : srcStr.includes('Trademark ®')
+                ? '<span class="lib-val-pill warn" title="Active registered trademark (®) — capitalise properly and avoid generic use in published prose">® Registered Trademark</span>'
+                : srcStr.includes('Standard Mark')
+                  ? '<span class="lib-val-pill muted" title="Unregistered / common-law standard trademark (™) — capitalise properly">™ Standard Mark</span>'
+                  : srcStr.includes('Genericised')
+                    ? '<span class="lib-val-pill clean" title="Former trademark now genericised into standard lowercase English usage">✓ Genericised Trademark</span>'
+                    : '';
         const synHTML = res.entry.synonyms ? `<div class="pop-dict-thes" style="margin-top:5px;font-size:11px"><strong style="color:var(--accent)">Synonyms:</strong> ${escapeHTML(res.entry.synonyms)}</div>` : '';
         const antHTML = res.entry.antonyms ? `<div class="pop-dict-thes" style="margin-top:3px;font-size:11px"><strong style="color:var(--warning,#eab308)">Antonyms:</strong> ${escapeHTML(res.entry.antonyms)}</div>` : '';
         dictHTML = `

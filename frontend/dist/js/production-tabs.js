@@ -282,8 +282,11 @@ export async function renderDictionariesTab(container, tab, hooks) {
             <option value="el" ${st.lang === 'el' ? 'selected' : ''}>Modern Greek (Monotonic)</option>
             <option value="fr" ${st.lang === 'fr' ? 'selected' : ''}>French (Français)</option>
             <option value="de" ${st.lang === 'de' ? 'selected' : ''}>German (Deutsch)</option>
-            <option value="es" ${st.lang === 'es' ? 'selected' : ''}>Spanish (Español)</option>
+            <option value="es-es" ${st.lang === 'es-es' ? 'selected' : ''}>Spanish — Castilian / Spain (es-ES)</option>
+            <option value="es-419" ${st.lang === 'es-419' ? 'selected' : ''}>Spanish — Latin America (es-419)</option>
+            <option value="es" ${st.lang === 'es' ? 'selected' : ''}>Spanish (Español · All)</option>
             <option value="it" ${st.lang === 'it' ? 'selected' : ''}>Italian (Italiano)</option>
+            <option value="pt" ${st.lang === 'pt' ? 'selected' : ''}>Portuguese (Português · PT / BR)</option>
           </select>
           <input type="text" id="dc-search" value="${escapeHTML(st.query)}" placeholder="Search words, English gloss, Koine (pneuma/πνεῦμα), Coptic (noute), or Esperanto…" style="width:340px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
         </div>

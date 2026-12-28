@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ebookbuild Studio</title>
+  <link rel="stylesheet" href="vendor/leaflet.min.css" />
   <link rel="stylesheet" href="css/studio.css" />
 </head>
 <body>
@@ -39,6 +40,12 @@
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
               <path d="M1.5 3.2c1.8-.6 4.2-.6 6.5.6 2.3-1.2 4.7-1.2 6.5-.6v9.8c-1.8-.6-4.2-.6-6.5.6-2.3-1.2-4.7-1.2-6.5-.6V3.2z"/>
               <line x1="8" y1="3.8" x2="8" y2="13.6"/>
+            </svg>
+          </button>
+          <button class="icon-action" id="btn-toggle-map" title="Toggle Right-Panel Map Viewer (Leaflet / OpenStreetMap &amp; What3Words · Ctrl+Alt+M)">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 14.2s4.5-4.1 4.5-7.7a4.5 4.5 0 1 0-9 0c0 3.6 4.5 7.7 4.5 7.7z"/>
+              <circle cx="8" cy="6.5" r="1.6"/>
             </svg>
           </button>
           <button class="icon-action" id="btn-toggle-panel" title="Toggle Bottom Panel (Ctrl+J)">
@@ -170,8 +177,9 @@
             <div class="sticky-scope-bar hidden" id="sticky-scope-bar" title="Sticky Scroll Scope — Click any parent tag/heading/selector to jump"></div>
             <div class="preflight-strip hidden" id="preflight-strip"></div>
             <div class="editor-stage" id="editor-stage">
-              <!-- Best-of VS Code + Notepad++ + Sublime Floating Find & Replace Widget (Go RE2) -->
+              <!-- Best-of VS Code + Notepad++ + Sublime Floating Find & Replace Widget (Go RE2 · Resizable Width) -->
               <div class="find-widget hidden" id="find-widget">
+                <div class="fw-resize-handle" id="fw-resize-handle" title="Drag left/right to resize Find &amp; Replace width (double-click to reset)"></div>
                 <div class="find-row">
                   <button class="fw-btn fw-chevron" id="fw-toggle-replace" title="Toggle Replace Row (Ctrl+H)">▸</button>
                   <div class="fw-input-wrap">
@@ -253,8 +261,9 @@
                     <option value="book-literata" selected>Book CSS + Literata Serif</option>
                     <option value="book-default">Book CSS (System Serif)</option>
                   </optgroup>
-                  <optgroup label="Bundled Free Fonts (Google Play Books / Studio)">
+                  <optgroup label="Bundled Free Fonts (Google Play Books / SIL / Studio)">
                     <option value="serif-literata">Literata — Play Books (Bundled · Polytonic Greek ✓)</option>
+                    <option value="serif-charis">Charis SIL — Proper Charter (Bundled · SIL OFL · Latin/Cyrillic/IPA ✓)</option>
                     <option value="serif-goudy">Goudy — Sorts Mill Goudy (Bundled)</option>
                     <option value="serif-vollkorn">Vollkorn (Bundled · Polytonic Greek ✓)</option>
                     <option value="serif-merriweather">Merriweather (Bundled)</option>
@@ -269,17 +278,24 @@
                     <option value="kindle-baskerville">Baskerville (Kindle / Apple)</option>
                     <option value="kindle-palatino">Palatino (Kindle / Apple)</option>
                     <option value="kindle-futura">Futura (Kindle Sans)</option>
-                    <option value="kindle-opendyslexic">OpenDyslexic (Kindle Accessibility)</option>
+                    <option value="kindle-opendyslexic">OpenDyslexic (Kindle / Kobo Accessibility)</option>
                   </optgroup>
                   <optgroup label="Apple Books Fonts (If Installed)">
                     <option value="apple-newyork">New York — Apple Books Default Serif</option>
                     <option value="apple-sfpro">San Francisco / SF Pro — Apple Books Sans</option>
                     <option value="serif-iowan">Iowan Old Style (Apple Books)</option>
                     <option value="apple-athelas">Athelas (Apple Books)</option>
-                    <option value="apple-charter">Charter (Apple Books)</option>
                     <option value="apple-seravek">Seravek (Apple Books Sans)</option>
                     <option value="apple-hoefler">Hoefler Text (Apple Books)</option>
-                    <option value="serif-georgia">Georgia (Apple Books / Windows)</option>
+                    <option value="serif-georgia">Georgia (Apple Books / Kobo / Windows)</option>
+                  </optgroup>
+                  <optgroup label="Rakuten Kobo Fonts (If Installed)">
+                    <option value="kobo-rakuten-serif">Rakuten Serif — Kobo Default (Proprietary · Dalton Maag)</option>
+                    <option value="kobo-rakuten-sans">Rakuten Sans — Kobo Sans (Proprietary · Dalton Maag)</option>
+                    <option value="kobo-nickel">Kobo Nickel — Kobo Proprietary Non-Public House Sans</option>
+                    <option value="kobo-malabar">Malabar — Kobo Classic / Nook Serif (Legacy)</option>
+                    <option value="kobo-amasis">Amasis — Kobo / Nook Slab Serif (Legacy)</option>
+                    <option value="kobo-gillsans">Gill Sans — Kobo / Nook Humanist Sans</option>
                   </optgroup>
                   <optgroup label="Craft, Scholarly &amp; System Fonts">
                     <option value="serif-garamontio">Garamontio (Latest · EB Garamond Fallback)</option>
@@ -331,6 +347,10 @@
           <!-- Right-Panel Scripture Viewer (Offline World English Bible · Public Domain) -->
           <div class="resizer-v hidden" id="scripture-resizer"></div>
           <section class="scripture-pane hidden" id="scripture-pane" aria-label="Scripture Viewer"></section>
+
+          <!-- Right-Panel Map Viewer (Leaflet.js / OpenStreetMap + Geo-Coordinates & What3Words) -->
+          <div class="resizer-v hidden" id="map-resizer"></div>
+          <section class="scripture-pane map-pane hidden" id="map-pane" aria-label="Map Viewer"></section>
         </div>
 
         <!-- Bottom Panel (Output / Problems / Checksums) -->
@@ -399,6 +419,7 @@
   <!-- Toast Host -->
   <div class="toast-host" id="toast-host"></div>
 
+  <script src="vendor/leaflet.min.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

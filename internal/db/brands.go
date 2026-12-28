@@ -29,7 +29,7 @@ type BrandEntry struct {
 	Definition      string `json:"definition"`
 }
 
-const brandsSchemaVersion = "brands-v1"
+const brandsSchemaVersion = "brands-v3"
 
 var (
 	brandsSeedMu   sync.Mutex

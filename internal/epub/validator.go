@@ -241,7 +241,7 @@ func ValidateProject(projectDir string) []Diagnostic {
 		diags = append(diags, Diagnostic{Severity: "warning", Code: "OPF-074", File: "metadata.json", Message: "Language code (e.g. en) is empty."})
 	}
 
-	oebpsDir := filepath.Join(projectDir, meta.ContainerFolder)
+	oebpsDir := meta.ResolveContainerDir(projectDir)
 	_ = filepath.WalkDir(oebpsDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil

@@ -55,7 +55,7 @@ type Report struct {
 
 // Options configures a proofing run.
 type Options struct {
-	Language      string   // "auto", "en-GB", "en-US", "en", "fr", "es", "it", "de", "eo", "grc"
+	Language      string   // "auto", "en-GB", "en-US", "es-ES", "es-419", "pt-PT", "pt-BR", "fr", "it", "de", "eo", "grc"
 	Ext           string   // ".xhtml", ".html", ".md", ".txt", etc.
 	ProjectPath   string   // active project path for project_dictionary lookup
 	IgnoredWords  []string // session-ignored words (lowercase)
@@ -65,6 +65,11 @@ type Options struct {
 	EnablePurple  bool     // Smart / Typography / Publishing Hints
 	EnableYellow  bool     // Scripture Verse Detection & World English Bible (WEB) Verification
 	MaxIssues     int      // cap (default 250)
+	// Modular house-style punctuation conventions (allowing mixed UK prose + US dots/colons!)
+	DashStyle     string   // "auto" (en-GB: spaced en-dash clauses + em-dash quote attributions; en-US: closed em-dash) | "uk-en-em-attribution" | "us-em-closed" | "off"
+	HonorificDots string   // "us" (Mr., Mrs., Dr., St. with dot) | "uk" (Mr, Mrs, Dr, St without dot) | "either"
+	TimeFormat    string   // "us-colon" (6:30 pm) | "uk-dot" (6.30pm) | "either"
+	IeEgComma     string   // "either" | "uk" (i.e. / e.g.) | "us" (i.e., / e.g.,)
 }
 
 type langDict struct {
@@ -139,7 +144,7 @@ func loadDict(baseLang string) *langDict {
 // DictStats reports loaded/available dictionary word counts per language.
 func DictStats() map[string]int {
 	out := map[string]int{}
-	for _, l := range []string{"en", "fr", "es", "it", "de"} {
+	for _, l := range []string{"en", "fr", "es", "it", "de", "pt"} {
 		out[l] = len(loadDict(l).words)
 	}
 	out["eo"] = dictionary.GetEsperantoAffixCatalog().RootCount
@@ -200,10 +205,24 @@ func normalizeLangCode(code string) string {
 		return "en-GB"
 	case strings.HasPrefix(c, "fr"):
 		return "fr"
+	case strings.HasPrefix(c, "es-es") || strings.HasPrefix(c, "es_es"):
+		return "es-ES"
+	case strings.HasPrefix(c, "es-419") || strings.HasPrefix(c, "es_419") ||
+		strings.HasPrefix(c, "es-mx") || strings.HasPrefix(c, "es-ar") ||
+		strings.HasPrefix(c, "es-co") || strings.HasPrefix(c, "es-cl") ||
+		strings.HasPrefix(c, "es-pe") || strings.HasPrefix(c, "es-ve") ||
+		strings.HasPrefix(c, "es-us"):
+		return "es-419"
 	case strings.HasPrefix(c, "es"):
 		return "es"
 	case strings.HasPrefix(c, "it"):
 		return "it"
+	case strings.HasPrefix(c, "pt-br") || strings.HasPrefix(c, "pt_br"):
+		return "pt-BR"
+	case strings.HasPrefix(c, "pt-pt") || strings.HasPrefix(c, "pt_pt"):
+		return "pt-PT"
+	case strings.HasPrefix(c, "pt"):
+		return "pt"
 	case strings.HasPrefix(c, "de"):
 		return "de"
 	case strings.HasPrefix(c, "eo"):
@@ -218,10 +237,14 @@ func normalizeLangCode(code string) string {
 }
 
 func baseLangOf(lang string) string {
-	if strings.HasPrefix(strings.ToLower(lang), "en") {
+	l := strings.ToLower(lang)
+	if strings.HasPrefix(l, "en") {
 		return "en"
 	}
-	return strings.ToLower(lang)
+	if strings.HasPrefix(l, "pt") {
+		return "pt"
+	}
+	return l
 }
 
 func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
@@ -347,13 +370,14 @@ func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 }
 
 func detectDocumentLanguage(spans []proseSpan) string {
-	scores := map[string]int{"en-GB": 0, "fr": 0, "es": 0, "it": 0, "de": 0, "eo": 0}
+	scores := map[string]int{"en-GB": 0, "fr": 0, "es": 0, "it": 0, "de": 0, "pt": 0, "eo": 0}
 	stop := map[string]string{
 		"the": "en-GB", "and": "en-GB", "that": "en-GB", "with": "en-GB", "have": "en-GB", "this": "en-GB", "from": "en-GB", "which": "en-GB",
 		"les": "fr", "des": "fr", "dans": "fr", "pour": "fr", "avec": "fr", "une": "fr", "mais": "fr", "sont": "fr", "cette": "fr", "être": "fr",
 		"los": "es", "las": "es", "una": "es", "para": "es", "pero": "es", "como": "es", "este": "es", "esta": "es", "también": "es", "entre": "es",
 		"degli": "it", "della": "it", "delle": "it", "nella": "it", "sono": "it", "anche": "it", "questo": "it", "questa": "it", "perché": "it", "essere": "it",
 		"der": "de", "die": "de", "das": "de", "und": "de", "nicht": "de", "ein": "de", "eine": "de", "ist": "de", "auch": "de", "mit": "de", "sich": "de",
+		"não": "pt", "uma": "pt", "são": "pt", "também": "pt", "pelo": "pt", "pela": "pt", "isso": "pt", "está": "pt", "você": "pt", "muito": "pt", "fazer": "pt",
 		"kaj": "eo", "estas": "eo", "estis": "eo", "tiu": "eo", "kiu": "eo", "ĉi": "eo", "ankaŭ": "eo", "sed": "eo", "ili": "eo", "ĝi": "eo", "ŝi": "eo", "ĉar": "eo",
 	}
 	usHints := 0
@@ -517,6 +541,11 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 		})
 	}
 
+	// 0b. PURPLE: Auto-detect missing xml:lang on <html> root & untagged foreign inline <i>/<em> quotes!
+	if opts.EnablePurple && isMarkupExt(opts.Ext) {
+		runAutoLangTagRules(content, detected, addIssue)
+	}
+
 	for _, sp := range spans {
 		if len(issues) >= opts.MaxIssues {
 			break
@@ -551,17 +580,17 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 
 		// 1. PURPLE (Smart / Publishing / Typography Hints)
 		if opts.EnablePurple {
-			runSmartRules(content, sp, lang, opts.Ext, overlapsMasked, urlRanges, addIssue)
+			runSmartRules(content, sp, lang, opts, overlapsMasked, urlRanges, addIssue)
 		}
 
 		// 2. GREEN (Grammar & Agreement Rules)
 		if opts.EnableGreen {
-			runGrammarRules(sp, lang, overlapsMasked, addIssue)
+			runGrammarRules(sp, lang, opts, overlapsMasked, addIssue)
 		}
 
-		// 3. BLUE (Style, Clarity & UK/US Consistency)
+		// 3. BLUE (Style, Clarity & UK/US/Regional Consistency)
 		if opts.EnableBlue {
-			runStyleRules(sp, lang, overlapsMasked, addIssue)
+			runStyleRules(sp, lang, opts, overlapsMasked, addIssue)
 		}
 
 		// 4. RED (Comprehensive Multi-Language Spelling)
@@ -643,7 +672,7 @@ func runScriptureRules(
 
 func isSupportedProofLang(lang string) bool {
 	b := baseLangOf(lang)
-	return b == "en" || b == "fr" || b == "es" || b == "it" || b == "de" || b == "eo" || b == "grc" || b == "el" || b == "cop"
+	return b == "en" || b == "fr" || b == "es" || b == "it" || b == "de" || b == "pt" || b == "eo" || b == "grc" || b == "el" || b == "cop"
 }
 
 func isGreekRune(r rune) bool {
@@ -1383,6 +1412,7 @@ var (
 func runGrammarRules(
 	sp proseSpan,
 	lang string,
+	opts Options,
 	overlapsMasked func(int, int) bool,
 	addIssue func(cat, code, lang string, bStart, bEnd int, text, msg string, sugg []string),
 ) {
@@ -1425,15 +1455,18 @@ func runGrammarRules(
 			[]string{punct})
 	}
 
-	// 3. Universal: lowercase start of sentence after . ! ? (skipping common abbreviations)
+	// 3. Universal: lowercase start of sentence after . ! ? (context-aware for i.e., e.g., M.D., Ph.D., Mr., Dr., St., cf., et al., initials)
 	for _, m := range reSentenceLower.FindAllStringSubmatchIndex(sp.text, -1) {
 		if overlapsMasked(m[0], m[1]) {
 			continue
 		}
-		// Inspect word immediately preceding the period
 		if sp.text[m[0]] == '.' {
-			prevWord := trailingWordBefore(sp.text, m[0])
-			if isCommonAbbrev(prevWord) {
+			prevAbbrev := trailingAbbrevBefore(sp.text, m[0])
+			if isCommonAbbrev(prevAbbrev) || isDottedInitialism(prevAbbrev) {
+				continue
+			}
+			// Single-letter middle initial or abbreviation like "p. 76" or "E. Alleyne"
+			if len([]rune(prevAbbrev)) == 1 {
 				continue
 			}
 		}
@@ -1443,6 +1476,61 @@ func runGrammarRules(
 			ch,
 			"Sentence appears to begin with a lowercase letter",
 			[]string{up})
+	}
+
+	// 3b. English i.e. & e.g. context awareness (catch malformed ie./eg./E.g. mid-sentence, optional UK/US comma)
+	if base == "en" {
+		reMalformedIeEg := regexp.MustCompile(`\b(i\.e|e\.g|ie\.|eg\.)([^.\p{L}]|$)`)
+		for _, m := range reMalformedIeEg.FindAllStringSubmatchIndex(sp.text, -1) {
+			if overlapsMasked(m[2], m[3]) {
+				continue
+			}
+			tok := sp.text[m[2]:m[3]]
+			low := strings.ToLower(tok)
+			if low == "i.e" || low == "ie." {
+				addIssue(CatGrammar, "GR-IE-EG", lang, sp.byteStart+m[2], sp.byteStart+m[3], tok,
+					"Latin abbreviation 'i.e.' (id est, 'that is') requires both periods",
+					[]string{"i.e."})
+			} else if low == "e.g" || low == "eg." {
+				addIssue(CatGrammar, "GR-IE-EG", lang, sp.byteStart+m[2], sp.byteStart+m[3], tok,
+					"Latin abbreviation 'e.g.' (exempli gratia, 'for example') requires both periods",
+					[]string{"e.g."})
+			}
+		}
+		reMidCapIeEg := regexp.MustCompile(`([,;:(–—]\s+)(I\.e\.|E\.g\.)`)
+		for _, m := range reMidCapIeEg.FindAllStringSubmatchIndex(sp.text, -1) {
+			if overlapsMasked(m[4], m[5]) {
+				continue
+			}
+			tok := sp.text[m[4]:m[5]]
+			addIssue(CatGrammar, "GR-IE-EG-CASE", lang, sp.byteStart+m[4], sp.byteStart+m[5], tok,
+				"Keep Latin abbreviation '"+strings.ToLower(tok)+"' lowercase mid-sentence or inside parentheses",
+				[]string{strings.ToLower(tok)})
+		}
+		ieCommaMode := strings.ToLower(strings.TrimSpace(opts.IeEgComma))
+		if ieCommaMode == "us" {
+			reNoComma := regexp.MustCompile(`\b(i\.e\.|e\.g\.)(\s+)`)
+			for _, m := range reNoComma.FindAllStringSubmatchIndex(sp.text, -1) {
+				if overlapsMasked(m[2], m[3]) {
+					continue
+				}
+				tok := sp.text[m[2]:m[3]]
+				addIssue(CatStyle, "ST-IE-COMMA", lang, sp.byteStart+m[2], sp.byteStart+m[3], tok,
+					"US style: place a comma after '"+tok+"' ('"+tok+",')",
+					[]string{tok + ","})
+			}
+		} else if ieCommaMode == "uk" {
+			reWithComma := regexp.MustCompile(`\b(i\.e\.|e\.g\.),`)
+			for _, m := range reWithComma.FindAllStringSubmatchIndex(sp.text, -1) {
+				if overlapsMasked(m[0], m[1]) {
+					continue
+				}
+				tok := sp.text[m[2]:m[3]]
+				addIssue(CatStyle, "ST-IE-COMMA", lang, sp.byteStart+m[0], sp.byteStart+m[1], sp.text[m[0]:m[1]],
+					"UK style: omit trailing comma after '"+tok+"'",
+					[]string{tok})
+			}
+		}
 	}
 
 	// 4. English a / an indefinite article check
@@ -1635,6 +1723,7 @@ func init() {
 func runStyleRules(
 	sp proseSpan,
 	lang string,
+	opts Options,
 	overlapsMasked func(int, int) bool,
 	addIssue func(cat, code, lang string, bStart, bEnd int, text, msg string, sugg []string),
 ) {
@@ -1695,6 +1784,95 @@ func runStyleRules(
 				}
 			}
 		}
+
+		// Modular Honourific Abbreviation Dots (Mr. / Mrs. / Ms. / Dr. / St. / Prof. / Rev.)
+		hMode := strings.ToLower(strings.TrimSpace(opts.HonorificDots))
+		if hMode == "us" {
+			reNoDotTitle := regexp.MustCompile(`\b(Mr|Mrs|Ms|Dr|St|Prof|Rev)(\s+[A-Z])`)
+			for _, m := range reNoDotTitle.FindAllStringSubmatchIndex(sp.text, -1) {
+				if overlapsMasked(m[2], m[3]) {
+					continue
+				}
+				tWord := sp.text[m[2]:m[3]]
+				addIssue(CatStyle, "ST-TITLE-DOT", lang, sp.byteStart+m[2], sp.byteStart+m[3], tWord,
+					"Modular Style (US honourific dots enabled): add abbreviation period '"+tWord+".'",
+					[]string{tWord + "."})
+			}
+		} else if hMode == "uk" {
+			reDotTitle := regexp.MustCompile(`\b(Mr|Mrs|Ms|Dr|St)\.(\s+[A-Z])`)
+			for _, m := range reDotTitle.FindAllStringSubmatchIndex(sp.text, -1) {
+				if overlapsMasked(m[2], m[3]+1) {
+					continue
+				}
+				tWord := sp.text[m[2]:m[3]]
+				addIssue(CatStyle, "ST-TITLE-DOT", lang, sp.byteStart+m[2], sp.byteStart+m[3]+1, tWord+".",
+					"Strict UK Style (contractions omit period): prefer '"+tWord+"' without dot",
+					[]string{tWord})
+			}
+		}
+
+		// Modular Clock Time Separator (6:30 pm vs 6.30pm)
+		tMode := strings.ToLower(strings.TrimSpace(opts.TimeFormat))
+		if tMode == "us-colon" {
+			reUKTime := regexp.MustCompile(`\b([01]?\d|2[0-3])\.([0-5]\d)(\s?(?:a\.m\.|p\.m\.|am|pm|AM|PM))\b`)
+			for _, m := range reUKTime.FindAllStringSubmatchIndex(sp.text, -1) {
+				if overlapsMasked(m[0], m[1]) {
+					continue
+				}
+				h, min, suf := sp.text[m[2]:m[3]], sp.text[m[4]:m[5]], sp.text[m[6]:m[7]]
+				addIssue(CatStyle, "ST-TIME-FMT", lang, sp.byteStart+m[0], sp.byteStart+m[1], sp.text[m[0]:m[1]],
+					"Modular Style (US colon time enabled): prefer colon separator '"+h+":"+min+suf+"'",
+					[]string{h + ":" + min + suf})
+			}
+		} else if tMode == "uk-dot" {
+			reUSTime := regexp.MustCompile(`\b([01]?\d|2[0-3]):([0-5]\d)(\s?(?:a\.m\.|p\.m\.|am|pm|AM|PM))\b`)
+			for _, m := range reUSTime.FindAllStringSubmatchIndex(sp.text, -1) {
+				if overlapsMasked(m[0], m[1]) {
+					continue
+				}
+				h, min, suf := sp.text[m[2]:m[3]], sp.text[m[4]:m[5]], sp.text[m[6]:m[7]]
+				addIssue(CatStyle, "ST-TIME-FMT", lang, sp.byteStart+m[0], sp.byteStart+m[1], sp.text[m[0]:m[1]],
+					"Strict UK Style (dot time separator): prefer '"+h+"."+min+suf+"'",
+					[]string{h + "." + min + suf})
+			}
+		}
+	}
+
+	// 3. Spanish Castilian (es-ES) vs Latin American (es-419) Lexical Consistency
+	if lang == "es-ES" || lang == "es-419" {
+		esESToLatAm := map[string]string{
+			"ordenador": "computadora", "ordenadores": "computadoras",
+			"coche": "carro", "coches": "carros",
+			"móvil": "celular", "móviles": "celulares",
+			"zumo": "jugo", "zumos": "jugos",
+			"bolígrafo": "pluma", "vosotros": "ustedes",
+		}
+		esLatAmToES := map[string]string{
+			"computadora": "ordenador", "computadoras": "ordenadores",
+			"carro": "coche", "carros": "coches",
+			"celular": "móvil", "celulares": "móviles",
+			"jugo": "zumo", "jugos": "zumos",
+		}
+		for _, loc := range reWordToken.FindAllStringIndex(sp.text, -1) {
+			if overlapsMasked(loc[0], loc[1]) {
+				continue
+			}
+			raw := sp.text[loc[0]:loc[1]]
+			lw := strings.ToLower(raw)
+			if lang == "es-419" {
+				if alt, ok := esESToLatAm[lw]; ok {
+					addIssue(CatStyle, "ST-ES-VAR", lang, sp.byteStart+loc[0], sp.byteStart+loc[1], raw,
+						"Spanish regional consistency (es-419 Latin America): prefer '"+alt+"' over Castilian '"+raw+"'",
+						[]string{preserveInitCap(raw, alt)})
+				}
+			} else if lang == "es-ES" {
+				if alt, ok := esLatAmToES[lw]; ok {
+					addIssue(CatStyle, "ST-ES-VAR", lang, sp.byteStart+loc[0], sp.byteStart+loc[1], raw,
+						"Spanish regional consistency (es-ES Castilian): prefer '"+alt+"' over Latin American '"+raw+"'",
+						[]string{preserveInitCap(raw, alt)})
+				}
+			}
+		}
 	}
 }
 
@@ -1752,23 +1930,85 @@ func runSmartRules(
 	fullContent string,
 	sp proseSpan,
 	lang string,
-	ext string,
+	opts Options,
 	overlapsMasked func(int, int) bool,
 	urlRanges [][]int,
 	addIssue func(cat, code, lang string, bStart, bEnd int, text, msg string, sugg []string),
 ) {
+	ext := opts.Ext
 	base := baseLangOf(lang)
 
-	// 1. Typographic em-dash (--) and ellipsis (...)
-	for _, m := range reDoubleDash.FindAllStringSubmatchIndex(sp.text, -1) {
-		ds := m[0] + (m[3] - m[2])
-		de := ds + 2
-		if overlapsMasked(ds, de) {
-			continue
+	// 1. Modular Hyphen / En Dash (–) / Em Dash (—) Awareness
+	// Default for en-GB: spaced en dashes ( – ) for stringing clauses; em dash (—) preserved for quote attributions (e.g. "—Charles Lamb") & datelines ("SMITHETT.—").
+	dashMode := strings.ToLower(strings.TrimSpace(opts.DashStyle))
+	if dashMode == "" || dashMode == "auto" {
+		if lang == "en-GB" {
+			dashMode = "uk-en-em-attribution"
+		} else {
+			dashMode = "us-em-closed"
 		}
-		addIssue(CatSmart, "SM-DASH", lang, sp.byteStart+ds, sp.byteStart+de, "--",
-			"Typography: replace double hyphen with typographic em-dash (—)",
-			[]string{"—"})
+	}
+	if dashMode != "off" {
+		// Double hyphen (--)
+		for _, m := range reDoubleDash.FindAllStringSubmatchIndex(sp.text, -1) {
+			ds := m[0] + (m[3] - m[2])
+			de := ds + 2
+			if overlapsMasked(ds, de) {
+				continue
+			}
+			if dashMode == "uk-en-em-attribution" {
+				// Check if at start of line/block (attribution) -> em dash; mid-clause -> spaced en dash
+				lineStart := strings.TrimSpace(sp.text[:ds]) == "" || (ds > 0 && sp.text[ds-1] == '\n')
+				if lineStart {
+					addIssue(CatSmart, "SM-DASH", lang, sp.byteStart+ds, sp.byteStart+de, "--",
+						"Typography (quote attribution): replace double hyphen with em dash (—)",
+						[]string{"—"})
+				} else {
+					addIssue(CatSmart, "SM-DASH", lang, sp.byteStart+ds, sp.byteStart+de, "--",
+						"UK Typography (en-GB): use spaced en dash ( – ) for parenthetical clauses, or em dash (—) for attributions",
+						[]string{" – ", "—"})
+				}
+			} else {
+				addIssue(CatSmart, "SM-DASH", lang, sp.byteStart+ds, sp.byteStart+de, "--",
+					"Typography: replace double hyphen with typographic em dash (—)",
+					[]string{"—"})
+			}
+		}
+
+		// Spaced single hyphen (" - ") used as a clause dash in prose
+		reSpacedHyphen := regexp.MustCompile(`(\S)( - )(\S)`)
+		for _, m := range reSpacedHyphen.FindAllStringSubmatchIndex(sp.text, -1) {
+			if overlapsMasked(m[4], m[5]) {
+				continue
+			}
+			if dashMode == "uk-en-em-attribution" {
+				addIssue(CatSmart, "SM-DASH-HYPHEN", lang, sp.byteStart+m[4], sp.byteStart+m[5], " - ",
+					"UK Typography (en-GB): replace spaced hyphen with spaced en dash ( – ) for stringing clauses",
+					[]string{" – "})
+			} else {
+				addIssue(CatSmart, "SM-DASH-HYPHEN", lang, sp.byteStart+m[4], sp.byteStart+m[5], " - ",
+					"US Typography: replace spaced hyphen with closed em dash (—)",
+					[]string{"—"})
+			}
+		}
+
+		// In en-GB uk-en-em-attribution mode: gently hint when mid-clause em dash is used between words,
+		// while explicitly ALLOWING em dash at line/paragraph start ("—Charles Lamb", "— G. S.") and dateline breaks ("SMITHETT.—")!
+		if dashMode == "uk-en-em-attribution" {
+			reMidEmDash := regexp.MustCompile(`([\p{L}])(\s?—\s?)([\p{L}])`)
+			for _, m := range reMidEmDash.FindAllStringSubmatchIndex(sp.text, -1) {
+				if overlapsMasked(m[4], m[5]) {
+					continue
+				}
+				// Skip if immediately preceded by a period (newspaper dateline like "SMITHETT.—In")
+				if m[4] > 0 && sp.text[m[4]-1] == '.' {
+					continue
+				}
+				addIssue(CatSmart, "SM-DASH-ENGB", lang, sp.byteStart+m[4], sp.byteStart+m[5], sp.text[m[4]:m[5]],
+					"UK House Style (en-GB): spaced en dash ( – ) is preferred for stringing clauses (reserve em dash — for quote attributions)",
+					[]string{" – "})
+			}
+		}
 	}
 	for _, m := range reTripleDot.FindAllStringSubmatchIndex(sp.text, -1) {
 		es := m[0] + (m[3] - m[2])
@@ -1894,6 +2134,120 @@ func runSmartRules(
 	}
 }
 
+// --- Auto-Detection of Missing xml:lang on <html> Root & Foreign Inline <i>/<em> Phrases ---
+
+var (
+	reOpenHTMLTag   = regexp.MustCompile(`(?i)<html\b[^>]*>`)
+	reInlineEmTag   = regexp.MustCompile(`(?is)<(i|em)(\s[^>]*)?>([^<]{5,360})</(?:i|em)>`)
+	foreignHintStop = map[string]string{
+		// Italian
+		"giorno": "it", "passai": "it", "vicino": "it", "stradale": "it", "subito": "it", "strada": "it",
+		"ritrovai": "it", "silenzio": "it", "fuori": "it", "fiorito": "it", "cuore": "it", "finalmente": "it",
+		"ricerca": "it", "finita": "it", "mamma": "it", "disertore": "it", "rimedio": "it", "notte": "it",
+		"della": "it", "delle": "it", "degli": "it", "nella": "it", "anche": "it", "questo": "it", "questa": "it", "sono": "it",
+		// French
+		"bonjour": "fr", "avec": "fr", "dans": "fr", "pour": "fr", "cette": "fr", "sont": "fr", "être": "fr",
+		"toujours": "fr", "mais": "fr", "nous": "fr", "vous": "fr", "très": "fr", "cœur": "fr", "cheval": "fr",
+		// German
+		"satzspiegel": "de", "spiegelverkehrt": "de", "spiegelstrich": "de", "spiegelbild": "de", "spiegelschrift": "de",
+		"spiegelwände": "de", "nicht": "de", "und": "de", "eine": "de", "auch": "de", "sich": "de", "über": "de", "oder": "de",
+		// Spanish
+		"también": "es", "corazón": "es", "pero": "es", "entre": "es", "sobre": "es", "porque": "es", "nosotros": "es",
+		// Portuguese
+		"não": "pt", "coração": "pt", "também": "pt", "você": "pt", "muito": "pt", "saudade": "pt", "pelo": "pt", "pela": "pt", "são": "pt",
+		// Esperanto
+		"kaj": "eo", "estas": "eo", "estis": "eo", "esperantisto": "eo", "alegorioj": "eo", "kastelo": "eo",
+		"heredaĵo": "eo", "verkistino": "eo", "malaperinta": "eo", "ĉiurilate": "eo", "internacia": "eo", "stilo": "eo",
+	}
+	enCommonSet = map[string]bool{
+		"the": true, "and": true, "of": true, "to": true, "in": true, "is": true, "was": true, "for": true,
+		"that": true, "with": true, "from": true, "this": true, "were": true, "have": true, "their": true,
+	}
+)
+
+func runAutoLangTagRules(
+	content string,
+	detectedDocLang string,
+	addIssue func(cat, code, lang string, bStart, bEnd int, text, msg string, sugg []string),
+) {
+	// 1. Flag <html> root missing xml:lang / lang with a one-click auto-detected suggestion!
+	if loc := reOpenHTMLTag.FindStringIndex(content); loc != nil {
+		htmlTag := content[loc[0]:loc[1]]
+		if !reXMLLangAttr.MatchString(htmlTag) {
+			langCode := detectedDocLang
+			if langCode == "" || langCode == "auto" {
+				langCode = "en-GB"
+			}
+			fixedTag := strings.TrimSuffix(htmlTag, ">") + ` xml:lang="` + langCode + `" lang="` + langCode + `">`
+			addIssue(CatSmart, "SM-LANG-ROOT", langCode, loc[0], loc[1], htmlTag,
+				"EPUB 3 Accessibility: <html> is missing xml:lang/lang — auto-detected "+langCode,
+				[]string{fixedTag})
+		}
+	}
+
+	// 2. Auto-detect untagged foreign inline <i>...</i> / <em>...</em> phrases and offer 1-click xml:lang="..."!
+	docBase := baseLangOf(detectedDocLang)
+	for _, m := range reInlineEmTag.FindAllStringSubmatchIndex(content, -1) {
+		if len(m) < 8 {
+			continue
+		}
+		fullTag := content[m[0]:m[1]]
+		tagName := content[m[2]:m[3]]
+		attrStr := ""
+		if m[4] >= 0 && m[5] >= 0 {
+			attrStr = content[m[4]:m[5]]
+		}
+		if reXMLLangAttr.MatchString(attrStr) {
+			continue
+		}
+		// Skip if an immediate parent <span xml:lang="..."> already wraps this <i>/<em>
+		preStart := m[0] - 80
+		if preStart < 0 {
+			preStart = 0
+		}
+		if reXMLLangAttr.MatchString(content[preStart:m[0]]) && !strings.Contains(content[preStart:m[0]], "</span>") {
+			continue
+		}
+		inner := content[m[6]:m[7]]
+		words := reWordToken.FindAllString(inner, -1)
+		if len(words) == 0 {
+			continue
+		}
+		scores := map[string]int{}
+		enHits := 0
+		for _, w := range words {
+			lw := strings.ToLower(w)
+			if enCommonSet[lw] {
+				enHits++
+			}
+			if fl, ok := foreignHintStop[lw]; ok && fl != docBase {
+				scores[fl]++
+			}
+		}
+		bestLang := ""
+		bestScore := 0
+		for fl, sc := range scores {
+			if sc > bestScore {
+				bestScore = sc
+				bestLang = fl
+			}
+		}
+		// Require strong signal: >=2 foreign hits (or 1 unambiguous compound like "Satzspiegel"/"spiegelverkehrt" in a 1-2 word span) and more foreign than English
+		minNeeded := 2
+		if len(words) <= 2 && bestLang == "de" && strings.Contains(strings.ToLower(inner), "spiegel") {
+			minNeeded = 1
+		}
+		if bestLang != "" && bestScore >= minNeeded && bestScore > enHits {
+			langNames := map[string]string{"it": "Italian", "fr": "French", "de": "German", "es": "Spanish", "pt": "Portuguese", "eo": "Esperanto"}
+			openPrefix := "<" + tagName + attrStr
+			fixed := openPrefix + ` xml:lang="` + bestLang + `">` + inner + "</" + tagName + ">"
+			addIssue(CatSmart, "SM-LANG-INLINE", bestLang, m[0], m[1], fullTag,
+				"Auto-detected "+langNames[bestLang]+" phrase — add xml:lang=\""+bestLang+"\" for dictionary, proofing & screen-reader inheritance",
+				[]string{fixed})
+		}
+	}
+}
+
 // --- Small Helpers ---
 
 func preserveInitCap(orig, repl string) string {
@@ -1933,21 +2287,168 @@ func isRomanNumeral(s string) bool {
 	return true
 }
 
-func trailingWordBefore(s string, pos int) string {
+// SnippetLangResult reports auto-detected language for a selected snippet or tagged element.
+type SnippetLangResult struct {
+	Code       string `json:"code"`
+	Name       string `json:"name"`
+	Confidence string `json:"confidence"` // high | medium | low
+}
+
+var reStripHTMLTag = regexp.MustCompile(`<[^>]+>`)
+
+// DetectSnippetLanguage identifies the most likely BCP-47 language of a short prose snippet
+// (used by the right-click context menu to wrap text or replace an existing xml:lang/lang code).
+func DetectSnippetLanguage(snippet string) SnippetLangResult {
+	txt := strings.TrimSpace(reStripHTMLTag.ReplaceAllString(snippet, " "))
+	if txt == "" {
+		return SnippetLangResult{Code: "en-GB", Name: "English (UK)", Confidence: "low"}
+	}
+	// 1. Distinctive non-Latin scripts first
+	for _, r := range txt {
+		if (r >= 0x0370 && r <= 0x03FF) || (r >= 0x1F00 && r <= 0x1FFF) {
+			return SnippetLangResult{Code: "grc", Name: "Koine / Polytonic Greek", Confidence: "high"}
+		}
+		if r >= 0x2C80 && r <= 0x2CFF {
+			return SnippetLangResult{Code: "cop", Name: "Coptic", Confidence: "high"}
+		}
+		if strings.ContainsRune("ĉĝĥĵŝŭĈĜĤĴŜŬ", r) {
+			return SnippetLangResult{Code: "eo", Name: "Esperanto", Confidence: "high"}
+		}
+		if strings.ContainsRune("ċġħżĊĠĦŻ", r) {
+			return SnippetLangResult{Code: "mt", Name: "Maltese", Confidence: "high"}
+		}
+		if strings.ContainsRune("ãõÃÕ", r) {
+			return SnippetLangResult{Code: "pt", Name: "Portuguese", Confidence: "high"}
+		}
+		if strings.ContainsRune("ßẞ", r) {
+			return SnippetLangResult{Code: "de", Name: "German", Confidence: "high"}
+		}
+		if strings.ContainsRune("ñÑ¿¡", r) {
+			return SnippetLangResult{Code: "es-ES", Name: "Spanish (Castilian / es-ES)", Confidence: "high"}
+		}
+	}
+
+	words := reWordToken.FindAllString(txt, -1)
+	scores := map[string]int{}
+	add := func(l string, n int) { scores[l] += n }
+
+	latinHints := map[string]bool{
+		"et": true, "est": true, "non": true, "sed": true, "cum": true, "pro": true, "ad": true,
+		"per": true, "ex": true, "ab": true, "sine": true, "quid": true, "quod": true, "vide": true,
+		"deus": true, "terra": true, "vita": true, "veritas": true, "pax": true, "amor": true, "sic": true,
+	}
+	ptHints := map[string]bool{
+		"não": true, "são": true, "também": true, "você": true, "muito": true, "uma": true, "pelo": true,
+		"pela": true, "com": true, "para": true, "livro": true, "capítulo": true, "saudade": true, "coração": true,
+		"obrigado": true, "obrigada": true, "português": true, "história": true, "língua": true, "editora": true,
+	}
+	esESH := map[string]bool{"vosotros": true, "ordenador": true, "coche": true, "móvil": true, "zumo": true, "bolígrafo": true}
+	esLatH := map[string]bool{"ustedes": true, "computadora": true, "carro": true, "celular": true, "jugo": true}
+	esGen := map[string]bool{"los": true, "las": true, "pero": true, "también": true, "entre": true, "sobre": true, "porque": true, "muy": true, "donde": true, "cuando": true, "corazón": true}
+	frH := map[string]bool{"les": true, "des": true, "dans": true, "pour": true, "avec": true, "une": true, "mais": true, "sont": true, "cette": true, "être": true, "nous": true, "vous": true, "très": true, "bonjour": true, "merci": true}
+	itH := map[string]bool{"della": true, "delle": true, "degli": true, "nella": true, "sono": true, "anche": true, "questo": true, "questa": true, "perché": true, "giorno": true, "strada": true, "silenzio": true, "cuore": true, "rimedio": true, "notte": true, "disertore": true}
+	deH := map[string]bool{"der": true, "die": true, "das": true, "und": true, "nicht": true, "ein": true, "eine": true, "ist": true, "auch": true, "mit": true, "sich": true, "über": true, "spiegel": true, "satzspiegel": true, "spiegelbild": true, "spiegelschrift": true, "spiegelverkehrt": true, "spiegelstrich": true}
+	eoH := map[string]bool{"kaj": true, "estas": true, "estis": true, "estos": true, "tiu": true, "kiu": true, "sed": true, "ili": true, "esperanto": true, "vortaro": true, "libro": true, "alegorioj": true, "naturo": true, "kastelo": true, "lilio": true, "espero": true, "belga": true, "esperantisto": true, "preskribi": true}
+	enH := map[string]bool{"the": true, "and": true, "that": true, "with": true, "have": true, "this": true, "from": true, "which": true, "was": true, "were": true, "about": true, "there": true, "their": true}
+
+	for _, w := range words {
+		lw := strings.ToLower(w)
+		if enH[lw] {
+			add("en-GB", 2)
+		}
+		if _, ok := usToGB[lw]; ok {
+			add("en-US", 3)
+		}
+		if ptHints[lw] {
+			add("pt", 3)
+		}
+		if esESH[lw] {
+			add("es-ES", 4)
+		}
+		if esLatH[lw] {
+			add("es-419", 4)
+		}
+		if esGen[lw] {
+			add("es-ES", 2)
+		}
+		if frH[lw] {
+			add("fr", 3)
+		}
+		if itH[lw] {
+			add("it", 3)
+		}
+		if deH[lw] || strings.Contains(lw, "spiegel") {
+			add("de", 3)
+		}
+		if eoH[lw] || strings.HasSuffix(lw, "oj") || strings.HasSuffix(lw, "ajn") {
+			add("eo", 3)
+		}
+		if latinHints[lw] {
+			add("la", 2)
+		}
+		if fl, ok := foreignHintStop[lw]; ok {
+			add(fl, 2)
+		}
+	}
+
+	bestCode := "en-GB"
+	bestScore := 0
+	for c, sc := range scores {
+		if sc > bestScore {
+			bestScore = sc
+			bestCode = c
+		}
+	}
+	names := map[string]string{
+		"en-GB": "English (UK)", "en-US": "English (US)",
+		"pt": "Portuguese", "pt-PT": "Portuguese (EU)", "pt-BR": "Portuguese (BR)",
+		"es-ES": "Spanish (Castilian)", "es-419": "Spanish (Latin America)", "es": "Spanish",
+		"fr": "French", "it": "Italian", "de": "German",
+		"eo": "Esperanto", "grc": "Koine Greek", "cop": "Coptic",
+		"la": "Latin", "mt": "Maltese", "nb": "Norwegian Bokmål", "nn": "Norwegian Nynorsk",
+		"cy": "Welsh", "ga": "Irish", "gd": "Scottish Gaelic",
+	}
+	conf := "low"
+	if bestScore >= 4 {
+		conf = "high"
+	} else if bestScore >= 2 {
+		conf = "medium"
+	}
+	return SnippetLangResult{Code: bestCode, Name: names[bestCode], Confidence: conf}
+}
+
+func trailingAbbrevBefore(s string, pos int) string {
 	i := pos
 	for i > 0 {
 		r, sz := utf8.DecodeLastRuneInString(s[:i])
-		if !unicode.IsLetter(r) {
+		if !unicode.IsLetter(r) && r != '.' {
 			break
 		}
 		i -= sz
 	}
-	return strings.ToLower(s[i:pos])
+	return strings.Trim(strings.ToLower(s[i:pos]), ".")
+}
+
+func isDottedInitialism(w string) bool {
+	// Matches dotted abbreviations/initialisms like "i.e", "e.g", "m.d", "ph.d", "f.b.e.a", "u.s.a", "a.m", "p.m", "w.c"
+	if !strings.Contains(w, ".") {
+		return false
+	}
+	parts := strings.Split(w, ".")
+	if len(parts) < 2 {
+		return false
+	}
+	for _, p := range parts {
+		if len(p) == 0 || len(p) > 3 {
+			return false
+		}
+	}
+	return true
 }
 
 func isCommonAbbrev(w string) bool {
 	switch w {
-	case "mr", "mrs", "ms", "dr", "prof", "st", "sr", "jr", "vs", "etc", "eg", "ie", "al", "cf", "ed", "ch", "vol", "no", "p", "pp", "fig", "inc", "ltd", "co", "rev", "gen", "capt", "col", "sgt":
+	case "mr", "mrs", "ms", "dr", "prof", "st", "sr", "jr", "vs", "etc", "eg", "ie", "e.g", "i.e", "al", "cf", "ed", "eds", "ch", "vol", "vols", "no", "nos", "p", "pp", "fig", "figs", "inc", "ltd", "co", "rev", "gen", "capt", "col", "sgt", "hon", "esq", "viz", "ibid", "op", "cit", "loc", "repr", "trans", "approx", "est", "dept", "govt", "univ", "jan", "feb", "mar", "apr", "aug", "sept", "sep", "oct", "nov", "dec", "m.d", "ph.d", "f.b.e.a", "b.a", "m.a", "b.sc", "m.sc", "u.k", "u.s", "u.s.a", "a.m", "p.m", "b.c", "a.d", "w.c":
 		return true
 	}
 	return false

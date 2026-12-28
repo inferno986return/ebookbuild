@@ -2371,7 +2371,7 @@ export async function renderLibraryTab(container, tab, hooks) {
   const LANG_LABELS = {
     en: 'English (en)', 'en-gb': 'English UK (en-GB)', 'en-us': 'English US (en-US)',
     eo: 'Esperanto (eo)', fr: 'French (fr)', de: 'German (de)', es: 'Spanish (es)',
-    it: 'Italian (it)', pt: 'Portuguese (pt)', nl: 'Dutch (nl)', el: 'Greek (el)',
+    it: 'Italian (it)', pt: 'Portuguese (pt)', 'pt-pt': 'Portuguese EU (pt-PT)', 'pt-br': 'Portuguese BR (pt-BR)', nl: 'Dutch (nl)', el: 'Greek (el)',
     grc: 'Ancient Greek (grc)', la: 'Latin (la)', ru: 'Russian (ru)', ja: 'Japanese (ja)',
     zh: 'Chinese (zh)', pl: 'Polish (pl)', sv: 'Swedish (sv)',
   };

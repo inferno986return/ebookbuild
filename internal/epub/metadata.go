@@ -74,9 +74,11 @@ func (fs FlexString) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(fs))
 }
 
-// Layout represents the EPUB layout block.
+// Layout represents the EPUB layout block (Reflowable or Fixed with optional width/height).
 type Layout struct {
-	Type string `json:"type,omitempty"`
+	Type   string `json:"type,omitempty"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
 }
 
 // Collection represents EPUB 3 belongs-to-collection metadata.
@@ -104,14 +106,19 @@ type PrintSpec struct {
 	TrimHeightIn float64 `json:"trimHeightIn,omitempty"` // default 8.0
 }
 
-// Metadata models ebookbuild's metadata.json (compatible with v1.0, v1.5.0, and Studio extensions).
+// Metadata models ebookbuild's metadata.json (compatible with v1.0, v1.5.0, legacy Motley Press repos, and Studio extensions).
 type Metadata struct {
 	// Folders
+	RootFolder      string `json:"rootFolder,omitempty"`
 	ContainerFolder string `json:"containerFolder"`
 	CSSFolder       string `json:"cssFolder,omitempty"`
 	ImagesFolder    string `json:"imagesFolder,omitempty"`
 	FontsFolder     string `json:"fontsFolder,omitempty"`
 	PlaybackFolder  string `json:"playbackFolder,omitempty"`
+
+	// Runtime-resolved relative paths (computed on LoadMetadata for Studio UI; stripped before SaveMetadata)
+	ResolvedMetadataPath  string `json:"resolvedMetadataPath,omitempty"`
+	ResolvedContentPrefix string `json:"resolvedContentPrefix,omitempty"`
 
 	// Technical
 	EpubCover        string     `json:"epubCover,omitempty"`
@@ -265,19 +272,86 @@ func (m *Metadata) PrimaryAuthor() string {
 	return strings.TrimSpace(m.Creator)
 }
 
-// ResolveMetadataPath returns the existing metadata.json / Metadata.json path inside projectDir,
-// defaulting to lowercase metadata.json when neither exists yet.
+// ResolveMetadataPath returns the existing metadata.json / Metadata.json path inside projectDir.
+// Checks root first, then auto-detects inside common subdirectories (e.g. e-book/, ebook/, book/)
+// or any immediate child folder (skipping .git/node_modules/build), defaulting to root metadata.json.
 func ResolveMetadataPath(projectDir string) string {
-	for _, name := range []string{"metadata.json", "Metadata.json", "METADATA.JSON"} {
+	names := []string{"metadata.json", "Metadata.json", "METADATA.JSON"}
+	for _, name := range names {
 		p := filepath.Join(projectDir, name)
 		if info, err := os.Stat(p); err == nil && !info.IsDir() {
 			return p
 		}
 	}
+	// Check well-known book subfolders first
+	for _, sub := range []string{"e-book", "ebook", "book", "epub", "src", "English", "Esperanto"} {
+		for _, name := range names {
+			p := filepath.Join(projectDir, sub, name)
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				return p
+			}
+		}
+	}
+	// Fallback: check any immediate non-hidden child directory
+	if entries, err := os.ReadDir(projectDir); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			dn := e.Name()
+			if strings.HasPrefix(dn, ".") || dn == "node_modules" || dn == "build" || dn == "dist" || dn == "out" {
+				continue
+			}
+			for _, name := range names {
+				p := filepath.Join(projectDir, dn, name)
+				if info, err := os.Stat(p); err == nil && !info.IsDir() {
+					return p
+				}
+			}
+		}
+	}
 	return filepath.Join(projectDir, "metadata.json")
 }
 
-// LoadMetadata reads and parses metadata.json (or Metadata.json) inside projectDir.
+// ResolveContainerDir returns the actual on-disk container directory (e.g. OEBPS or e-book/OEBPS)
+// taking both metadata.json's directory and RootFolder into account.
+func (m *Metadata) ResolveContainerDir(projectDir string) string {
+	metaPath := ResolveMetadataPath(projectDir)
+	metaDir := filepath.Dir(metaPath)
+	cf := strings.TrimSpace(m.ContainerFolder)
+	if cf == "" {
+		cf = "OEBPS"
+	}
+	rf := strings.TrimSpace(m.RootFolder)
+
+	candidates := []string{}
+	if rf != "" && rf != "." {
+		candidates = append(candidates,
+			filepath.Join(metaDir, rf, cf),
+			filepath.Join(projectDir, rf, cf),
+		)
+	}
+	candidates = append(candidates,
+		filepath.Join(metaDir, cf),
+		filepath.Join(projectDir, cf),
+	)
+	if rf != "" && rf != "." {
+		candidates = append(candidates, filepath.Join(metaDir, rf), filepath.Join(projectDir, rf))
+	}
+	for _, c := range candidates {
+		if st, err := os.Stat(c); err == nil && st.IsDir() {
+			return c
+		}
+	}
+	// Default fallback
+	if rf != "" && rf != "." && filepath.Base(metaDir) != rf {
+		return filepath.Join(metaDir, rf, cf)
+	}
+	return filepath.Join(metaDir, cf)
+}
+
+// LoadMetadata reads and parses metadata.json (or Metadata.json) inside projectDir,
+// supporting both canonical Studio keys and legacy Motley Press / ebookbuild keys.
 func LoadMetadata(projectDir string) (*Metadata, error) {
 	p := ResolveMetadataPath(projectDir)
 	raw, err := os.ReadFile(p)
@@ -293,19 +367,168 @@ func LoadMetadata(projectDir string) (*Metadata, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", filepath.Base(p), err)
 	}
+	// Map legacy/alternate keys from real-world Motley Press metadata.json files
+	var rawMap map[string]json.RawMessage
+	if json.Unmarshal(raw, &rawMap) == nil {
+		unmarshalFlexBool := func(keys ...string) (bool, bool) {
+			for _, k := range keys {
+				if v, ok := rawMap[k]; ok {
+					var fb FlexBool
+					if json.Unmarshal(v, &fb) == nil {
+						return bool(fb), true
+					}
+				}
+			}
+			return false, false
+		}
+		if m.CopyrightNotice == "" {
+			if v, ok := rawMap["copyrightNotice:"]; ok {
+				var s string
+				if json.Unmarshal(v, &s) == nil && s != "" {
+					m.CopyrightNotice = s
+				}
+			}
+		}
+		if v, ok := unmarshalFlexBool("minifyXHTMLcopyright"); ok && !bool(m.InsertXHTMLCopyright) {
+			m.InsertXHTMLCopyright = FlexBool(v)
+		}
+		if v, ok := unmarshalFlexBool("minifyXHTMLwhitespace"); ok && !bool(m.MinifyXHTMLWhitespace) {
+			m.MinifyXHTMLWhitespace = FlexBool(v)
+		}
+		if v, ok := unmarshalFlexBool("minifyXHTMLcomments"); ok && !bool(m.RemoveXHTMLComments) {
+			m.RemoveXHTMLComments = FlexBool(v)
+		}
+		if v, ok := unmarshalFlexBool("minifyCSScopyright"); ok && !bool(m.InjectCSSCopyright) {
+			m.InjectCSSCopyright = FlexBool(v)
+		}
+		if v, ok := unmarshalFlexBool("minifyCSSwhitespace"); ok && !bool(m.MinifyCSSWhitespace) {
+			m.MinifyCSSWhitespace = FlexBool(v)
+		}
+		if v, ok := unmarshalFlexBool("minifyCSSclasses"); ok && !bool(m.StripUnusedCSSClasses) {
+			m.StripUnusedCSSClasses = FlexBool(v)
+		}
+		if v, ok := unmarshalFlexBool("minifyCSScomments"); ok && !bool(m.RemoveCSSComments) {
+			m.RemoveCSSComments = FlexBool(v)
+		}
+	}
 	m.ApplyDefaults()
+	if relMeta, rerr := filepath.Rel(projectDir, p); rerr == nil {
+		m.ResolvedMetadataPath = filepath.ToSlash(relMeta)
+	}
+	cDir := m.ResolveContainerDir(projectDir)
+	if relCont, rerr := filepath.Rel(projectDir, cDir); rerr == nil {
+		relCont = filepath.ToSlash(relCont)
+		if relCont == "." {
+			relCont = ""
+		}
+		m.ResolvedContentPrefix = relCont
+	}
 	return &m, nil
 }
 
-// SaveMetadata writes metadata.json (preserving Metadata.json casing if present) formatted nicely to projectDir.
+// SaveMetadata writes metadata.json (preserving Metadata.json casing and subfolder location if present).
 func SaveMetadata(projectDir string, m *Metadata) error {
 	m.ApplyDefaults()
-	raw, err := json.MarshalIndent(m, "", "    ")
+	copyM := *m
+	copyM.ResolvedMetadataPath = ""
+	copyM.ResolvedContentPrefix = ""
+	raw, err := json.MarshalIndent(&copyM, "", "    ")
 	if err != nil {
 		return fmt.Errorf("marshal metadata.json: %w", err)
 	}
 	raw = append(raw, '\n')
 	return os.WriteFile(ResolveMetadataPath(projectDir), raw, 0o644)
+}
+
+// StandardReferenceMetadataJSON returns the canonical annotated metadata.json reference template
+// modeled on Motley Press / ebookbuild's production standard.
+func StandardReferenceMetadataJSON() string {
+	return `{
+    "comment0": "metadata.json — Standard Ebookbuild Studio manifest for content.opf, toc.ncx, nav.xhtml, and ONIX 3 exports.",
+
+    "comment1": "Folder metadata — Technical folders inside your book project.",
+    "rootFolder": "e-book",
+    "containerFolder": "OEBPS",
+    "cssFolder": "styles",
+    "imagesFolder": "images",
+    "fontsFolder": "fonts",
+    "playbackFolder": "media",
+
+    "comment2": "Technical metadata — EPUB 3.3 recommended over legacy 2.0.1. Reflowable or Fixed (add width/height for Fixed). Enable NCX for EPUB 2 backward compatibility.",
+    "epubCover": "cover.png",
+    "fileName": "MyBookTitle",
+    "epubVersion": 3.3,
+    "layout": { "type": "Reflowable" },
+    "enableNcx": true,
+    "navDocFile": "nav.xhtml",
+    "tocTitle": "Contents",
+    "lastModified": true,
+    "opfName": "content.opf",
+    "compressionLevel": 9,
+
+    "comment3": "Minification — Optional whitespace/comment stripping & copyright injection (off by default).",
+    "copyrightNotice": "Copyright (C) 2026 Motley Press. All Rights Reserved.",
+    "insertXHTMLCopyright": false,
+    "minifyXHTMLWhitespace": false,
+    "removeXHTMLComments": false,
+    "injectCSSCopyright": false,
+    "minifyCSSWhitespace": false,
+    "stripUnusedCSSClasses": false,
+    "removeCSSComments": false,
+
+    "comment4": "Fingerprinting — Generates MD5, SHA-256 and SHA-512 checksums in checksums.txt.",
+    "enableChecksums": true,
+
+    "comment5": "Book metadata — BCP-47/ISO 639-1 language (en-GB, pt-PT, pt-BR, eo), MARC relators (aut, edt, trl, ill), ISO 8601 date.",
+    "title": "Book Title",
+    "titleShort": "Short Title",
+    "creator1": "Author Name",
+    "creator1Role": "aut",
+    "contributor1": "Editor Name",
+    "contributor1Role": "edt",
+    "subject": "fiction",
+    "publisher": "Motley Press",
+    "ISBN": "-",
+    "ASIN": "-",
+    "language": "en-GB",
+    "rights": "All rights reserved",
+    "date": "2026-01-01T00:00:00Z",
+    "collection": {
+        "enableCollection": false,
+        "name": "",
+        "alternativeScript": "",
+        "fileAs": "",
+        "type": "set",
+        "position": "1"
+    },
+    "sourceUrn": "ISBN",
+    "sourceISBN": "",
+    "description": "Catalog blurb supporting basic HTML such as <i>italics</i> and <br/><br/>.",
+
+    "comment6": "Kindle <guide> & EPUB 3 Landmarks — Start reading location, TOC, and front cover.",
+    "enableGuide": true,
+    "startReadingfile": "chapter1.xhtml",
+    "startReadingpage": "Chapter 1",
+    "tocFile": "toc.xhtml",
+    "tocPage": "Contents",
+    "frontCoverfile": "frontcover.xhtml",
+    "frontCoverpage": "Front Cover",
+
+    "comment7": "Page order & recursive TOC hierarchy — Drives <spine>, toc.ncx, and nav.xhtml (supports nested subheadings & #fragment anchors).",
+    "pages": [
+        { "type": "cover", "pageName": "Front Cover", "fileName": "frontcover.xhtml" },
+        { "pageName": "Title", "fileName": "title.xhtml" },
+        { "pageName": "Contents", "fileName": "toc.xhtml" },
+        {
+            "pageName": "Chapter 1",
+            "fileName": "chapter1.xhtml",
+            "subheadings": [
+                { "pageName": "Section I", "fileName": "chapter1.xhtml#section-one", "subheadings": [] }
+            ]
+        }
+    ]
+}
+`
 }
 
 // InitMetadataFromProject inspects an existing project directory and generates a clean,

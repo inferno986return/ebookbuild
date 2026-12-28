@@ -28,8 +28,8 @@ export const api = {
   refreshProject: () => backend().RefreshProject(),
   setTranslationFolder: (folderPath, languageCode = '', label = '') => backend().SetTranslationFolder(folderPath || '', languageCode || '', label || ''),
   unsetTranslationFolder: (folderPath) => backend().UnsetTranslationFolder(folderPath || ''),
-  createNewProject: (parentDir, folderName, title, author, publisher, formFactor, trimW, trimH) =>
-    backend().CreateNewProject(parentDir, folderName, title, author, publisher, formFactor, Number(trimW), Number(trimH)),
+  createNewProject: (parentDir, folderName, title, author, publisher, formFactor, trimW, trimH, language = 'en') =>
+    backend().CreateNewProject(parentDir, folderName, title, author, publisher, formFactor, Number(trimW), Number(trimH), language || 'en'),
   listRecentProjects: () => backend().ListRecentProjects(),
   listProjectsFiltered: (sortBy, query) => backend().ListProjectsFiltered(sortBy || 'recent', query || ''),
   deleteProjectRecord: (id) => backend().DeleteProjectRecord(id),
@@ -113,6 +113,10 @@ export const api = {
 
   getMetadata: () => backend().GetMetadata(),
   saveMetadata: (meta) => backend().SaveMetadata(meta),
+  initProjectMetadata: () => backend().InitProjectMetadata(),
+  getStandardMetadataReference: () => backend().GetStandardMetadataReference(),
+  importEPUBToProject: (epubPath, destDir) => backend().ImportEPUBToProject(epubPath || '', destDir || ''),
+  importEPUBProjectDialog: () => backend().ImportEPUBProjectDialog(),
 
   buildEPUB: () => backend().BuildEPUB(),
   validateProject: () => backend().ValidateProject(),
@@ -252,6 +256,19 @@ export const api = {
   proofDocument: (content, language, ext, red = true, green = true, blue = true, purple = true, yellow = true, ignored = []) =>
     backend().ProofDocument(content || '', language || 'auto', ext || '', Boolean(red), Boolean(green), Boolean(blue), Boolean(purple), Boolean(yellow), ignored || []),
   getProofingDictStats: () => backend().GetProofingDictStats(),
+  detectSnippetLanguage: (snippet) => backend().DetectSnippetLanguage(snippet || ''),
+  renumberDocumentReferences: (content, ext) => backend().RenumberDocumentReferences(content || '', ext || '.xhtml'),
+
+  // Shared Cross-Project Page Templates (About the Author, Imprint, Publisher, Indicia)
+  listPageTemplates: () => backend().ListPageTemplates(),
+  savePageTemplate: (tpl) => backend().SavePageTemplate(tpl),
+  deletePageTemplate: (id) => backend().DeletePageTemplate(Number(id) || 0),
+  applyPageTemplateToProject: (templateId, fileName, addToSpine = true) =>
+    backend().ApplyPageTemplateToProject(Number(templateId) || 0, fileName || '', Boolean(addToSpine)),
+
+  // Non-Profits / Charities & Government Departments Directory
+  searchNonprofits: (query = '', limit = 80) => backend().SearchNonprofits(query || '', Number(limit) || 80),
+  searchGovDepts: (query = '', limit = 80) => backend().SearchGovDepts(query || '', Number(limit) || 80),
 
   // Offline World English Bible (WEB — Public Domain, 66+7 books in SQLite)
   lookupWEBPassage: (ref) => backend().LookupWEBPassage(ref || ''),

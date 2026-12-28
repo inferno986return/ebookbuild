@@ -160,3 +160,23 @@ func TestPureGoDocxODTPagesRTFLaTeXAndBibiscoImports(t *testing.T) {
 		t.Fatalf("Bibis-Go SQLite import failed: err=%v res=%+v", err, bgRes)
 	}
 }
+
+func TestNestedMarkdownEmphasis(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"***bold italic***", "<em><strong>bold italic</strong></em>"},
+		{"**bold *italic* bold**", "<strong>bold <em>italic</em> bold</strong>"},
+		{"*italic **bold** italic*", "<em>italic <strong>bold</strong> italic</em>"},
+		{"***italic* bold**", "<strong><em>italic</em> bold</strong>"},
+		{"**bold *italic***", "<strong>bold <em>italic</em></strong>"},
+		{"Keep `a*b*c` literal and **bold *nested* text**.", "Keep <code>a*b*c</code> literal and <strong>bold <em>nested</em> text</strong>."},
+	}
+	for _, tc := range cases {
+		got := inlineMarkdown(tc.in)
+		if got != tc.want {
+			t.Errorf("inlineMarkdown(%q) =\n  %q\nwant:\n  %q", tc.in, got, tc.want)
+		}
+	}
+}

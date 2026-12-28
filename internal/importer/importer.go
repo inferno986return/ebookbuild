@@ -357,11 +357,138 @@ func markdownToXHTMLBody(md string) string {
 
 func inlineMarkdown(s string) string {
 	s = html.EscapeString(s)
+	// Protect inline `code` first so asterisks inside code stay literal
+	var codeTokens []string
+	s = reCode.ReplaceAllStringFunc(s, func(tok string) string {
+		inner := strings.TrimPrefix(strings.TrimSuffix(tok, "`"), "`")
+		idx := len(codeTokens)
+		codeTokens = append(codeTokens, "<code>"+inner+"</code>")
+		return fmt.Sprintf("\x00MDC%d\x00", idx)
+	})
 	s = reLink.ReplaceAllString(s, `<a href="$2">$1</a>`)
-	s = reBold.ReplaceAllString(s, "<strong>$1</strong>")
-	s = reItalic.ReplaceAllString(s, "<em>$1</em>")
-	s = reCode.ReplaceAllString(s, "<code>$1</code>")
+	s = parseMarkdownEmphasisGo(s)
+	for i, ct := range codeTokens {
+		s = strings.ReplaceAll(s, fmt.Sprintf("\x00MDC%d\x00", i), ct)
+	}
 	return s
+}
+
+// parseMarkdownEmphasisGo implements CommonMark-style nested asterisk/underscore emphasis
+// so ***bold italic***, **bold *italic* bold**, and *italic **bold** italic* convert cleanly to XHTML.
+func parseMarkdownEmphasisGo(src string) string {
+	type tok struct {
+		kind      int // 0=text, 1=html, 2=delim
+		text      string
+		ch        byte
+		origLen   int
+		rem       int
+		canOpen   bool
+		canClose  bool
+		openTags  []string
+		closeTags []string
+	}
+	isSpace := func(b byte) bool { return b == 0 || b == ' ' || b == '\t' || b == '\n' || b == '\r' }
+	isPunct := func(b byte) bool {
+		if isSpace(b) {
+			return false
+		}
+		return !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_')
+	}
+
+	var toks []tok
+	n := len(src)
+	for i := 0; i < n; {
+		if src[i] == '<' {
+			if closeIdx := strings.IndexByte(src[i:], '>'); closeIdx > 0 {
+				toks = append(toks, tok{kind: 1, text: src[i : i+closeIdx+1]})
+				i += closeIdx + 1
+				continue
+			}
+		}
+		if src[i] == '*' || src[i] == '_' {
+			ch := src[i]
+			j := i
+			for j < n && src[j] == ch {
+				j++
+			}
+			var prevB, nextB byte
+			if i > 0 {
+				prevB = src[i-1]
+			}
+			if j < n {
+				nextB = src[j]
+			}
+			leftFlank := !isSpace(nextB) && (!isPunct(nextB) || isSpace(prevB) || isPunct(prevB))
+			rightFlank := !isSpace(prevB) && (!isPunct(prevB) || isSpace(nextB) || isPunct(nextB))
+			canOpen := leftFlank
+			canClose := rightFlank
+			if ch == '_' {
+				canOpen = leftFlank && (!rightFlank || isPunct(prevB))
+				canClose = rightFlank && (!leftFlank || isPunct(nextB))
+			}
+			toks = append(toks, tok{kind: 2, ch: ch, origLen: j - i, rem: j - i, canOpen: canOpen, canClose: canClose})
+			i = j
+			continue
+		}
+		j := i + 1
+		for j < n && src[j] != '<' && src[j] != '*' && src[j] != '_' {
+			j++
+		}
+		toks = append(toks, tok{kind: 0, text: src[i:j]})
+		i = j
+	}
+
+	for c := 0; c < len(toks); c++ {
+		if toks[c].kind != 2 || !toks[c].canClose || toks[c].rem <= 0 {
+			continue
+		}
+		for toks[c].rem > 0 {
+			openerIdx := -1
+			for o := c - 1; o >= 0; o-- {
+				if toks[o].kind != 2 || toks[o].ch != toks[c].ch || !toks[o].canOpen || toks[o].rem <= 0 {
+					continue
+				}
+				if (toks[c].canOpen || toks[o].canClose) && (toks[c].origLen+toks[o].origLen)%3 == 0 && (toks[c].origLen%3 != 0 || toks[o].origLen%3 != 0) {
+					continue
+				}
+				openerIdx = o
+				break
+			}
+			if openerIdx < 0 {
+				break
+			}
+			use := 1
+			if toks[openerIdx].rem >= 2 && toks[c].rem >= 2 {
+				use = 2
+			}
+			toks[openerIdx].rem -= use
+			toks[c].rem -= use
+			tag := "em"
+			if use == 2 {
+				tag = "strong"
+			}
+			toks[openerIdx].openTags = append([]string{"<" + tag + ">"}, toks[openerIdx].openTags...)
+			toks[c].closeTags = append(toks[c].closeTags, "</"+tag+">")
+		}
+	}
+
+	var out strings.Builder
+	for _, t := range toks {
+		if t.kind != 2 {
+			out.WriteString(t.text)
+			continue
+		}
+		for _, ct := range t.closeTags {
+			out.WriteString(ct)
+		}
+		if t.rem > 0 {
+			out.WriteString(strings.Repeat(string(t.ch), t.rem))
+		}
+		for _, ot := range t.openTags {
+			out.WriteString(ot)
+		}
+	}
+	return out.String()
 }
 
 func extractDocxBody(docxPath string) (string, error) {

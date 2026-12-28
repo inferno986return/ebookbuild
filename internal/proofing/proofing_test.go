@@ -184,3 +184,146 @@ func TestArchivedURLAnchorHasZeroPurpleWarning(t *testing.T) {
 		t.Errorf("expected SM-URL for bare non-<a> URL, got %+v", rep.Issues)
 	}
 }
+
+func TestPortugueseProofingAndAutoLangTags(t *testing.T) {
+	store, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer store.Close()
+
+	// 1. Portuguese proofing (pt-PT / pt-BR)
+	ptDoc := `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="pt-PT" lang="pt-PT">
+<body>
+<p>Este livro tem um capítulo sobre a língua portuguesa, a tipografia, a biblioteca e a saudade de Lisboa.</p>
+<p>Palavra inventada: xyzqqqzz.</p>
+</body>
+</html>`
+	ptRep := CheckDocument(ptDoc, Options{
+		Language:  "auto",
+		Ext:       ".xhtml",
+		EnableRed: true,
+	}, store)
+	if ptRep.DetectedLanguage != "pt-PT" {
+		t.Fatalf("expected detected language pt-PT, got %q", ptRep.DetectedLanguage)
+	}
+	foundUnknown := false
+	for _, it := range ptRep.Issues {
+		if strings.EqualFold(it.Text, "xyzqqqzz") {
+			foundUnknown = true
+		}
+		if strings.EqualFold(it.Text, "saudade") || strings.EqualFold(it.Text, "capítulo") || strings.EqualFold(it.Text, "tipografia") {
+			t.Fatalf("valid Portuguese word %q should not be flagged as misspelled: %+v", it.Text, it)
+		}
+	}
+	if !foundUnknown {
+		t.Fatalf("expected bogus Portuguese word xyzqqqzz to be flagged, got %+v", ptRep.Issues)
+	}
+
+	// 2. Auto xml:lang detection on <html> root + untagged foreign <i>/<em> phrase
+	autoDoc := `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<body>
+<p>This English manuscript quotes Italian: <i>Un giorno passai vicino ad un cartello stradale nella strada del silenzio</i>.</p>
+</body>
+</html>`
+	autoRep := CheckDocument(autoDoc, Options{
+		Language:     "en-GB",
+		Ext:          ".xhtml",
+		EnablePurple: true,
+	}, store)
+	foundRoot := false
+	foundInline := false
+	for _, it := range autoRep.Issues {
+		if it.Code == "SM-LANG-ROOT" && len(it.Suggestions) > 0 && strings.Contains(it.Suggestions[0], `xml:lang="en-GB"`) {
+			foundRoot = true
+		}
+		if it.Code == "SM-LANG-INLINE" && len(it.Suggestions) > 0 && strings.Contains(it.Suggestions[0], `xml:lang="it"`) {
+			foundInline = true
+		}
+	}
+	if !foundRoot {
+		t.Errorf("expected SM-LANG-ROOT quick-fix for <html> missing xml:lang, got %+v", autoRep.Issues)
+	}
+	if !foundInline {
+		t.Errorf("expected SM-LANG-INLINE quick-fix for untagged Italian <i> span, got %+v", autoRep.Issues)
+	}
+}
+
+func TestEditorialConventionsAndRenumberReferences(t *testing.T) {
+	store, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer store.Close()
+
+	// 1. i.e. / e.g. context awareness + en-GB dashes + modular US honourific dots & colon time
+	doc := `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en-GB" lang="en-GB">
+<body>
+<p>Bring fruit (e.g. an apple) and a typescript (i.e. a typewritten manuscript) for Dr. Godfrey Garrick M.D. at 6:30 pm.</p>
+<p>This clause – set with spaced en dashes – is British house style.</p>
+<p class="quote right">—Charles Lamb</p>
+<p>Flagged UK dot time 6.30pm and undotted Mr Smith and spaced hyphen - clause.</p>
+</body>
+</html>`
+	rep := CheckDocument(doc, Options{
+		Language:      "en-GB",
+		Ext:           ".xhtml",
+		EnableGreen:   true,
+		EnableBlue:    true,
+		EnablePurple:  true,
+		DashStyle:     "uk-en-em-attribution",
+		HonorificDots: "us",
+		TimeFormat:    "us-colon",
+	}, store)
+
+	foundTime, foundTitle, foundHyphen := false, false, false
+	for _, it := range rep.Issues {
+		if it.Code == "GR-CAP" {
+			t.Fatalf("false sentence-cap error after e.g./i.e./M.D./Dr.: %+v", it)
+		}
+		if it.Code == "SM-DASH-ENGB" && strings.Contains(it.Text, "—") {
+			t.Fatalf("quote attribution em dash —Charles Lamb should NOT be flagged: %+v", it)
+		}
+		if it.Code == "ST-TIME-FMT" && strings.Contains(it.Text, "6.30pm") {
+			foundTime = true
+		}
+		if it.Code == "ST-TITLE-DOT" && it.Text == "Mr" {
+			foundTitle = true
+		}
+		if it.Code == "SM-DASH-HYPHEN" {
+			foundHyphen = true
+		}
+	}
+	if !foundTime || !foundTitle || !foundHyphen {
+		t.Errorf("expected modular time/title/hyphen flags, got time=%v title=%v hyphen=%v issues=%+v", foundTime, foundTitle, foundHyphen, rep.Issues)
+	}
+
+	// 2. Snippet language detection (Spanish LatAm vs Castilian, Portuguese, Italian, German, Esperanto)
+	if r := DetectSnippetLanguage("Ustedes usan la computadora y el celular."); r.Code != "es-419" {
+		t.Errorf("expected es-419, got %+v", r)
+	}
+	if r := DetectSnippetLanguage("Vosotros usáis el ordenador y el coche."); r.Code != "es-ES" {
+		t.Errorf("expected es-ES, got %+v", r)
+	}
+	if r := DetectSnippetLanguage("A saudade do coração não acaba."); r.Code != "pt" {
+		t.Errorf("expected pt, got %+v", r)
+	}
+
+	// 3. Auto-renumbering XHTML citations & Markdown footnotes
+	xhtmlIn := `<p>First.<a id="cit-5" href="#ref-5"><sup>5</sup></a> Second.<a id="cit-9" href="#ref-9"><sup>9</sup></a></p>
+<p><a id="ref-5" href="#cit-5">5.</a> Note A</p>
+<p><a id="ref-9" href="#cit-9">9.</a> Note B</p>`
+	rX := RenumberReferences(xhtmlIn, ".xhtml")
+	if !strings.Contains(rX.Content, `id="cit-1" href="#ref-1"><sup>1</sup>`) || !strings.Contains(rX.Content, `id="ref-2" href="#cit-2">2.</a>`) {
+		t.Errorf("XHTML renumbering failed: %s", rX.Content)
+	}
+
+	mdIn := "Alpha[^alpha] and Beta[^9].\n\n[^alpha]: First\n[^9]: Second\n"
+	rM := RenumberReferences(mdIn, ".md")
+	if !strings.Contains(rM.Content, "Alpha[^1] and Beta[^2].") || !strings.Contains(rM.Content, "[^2]: Second") {
+		t.Errorf("Markdown footnote renumbering failed: %s", rM.Content)
+	}
+}

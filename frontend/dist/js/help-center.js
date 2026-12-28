@@ -48,12 +48,14 @@ export const HELP_SECTIONS = [
   { id: 'dib-marketing',       group: 'Business, PM, ITIL & Strategy',  num: '29', readMin: 8,  icon: '📈', title: 'Dib Marketing, Distribution & KDP List', sub: '1-Page Marketing Plan, Lean Marketing, Dec 2026 KDP Languages & ONIX 3.0' },
   { id: 'project-mgmt',        group: 'Business, PM, ITIL & Strategy',  num: '30', readMin: 10, icon: '📊', title: 'Project Management: Gantt, Agile & PRINCE2', sub: 'Gantt & Critical Path, Theme→Subtask, 7 PRINCE2 Principles, Lean & Shape Up' },
   { id: 'itil-service-mgmt',   group: 'Business, PM, ITIL & Strategy',  num: '31', readMin: 8,  icon: '⚙', title: 'ITIL 4 / v5: 7 Principles & Core Practices', sub: 'Service Value System, 7 Guiding Principles, Incident/Problem/Change & CSI' },
-  { id: 'publishing-business', group: 'Business, PM, ITIL & Strategy',  num: '32', readMin: 12, icon: '🏛', title: 'Publishing Business: Dunbar, Silos & SMEs', sub: 'Dunbar’s number (~150), corpo psychology, lean SMEs, Dib Agile & moats' },
-  // Group 6: Reading, Source Library & Reference
-  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '33', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
-  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '34', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
-  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '35', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
-  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '36', readMin: 4, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys (incl. JetBrains suite), regex PDF & copyable recipes' },
+  { id: 'publishing-business', group: 'Business, PM, ITIL & Strategy',  num: '32', readMin: 14, icon: '🏛', title: 'Publishing Business: Dunbar, BookBub & M365', sub: 'Dunbar (~150), lean SMEs, BookBub marketing & M365 vs Google Workspace' },
+  { id: 'grc-gdpr-ip',         group: 'Business, PM, ITIL & Strategy',  num: '33', readMin: 13, icon: '⚖', title: 'GRC 101, GDPR / EU / US Laws & IP',  sub: 'Governance/Risk/Compliance, UK/EU GDPR, EAA/GPSR, CCPA/CAN-SPAM & Copyright/TM' },
+  // Group 6: Editorial Craft, Manual of Style & Reference
+  { id: 'manual-of-style',     group: 'Reading, Source Books & Reference', num: '34', readMin: 12, icon: '✒', title: 'Manual of Style (Chicago-Inspired Guide)', sub: 'Citational vs Harvard referencing, abbreviations/initialisms/acronyms, dashes & Spanish' },
+  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '35', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
+  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '36', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
+  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '37', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
+  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '38', readMin: 4, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys (incl. JetBrains suite), regex PDF & copyable recipes' },
 ];
 
 function codeBlock(label, lang, code) {
@@ -1685,6 +1687,125 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
 - [ ] Metadata & Discovery: Unique ISBN per format, ONIX 3.0 XML, Dewey DDC, 7 keywords, blurb tested
 - [ ] Direct Channel Ready: DRM-free EPUB+PDF bundle live + email reader magnet in back matter
 - [ ] Post-Launch ITIL CSI: Logged lessons learned, errata tracker open, 30-day review scheduled`)}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>BookBub &amp; High-ROI Book Marketing Platforms</h3>
+          <p class="help-p">Paid social algorithms burn micropublisher cash quickly. Dedicated reader-discovery newsletters and galley networks outperform general ad networks because every subscriber explicitly opted in to buy books:</p>
+          ${kvList([
+            { title: 'BookBub Featured Deals', badge: 'Gold Standard', badgeClass: 'clean', body: 'Curated daily deal newsletter reaching millions of voracious genre readers. Competitive to land (typically requires strong cover, clean metadata, social proof/reviews, and a steep temporary discount to £0.99/$0.99 or Free), yet a single Featured Deal routinely shifts thousands of copies and ignites series read-through across Amazon, Kobo, Apple Books, and Google Play.' },
+            { title: 'BookBub Ads (Self-Serve CPM / CPC)', badge: 'Always Available', badgeClass: 'clean', body: 'Open to every publisher without editorial approval. Target readers who specifically follow comparable authors (e.g. targeting fans of Barbara Pym, Shirley Jackson, or Muriel Spark for a Virginia Moriconi edition) and filter cleanly by retailer (Kobo, Apple, Google Play, Kindle) and country.' },
+            { title: 'Chirp (BookBub’s Audiobook Deals) &amp; New Release Alerts', badge: 'Ecosystem', badgeClass: 'muted', body: 'Chirp runs limited-time DRM-free audiobook promotions with zero subscription wall; building your BookBub Author Followers triggers automatic New Release Alerts whenever a fresh edition drops.' },
+            { title: 'Promo Stack Companions (BookFunnel · NetGalley · Written Word Media)', badge: 'Launch &amp; Backlist', badgeClass: 'muted', body: 'Pair <strong>BookFunnel</strong> (effortless reader-magnet &amp; ARC delivery), <strong>NetGalley / Edelweiss+</strong> (pre-pub librarian &amp; reviewer galleys), and <strong>Freebooksy / Bargain Booksy / Fussy Librarian</strong> for predictable price-pulse promotions on backlist titles.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Microsoft 365 vs Google Workspace — Studio Operational Recommendation</h3>
+          <div class="help-callout"><strong>Rule of Thumb for Micropublishers:</strong> When you are a solo founder, lean standalone tools (your domain email + Git + Ebookbuild Studio) keep overhead near zero. <strong>As soon as your publishing company employs more than 1 permanent staff member</strong>, adopt either <strong>Microsoft 365 Business</strong> or <strong>Google Workspace</strong> — shared domain mailboxes (<code>rights@</code>, <code>editorial@</code>), centralised MFA/SSO offboarding, shared calendars, versioned contracts/royalty sheets, and audit logs immediately pay for themselves and prevent single-point-of-failure chaos.</div>
+          ${kvList([
+            { title: 'Microsoft 365 Business (Standard / Premium)', badge: 'Best for Word/Excel &amp; Windows', badgeClass: 'clean', body: '<strong>Strengths:</strong> Full desktop Word (still the universal format authors &amp; freelance copy-editors send with Track Changes), Excel (royalty/ONIX spreadsheets), Exchange Online shared mailboxes (free!), SharePoint/OneDrive permissions, Teams, and Intune device security on Business Premium.<br/><strong>Watch-outs:</strong> Heavier admin surface (Entra ID + SharePoint + Exchange portals); avoid buying enterprise E3/E5 theatre when Business Standard/Premium covers SMEs cleanly.' },
+            { title: 'Google Workspace (Business Standard / Plus)', badge: 'Best for Browser-First &amp; Simplicity', badgeClass: 'clean', body: '<strong>Strengths:</strong> Effortless browser-native collaboration in Docs/Sheets/Shared Drives, clean single Admin Console, superb spam filtering in Gmail, seamless multi-OS support (Windows/Linux/Mac), and rock-solid uptime with minimal IT overhead.<br/><strong>Watch-outs:</strong> Complex Word Track Changes and macro-heavy Excel royalty workbooks occasionally lose subtle formatting on round-trip conversion.' },
+            { title: 'Non-Negotiables Whichever You Pick (>1 Staff)', badge: 'IT Hygiene', badgeClass: 'warn', body: 'Enforce hardware/app MFA for every seat; put production manuscripts in <strong>Git</strong> (not just OneDrive/Drive sync folders!) to avoid sync-conflict duplicates; use role aliases (<code>press@</code>, <code>submissions@</code>) rather than personal inboxes; and maintain an offline backup outside the cloud tenant (3-2-1 rule).' },
+          ])}
+        </div>
+      `;
+
+    case 'grc-gdpr-ip':
+      return `
+        <div class="mini-card help-card">
+          <h3>GRC 101 — Governance, Risk &amp; Compliance for Micropublishers</h3>
+          <p class="help-p"><strong>GRC (Governance, Risk, and Compliance)</strong> is the structured discipline of aligning business objectives with sound decision-making, proactive risk management, and legal/regulatory adherence — without drowning a lean SME in enterprise bureaucracy. <em>(Practical publisher reference; consult a qualified solicitor/attorney for binding legal advice.)</em></p>
+          ${kvList([
+            { title: 'G — Governance (Who Decides &amp; How)', badge: 'Pillar 1', badgeClass: 'clean', body: 'Clear ownership of contracts, ISBN registrations, financial sign-off, editorial sign-off, brand guidelines, and backup custody. Even a 1–5 person press needs written policies for author agreements, royalty accounting, and incident response.' },
+            { title: 'R — Risk Management (Likelihood × Impact)', badge: 'Pillar 2', badgeClass: 'warn', body: 'Maintain a lightweight <strong>Risk Register</strong> covering copyright/libel exposure, single-platform dependency (e.g. KDP account suspension), data loss (3-2-1 backups + Git), supply-chain print disruption, and cyber/phishing threats. For each risk choose one of four treatments: <em>Avoid, Mitigate, Transfer (insurance/contract), or Accept</em>.' },
+            { title: 'C — Compliance (Laws, Standards &amp; Contracts)', badge: 'Pillar 3', badgeClass: 'muted', body: 'Proving adherence to statutory laws (UK/EU GDPR, EU Accessibility Act, GPSR, tax/VAT, legal deposit), retailer rules (KDP/Apple/Kobo content &amp; AI disclosures), and third-party licences (font embedding rights, Wikimedia CC BY-SA attribution, ISBN agency rules). Studio’s <strong>CRM → Compliance</strong> tab tracks these obligations directly.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>UK &amp; EU Regulations Every Publisher Must Know</h3>
+          ${kvList([
+            { title: 'EU GDPR &amp; UK GDPR + PECR (Privacy &amp; Mailing Lists)', badge: 'Data Protection', badgeClass: 'warn', body: 'Applies whenever you collect emails (reader magnets, newsletters, author submissions, direct e-book store orders) from UK/EU residents. Core duties: <strong>Lawful Basis</strong> (explicit opt-in consent for marketing or contract necessity for fulfilling an order), <strong>Data Minimisation</strong>, a clear <strong>Privacy Notice</strong>, <strong>Right to Erasure / Access (DSAR)</strong> within 1 month, <strong>Data Processing Agreements (DPAs)</strong> with your mailer/storefront, and <strong>72-hour breach reporting</strong> to the ICO (UK) or EU supervisory authority. UK companies processing personal data also pay the annual <strong>ICO Data Protection Fee</strong> (typically £52/yr for micro-organisations).' },
+            { title: 'EU Accessibility Act (EAA · Directive 2019/882 — In Force June 2025)', badge: 'Mandatory for E-Books', badgeClass: 'warn', body: 'Requires commercial e-books sold into the EU to meet EPUB Accessibility 1.1 / WCAG 2.1 AA (semantic headings, <code>alt</code> text, <code>xml:lang</code> tags, logical reading order, no accessibility-blocking DRM, and ONIX List 196 accessibility metadata). Micro-enterprises (&lt;10 staff &amp; &lt;€2M turnover) have narrow exemptions in some member states, yet major EU retailers still enforce compliance across all feeds.' },
+            { title: 'EU General Product Safety Regulation (GPSR · Dec 2024)', badge: 'Print Books in EU/NI', badgeClass: 'warn', body: 'Applies to physical consumer products (including printed paperbacks &amp; hardbacks) placed on the EU/Northern Ireland market: requires publisher name, postal address, electronic contact, product identifier (ISBN), and an <strong>EU Authorised Representative / Responsible Person</strong> if the publisher is outside the EU.' },
+            { title: 'EU Digital Services Act (DSA) &amp; EU AI Act', badge: 'Digital &amp; AI Disclosure', badgeClass: 'muted', body: 'The DSA enforces trader transparency on online marketplaces; the EU AI Act (phased 2025–2026) mandates transparency for synthetic/AI-generated content and respects text-and-data-mining (TDM) opt-out reservations (<code>tdm-reservation</code> metadata in EPUB/web).' },
+            { title: 'UK &amp; EU Legal Deposit &amp; VAT on E-Books', badge: 'Statutory', badgeClass: 'clean', body: 'Under the UK Legal Deposit Libraries Act 2003, UK publishers must deposit one copy of every published UK print book with the <strong>British Library</strong> within 1 month (plus up to 5 other legal deposit libraries on request). UK VAT on qualifying e-books and print books is <strong>0% (zero-rated)</strong>; EU member states apply reduced e-book VAT rates (collected via EU VAT OSS or marketplace facilitator rules).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>United States Privacy, Marketing &amp; Consumer Rules</h3>
+          ${kvList([
+            { title: 'CAN-SPAM Act (FTC · Commercial Email)', badge: 'US Email Law', badgeClass: 'warn', body: 'Every marketing email to US readers MUST include: accurate header/sender info, a non-deceptive subject line, a <strong>valid physical postal address</strong> (PO Box or registered agent address is fine), and a working <strong>one-click unsubscribe</strong> honoured within 10 business days.' },
+            { title: 'CCPA / CPRA (California) &amp; US State Privacy Patchwork', badge: 'State Privacy', badgeClass: 'muted', body: 'California’s CCPA/CPRA (plus Virginia, Colorado, Connecticut, Texas, and 15+ other states) grants residents rights to know, delete, and opt out of sale/sharing of personal data. Small presses below revenue/record thresholds are often exempt from full CCPA, yet honouring GDPR-grade hygiene automatically satisfies almost every US state law.' },
+            { title: 'COPPA (Children Under 13) &amp; FTC Endorsement Guides', badge: 'Youth &amp; Reviews', badgeClass: 'warn', body: '<strong>COPPA</strong> strictly forbids collecting personal data from children under 13 without verifiable parental consent (never run newsletter sign-ups inside kids’ e-books!). <strong>FTC Endorsement Guides</strong> require clear disclosure when a reviewer received a free ARC or paid promotion.' },
+            { title: 'US Copyright Registration &amp; Library of Congress (CIP / PCN)', badge: 'Publishing', badgeClass: 'clean', body: 'Copyright exists automatically on creation, but timely registration with the <strong>U.S. Copyright Office</strong> unlocks statutory damages and attorney’s fees in US federal court. Apply for a Library of Congress Control Number (LCCN) before printing US editions.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Intellectual Property (IP) 101 for Book Publishers</h3>
+          ${kvList([
+            { title: 'Copyright &amp; Berne Convention (Automatic Global Protection)', badge: 'Literary &amp; Artistic Works', badgeClass: 'clean', body: 'Protects original expression (text, illustrations, cover art, translations, annotations, and — in the UK — 25-year typographical arrangement copyright) — never bare ideas, titles, or historical facts. Standard term across UK, EU, US, Australia, Norway &amp; Malta is <strong>life of the author + 70 years</strong> (post-1978 US works; pre-1978 US works follow complex publication/renewal rules — anything published in the US before 1931 is Public Domain as of 2026; Mexico is life + 100!). Always verify copyright in <em>every</em> territory you distribute to.' },
+            { title: 'Fair Dealing (UK/Commonwealth) vs Fair Use (US)', badge: 'Quoting &amp; Criticism', badgeClass: 'warn', body: '<strong>UK Fair Dealing</strong> (CDPA 1988) permits narrow statutory exceptions — notably criticism/review, quotation, and news reporting — with sufficient acknowledgement. <strong>US Fair Use</strong> (17 U.S.C. § 107) weighs four factors (purpose/transformativeness, nature of work, amount taken, market effect). Short prose excerpts for critical commentary are generally defensible; song lyrics and poetry lines are notoriously litigious — always clear permission for in-copyright verse.' },
+            { title: 'Trademarks (® / ™ / ℠) &amp; Nominative Fair Use', badge: 'Brands in Prose', badgeClass: 'muted', body: 'Trademarks protect brand identifiers in commerce (registered with UK IPO, USPTO, or EUIPO). Mentioning real brands accurately in fiction or non-fiction (<em>nominative use</em>) is lawful — capitalise them properly (e.g. <em>Kindle</em>, <em>BookBub</em>, <em>Hoover</em>), never imply endorsement, and avoid genericising active marks. Studio’s <code>brands_trademarks</code> dictionary flags mark status automatically!' },
+            { title: 'Moral Rights (Paternity &amp; Integrity) &amp; Translations', badge: 'Author Rights', badgeClass: 'muted', body: 'Under UK/European law, authors hold <strong>moral rights</strong> to be identified as author (paternity) and to object to derogatory treatment (integrity). Translations create a <em>separate</em> copyright in the translation itself (e.g. translating 1918 PD <em>Lilio</em> into English creates a brand-new copyright in your English translation!).' },
+            { title: 'Font Licences, Stock/Wikimedia Images &amp; Defamation/Libel', badge: 'Hidden Pitfalls', badgeClass: 'warn', body: '<strong>Fonts:</strong> Desktop font licences do NOT automatically permit EPUB embedding — prefer SIL OFL 1.1 fonts (Charis SIL, Literata, Source Serif 4, Gentium) or buy explicit e-book embedding licences.<br/><strong>Images:</strong> Verify CC BY-SA / Public Domain provenance and keep TASL attribution + archive mirrors.<br/><strong>Defamation:</strong> UK libel law is claimant-friendly — verify every factual claim about living individuals with contemporaneous primary sources.' },
+          ])}
+        </div>
+      `;
+
+    case 'manual-of-style':
+      return `
+        <div class="mini-card help-card">
+          <h3>Manual of Style — Chicago-Inspired Referencing, Abbreviations &amp; House Conventions</h3>
+          <p class="help-p">Inspired by <em>The Chicago Manual of Style</em> (CMOS) and <em>New Hart’s Rules</em>, this reference guides editors on consistent referencing, scholarly abbreviations, and modular UK/US punctuation inside Ebookbuild Studio.</p>
+          <div class="help-callout"><strong>Built-In Automation:</strong> Press <kbd class="help-kbd">Ctrl+Alt+R</kbd> (or right-click → <em>Insert Next Auto-Numbered Citation</em>) to insert paired <code>cit-N ↔ ref-N</code> (XHTML) or <code>[^N]</code> (Markdown) links automatically. Use <strong>Edit → References: Renumber All Citations &amp; References (1…N)</strong> whenever you insert, delete, or reorder notes to eliminate gaps and duplicate IDs in one click.</div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>1 · Citational Referencing (Chicago Notes &amp; Bibliography · Wikipedia Style)</h3>
+          <p class="help-p">Preferred for <strong>literary biographies, historical editions, humanities, critical introductions, and Editor’s Notes</strong> (such as Motley Press’s editions of <em>Lilio</em> and <em>The Mark of St. Crispin</em>). Keeps flowing narrative prose uncluttered by placing a clean superscript numeral at the end of a clause or sentence, linked bidirectionally to numbered endnotes or footnotes.</p>
+          ${kvList([
+            { title: 'Placement of Superscript Callouts', badge: 'CMOS 14.26', badgeClass: 'clean', body: 'Place the superscript numeral <em>after</em> terminal punctuation (period, comma, closing quotation mark, or closing parenthesis): <code>…boarding house.&lt;a id="cit-2" href="#ref-2"&gt;&lt;sup&gt;2&lt;/sup&gt;&lt;/a&gt;</code>. The sole exception is a dash — place the callout <em>before</em> an en or em dash.' },
+            { title: 'Full Note Format (Books, Newspapers &amp; Web)', badge: 'Notes &amp; Bibliography', badgeClass: 'muted', body: '<strong>Book:</strong> Author First Last, <em>Title in Italics</em> (Place: Publisher, Year), 42–45.<br/><strong>Newspaper:</strong> “Article Headline,” <em>The Argus</em> (Melbourne), 24 January 1931, p. 11.<br/><strong>Web (Link-Rot Proof):</strong> Author/Site, “Page Title,” Date, Available at: <code>&lt;a href="https://…"&gt;https://…&lt;/a&gt;</code> (archive: <code>&lt;a href="https://archive.ph/…"&gt;https://archive.ph/…&lt;/a&gt;</code>). Studio’s purple proofing automatically clears link-rot warnings once a live <code>&lt;a&gt;</code> is paired with an <code>archive.org</code> / <code>archive.ph</code> / <code>perma.cc</code> mirror!' },
+            { title: 'EPUB 3 Popup Footnotes &amp; Bidirectional Links', badge: 'Kindle / Apple / Google Play', badgeClass: 'clean', body: 'Keep bidirectional anchors (<code>id="cit-1" href="#ref-1"</code> ↔ <code>id="ref-1" href="#cit-1"</code>) and optionally add <code>epub:type="noteref" role="doc-noteref"</code> so Apple Books, Kindle, and Google Play Books display footnotes as instant tap-to-read overlays without losing the reader’s place.' },
+          ])}
+          ${codeBlock('Bidirectional XHTML Citation Pattern (Auto-Renumberable in Studio)', 'xhtml', `<p>Isabella operated a seaside boarding house.<a id="cit-1" href="#ref-1"><sup>1</sup></a></p>
+...
+<hr />
+<p class="noindent ref top"><a id="ref-1" href="#cit-1">1.</a> 1881 England Census, New Brighton, Cheshire (archive: <a href="https://archive.ph/example">https://archive.ph/example</a>).</p>`)}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>2 · Parenthetical Referencing (Harvard &amp; Chicago Author–Date)</h3>
+          <p class="help-p">Preferred for <strong>social sciences, linguistics, technical manuals, business guides, and academic monographs</strong> where readers want instant author and publication-year context inline without flipping to endnotes.</p>
+          ${kvList([
+            { title: 'Inline Parenthetical Citation', badge: 'Harvard / CMOS Author–Date', badgeClass: 'clean', body: 'Insert <code>(Author Year, page)</code> inside the sentence <em>before</em> the terminal period: <em>Sinnotte’s novel was the first original Esperanto novel by a woman (Sinnotte 1918, 12).</em> If the author is already named in the sentence, give only year and page: <em>As Stroele (1921, 88) observed…</em>' },
+            { title: 'Multiple Authors &amp; Multiple Works', badge: 'Conventions', badgeClass: 'muted', body: 'Two authors: <code>(Owen and Meyer 2018)</code>. Three or more authors: <code>(Smith et al. 2024)</code> (note <code>et</code> is a whole Latin word — never write <code>et. al.</code>). Multiple citations in one parenthesis are separated by semicolons: <code>(Bringhurst 2012; Bjarnason 2022)</code>.' },
+            { title: 'Alphabetical Reference List at End of Chapter / Book', badge: 'Full Bibliography', badgeClass: 'muted', body: 'Every parenthetical citation must match an entry sorted alphabetically by lead author surname: <code>Sinnotte, E. Alleyne. 1918. <em>Lilio</em>. London: British Esperanto Association.</code>' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>3 · Abbreviations, Initialisms &amp; Acronyms (Know the Difference!)</h3>
+          <p class="help-p">Editors and style guides draw a sharp, useful distinction between three kinds of shortened forms — knowing which is which governs articles (<em>a</em> vs <em>an</em>), capitalisation, and full stops:</p>
+          ${kvList([
+            { title: 'Abbreviations (Shortened Words)', badge: 'etc. · pp. · Mr. · Dr. · vol.', badgeClass: 'clean', body: 'Any contracted or truncated spelling of a word or phrase, usually pronounced as the full word when read aloud (<code>Dr.</code> → “Doctor”, <code>pp.</code> → “pages”, <code>etc.</code> → “et cetera”). Latin scholarly abbreviations include <strong><code>i.e.</code></strong> (<em>id est</em>, “that is”), <strong><code>e.g.</code></strong> (<em>exempli gratia</em>, “for example”), <strong><code>cf.</code></strong> (<em>confer</em>, “compare”), <strong><code>et al.</code></strong> (<em>et alii</em>, “and others”), <strong><code>vide</code></strong> (“see”), <strong><code>ibid.</code></strong> (“in the same place”), and <strong><code>viz.</code></strong> (“namely”). Always keep <code>i.e.</code> and <code>e.g.</code> lowercase mid-sentence (e.g. an apple) — never capitalise the word after <code>e.g.</code>!' },
+            { title: 'Initialisms (Pronounced Letter-by-Letter)', badge: 'M.D. · BBC · ISBN · FBI · USO · F.B.E.A.', badgeClass: 'clean', body: 'Formed from initial letters and spoken <em>letter by letter</em>: <code>M.D.</code> (“em-dee”), <code>Ph.D.</code>, <code>F.B.E.A.</code>, <code>BBC</code>, <code>HMRC</code>, <code>ISBN</code>, <code>HTML</code>, <code>XHTML</code>, <code>USO</code>. Choose <em>a</em> vs <em>an</em> by the <strong>spoken sound of the first letter</strong>: <em>an M.D.</em> (“em”), <em>an ISBN</em> (“eye”), <em>an HTML file</em> (“aitch”), but <em>a USO show</em> (“yoo”).' },
+            { title: 'Acronyms (Pronounced as a Spoken Word)', badge: 'NASA · UNESCO · NATO · Ofcom · TEJO · EPUB', badgeClass: 'clean', body: 'Formed from initial letters (or syllables) and pronounced <em>as a single word</em>: <code>NASA</code> (“nah-sah”), <code>UNESCO</code>, <code>NATO</code>, <code>LASER</code>, <code>SCUBA</code>, <code>Ofcom</code>, <code>TEJO</code>, <code>ONIX</code>, <code>EPUB</code> (“ee-pub”). Never take internal full stops; mixed-case acronyms of 5+ letters often take Title Case in UK house style (<em>Unesco</em>, <em>Ofcom</em>, <em>Defra</em>).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>4 · Modular UK vs US Editorial Conventions &amp; Spanish Regional Variants</h3>
+          <p class="help-p">Real publishers rarely follow a rigid textbook monolith — for example, British prose with American honourific periods (<code>Mr.</code>) and colon times (<code>6:30 pm</code>). Configure every rule independently under <strong>Settings → Style Guide Typography Rules</strong>:</p>
+          ${kvList([
+            { title: 'Hyphens (-), En Dashes (–) &amp; Em Dashes (—)', badge: 'Modular Dash Rule', badgeClass: 'clean', body: '<strong>Hyphen (<code>-</code>):</strong> Compound modifiers (<em>well-known author</em>, <em>mid-century</em>).<br/><strong>En Dash (<code>–</code>, U+2013):</strong> Number/date ranges (<em>1871–1947</em>, <em>pp. 12–18</em>) AND — in British / Motley Press house style (<code>en-GB</code>) — <strong>spaced en dashes (<code> – </code>)</strong> for parenthetical clauses.<br/><strong>Em Dash (<code>—</code>, U+2014):</strong> Closed em dashes (<code>word—word</code>) in American house style (<code>en-US</code>), AND universally used for <strong>quote attributions on their own line</strong> (<code>—Charles Lamb</code>, <code>— G. S.</code>) and vintage newspaper dateline breaks (<code>SMITHETT.—</code>).' },
+            { title: 'Honourific Abbreviation Dots (Mr. vs Mr) &amp; Clock Times (6:30 pm vs 6.30pm)', badge: 'Fully Modular', badgeClass: 'muted', body: 'Strict UK style (Oxford/Hart’s) omits the period on contractions ending in the same letter as the full word (<code>Mr</code>, <code>Mrs</code>, <code>Dr</code>, <code>St</code>) and uses a dot for clock times (<code>6.30pm</code>). US / Motley Press modular preference uses periods (<code>Mr.</code>, <code>Dr.</code>, <code>St.</code>) and colons (<code>6:30 pm</code>). Switch each independently in Studio Settings!' },
+            { title: 'Castilian Spanish (<code>es-ES</code>) vs Latin American Spanish (<code>es-419</code>)', badge: 'BCP-47 Support', badgeClass: 'muted', body: 'Choose <code>es-ES</code> for Peninsular Spain (<em>ordenador, coche, móvil, zumo, bolígrafo, vosotros</em>) or <code>es-419</code> for Pan-Latin American editions (<em>computadora, carro/auto, celular, jugo, pluma, ustedes</em>). Both are supported in New Book Project, Metadata, Dictionaries, Proofing, and Right-Click Language Replacement.' },
+          ])}
         </div>
       `;
 

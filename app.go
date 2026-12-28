@@ -392,7 +392,7 @@ func (a *App) OpenSampleProject() (*ProjectState, error) {
 	return a.OpenProject(sample)
 }
 
-func (a *App) CreateNewProject(parentDir, folderName, title, author, publisher, formFactor string, trimW, trimH float64) (*ProjectState, error) {
+func (a *App) CreateNewProject(parentDir, folderName, title, author, publisher, formFactor string, trimW, trimH float64, language string) (*ProjectState, error) {
 	if strings.TrimSpace(parentDir) == "" {
 		return nil, fmt.Errorf("please choose a parent folder")
 	}
@@ -400,7 +400,7 @@ func (a *App) CreateNewProject(parentDir, folderName, title, author, publisher, 
 		folderName = "new-ebook"
 	}
 	targetDir := filepath.Join(parentDir, folderName)
-	if err := workspace.CreateStarterProject(targetDir, title, author, publisher, formFactor, trimW, trimH); err != nil {
+	if err := workspace.CreateStarterProjectWithLanguage(targetDir, title, author, publisher, formFactor, language, trimW, trimH); err != nil {
 		return nil, err
 	}
 	return a.OpenProject(targetDir)
@@ -1229,6 +1229,11 @@ func (a *App) OpenStudioSQLiteDB() (*sqliteview.DatabaseInfo, error) {
 	if a.store == nil || a.store.Path() == "" || a.store.Path() == ":memory:" {
 		return nil, fmt.Errorf("studio SQLite database path is unavailable")
 	}
+	// Ensure lazy-seeded reference tables are populated so the read-only explorer shows all tables immediately.
+	_ = a.store.BrandCount()
+	_, _ = a.store.OrgsGovCounts()
+	_ = a.store.WebsterWordCount()
+	_, _ = a.store.ListWEBBooks()
 	return sqliteview.Inspect(a.store.Path())
 }
 
@@ -2007,6 +2012,57 @@ func (a *App) SaveMetadata(meta epub.Metadata) (*ProjectState, error) {
 		return nil, err
 	}
 	return a.OpenProject(a.projectDir)
+}
+
+func (a *App) GetStandardMetadataReference() string {
+	return epub.StandardReferenceMetadataJSON()
+}
+
+// ImportEPUBToProject unpacks an .epub archive into destDir, generates a compliant
+// metadata.json (with spine, nested TOC subheadings, cover, and DC metadata), and opens it.
+func (a *App) ImportEPUBToProject(epubPath, destDir string) (*ProjectState, error) {
+	if strings.TrimSpace(epubPath) == "" {
+		return nil, fmt.Errorf("please select an .epub file")
+	}
+	if strings.TrimSpace(destDir) == "" {
+		return nil, fmt.Errorf("please choose a destination project folder")
+	}
+	if _, err := epub.ImportEPUBToProject(epubPath, destDir); err != nil {
+		return nil, err
+	}
+	return a.OpenProject(destDir)
+}
+
+// ImportEPUBProjectDialog prompts for a source .epub file and a destination parent folder,
+// unpacks & normalizes it into a compliant Ebookbuild Studio project, and opens it immediately.
+func (a *App) ImportEPUBProjectDialog() (*ProjectState, error) {
+	epubFile, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Select EPUB (.epub) to Unpack & Import as Project",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "EPUB e-Books (*.epub)", Pattern: "*.epub"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || strings.TrimSpace(epubFile) == "" {
+		return nil, err
+	}
+	parentDir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "Choose Destination Parent Folder for Imported EPUB Project",
+	})
+	if err != nil || strings.TrimSpace(parentDir) == "" {
+		return nil, err
+	}
+	slug := strings.TrimSuffix(filepath.Base(epubFile), filepath.Ext(epubFile))
+	slug = strings.TrimSpace(slug)
+	if slug == "" {
+		slug = "imported-epub"
+	}
+	destDir := filepath.Join(parentDir, slug)
+	// Avoid clobbering a non-empty folder unintentionally if the user picks the folder itself
+	if entries, rerr := os.ReadDir(destDir); rerr == nil && len(entries) > 0 {
+		destDir = filepath.Join(parentDir, slug+"-studio")
+	}
+	return a.ImportEPUBToProject(epubFile, destDir)
 }
 
 // --- Build & Validate ---
@@ -3568,18 +3624,163 @@ func (a *App) ResolveBundledDocPath(relPath string) (string, error) {
 // --- MS Word-Style 4-Colour Wavy Spelling, Grammar, Style & Smart Proofing (EN, FR, ES, IT, DE, EO, Koine Greek) ---
 
 func (a *App) ProofDocument(content, language, ext string, enableRed, enableGreen, enableBlue, enablePurple, enableYellow bool, ignoredWords []string) proofing.Report {
+	dashStyle := "auto"
+	honorificDots := "us" // Modular default: UK prose + US honourific dots (Mr., Mrs., Dr., St.)
+	timeFormat := "us-colon"
+	ieEgComma := "either"
+	if a.store != nil {
+		if settings, err := a.store.GetSettings(); err == nil {
+			if v := strings.TrimSpace(settings["styleDashMode"]); v != "" {
+				dashStyle = v
+			}
+			if v := strings.TrimSpace(settings["styleHonorificDots"]); v != "" {
+				honorificDots = v
+			}
+			if v := strings.TrimSpace(settings["styleTimeFormat"]); v != "" {
+				timeFormat = v
+			}
+			if v := strings.TrimSpace(settings["styleIeEgComma"]); v != "" {
+				ieEgComma = v
+			}
+		}
+	}
 	return proofing.CheckDocument(content, proofing.Options{
-		Language:     language,
-		Ext:          ext,
-		ProjectPath:  a.projectDir,
-		IgnoredWords: ignoredWords,
-		EnableRed:    enableRed,
-		EnableGreen:  enableGreen,
-		EnableBlue:   enableBlue,
-		EnablePurple: enablePurple,
-		EnableYellow: enableYellow,
-		MaxIssues:    250,
+		Language:      language,
+		Ext:           ext,
+		ProjectPath:   a.projectDir,
+		IgnoredWords:  ignoredWords,
+		EnableRed:     enableRed,
+		EnableGreen:   enableGreen,
+		EnableBlue:    enableBlue,
+		EnablePurple:  enablePurple,
+		EnableYellow:  enableYellow,
+		MaxIssues:     250,
+		DashStyle:     dashStyle,
+		HonorificDots: honorificDots,
+		TimeFormat:    timeFormat,
+		IeEgComma:     ieEgComma,
 	}, a.store)
+}
+
+func (a *App) DetectSnippetLanguage(snippet string) proofing.SnippetLangResult {
+	return proofing.DetectSnippetLanguage(snippet)
+}
+
+func (a *App) RenumberDocumentReferences(content, ext string) proofing.RenumberResult {
+	return proofing.RenumberReferences(content, ext)
+}
+
+// --- Shared Cross-Project Page Templates (About the Author, Imprint, Publisher, Indicia) ---
+
+func (a *App) ListPageTemplates() ([]db.SharedPageTemplate, error) {
+	return a.store.ListPageTemplates()
+}
+
+func (a *App) SavePageTemplate(t db.SharedPageTemplate) (db.SharedPageTemplate, error) {
+	return a.store.UpsertPageTemplate(t)
+}
+
+func (a *App) DeletePageTemplate(id int64) error {
+	return a.store.DeletePageTemplate(id)
+}
+
+// ApplyPageTemplateToProject renders a shared SQLite template with the active book project's
+// metadata placeholders ({{TITLE}}, {{AUTHOR}}, {{PUBLISHER}}, {{ISBN}}, {{YEAR}}, {{LANG}}, {{CSS_HREF}}),
+// writes it into the project container folder, and optionally appends it to metadata.json pages.
+func (a *App) ApplyPageTemplateToProject(templateID int64, fileName string, addToSpine bool) (string, error) {
+	if a.projectDir == "" {
+		return "", fmt.Errorf("no project open")
+	}
+	tpl, err := a.store.GetPageTemplate(templateID)
+	if err != nil {
+		return "", fmt.Errorf("load template: %w", err)
+	}
+	targetName := strings.TrimSpace(fileName)
+	if targetName == "" {
+		targetName = tpl.DefaultFilename
+	}
+	if targetName == "" {
+		targetName = "template-page.xhtml"
+	}
+
+	meta, metaErr := epub.LoadMetadata(a.projectDir)
+	title, author, publisher, isbn, lang := "Untitled Book", "Author Name", "Motley Press", "-", tpl.Language
+	contentPrefix := "OEBPS"
+	if metaErr == nil && meta != nil {
+		if meta.Title != "" {
+			title = meta.Title
+		}
+		if p := meta.PrimaryAuthor(); p != "" {
+			author = p
+		}
+		if meta.Publisher != "" {
+			publisher = meta.Publisher
+		}
+		if meta.ISBN != "" {
+			isbn = meta.ISBN
+		}
+		if meta.Language != "" {
+			lang = meta.Language
+		}
+		if meta.ResolvedContentPrefix != "" {
+			contentPrefix = meta.ResolvedContentPrefix
+		} else if meta.ContainerFolder != "" && meta.ContainerFolder != "." {
+			contentPrefix = meta.ContainerFolder
+		} else {
+			contentPrefix = ""
+		}
+	}
+	if lang == "" {
+		lang = "en-GB"
+	}
+	relPath := targetName
+	if contentPrefix != "" && !strings.HasPrefix(strings.ToLower(targetName), strings.ToLower(contentPrefix)+"/") {
+		relPath = contentPrefix + "/" + targetName
+	}
+	cssHref := a.detectDefaultStylesheetHref(relPath)
+
+	replacer := strings.NewReplacer(
+		"{{TITLE}}", title,
+		"{{AUTHOR}}", author,
+		"{{PUBLISHER}}", publisher,
+		"{{ISBN}}", isbn,
+		"{{YEAR}}", strconv.Itoa(time.Now().Year()),
+		"{{LANG}}", lang,
+		"{{CSS_HREF}}", cssHref,
+	)
+	rendered := replacer.Replace(tpl.Content)
+	if err := a.CreateFile(relPath, rendered); err != nil {
+		return "", err
+	}
+
+	if addToSpine && metaErr == nil && meta != nil {
+		baseName := filepath.Base(targetName)
+		exists := false
+		for _, p := range meta.Pages {
+			if strings.EqualFold(strings.SplitN(p.FileName, "#", 2)[0], baseName) {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			meta.Pages = append(meta.Pages, epub.Page{
+				PageName: tpl.Name,
+				FileName: baseName,
+			})
+			_ = epub.SaveMetadata(a.projectDir, meta)
+		}
+	}
+	return relPath, nil
+}
+
+// --- Non-Profits / Charities & Government Departments Directory Search ---
+
+func (a *App) SearchNonprofits(query string, limit int) ([]db.NonprofitEntry, error) {
+	return a.store.SearchNonprofits(query, limit)
+}
+
+func (a *App) SearchGovDepts(query string, limit int) ([]db.GovDeptEntry, error) {
+	return a.store.SearchGovDepts(query, limit)
 }
 
 func (a *App) GetProofingDictStats() map[string]int {
