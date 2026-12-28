@@ -1,0 +1,93 @@
+package proofing
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/inferno986return/ebookbuild/internal/db"
+)
+
+func TestSixLanguageSpellingGrammarStyleAndSmart(t *testing.T) {
+	store, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer store.Close()
+
+	// 1. English (en-GB): red spelling, green grammar (a apple, repeated word, could of), blue style (color, in order to), purple smart (--)
+	enDoc := `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en-GB">
+<head><title>IgnoredHeadTypo xqzpt</title></head>
+<body>
+<p>She ate a apple and teh color was lovely -- in order to could of won the the prize.</p>
+<p>Inline French: <em xml:lang="fr">Bonjour à le monde!</em></p>
+</body>
+</html>`
+
+	rep := CheckDocument(enDoc, Options{
+		Language:     "auto",
+		Ext:          ".xhtml",
+		EnableRed:    true,
+		EnableGreen:  true,
+		EnableBlue:   true,
+		EnablePurple: true,
+	}, store)
+
+	if rep.DetectedLanguage != "en-GB" {
+		t.Fatalf("expected en-GB, got %s", rep.DetectedLanguage)
+	}
+	if rep.SpellingCount == 0 || rep.GrammarCount == 0 || rep.StyleCount == 0 || rep.SmartCount == 0 {
+		t.Fatalf("expected all 4 MS Word wavy categories (red/green/blue/purple), got sp=%d gr=%d st=%d sm=%d issues=%+v",
+			rep.SpellingCount, rep.GrammarCount, rep.StyleCount, rep.SmartCount, rep.Issues)
+	}
+	// Verify <head> was skipped!
+	for _, it := range rep.Issues {
+		if strings.Contains(it.Text, "xqzpt") {
+			t.Fatalf("should have skipped <head> content, got %+v", it)
+		}
+	}
+	// Verify inline xml:lang="fr" triggered French contraction "à le" -> "au"!
+	foundFrAu := false
+	foundTeh := false
+	for _, it := range rep.Issues {
+		if it.Code == "GR-FR-AU" && len(it.Suggestions) > 0 && it.Suggestions[0] == "au" {
+			foundFrAu = true
+		}
+		if it.Text == "teh" && it.Category == CatSpelling && len(it.Suggestions) > 0 {
+			foundTeh = true
+		}
+	}
+	if !foundFrAu {
+		t.Errorf("expected inline xml:lang=\"fr\" grammar rule GR-FR-AU ('à le' -> 'au'), got %+v", rep.Issues)
+	}
+	if !foundTeh {
+		t.Errorf("expected spelling error with suggestions for 'teh', got %+v", rep.Issues)
+	}
+
+	// 2. Spanish, Italian, German, Esperanto, and Koine Greek grammar & spelling
+	cases := []struct {
+		lang     string
+		doc      string
+		wantCode string
+	}{
+		{"es", "<p>Fuimos a el mercado y vimos un gato.</p>", "GR-ES-AL"},
+		{"it", "<p>Siamo andati a il mare ieri.</p>", "GR-IT-PREP"},
+		{"de", "<p>Ich glaube, das ich ein Bücherregal kaufe.</p>", "GR-DE-DASS"},
+		{"eo", "<p>Mi ne vidis nenion en la pomarbaro cxar laj libroj estas bonaj.</p>", "GR-EO-DNEG"},
+		{"grc", "<p>Ἐν ἀρχῇ ἦν ὁ λόγοσ καὶ οὐ ἁμαρτία.</p>", "GR-GRC-SIGMA"},
+		{"grc", "<p>καὶ οὐ ἁμαρτία ἐν τῷ κόσμῳ.</p>", "GR-GRC-OU"},
+	}
+	for _, tc := range cases {
+		r := CheckDocument(tc.doc, Options{Language: tc.lang, Ext: ".xhtml", EnableRed: true, EnableGreen: true, EnableBlue: true, EnablePurple: true}, store)
+		found := false
+		for _, it := range r.Issues {
+			if it.Code == tc.wantCode {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("lang=%s: expected code %s, got %+v", tc.lang, tc.wantCode, r.Issues)
+		}
+	}
+}

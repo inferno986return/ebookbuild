@@ -38,6 +38,7 @@ import (
 	"github.com/inferno986return/ebookbuild/internal/mediaview"
 	"github.com/inferno986return/ebookbuild/internal/onix"
 	"github.com/inferno986return/ebookbuild/internal/pdfium"
+	"github.com/inferno986return/ebookbuild/internal/proofing"
 	"github.com/inferno986return/ebookbuild/internal/pdftools"
 	"github.com/inferno986return/ebookbuild/internal/regexlab"
 	"github.com/inferno986return/ebookbuild/internal/scanocr"
@@ -1464,8 +1465,17 @@ func (a *App) SaveFile(relOrAbsPath, content string) (workspace.ProjectStats, er
 			return workspace.ProjectStats{}, err
 		}
 	}
+	// JetBrains-style Local History: snapshot previous on-disk version (once, deduplicated) and the new saved version.
+	if a.store != nil {
+		if prevBytes, err := os.ReadFile(full); err == nil {
+			_, _ = a.store.SaveFileHistorySnapshot(full, "Before Edit", string(prevBytes))
+		}
+	}
 	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
 		return workspace.ProjectStats{}, err
+	}
+	if a.store != nil {
+		_, _ = a.store.SaveFileHistorySnapshot(full, "Saved", content)
 	}
 	a.refreshWatcherSignature()
 
@@ -3184,3 +3194,163 @@ func (a *App) SaveCRMCompliance(c db.CRMComplianceItem) (db.CRMComplianceItem, e
 	return a.store.SaveCRMCompliance(c)
 }
 func (a *App) DeleteCRMCompliance(id int64) error { return a.store.DeleteCRMCompliance(id) }
+
+// --- JetBrains-Style Local History (SQLite per-file revisions & manual labels) ---
+
+func (a *App) resolveHistoryPath(relOrAbsPath string) (string, error) {
+	if filepath.IsAbs(relOrAbsPath) {
+		return filepath.Clean(relOrAbsPath), nil
+	}
+	if a.projectDir == "" {
+		return "", fmt.Errorf("no project open")
+	}
+	return workspace.SafeJoin(a.projectDir, relOrAbsPath)
+}
+
+func (a *App) ListFileHistory(relOrAbsPath string) ([]db.FileHistoryEntry, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("database not open")
+	}
+	full, err := a.resolveHistoryPath(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	return a.store.ListFileHistory(full, 30)
+}
+
+func (a *App) GetFileHistorySnapshot(id int64) (*db.FileHistoryEntry, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("database not open")
+	}
+	return a.store.GetFileHistorySnapshot(id)
+}
+
+func (a *App) CreateManualFileSnapshot(relOrAbsPath, label, content string) (int64, error) {
+	if a.store == nil {
+		return 0, fmt.Errorf("database not open")
+	}
+	full, err := a.resolveHistoryPath(relOrAbsPath)
+	if err != nil {
+		return 0, err
+	}
+	lbl := strings.TrimSpace(label)
+	if lbl == "" {
+		lbl = "Label"
+	}
+	return a.store.SaveFileHistorySnapshot(full, lbl, content)
+}
+
+func (a *App) DeleteFileHistorySnapshot(id int64) error {
+	if a.store == nil {
+		return fmt.Errorf("database not open")
+	}
+	return a.store.DeleteFileHistorySnapshot(id)
+}
+
+// ResolveBundledDocPath locates a repository source book or doc (e.g. "source/ebooks.pdf" or "docs/...")
+// relative to the active project, current working directory, or executable ancestors so the Handbook can
+// open bundled PDFs and Markdown manuals directly inside Ebookbuild Studio.
+func (a *App) ResolveBundledDocPath(relPath string) (string, error) {
+	clean := filepath.Clean(strings.TrimSpace(relPath))
+	if clean == "" || clean == "." || strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) {
+		return "", fmt.Errorf("invalid source doc path")
+	}
+	slashClean := strings.ToLower(filepath.ToSlash(clean))
+	// Never open gitignored private reference books that other contributors/users will not have.
+	if strings.HasPrefix(slashClean, "source/gitignore/") ||
+		strings.Contains(slashClean, "paul salvette") ||
+		strings.Contains(slashClean, "rick wood") ||
+		strings.Contains(slashClean, "randy ingermanson") ||
+		strings.Contains(slashClean, "elmore leonard") ||
+		strings.Contains(slashClean, "thisbusinessofpublishing") ||
+		strings.Contains(slashClean, "14-habits-of-highly-productive") {
+		return "", fmt.Errorf("file is excluded in .gitignore and not distributed with the repository")
+	}
+	bases := make([]string, 0, 8)
+	if cwd, err := os.Getwd(); err == nil && cwd != "" {
+		bases = append(bases, cwd)
+	}
+	if a.projectDir != "" {
+		bases = append(bases, a.projectDir, filepath.Dir(a.projectDir))
+	}
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		d := filepath.Dir(exe)
+		bases = append(bases, d, filepath.Dir(d), filepath.Dir(filepath.Dir(d)))
+	}
+	seen := map[string]bool{}
+	for _, b := range bases {
+		if b == "" || seen[b] {
+			continue
+		}
+		seen[b] = true
+		cand := filepath.Join(b, clean)
+		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+			return cand, nil
+		}
+	}
+	return "", fmt.Errorf("bundled source document not found: %s", relPath)
+}
+
+// --- MS Word-Style 4-Colour Wavy Spelling, Grammar, Style & Smart Proofing (EN, FR, ES, IT, DE, EO, Koine Greek) ---
+
+func (a *App) ProofDocument(content, language, ext string, enableRed, enableGreen, enableBlue, enablePurple, enableYellow bool, ignoredWords []string) proofing.Report {
+	return proofing.CheckDocument(content, proofing.Options{
+		Language:     language,
+		Ext:          ext,
+		ProjectPath:  a.projectDir,
+		IgnoredWords: ignoredWords,
+		EnableRed:    enableRed,
+		EnableGreen:  enableGreen,
+		EnableBlue:   enableBlue,
+		EnablePurple: enablePurple,
+		EnableYellow: enableYellow,
+		MaxIssues:    250,
+	}, a.store)
+}
+
+func (a *App) GetProofingDictStats() map[string]int {
+	return proofing.DictStats()
+}
+
+// --- Offline World English Bible (WEB — Public Domain, SQLite) ---
+
+func (a *App) LookupWEBPassage(ref string) (*db.WEBPassage, error) {
+	return a.store.LookupWEBPassage(ref)
+}
+
+func (a *App) SearchWEBBible(query, testament string, limit int) ([]db.WEBVerse, error) {
+	return a.store.SearchWEBBible(query, testament, limit)
+}
+
+func (a *App) ListWEBBooks() ([]db.WEBBookInfo, error) {
+	return a.store.ListWEBBooks()
+}
+
+func (a *App) GetWEBChapter(book string, chapter int) ([]db.WEBVerse, error) {
+	return a.store.GetWEBChapter(book, chapter)
+}
+
+// --- Offline Public Domain Webster's Unabridged Dictionary (1913 · 102k entries in SQLite) ---
+
+func (a *App) SearchWebsterDict(query string, limit int) ([]db.WebsterEntry, error) {
+	return a.store.SearchWebsterDict(query, limit)
+}
+
+func (a *App) WebsterWordCount() int {
+	return a.store.WebsterWordCount()
+}
+
+// InitProjectMetadata creates a native metadata.json for the currently open project folder
+// by discovering its container folder, cover image, and XHTML chapters.
+func (a *App) InitProjectMetadata() (*ProjectState, error) {
+	a.mu.RLock()
+	dir := a.projectDir
+	a.mu.RUnlock()
+	if dir == "" {
+		return nil, fmt.Errorf("no project folder open")
+	}
+	if _, err := epub.InitMetadataFromProject(dir); err != nil {
+		return nil, err
+	}
+	return a.OpenProject(dir)
+}

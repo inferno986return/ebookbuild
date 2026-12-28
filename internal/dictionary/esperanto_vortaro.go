@@ -8,14 +8,19 @@ import (
 
 // eoRootInfo represents a lexical root in the built-in Esperanto Vortaro.
 type eoRootInfo struct {
-	Root      string // canonical lowercase Unicode root (e.g. "pom", "arb", "libr")
-	Gloss     string // primary English meaning(s)
-	POS       string // inherent base POS: "n", "v", "a", "adv", "prep", "pron", "num", "conj", "intj"
-	Tag       string // semantic hint for predictive composition: "fruit", "tree", "food", "animal", "body", "place", "book", "person", "color", ""
-	UnuaLibro bool   // true if present in L. L. Zamenhof's original 1887 Unua Libro Vortaro
+	Root              string // canonical lowercase Unicode root (e.g. "pom", "arb", "libr")
+	Gloss             string // primary English meaning(s)
+	POS               string // inherent base POS: "n", "v", "a", "adv", "prep", "pron", "num", "conj", "intj"
+	Tag               string // semantic hint for predictive composition: "fruit", "tree", "food", "animal", "body", "place", "book", "person", "color", ""
+	UnuaLibro         bool   // true if present in L. L. Zamenhof's original 1887 Unua Libro Vortaro
+	UniversalaVortaro bool   // true if present in L. L. Zamenhof's 1905 Fundamento Universala Vortaro
+	Category          string // "uv1905" | "modern" | "phrase" | ""
 }
 
 var eoUnuaLibroSet = map[string]bool{}
+var eoUV1905Set = map[string]bool{}
+var eoModernPhrases = []db.UniversalaVortaroSeed{}
+var eoPhraseByNorm = map[string]db.UniversalaVortaroSeed{}
 
 // eoAffixInfo defines an official or productive compounding Esperanto prefix or suffix.
 type eoAffixInfo struct {
@@ -1520,6 +1525,114 @@ func init() {
 			eoRoots[root] = eoRootInfo{Root: root, POS: shortPOS, Gloss: u.Gloss, UnuaLibro: true}
 		}
 	}
+
+	// Merge ALL 2,633 official 1905 Fundamento Universala Vortaro roots + curated modern vocabulary & phrases!
+	for _, u := range db.UniversalaVortaroEntries() {
+		root := strings.ToLower(strings.TrimSpace(u.Root))
+		head := strings.ToLower(strings.TrimSpace(u.Headword))
+		if root == "" {
+			continue
+		}
+		if u.Category == "modern" || u.Category == "phrase" {
+			eoModernPhrases = append(eoModernPhrases, u)
+			eoPhraseByNorm[NormalizeEsperanto(u.Root)] = u
+			eoPhraseByNorm[NormalizeEsperanto(u.Headword)] = u
+		}
+		if u.IsUV1905 {
+			eoUV1905Set[root] = true
+			if head != "" {
+				eoUV1905Set[strings.TrimRight(head, "!")] = true
+			}
+		}
+		if u.POS == "ending" || u.POS == "affix" || u.POS == "prefix" || u.POS == "suffix" || u.Category == "phrase" || strings.Contains(root, " ") {
+			continue
+		}
+		isStandalone := u.POS == "preposition" || u.POS == "conjunction" || u.POS == "pronoun" || u.POS == "numeral" || u.POS == "particle" || u.POS == "interjection" || (u.POS == "adverb" && !strings.HasSuffix(head, "e"))
+		if isStandalone {
+			if ex, ok := eoStandalone[root]; ok {
+				if u.IsUV1905 {
+					ex.UniversalaVortaro = true
+				}
+				eoStandalone[root] = ex
+			} else {
+				eoStandalone[root] = eoRootInfo{Root: root, POS: u.POS, Gloss: u.Gloss, UnuaLibro: eoUnuaLibroSet[root], UniversalaVortaro: u.IsUV1905, Category: u.Category}
+			}
+			continue
+		}
+		// Never overwrite or shadow official prefixes/suffixes (e.g. ej, ist, estr, ar, ul, in, ad, mal, re)
+		// in eoRoots so the predictive morphological analyzer always parses them as true affixes!
+		if _, isPref := eoPrefixMap[root]; isPref {
+			continue
+		}
+		if _, isSuf := eoSuffixMap[root]; isSuf {
+			continue
+		}
+		// Keep compound modern words (like samideano, flughaveno, kafejo, libroservo) in eoModernPhrases
+		// without turning them into opaque atomic roots that would bypass agglutination.
+		if u.Category == "modern" {
+			if stem := strings.TrimRight(root, "oiae"); stem == "samidean" || stem == "flughaven" || stem == "kafej" || stem == "libroserv" || stem == "memeldonad" || stem == "senpag" || stem == "boneg" || stem == "sendub" || stem == "alivort" || stem == "entut" || stem == "dosieruj" || stem == "komputil" || stem == "retpaĝ" || stem == "retej" || stem == "retpoŝt" || stem == "retmesaĝ" || stem == "retbutik" || stem == "programar" || stem == "programist" || stem == "malfermkod" || stem == "datumbaz" || stem == "klimatŝanĝ" || stem == "daŭripov" || stem == "denaskul" || stem == "esperantuj" {
+				continue
+			}
+		}
+		// Strip grammatical ending on modern single-word citation forms so predictive agglutination recognizes them as roots too.
+		stemRoot := root
+		if u.Category == "modern" && len([]rune(root)) >= 5 {
+			for _, end := range []string{"o", "i", "a", "e"} {
+				if strings.HasSuffix(root, end) {
+					stemRoot = strings.TrimSuffix(root, end)
+					break
+				}
+			}
+		}
+		if _, isPref := eoPrefixMap[stemRoot]; isPref {
+			continue
+		}
+		if _, isSuf := eoSuffixMap[stemRoot]; isSuf {
+			continue
+		}
+		shortPOS := u.POS
+		switch u.POS {
+		case "noun":
+			shortPOS = "n"
+		case "verb":
+			shortPOS = "v"
+		case "adj":
+			shortPOS = "a"
+		}
+		if ex, ok := eoRoots[stemRoot]; ok {
+			if u.IsUV1905 {
+				ex.UniversalaVortaro = true
+			}
+			eoRoots[stemRoot] = ex
+		} else {
+			eoRoots[stemRoot] = eoRootInfo{
+				Root:              stemRoot,
+				POS:               shortPOS,
+				Gloss:             u.Gloss,
+				UnuaLibro:         eoUnuaLibroSet[stemRoot],
+				UniversalaVortaro: u.IsUV1905,
+				Category:          u.Category,
+			}
+		}
+	}
+}
+
+// IsUniversalaVortaroWord reports whether a word or root appears in Zamenhof's 1905 Fundamento Universala Vortaro.
+func IsUniversalaVortaroWord(word string) bool {
+	w := NormalizeEsperanto(word)
+	if w == "" {
+		return false
+	}
+	if eoUV1905Set[w] {
+		return true
+	}
+	if r, ok := eoRoots[w]; ok && r.UniversalaVortaro {
+		return true
+	}
+	if s, ok := eoStandalone[w]; ok && s.UniversalaVortaro {
+		return true
+	}
+	return false
 }
 
 // IsUnuaLibroWord reports whether an Esperanto word or root originates in Zamenhof's 1887 Unua Libro.
@@ -1543,20 +1656,24 @@ func IsUnuaLibroWord(word string) bool {
 // EsperantoAffixCatalog returns the full reference lists of official prefixes,
 // productive compounding prefixes, and official suffixes for the Esperanto 101 UI.
 type EsperantoAffixCatalog struct {
-	OfficialPrefixes []eoAffixInfo `json:"officialPrefixes"`
-	CompoundPrefixes []eoAffixInfo `json:"compoundPrefixes"`
-	OfficialSuffixes []eoAffixInfo `json:"officialSuffixes"`
-	RootCount        int           `json:"rootCount"`
-	UnuaLibroCount   int           `json:"unuaLibroCount"`
+	OfficialPrefixes       []eoAffixInfo `json:"officialPrefixes"`
+	CompoundPrefixes       []eoAffixInfo `json:"compoundPrefixes"`
+	OfficialSuffixes       []eoAffixInfo `json:"officialSuffixes"`
+	RootCount              int           `json:"rootCount"`
+	UnuaLibroCount         int           `json:"unuaLibroCount"`
+	UniversalaVortaroCount int           `json:"universalaVortaroCount"`
+	ModernPhrasesCount     int           `json:"modernPhrasesCount"`
 }
 
 func GetEsperantoAffixCatalog() EsperantoAffixCatalog {
 	return EsperantoAffixCatalog{
-		OfficialPrefixes: eoOfficialPrefixes,
-		CompoundPrefixes: eoCompoundPrefixes,
-		OfficialSuffixes: eoOfficialSuffixes,
-		RootCount:        len(eoRoots) + len(eoStandalone),
-		UnuaLibroCount:   len(db.UnuaLibroEntries),
+		OfficialPrefixes:       eoOfficialPrefixes,
+		CompoundPrefixes:       eoCompoundPrefixes,
+		OfficialSuffixes:       eoOfficialSuffixes,
+		RootCount:              len(eoRoots) + len(eoStandalone),
+		UnuaLibroCount:         len(db.UnuaLibroEntries),
+		UniversalaVortaroCount: len(eoUV1905Set),
+		ModernPhrasesCount:     len(eoModernPhrases),
 	}
 }
 

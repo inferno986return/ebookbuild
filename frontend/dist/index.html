@@ -35,6 +35,7 @@
           <button class="icon-action" id="btn-toggle-preview" title="Toggle Live EPUB / Markdown Preview (Ctrl+Shift+V)">
             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v10h5V3H3zm6 0v10h4V3H9z"/></svg>
           </button>
+          <button class="icon-action" id="btn-toggle-scripture" title="Toggle Right-Panel Scripture Viewer (Offline WEB Bible · Ctrl+Alt+B)" style="font-size:13px;line-height:1">📜</button>
           <button class="icon-action" id="btn-toggle-panel" title="Toggle Bottom Panel (Ctrl+J)">
             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v6h10V3H3zm0 7v3h10v-3H3z"/></svg>
           </button>
@@ -161,6 +162,7 @@
           <section class="editor-pane">
             <div class="tabs-bar" id="tabs-bar"></div>
             <div class="breadcrumb-bar" id="breadcrumb-bar"></div>
+            <div class="sticky-scope-bar hidden" id="sticky-scope-bar" title="Sticky Scroll Scope — Click any parent tag/heading/selector to jump"></div>
             <div class="preflight-strip hidden" id="preflight-strip"></div>
             <div class="editor-stage" id="editor-stage">
               <!-- Best-of VS Code + Notepad++ + Sublime Floating Find & Replace Widget (Go RE2) -->
@@ -221,6 +223,7 @@
                 </div>
                 <div class="code-surface">
                   <div class="code-active-line" id="code-active-line" aria-hidden="true"></div>
+                  <button class="editor-lightbulb hidden" id="editor-lightbulb" type="button" title="Intention Actions &amp; Quick Fixes (Alt+Enter)">💡</button>
                   <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
                   <textarea class="code-input" id="code-input" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
                 </div>
@@ -319,6 +322,10 @@
               </div>
             </div>
           </section>
+
+          <!-- Right-Panel Scripture Viewer (Offline World English Bible · Public Domain) -->
+          <div class="resizer-v hidden" id="scripture-resizer"></div>
+          <section class="scripture-pane hidden" id="scripture-pane" aria-label="Scripture Viewer"></section>
         </div>
 
         <!-- Bottom Panel (Output / Problems / Checksums) -->
@@ -353,6 +360,9 @@
         <span class="status-item" id="status-cursor">Ln 1, Col 1</span>
         <span class="status-item" id="status-file-words">0 words</span>
         <span class="status-item" id="status-book-stats">Book: 0 words (~0 pp @ 5×8")</span>
+        <button class="status-item status-btn" id="status-proofing" title="MS Word-Style Spelling &amp; Grammar Check (F7 · Red/Green/Blue/Purple/Yellow Wavy)">ABC ✓</button>
+        <button class="status-item status-btn" id="status-editor-dict" title="Toggle Optional Dictionary Lookup Overlay on Word Selection in Code Editor">📖 Dict: On</button>
+        <button class="status-item status-btn" id="status-inline-bi" title="Toggle Bold &amp; Italic Rendering for &lt;b&gt;/&lt;strong&gt;/&lt;i&gt;/&lt;em&gt; in Editor"><b>B</b>/<i>I</i>: On</button>
         <button class="status-item status-btn" id="status-indent" title="Indentation Style (Tabs / Spaces) — Click to Toggle">Tabs: 4</button>
         <button class="status-item status-btn" id="status-eol" title="Line Endings (LF / CRLF) — Click to Convert">LF</button>
         <button class="status-item status-btn" id="status-wrap" title="Toggle Word Wrap (Alt+Z)">Wrap: Off</button>

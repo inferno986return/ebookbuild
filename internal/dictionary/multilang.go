@@ -17,12 +17,14 @@ import (
 
 // MultiLangEntry represents a built-in dictionary entry tagged with its language & optional US/UK variant.
 type MultiLangEntry struct {
-	Word         string `json:"word"`
-	Language     string `json:"language"` // en-GB, en-US, eo, fr, de, es, it, el, grc
-	PartOfSpeech string `json:"partOfSpeech"`
-	Definition   string `json:"definition"`
-	Variant      string `json:"variant,omitempty"`
-	UnuaLibro    bool   `json:"unuaLibro,omitempty"`
+	Word              string `json:"word"`
+	Language          string `json:"language"` // en-GB, en-US, eo, fr, de, es, it, el, grc
+	PartOfSpeech      string `json:"partOfSpeech"`
+	Definition        string `json:"definition"`
+	Variant           string `json:"variant,omitempty"`
+	UnuaLibro         bool   `json:"unuaLibro,omitempty"`
+	UniversalaVortaro bool   `json:"universalaVortaro,omitempty"`
+	Category          string `json:"category,omitempty"`
 }
 
 var multiLangLexicon = []MultiLangEntry{
@@ -231,6 +233,24 @@ func SearchLexicon(lang, query string) []MultiLangEntry {
 	// Dedicated Original Zamenhof Unua Libro (1887) Vortaro filter
 	if l == "eo-1887" {
 		items := SearchUnuaLibroVortaro(query, 1000)
+		sort.SliceStable(items, func(i, j int) bool {
+			return strings.ToLower(items[i].Word) < strings.ToLower(items[j].Word)
+		})
+		return items
+	}
+
+	// Dedicated Complete 1905 Fundamento Universala Vortaro filter
+	if l == "eo-1905" {
+		items := SearchUniversalaVortaro1905(query, 600)
+		sort.SliceStable(items, func(i, j int) bool {
+			return strings.ToLower(items[i].Word) < strings.ToLower(items[j].Word)
+		})
+		return items
+	}
+
+	// Dedicated Modern Esperanto Vocabulary & Phrases filter
+	if l == "eo-modern" {
+		items := SearchModernEsperantoPhrases(query, 400)
 		sort.SliceStable(items, func(i, j int) bool {
 			return strings.ToLower(items[i].Word) < strings.ToLower(items[j].Word)
 		})

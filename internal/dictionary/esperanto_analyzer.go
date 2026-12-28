@@ -16,18 +16,20 @@ type EsperantoMorpheme struct {
 
 // EsperantoAnalysis holds the full predictive morphological breakdown and synthesized English meaning.
 type EsperantoAnalysis struct {
-	Input        string              `json:"input"`
-	Normalized   string              `json:"normalized"`
-	Recognized   bool                `json:"recognized"`
-	Partial      bool                `json:"partial"`
-	UnuaLibro    bool                `json:"unuaLibro"`
-	Confidence   float64             `json:"confidence"`
-	Mode         string              `json:"mode"` // exact | correlative | agglutinated | affixed | partial | unknown
-	PartOfSpeech string              `json:"partOfSpeech"`
-	GrammarNote  string              `json:"grammarNote"`
-	Predicted    string              `json:"predicted"`
-	Breakdown    string              `json:"breakdown"`
-	Morphemes    []EsperantoMorpheme `json:"morphemes"`
+	Input             string              `json:"input"`
+	Normalized        string              `json:"normalized"`
+	Recognized        bool                `json:"recognized"`
+	Partial           bool                `json:"partial"`
+	UnuaLibro         bool                `json:"unuaLibro"`
+	UniversalaVortaro bool                `json:"universalaVortaro"`
+	Category          string              `json:"category,omitempty"`
+	Confidence        float64             `json:"confidence"`
+	Mode              string              `json:"mode"` // exact | phrase | correlative | agglutinated | affixed | partial | unknown
+	PartOfSpeech      string              `json:"partOfSpeech"`
+	GrammarNote       string              `json:"grammarNote"`
+	Predicted         string              `json:"predicted"`
+	Breakdown         string              `json:"breakdown"`
+	Morphemes         []EsperantoMorpheme `json:"morphemes"`
 }
 
 type eoEndingSpec struct {
@@ -98,31 +100,73 @@ func tagUnuaLibro(an *EsperantoAnalysis) {
 	}
 	if IsUnuaLibroWord(an.Normalized) {
 		an.UnuaLibro = true
-		return
+	}
+	if IsUniversalaVortaroWord(an.Normalized) {
+		an.UniversalaVortaro = true
 	}
 	hasLexical := false
 	allUnua := true
+	allUV := true
 	for _, m := range an.Morphemes {
 		if m.Kind == "root" || m.Kind == "particle" || m.Kind == "correlative" {
 			hasLexical = true
 			cleanForm := strings.Trim(strings.ToLower(m.Form), "-’'")
 			if !eoUnuaLibroSet[cleanForm] {
 				allUnua = false
-				break
+			}
+			if !eoUV1905Set[cleanForm] {
+				allUV = false
 			}
 		}
 	}
 	if hasLexical && allUnua {
 		an.UnuaLibro = true
 	}
+	if hasLexical && allUV {
+		an.UniversalaVortaro = true
+	}
 }
 
 func AnalyzeEsperantoWord(rawWord string) EsperantoAnalysis {
 	norm := NormalizeEsperanto(rawWord)
+	// Direct lookup for curated multi-word Esperanto idioms & conversational phrases
+	if strings.Contains(norm, " ") {
+		if phr, ok := eoPhraseByNorm[norm]; ok {
+			return EsperantoAnalysis{
+				Input:        strings.TrimSpace(rawWord),
+				Normalized:   phr.Headword,
+				Recognized:   true,
+				Category:     phr.Category,
+				Confidence:   1.0,
+				Mode:         "exact",
+				PartOfSpeech: phr.POS,
+				GrammarNote:  "Modern Esperanto / Esperantujo phrase",
+				Predicted:    phr.Gloss,
+				Breakdown:    phr.Headword,
+				Morphemes:    []EsperantoMorpheme{{Form: phr.Headword, Kind: "particle", Gloss: phr.Gloss}},
+			}
+		}
+	}
 	res := analyzeNormalizedEsperanto(rawWord, norm)
 	if res.Recognized {
 		tagUnuaLibro(&res)
 		return res
+	}
+	// Single-word modern Esperanto idioms / cultural terms fallback (when not already agglutinated)
+	if phr, ok := eoPhraseByNorm[norm]; ok {
+		return EsperantoAnalysis{
+			Input:        strings.TrimSpace(rawWord),
+			Normalized:   phr.Headword,
+			Recognized:   true,
+			Category:     phr.Category,
+			Confidence:   1.0,
+			Mode:         "exact",
+			PartOfSpeech: phr.POS,
+			GrammarNote:  "Modern Esperanto / Esperantujo term",
+			Predicted:    phr.Gloss,
+			Breakdown:    phr.Headword,
+			Morphemes:    []EsperantoMorpheme{{Form: phr.Headword, Kind: "root", Gloss: phr.Gloss}},
+		}
 	}
 	// Safe H-system fallback (only tried if direct Unicode/X-system parse did not fully match,
 	// so genuine compounds like flug+haveno are never mangled into fluĝaveno!).
@@ -1052,17 +1096,28 @@ func formatMorphemeBreakdown(morphs []EsperantoMorpheme) string {
 }
 
 // SearchEsperantoVortaro searches the full built-in Esperanto Vortaro (roots, standalone words,
-// correlatives, prefixes, suffixes) with X-system normalization and prefix-first ranking.
+// SearchEsperantoVortaro searches the complete Esperanto Vortaro (1887 Unua Libro,
+// 1905 Universala Vortaro, modern words & phrases, correlatives, prefixes, suffixes).
 func SearchEsperantoVortaro(query string, limit int) []MultiLangEntry {
-	return searchEsperantoVortaroFiltered(query, limit, false)
+	return searchEsperantoVortaroFiltered(query, limit, "all")
 }
 
 // SearchUnuaLibroVortaro searches exclusively L. L. Zamenhof's original 1887 Unua Libro Vortaro.
 func SearchUnuaLibroVortaro(query string, limit int) []MultiLangEntry {
-	return searchEsperantoVortaroFiltered(query, limit, true)
+	return searchEsperantoVortaroFiltered(query, limit, "unua")
 }
 
-func searchEsperantoVortaroFiltered(query string, limit int, unuaOnly bool) []MultiLangEntry {
+// SearchUniversalaVortaro1905 searches exclusively Zamenhof's complete 1905 Fundamento Universala Vortaro.
+func SearchUniversalaVortaro1905(query string, limit int) []MultiLangEntry {
+	return searchEsperantoVortaroFiltered(query, limit, "uv1905")
+}
+
+// SearchModernEsperantoPhrases searches curated modern Esperanto vocabulary & everyday/Esperantujo phrases.
+func SearchModernEsperantoPhrases(query string, limit int) []MultiLangEntry {
+	return searchEsperantoVortaroFiltered(query, limit, "modern")
+}
+
+func searchEsperantoVortaroFiltered(query string, limit int, filterMode string) []MultiLangEntry {
 	if limit <= 0 {
 		limit = 200
 	}
@@ -1071,8 +1126,14 @@ func searchEsperantoVortaroFiltered(query string, limit int, unuaOnly bool) []Mu
 	out := make([]MultiLangEntry, 0, 64)
 	seen := make(map[string]bool)
 
-	addEntry := func(word, pos, def, variant string, unuaLibro bool) {
-		if unuaOnly && !unuaLibro {
+	addEntry := func(word, pos, def, variant string, unuaLibro, uv1905 bool, cat string) {
+		if filterMode == "unua" && !unuaLibro {
+			return
+		}
+		if filterMode == "uv1905" && !uv1905 {
+			return
+		}
+		if filterMode == "modern" && cat != "modern" && cat != "phrase" {
 			return
 		}
 		k := strings.ToLower(word)
@@ -1081,16 +1142,35 @@ func searchEsperantoVortaroFiltered(query string, limit int, unuaOnly bool) []Mu
 		}
 		seen[k] = true
 		out = append(out, MultiLangEntry{
-			Word:         word,
-			Language:     "eo",
-			PartOfSpeech: pos,
-			Definition:   def,
-			Variant:      variant,
-			UnuaLibro:    unuaLibro,
+			Word:              word,
+			Language:          "eo",
+			PartOfSpeech:      pos,
+			Definition:        def,
+			Variant:           variant,
+			UnuaLibro:         unuaLibro,
+			UniversalaVortaro: uv1905,
+			Category:          cat,
 		})
 	}
 
-	// 1. If the user typed a specific word, run the Predictive Morphological Analyzer first!
+	// 1. Modern Esperanto phrases & idioms (highest priority for modern/phrase queries!)
+	for _, mp := range eoModernPhrases {
+		if qEO == "" || strings.Contains(strings.ToLower(mp.Headword), qEO) || strings.Contains(mp.Root, qEO) || strings.Contains(strings.ToLower(mp.Gloss), qRaw) {
+			tag := "Modern Esperanto"
+			if mp.Category == "phrase" {
+				tag = "Esperanto phrase / idiom"
+			}
+			addEntry(mp.Headword, mp.POS, mp.Gloss, tag, false, false, mp.Category)
+		}
+	}
+	if filterMode == "modern" {
+		if len(out) > limit {
+			return out[:limit]
+		}
+		return out
+	}
+
+	// 2. If the user typed a specific word, run the Predictive Morphological Analyzer first!
 	if qEO != "" && !strings.ContainsAny(qEO, " \t") && len([]rune(qEO)) >= 2 {
 		an := AnalyzeEsperantoWord(query)
 		if an.Recognized || an.Partial {
@@ -1098,11 +1178,11 @@ func searchEsperantoVortaroFiltered(query string, limit int, unuaOnly bool) []Mu
 			if an.Mode == "exact" {
 				tag = "Vortaro: " + an.Breakdown
 			}
-			addEntry(an.Normalized, an.PartOfSpeech, an.Predicted, tag, an.UnuaLibro)
+			addEntry(an.Normalized, an.PartOfSpeech, an.Predicted, tag, an.UnuaLibro, an.UniversalaVortaro, an.Category)
 		}
 	}
 
-	// 2. Search core Vortaro roots (headwords + English glosses)
+	// 3. Search core Vortaro roots (1887 Unua Libro + complete 1905 Universala Vortaro + modern roots)
 	for _, r := range eoRoots {
 		head := eoCitationWord(r)
 		if qEO == "" || strings.Contains(head, qEO) || strings.Contains(r.Root, qEO) || strings.Contains(strings.ToLower(r.Gloss), qRaw) {
@@ -1110,27 +1190,27 @@ func searchEsperantoVortaroFiltered(query string, limit int, unuaOnly bool) []Mu
 			if r.Tag != "" {
 				variant += " · " + r.Tag
 			}
-			addEntry(head, eoPOSLabel(r.POS), r.Gloss, variant, r.UnuaLibro)
+			addEntry(head, eoPOSLabel(r.POS), r.Gloss, variant, r.UnuaLibro, r.UniversalaVortaro, r.Category)
 		}
 	}
 
-	// 3. Search standalone words & correlatives
+	// 4. Search standalone words & correlatives
 	for _, s := range eoStandalone {
 		if qEO == "" || strings.Contains(s.Root, qEO) || strings.Contains(strings.ToLower(s.Gloss), qRaw) {
-			addEntry(s.Root, eoPOSLabel(s.POS), s.Gloss, "Fundamento / particle", s.UnuaLibro)
+			addEntry(s.Root, eoPOSLabel(s.POS), s.Gloss, "Fundamento / particle", s.UnuaLibro, s.UniversalaVortaro, s.Category)
 		}
 	}
 
-	// 4. Search prefixes & suffixes when query matches affix forms or English meaning
+	// 5. Search prefixes & suffixes when query matches affix forms or English meaning
 	if qEO != "" {
 		for _, p := range eoOfficialPrefixes {
 			if strings.Contains(p.Form, qEO) || strings.Contains(strings.ToLower(p.Meaning), qRaw) {
-				addEntry(p.Form+"-", "prefix", p.Meaning+" ("+p.Example+")", "Official Esperanto prefix", eoUnuaLibroSet[p.Form])
+				addEntry(p.Form+"-", "prefix", p.Meaning+" ("+p.Example+")", "Official Esperanto prefix", eoUnuaLibroSet[p.Form], eoUV1905Set[p.Form], "affix")
 			}
 		}
 		for _, s := range eoOfficialSuffixes {
 			if strings.Contains(s.Form, qEO) || strings.Contains(strings.ToLower(s.Meaning), qRaw) {
-				addEntry("-"+s.Form+"-", "suffix", s.Meaning+" ("+s.Example+")", "Official Esperanto suffix", eoUnuaLibroSet[s.Form])
+				addEntry("-"+s.Form+"-", "suffix", s.Meaning+" ("+s.Example+")", "Official Esperanto suffix", eoUnuaLibroSet[s.Form], eoUV1905Set[s.Form], "affix")
 			}
 		}
 	}

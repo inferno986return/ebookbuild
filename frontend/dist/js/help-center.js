@@ -1,36 +1,53 @@
-// Comprehensive Help & Micropublisher Handbook (vertical '?' Activity Bar tab)
-// 100% table-free, list-first 17-chapter manual inspired by Bibis-Go documentation:
-// Complete Guide to E-Books, Polytonic vs Monotonic Greek 101, Esperanto (16 rules,
-// word list, literature, Kongresoj, Esperantujo, Vikipedio & Sten's OLE),
-// World Religions (Christianity, Judaism, Islam), Link Rot & Web Archival,
-// Stock Images & Wikimedia Commons, External Apps (Affinity, Adobe CC, Artcraft),
-// Allan Dib Marketing (1-Page Marketing Plan & Lean Marketing),
-// Recommended Reading & Focus Music Guide, PDFium/OCR/Git/Portable DB, Troubleshooting & Shortcuts.
+// Comprehensive Help & Micropublisher Encyclopaedic Handbook (vertical '?' Activity Bar tab)
+// 100% table-free, list-first 20-chapter encyclopaedia inspired by Bibis-Go documentation:
+// Complete Guide to E-Books, JetBrains/Dial-1 Authoring, Polytonic vs Monotonic Greek 101,
+// Cyrillic & CJKV, Esperanto (16 rules, word list, literature, Kongresoj, Esperantujo, Vikipedio & OLE),
+// World Religions (Christianity, Judaism, Islam), Link Rot & Archival, Stock Images & Wikimedia,
+// External Apps & Novel-Writing Tools (Bibis-Go by Hal Motley, WordStar, Scrivener, Snowflake Pro, Word, LaTeX/Overleaf),
+// Allan Dib Marketing, Project Management (Gantt, Agile Theme→Subtask, PRINCE2 7 Principles),
+// ITIL 4/v5 (7 Guiding Principles & Core Practices), Competitive Publishing Business & Niche Strategy,
+// Recommended Reading & Focus Music, PDFium/OCR/Git/Portable DB, Troubleshooting & Shortcuts.
 
 import { escapeHTML } from './editor.js';
+import { renderExtraNicheSection } from './help-niches.js';
 
 export const HELP_SECTIONS = [
   // Group 1: Getting Started & The Complete Guide to E-Books
-  { id: 'overview',        group: 'Getting Started & E-Books',      num: '01', readMin: 4, icon: '🏠', title: 'Quick Start & Walkthroughs',        sub: '6-step pipeline, replaced tools & tutorials' },
-  { id: 'ebook-guide',     group: 'Getting Started & E-Books',      num: '02', readMin: 7, icon: '🧬', title: 'Complete Guide to E-Books',          sub: 'Formats, OCF/OPF, Valid vs Publishable & EPUB 2/3' },
-  { id: 'craft',           group: 'Getting Started & E-Books',      num: '03', readMin: 5, icon: '💧', title: 'EPUB Craft & Philosophy',            sub: 'Content is Like Water, Bjarnason essays & DRM-free' },
+  { id: 'overview',            group: 'Getting Started & E-Books',      num: '01', readMin: 4, icon: '🏠', title: 'Quick Start & Walkthroughs',        sub: '6-step pipeline, replaced tools & tutorials' },
+  { id: 'ebook-guide',         group: 'Getting Started & E-Books',      num: '02', readMin: 7, icon: '🧬', title: 'Complete Guide to E-Books',          sub: 'Formats, OCF/OPF, Valid vs Publishable & EPUB 2/3' },
+  { id: 'craft',               group: 'Getting Started & E-Books',      num: '03', readMin: 5, icon: '💧', title: 'EPUB Craft & Philosophy',            sub: 'Content is Like Water, Bjarnason source PDFs & DRM-free' },
   // Group 2: Studio Authoring, Pre-Flight & Readers
-  { id: 'authoring',       group: 'Authoring, Pre-Flight & Readers', num: '04', readMin: 5, icon: '✍', title: 'Code Editor, CSS & Typography',      sub: 'Dial-1 editor, Motley indent, house CSS & Smart Quotes' },
-  { id: 'preflight',       group: 'Authoring, Pre-Flight & Readers', num: '05', readMin: 5, icon: '⚡', title: 'Early Pre-Flight & EPUBCheck',       sub: '27-rule list, Ln/Col flags, F8 jump & preflight-rules.json' },
-  { id: 'readers',         group: 'Authoring, Pre-Flight & Readers', num: '06', readMin: 4, icon: '📖', title: 'Readers, E-Ink & Accessibility',     sub: 'Paperwhite mono, crisp 300% zoom, 5×8″ & NVDA audit' },
-  // Group 3: Deep Editorial & Publishing Craft
-  { id: 'greek-scripts',   group: 'Editorial & Publishing Craft',   num: '07', readMin: 9, icon: '🏛', title: 'Greek, Cyrillic & World Scripts',    sub: 'Polytonic 101, Minoan/Phaistos Disc, Bulgarian/Serbian/Ukrainian/Mongolian Cyrillic, Hebrew, Arabic & CJKV' },
-  { id: 'esperanto',       group: 'Editorial & Publishing Craft',   num: '08', readMin: 8, icon: '★',  title: 'Esperanto: Rules, Literature & OLE', sub: '16 rules, word list, X/H-system, Kongresoj, Esperantujo & Vikipedio' },
-  { id: 'religions',       group: 'Editorial & Publishing Craft',   num: '09', readMin: 7, icon: '🕊', title: 'Religions: Christianity, Judaism & Islam', sub: 'Bible 101, KJV Crown Copyright, Tanakh/Talmud, Qur’an & Hadith' },
-  { id: 'archival',        group: 'Editorial & Publishing Craft',   num: '10', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
-  { id: 'images',          group: 'Editorial & Publishing Craft',   num: '11', readMin: 6, icon: '🖼', title: 'Stock Images & Wikimedia Commons',   sub: 'CC0/PD/CC BY TASL credits, Museums, RGB & Quick Edit' },
-  { id: 'external-apps',   group: 'Editorial & Publishing Craft',   num: '12', readMin: 5, icon: '🧩', title: 'External Apps: Adobe, Affinity & Artcraft', sub: 'Pairing Studio with Affinity, Adobe CC, Artcraft & Bibis-Go' },
-  // Group 4: Marketing, Reading, Operations & Reference
-  { id: 'dib-marketing',   group: 'Marketing, Reading & Reference', num: '13', readMin: 7, icon: '📈', title: 'Dib Marketing & Distribution',       sub: '1-Page Marketing Plan (9 squares), Lean Marketing, KDP vs Wide & CRM' },
-  { id: 'music-reading',   group: 'Marketing, Reading & Reference', num: '14', readMin: 5, icon: '📚', title: 'Recommended Reading & Focus Music',  sub: 'Dib, 1-Hour Bible, Tim Owen, Gerda Malaperis! & SomaFM/Ambient guide' },
-  { id: 'production-ops',  group: 'Marketing, Reading & Reference', num: '15', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
-  { id: 'troubleshooting', group: 'Marketing, Reading & Reference', num: '16', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
-  { id: 'shortcuts',       group: 'Marketing, Reading & Reference', num: '17', readMin: 3, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys & copyable e-book regex recipes' },
+  { id: 'authoring',           group: 'Authoring, Pre-Flight & Readers', num: '04', readMin: 6, icon: '✍', title: 'Code Editor, JetBrains IDE & CSS',   sub: 'Inline B/I tags, Shift+Shift, Alt+Enter, Context Menu & CSS' },
+  { id: 'preflight',           group: 'Authoring, Pre-Flight & Readers', num: '05', readMin: 5, icon: '⚡', title: 'Early Pre-Flight & EPUBCheck',       sub: '27-rule list, Ln/Col flags, F8 jump & preflight-rules.json' },
+  { id: 'readers',             group: 'Authoring, Pre-Flight & Readers', num: '06', readMin: 4, icon: '📖', title: 'Readers, E-Ink & Accessibility',     sub: 'Paperwhite mono, crisp 300% zoom, 5×8″ & NVDA audit' },
+  // Group 3: Editorial Craft, World Scripts & Companion Apps
+  { id: 'greek-scripts',       group: 'Editorial Craft & Companion Apps', num: '07', readMin: 9, icon: '🏛', title: 'Greek, Cyrillic & World Scripts',    sub: 'Polytonic 101, Minoan/Phaistos Disc, Cyrillic, Hebrew, Arabic & CJKV' },
+  { id: 'archival',            group: 'Editorial Craft & Companion Apps', num: '08', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
+  { id: 'images',              group: 'Editorial Craft & Companion Apps', num: '09', readMin: 6, icon: '🖼', title: 'Stock Images & Wikimedia Commons',   sub: 'CC0/PD/CC BY TASL credits, Museums, RGB & Quick Edit' },
+  { id: 'external-apps',       group: 'Editorial Craft & Companion Apps', num: '10', readMin: 7, icon: '🧩', title: 'External Apps, Bibis-Go & LaTeX',    sub: 'Bibis-Go (Hal Motley), WordStar, Scrivener, Snowflake, Word, Overleaf & Affinity' },
+  // Group 4: Publishing Niches & Imprint Specialisms (Each Niche Has Its Own Dedicated Deep Page + Publisher List!)
+  { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '11', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 11 dedicated imprint niches & craft moats' },
+  { id: 'esperanto',               group: 'Publishing Niches & Specialisms', num: '12', readMin: 15, icon: '★',  title: 'Niche: Esperanto',                        sub: 'Zamenhof 1908, phonology, affixes, Lilio, Barlaston, Malta & publishers' },
+  { id: 'niche-christianity',      group: 'Publishing Niches & Specialisms', num: '13', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, CFP/Anchor/SLG' },
+  { id: 'niche-judaism',           group: 'Publishing Niches & Specialisms', num: '14', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
+  { id: 'niche-islam',             group: 'Publishing Niches & Specialisms', num: '15', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
+  { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '16', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
+  { id: 'niche-academic',          group: 'Publishing Niches & Specialisms', num: '17', readMin: 6,  icon: '🎓', title: 'Niche: Academic & University Press',      sub: 'Oxford eBooks core, scholarly apparatus, libraries & OUP/CUP/Brill' },
+  { id: 'niche-fiction',           group: 'Publishing Niches & Specialisms', num: '18', readMin: 6,  icon: '🗡', title: 'Niche: Genre Fiction & Designer Trade',   sub: 'BB eBooks core, series read-through, DRM-free & Tor/Baen/Gollancz' },
+  { id: 'niche-technical',         group: 'Publishing Niches & Specialisms', num: '19', readMin: 5,  icon: '💻', title: 'Niche: Technical & Reference Manuals',    sub: 'DRM-free EPUB+PDF bundles, beta books & O’Reilly/No Starch/PragProg' },
+  { id: 'niche-heritage',          group: 'Publishing Niches & Specialisms', num: '20', readMin: 5,  icon: '⚓', title: 'Niche: Regional Heritage & Military',     sub: 'Museums, non-returnable special sales & Osprey/Pen & Sword/Shire' },
+  { id: 'niche-illustrated',       group: 'Publishing Niches & Specialisms', num: '21', readMin: 5,  icon: '🍳', title: 'Niche: Cookbooks & Field Guides',         sub: 'Reflowable kitchen/field EPUB 3, sRGB craft & Phaidon/DK/Cicerone' },
+  { id: 'niche-language-learning', group: 'Publishing Niches & Specialisms', num: '22', readMin: 5,  icon: '🗣', title: 'Niche: Language-Learning & Graded',       sub: 'Popup glosses, CEFR series flywheel & Assimil/Teach Yourself/StoryLearning' },
+  // Group 5: Business Strategy, Project Management & ITIL
+  { id: 'dib-marketing',       group: 'Business, PM, ITIL & Strategy',  num: '23', readMin: 8,  icon: '📈', title: 'Dib Marketing, Distribution & KDP List', sub: '1-Page Marketing Plan, Lean Marketing, Dec 2026 KDP Languages & ONIX 3.0' },
+  { id: 'project-mgmt',        group: 'Business, PM, ITIL & Strategy',  num: '24', readMin: 10, icon: '📊', title: 'Project Management: Gantt, Agile & PRINCE2', sub: 'Gantt & Critical Path, Theme→Subtask, 7 PRINCE2 Principles, Lean & Shape Up' },
+  { id: 'itil-service-mgmt',   group: 'Business, PM, ITIL & Strategy',  num: '25', readMin: 8,  icon: '⚙', title: 'ITIL 4 / v5: 7 Principles & Core Practices', sub: 'Service Value System, 7 Guiding Principles, Incident/Problem/Change & CSI' },
+  { id: 'publishing-business', group: 'Business, PM, ITIL & Strategy',  num: '26', readMin: 10, icon: '🏛', title: 'Publishing Business: Silos, Agile & Moats', sub: 'Organisational siloing, Dib’s Agile playbook, unit economics & direct sales' },
+  // Group 6: Reading, Source Library & Reference
+  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '27', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
+  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '28', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
+  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '29', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
+  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '30', readMin: 4, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys (incl. JetBrains suite), regex PDF & copyable recipes' },
 ];
 
 function codeBlock(label, lang, code) {
@@ -370,7 +387,13 @@ function renderSectionBody(secId) {
 
         <div class="mini-card help-card">
           <h3>Baldur Bjarnason’s E-Book Craft Principles</h3>
-          <p class="mini-card-sub" style="margin-bottom:8px">Distilled from <em>The End of Ebook Development</em>, <em>The Web and Ebooks Have Little in Common</em>, and <em>Aftermath</em> (archived in <code>source/</code>)</p>
+          <p class="mini-card-sub" style="margin-bottom:8px">Distilled from the bundled essays in <code>source/</code> — click any button below to open the full PDF directly in Studio’s Native PDFium Reader:</p>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+            <button type="button" class="small-btn" data-help-source="source/The end of ebook development.pdf">📄 Open: The End of Ebook Development</button>
+            <button type="button" class="small-btn" data-help-source="source/The web and ebooks have little in common.pdf">📄 Open: The Web and Ebooks Have Little in Common</button>
+            <button type="button" class="small-btn" data-help-source="source/Aftermath – notes on the Amazon post.pdf">📄 Open: Aftermath — Notes on Amazon</button>
+            <button type="button" class="small-btn" data-help-source="source/ebooks.pdf">📄 Open: source/ebooks.pdf</button>
+          </div>
           <ol class="help-list">
             <li><strong>Strict XML Means Zero Tolerance for Hand-Editing Slip-Ups</strong>: Web browsers hide broken HTML behind massive error-recovery parsers. E-readers parse XHTML as strict XML — one stray <code>&amp;</code> or unclosed tag can fail the entire spine document. That is why Studio catches XML &amp; entity errors live by exact Line and Column.</li>
             <li><strong>Decouple Writing from Production Tag-Goo</strong>: Writing in Word and “converting” afterwards with ad-hoc regexes or InDesign div-soup creates expensive QA loops. Maintain tested house CSS themes (like Penguin’s iconic series grids), draft in clean Markdown or structured XHTML templates, and compile with one click.</li>
@@ -393,13 +416,16 @@ function renderSectionBody(secId) {
     case 'authoring':
       return `
         <div class="mini-card help-card">
-          <h3>04 · Dial-1 Code Editor &amp; Motley Press Indentation</h3>
-          <p class="help-p">Studio’s dedicated <code>code-editor.js</code> engine brings VS Code, Notepad++, Sublime Text, and UltraEdit ergonomics directly into an e-book IDE — with full native Undo/Redo safety:</p>
+          <h3>04 · Dial-1 Code Editor, Inline Bold/Italic &amp; Commercial-IDE Suite</h3>
+          <p class="help-p">Studio’s dedicated <code>code-editor.js</code> and <code>ide-features.js</code> engines combine the best of <strong>JetBrains (IntelliJ / WebStorm), VS Code, Notepad++, Sublime Text, and UltraEdit</strong> directly inside an offline e-book IDE — with full native Undo/Redo safety:</p>
           <ul class="help-list">
-            <li><strong>Smart Motley Press Auto-Indent</strong>: Pressing <code>Enter</code> places root tags (<code>&lt;html&gt;</code>, <code>&lt;head&gt;</code>, <code>&lt;body&gt;</code>, <code>&lt;!DOCTYPE</code>, <code>&lt;?xml</code>) at <code>0</code> indent, standard children at <code>1</code> indent, and continuation <code>&lt;p&gt;</code> / nested container children at <code>2+</code> indents (plus blank-line reset and <code>&lt;tag&gt;|&lt;/tag&gt;</code> auto-split).</li>
-            <li><strong>Tabs vs. Spaces &amp; Zero-Drift Whitespace</strong>: Click <code>Tabs: 4</code> / <code>Spaces: 4</code> in the status bar to switch; toggle visible greyed-out tab arrows (<code>→</code>) and space dots (<code>·</code>) in <code>All</code>, <code>Indentation &amp; Trailing</code>, or <code>Off</code> mode, alongside vertical indent guides.</li>
-            <li><strong>CSS <code>.class</code> &amp; <code>#id</code> IntelliSense</strong>: Indexes every <code>.css</code> file in your project, underlines undefined XHTML classes/IDs in wavy red, shows the live CSS rule definition in the breadcrumb bar with jump-to-line, and offers <code>Ctrl+Space</code> autocomplete.</li>
-            <li><strong>Line Ops, Bookmarks &amp; Live Markdown Preview</strong>: Sort lines, deduplicate, trim trailing whitespace, convert <code>LF</code>/<code>CRLF</code>, drop clickable gutter bookmarks (<code>Ctrl+F2</code>/<code>F2</code>), and open any <code>.md</code> file for immediate side-by-side GFM Markdown preview (tables, task lists, local image inlining, and one-click Markdown → EPUB 3 XHTML conversion).</li>
+            <li><strong>Live Inline Bold &amp; Italic Tag Preview (Optional)</strong>: Text inside <code>&lt;b&gt;</code>, <code>&lt;strong&gt;</code>, <code>&lt;i&gt;</code>, and <code>&lt;em&gt;</code> (including nested <code>&lt;strong&gt;&lt;em&gt;</code>) renders in crisp bold and italic right inside the code editor with zero caret drift. Toggle anytime via the <strong>B/I: On</strong> status-bar pill, <strong>View → Editor Inline Bold/Italic</strong>, or Settings.</li>
+            <li><strong>JetBrains <code>Shift+Shift</code> Search Everywhere</strong>: Double-tap <code>Shift</code> anywhere to fuzzy-search across <em>Files</em>, <em>Chapter Headings</em>, <em>CSS .classes / #ids</em>, <em>Studio Actions</em>, and all <em>20 Handbook Chapters</em> in one tabbed popup.</li>
+            <li><strong>JetBrains <code>Alt+Enter</code> Intention Actions &amp; Yellow Lightbulb (💡)</strong>: Contextual quick-fixes right at your cursor — convert <code>&lt;i&gt;</code> ↔ <code>&lt;em&gt;</code> or <code>&lt;b&gt;</code> ↔ <code>&lt;strong&gt;</code>, unwrap tags, promote/demote headings, replace forbidden HTML4 entities (<code>&amp;nbsp;</code>, <code>&amp;mdash;</code>), add missing <code>alt=""</code>, create undefined CSS stubs, convert CSS hex colours to <code>rgb()</code>/<code>hsl()</code>, or extract a selection into a brand-new XHTML chapter!</li>
+            <li><strong>JetBrains Local History (<code>Alt+Shift+H</code>)</strong>: Every save automatically records a deduplicated revision in SQLite (up to 30 snapshots per file, plus custom named <strong>Labels</strong> like <em>“Before Chapter 4 Rewrite”</em>) with a side-by-side green/red line diff viewer and undo-safe one-click Restore — protecting your manuscript even between Git commits.</li>
+            <li><strong>JetBrains Navigation &amp; Selection Power Tools</strong>: <strong><code>Ctrl+F12</code> File Structure</strong> popup, <strong><code>Ctrl+E</code> Recent Files</strong> MRU switcher, clickable <strong>Sticky Scroll Scope Header</strong> (<code>&lt;body&gt; › &lt;section#ch3&gt; › &lt;blockquote&gt;</code>), <strong><code>Alt+Shift+Right / Left</code> Smart Structural Selection Expand/Shrink</strong>, and <strong><code>Ctrl+Shift+Insert</code> Clipboard History Ring</strong> (last 20 copies).</li>
+            <li><strong>CSS Hover Overlay &amp; <code>Ctrl+Click</code> Instant Jump</strong>: Hover any <code>class="..."</code> or <code>id="..."</code> in XHTML for a syntax-highlighted CSS rule card, live hex colour underlines in stylesheets, <code>+ Create .classname { }</code> stubs for undefined classes, and pixel-exact <code>Ctrl+Click</code> jump to line.</li>
+            <li><strong>Smart Motley Press Auto-Indent, Whitespace &amp; Live Markdown Preview</strong>: Pressing <code>Enter</code> places root tags at <code>0</code>, body children at <code>1</code>, and continuation <code>&lt;p&gt;</code> at <code>2+</code>; clickable <code>Tabs: 4</code> / <code>Spaces: 4</code>, visible grey arrows (<code>→</code>) &amp; dots (<code>·</code>), bookmarks (<code>Ctrl+F2</code>), and immediate side-by-side GFM Markdown preview with <code>Ctrl+F</code> Find in Previewers.</li>
           </ul>
         </div>
 
@@ -619,16 +645,102 @@ function renderSectionBody(secId) {
         </div>
       `;
 
+    case 'publishing-niches':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">11 · Specialist Publishing Niches — Motley Press, Oxford eBooks, BB eBooks &amp; Beyond</h3>
+            <span class="lib-val-pill clean">Category-of-One Imprint Craft</span>
+          </div>
+          <p class="help-p">Great independent presses and e-book production houses do not try to publish “everything for everyone” — they own distinctive, high-craft niches where editorial authority, typographic polish, and technical accuracy turn casual browsers into lifelong imprint collectors. <strong>Every single niche below now has its own dedicated deep chapter with editorial craft rules and a full Publisher Profiles list:</strong></p>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px">
+            <button type="button" class="small-btn" data-jump-sec="esperanto">★ Esperanto →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-christianity">✝ Christianity →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-judaism">✡ Judaism →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-islam">☪ Islam →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-classics">📜 Literary Classics →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-academic">🎓 Academic &amp; University →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-fiction">🗡 Commercial Fiction →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-technical">💻 Technical Manuals →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-heritage">⚓ Regional Heritage →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-illustrated">🍳 Cookbooks &amp; Field Guides →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-language-learning">🗣 Language Learning →</button>
+          </div>
+          ${callout('best', 'Ebookbuild Studio Itself Is a Proud Niche Project', 'Just like the specialist presses it serves, <strong>Ebookbuild Studio</strong> is deliberately a niche project — engineered from the ground up as a complete, 100% offline <strong>IDE + CRM for micropublishers and micropublishing</strong>. Rather than chasing generic “all-in-one” corporate bloat, it puts handcrafted EPUB 2/3 authoring, JetBrains-style editing, early Pre-Flight, native PDFium, ONIX 3.0, ITILv5/Dib CRM, and deep linguistic dictionaries under one single executable built specifically for independent bookmakers.')}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Core Imprint &amp; Studio Niches (Motley Press · Oxford eBooks · BB eBooks)</h3>
+          ${kvList([
+            { title: '1. Literary Classics, Bilingual Editions &amp; Archival Public-Domain Restorations', badge: 'Motley Press · Oxford eBooks', badgeClass: 'clean', body: 'Restoring forgotten novels, essays, letters, and bilingual editions (like English/Esperanto parallel texts) with authentic editorial introductions, verified punctuation, working footnotes, and crisp typography — standing miles above lazy OCR dumps. <em>Key craft:</em> NFC diacritics, <code>archive.org</code> provenance, honest colophons, and dual EPUB 2/3 + 5×8″ print editions.' },
+            { title: '2. Academic, Scholarly, Reference &amp; University Press Monographs', badge: 'Oxford eBooks Core', badgeClass: 'clean', body: 'History, classics, theology, linguistics, philosophy, and reference works built to institutional standards. <em>Key craft:</em> Polytonic Greek, Koine/Coptic, Hebrew/Arabic RTL, rigorous multi-level TOCs, bidirectional popup footnotes (<code>epub:type="noteref"</code>), linked bibliographies, Dewey DDC / THEMA metadata, WCAG / NVDA accessibility compliance, and library channels (OverDrive, ProQuest, EBSCO).' },
+            { title: '3. Trade Fiction, Multi-Book Genre Series &amp; Designer Commercial E-Books', badge: 'BB eBooks (Paul Salvette) Core', badgeClass: 'clean', body: 'High-polish commercial fiction (literary, mystery, sci-fi, fantasy, romance, thriller), memoirs, and non-fiction styled with unmistakable house design: bespoke chapter heads, drop caps (<code>.initial</code>), tasteful ornamental scene breaks, balanced Kindle Paperwhite greyscale contrast, series back-matter links, and zero bloat across Kindle, Apple Books, and Kobo.' },
+            { title: '4. Esperanto Publishing &amp; International Auxiliary Literature', badge: 'Dedicated Chapter 12', badgeClass: 'clean', body: 'Original Esperanto novels, poetry, learner graded readers, <em>vortaroj</em>, and classic translations distributed via <strong>Google Play Books</strong> (Literata &amp; Roboto full accent support), Kobo, UEA/EAB <em>Libroservoj</em>, and <em>Universala Kongreso</em> bookstalls — bypassing Amazon KDP’s <code>eo</code> block!' },
+            { title: '5. Religious, Scriptural, Liturgical &amp; Theological Editions', badge: 'Dedicated Chapter 13', badgeClass: 'clean', body: 'Bibles, commentaries, devotionals, apologetics, Jewish Tanakh/Talmud studies, and Islamic Qur’an/Hadith scholarship — requiring meticulous attention to translation copyright (including UK KJV Crown Copyright), verse cross-referencing, Koine/Hebrew/Arabic script fidelity, and respectful scholarly apparatus.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Additional High-Potential Independent Book Niches</h3>
+          ${kvList([
+            { title: '6. Technical, Programming, Craft &amp; Collector Reference Manuals', badge: 'High-Margin Direct Sales', badgeClass: 'clean', body: 'Programming, typography, woodworking, amateur radio, tabletop RPGs, vintage hardware, and specialist hobbies. Readers gladly pay £12–£35 for authoritative, searchable <strong>DRM-free EPUB + PDF</strong> bundles sold direct (90%+ margin!), with crisp monospace code blocks, SVG diagrams, and evergreen updates.' },
+            { title: '7. Local History, Maritime, Military &amp; Regional Heritage Publishing', badge: 'Museums &amp; Special Sales', badgeClass: 'clean', body: 'Focused regional chronicles (e.g. Gibraltar &amp; Mediterranean history, British county heritage, railway/maritime monographs, architectural guides). Enjoys fierce community loyalty, zero Amazon ad wars, Wikimedia Commons / museum archive photography, and high-margin non-returnable bulk sales to heritage gift shops, tourism boards, and local societies.' },
+            { title: '8. Cookbooks, Field Guides &amp; Practical Illustrated Non-Fiction', badge: 'Gift &amp; Hybrid Format', body: 'Regional cookery, foraging, botanical &amp; birding guides, and travel handbooks. Pair clean reflowable EPUB 3 (for phones &amp; tablets in the kitchen or field) with vibrant print editions; keep sRGB photography crisp, verify alt text, and test image-caption page breaks carefully in both Previewer and Paperwhite monochrome.' },
+            { title: '9. Language-Learning Graded Readers &amp; Interlinear Editions', badge: 'Repeat Series Buyers', badgeClass: 'clean', body: 'Side-by-side or footnote-glossed graded readers (in Esperanto, Greek, Latin, French, Japanese, etc.) like <em>Gerda Malaperis!</em> — readers who finish Level 1 immediately buy Levels 2, 3, and 4, creating one of the strongest Backlist Flywheels in independent publishing!' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Specialist &amp; Niche Publisher Profiles (Scale, Premises &amp; Strategy)</h3>
+          <p class="help-p">Understanding the real-world scale of publishers across niches — from global university giants down to revered 2-person artisan micro-presses — helps micropublishers benchmark overhead, print runs, and realistic revenue targets (figures are approximate public estimates):</p>
+          ${kvList([
+            { title: 'Oxford University Press (OUP)', badge: 'Global Giant · ~6,000+ Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Great Clarendon Street, Oxford (plus global offices in 50+ countries) · <strong>Revenue:</strong> ~£850M+/yr (a department of the University of Oxford, reinvesting surplus into scholarship) · <strong>Niche Lesson:</strong> World-class dictionaries, academic monographs, <em>Oxford World’s Classics</em>, and reference titles built on unmatched institutional authority and decades-long backlists.' },
+            { title: 'Cambridge University Press &amp; Assessment (CUP)', badge: 'Global Giant · ~5,000+ Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> University Printing House, Shaftesbury Road, Cambridge · <strong>Revenue:</strong> ~£1B+ combined press &amp; assessment · <strong>Niche Lesson:</strong> World’s oldest continuously operating publisher (Letters Patent 1534), King’s Printer for UK KJV/BCP Bibles, and pioneer of scholarly digital monographs.' },
+            { title: 'O’Reilly Media &amp; No Starch Press', badge: 'Mid-Size Tech Leaders · 40–400 Staff', body: '<strong>Premises:</strong> Sebastopol, CA (O’Reilly) &amp; San Francisco, CA (No Starch, ~35–50 staff) · <strong>Scale:</strong> Tens of millions USD/yr · <strong>Niche Lesson:</strong> Recognisable visual identity (woodcut animals / bold graphic covers), <strong>DRM-free EPUB + PDF direct bundles</strong>, and deep practitioner trust.' },
+            { title: 'NYRB Classics (New York Review Books)', badge: 'Boutique Literary · ~25–40 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Manhattan, New York City · <strong>Scale:</strong> Mid-single-digit to low-double-digit million USD/yr · <strong>Niche Lesson:</strong> Uniform, instantly collectible trade-paperback &amp; e-book design rescuing forgotten 20th-century world literature with commissioned introductions.' },
+            { title: 'Fitzcarraldo Editions (UK)', badge: 'Artisan Micro-Press · ~5–8 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Deptford, South-East London · <strong>Scale:</strong> ~£1M–£3M/yr · <strong>Niche Lesson:</strong> Proof that a tiny team with obsessive typographic consistency (signature Klein Blue / white covers set in custom serif) and fearless taste can win four Nobel laureates and cultivate fierce subscriber loyalty.' },
+            { title: 'BB eBooks (Paul Salvette)', badge: 'Boutique E-Book Studio · Micro Team', badgeClass: 'clean', body: '<strong>Premises:</strong> Independent boutique studio (Bangkok / global remote) · <strong>Scale:</strong> Lean, profitable specialist design &amp; conversion studio · <strong>Niche Lesson:</strong> High-craft handcrafted EPUB/Kindle formatting, free educational developer guides (<em>EPUB 3</em>, <em>Kindle Formatting</em>), and bespoke trade-grade typography.' },
+            { title: 'Motley Press / Oxford eBooks &amp; Micropublishers', badge: '1–5 Person Micropublisher', badgeClass: 'clean', body: '<strong>Premises:</strong> Home studio / lean virtual office · <strong>Scale:</strong> £5k–£250k/yr with minimal fixed overhead · <strong>Niche Lesson:</strong> Zero warehouse drag, direct-to-reader margins (70–95%), bilingual/archival/specialist editions, and single-tool IDE+CRM leverage via <strong>Ebookbuild Studio</strong>.' },
+          ])}
+        </div>
+      `;
+
     case 'esperanto':
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">08 · Esperanto — Introduction, 16 Rules &amp; Core Word List</h3>
+            <h3 style="margin:0">12 · Niche: Esperanto — Zamenhof, Phonology, Affixes, <em>Vortaroj</em> &amp; <em>Esperantujo</em></h3>
             <button type="button" class="small-btn" data-help-act="dict">★ Open Esperanto Vortaro &amp; Predictor</button>
           </div>
-          <p class="help-p">Published in Warsaw in 1887 by ophthalmologist <strong>L. L. Zamenhof</strong> under the pseudonym <em>Doktoro Esperanto</em> (“One Who Hopes”, symbolised by <em>La Verda Stelo</em> ★), Esperanto is the world’s most widely spoken constructed international auxiliary language. Built on a strictly phonetic 28-letter alphabet, completely regular grammar with zero irregular verbs, and productive agglutinative word-building, it has matured over more than a century into a vibrant global literary culture.</p>
+          <div class="help-portrait-row">
+            <figure class="help-portrait-frame">
+              <img src="assets/zamenhof-1908.jpg" alt="Portrait photograph of L. L. Zamenhof in Dresden, 1908, by Otto Mayer" />
+              <figcaption><strong>L. L. Zamenhof</strong> (1859–1917)<br/>Dresden, 1908 · Photo: Otto Mayer<br/><em>Bildarchiv Austria / Public Domain</em></figcaption>
+            </figure>
+            <div style="flex:1;min-width:240px">
+              <p class="help-p">Published in Warsaw in 1887 by ophthalmologist <strong>L. L. Zamenhof</strong> under the pseudonym <em>Doktoro Esperanto</em> (“One Who Hopes”, symbolised by <em>La Verda Stelo</em> ★), Esperanto is the world’s most vibrant international auxiliary language. Built on a strictly phonetic 28-letter alphabet, crystal-clear grammar with zero irregular verbs, and productive agglutinative word-building, it has grown over nearly 140 years into a living global culture with original novels, world-class translations, physical centres across Europe, hospitality networks, and thriving digital publishing.</p>
+              ${callout('best', 'L. L. Zamenhof (15 Dec 1859 – 14 Apr 1917) · Zamenhof-Tago &amp; The 1905 Copyright Renunciation', '<strong>Ludwik Lejzer Zamenhof</strong> — born <strong>15 December 1859</strong> in Białystok — is one of the most underrated inventors, linguists, and inspirational founder-figures of the 19th and 20th centuries. Every year on <strong>15 December</strong>, communities worldwide celebrate <strong><em>Zamenhof-Tago</em></strong> (also <strong>Esperanto Book Day</strong> / <em>Tago de la Esperanta Libro</em>) by gifting books and celebrating literature.<br/><br/>In a visionary act predating Free Software and Creative Commons by decades, Zamenhof relinquished all personal claims from day one (1887) and formally ratified this at the <strong>First World Congress (<em>1-a Universala Kongreso</em>, Boulogne-sur-Mer, France, 9 August 1905)</strong> in the <strong>Declaration of Boulogne (<em>Deklaracio de Bulonjo</em>, Point 3)</strong>: <em>“Esperanto belongs to no one, neither materially nor morally.”</em> Anyone on Earth is forever legally free to write, publish, translate, teach, and build tools in Esperanto for any purpose — an open-culture ethos Ebookbuild Studio shares to its core!')}
+            </div>
+          </div>
 
-          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">The 16 Fundamental Rules (Fundamento de Esperanto, 1887 / 1905)</h4>
+          <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">The 28-Letter Alphabet &amp; Complete Phonology Guide (One Letter = One Sound)</h4>
+          <p class="help-p">Every single letter in Esperanto is pronounced identically in every word — zero silent letters, zero spelling traps. Four redundant English/Latin letters — <strong><code>Q</code>, <code>W</code>, <code>X</code>, and <code>Y</code></strong> — are intentionally <strong>omitted</strong> from the official alphabet (<code>kv</code> replaces <code>qu</code>, <code>v</code>/<code>ŭ</code> replaces <code>w</code>, <code>ks</code> replaces <code>x</code>, and <code>j</code>/<code>i</code> replaces <code>y</code>). Because <code>X</code> is absent, it became the unambiguous ASCII marker for the X-system!</p>
+          ${kvList([
+            { title: 'Vowels (5 Pure Continental Vowels)', badge: 'A · E · I · O · U', badgeClass: 'clean', body: '<strong>A a</strong> <code>/a/</code> as in <em>f<strong>a</strong>ther</em> · <strong>E e</strong> <code>/e/</code> as in <em>p<strong>e</strong>t</em> · <strong>I i</strong> <code>/i/</code> as in <em>mach<strong>i</strong>ne</em> · <strong>O o</strong> <code>/o/</code> as in <em>m<strong>o</strong>re</em> (pure, no glide) · <strong>U u</strong> <code>/u/</code> as in <em>r<strong>u</strong>le</em>.' },
+            { title: 'Standard Consonants (Familiar to English)', badge: 'B D F H K L M N P S T V Z', body: '<strong>B, D, F, H, K, L, M, N, P, S, T, V, Z</strong> sound essentially as in English (<code>s</code> is always voiceless as in <em><strong>s</strong>un</em>, never <em>z</em>; <code>h</code> is always sounded).' },
+            { title: 'Distinctive Consonants — Especially Nordic <code>J</code>!', badge: 'C · G · J · R', badgeClass: 'warn', body: '<strong>C c</strong> <code>/t͡s/</code> as <em>ts</em> in <em>ca<strong>ts</strong></em> (<em>celo</em> = “tseh-lo”) · <strong>G g</strong> <code>/ɡ/</code> ALWAYS hard as in <em><strong>g</strong>o</em> (never soft!) · <strong>J j</strong> <code>/j/</code> ALWAYS like English <strong>y</strong> in <em><strong>y</strong>es</em> — just like the <strong>Nordic &amp; Germanic languages</strong> (Swedish, Norwegian, Danish, Icelandic, German, Polish: <em>jes</em> = “yes”, <em>juna</em> = “yoo-nah”, <em>kaj</em> = “kye”!) · <strong>R r</strong> <code>/r/</code> rolled or tapped alveolar <em>r</em> (as in Scottish, Italian, or Spanish).' },
+            { title: 'The 6 Accented Letters — <em>Ĉapelo</em> (Hat) &amp; <em>Hoko</em> (Hook)', badge: 'Ĉ Ĝ Ĥ Ĵ Ŝ · Ŭ', badgeClass: 'clean', body: '<strong>Ĉ ĉ</strong> <code>/t͡ʃ/</code> as <em>ch</em> in <em><strong>ch</strong>urch</em> · <strong>Ĝ ĝ</strong> <code>/d͡ʒ/</code> as <em>j</em> in <em><strong>j</strong>ump</em> · <strong>Ĥ ĥ</strong> <code>/x/</code> guttural <em>ch</em> as in Scottish <em>lo<strong>ch</strong></em> or German <em>Ba<strong>ch</strong></em> · <strong>Ĵ ĵ</strong> <code>/ʒ/</code> as <em>s</em> in <em>mea<strong>s</strong>ure</em> or French <em><strong>j</strong>our</em> · <strong>Ŝ ŝ</strong> <code>/ʃ/</code> as <em>sh</em> in <em><strong>sh</strong>ip</em> · <strong>Ŭ ŭ</strong> <code>/w/</code> short semivowel <em>w</em> in diphthongs <code>aŭ</code> (<em>co<strong>w</strong></em>) &amp; <code>eŭ</code> (<em>eh-w</em>, as in <em>Eŭropo</em>).' },
+          ])}
+
+          <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">Names of the Esperanto Accents (English &amp; Esperanto)</h4>
+          ${kvList([
+            { title: '<code>^</code> Circumflex — <em>ĉapelo</em> (“Hat”) / <em>cirkumflekso</em>', badge: 'ĉ · ĝ · ĥ · ĵ · ŝ', badgeClass: 'clean', body: 'In English it is the <strong>circumflex</strong>; in Esperanto it is affectionately called the <strong><em>ĉapelo</em></strong> (literally “hat”!), and the five letters carrying it are known as <strong><em>ĉapelitaj literoj</em></strong> (“hatted letters”) or <em>supersignoj</em>.' },
+            { title: '<code>˘</code> Breve — <em>hoko</em> (“Hook”) / <em>brevo</em> / <em>luneto</em>', badge: 'ŭ · Ŭ', badgeClass: 'clean', body: 'In English it is the <strong>breve</strong> (curved cup, never a caron/háček <code>ǔ</code>!); in Esperanto it is commonly called the <strong><em>hoko</em></strong> (“hook”) or <em>luneto</em> (“little moon”), giving <code>ŭ</code> its playful name <em>u-hoko</em> or <em>ŭo</em>.' },
+          ], true)}
+
+          ${callout('note', 'Slavic Phonology &amp; Cyrillic Mapping vs. Recommended Latin Script', 'Because L. L. Zamenhof grew up in multilingual <strong>Białystok</strong> (hearing Polish, Russian, Belarusian, Yiddish, and German daily), Esperanto’s consonant system mirrors <strong>Slavic phonology</strong> so closely that it maps almost 1-to-1 onto <strong>Cyrillic</strong>: <code>c → ц</code>, <code>ĉ → ч</code>, <code>ĝ → дж</code>, <code>ĥ → х</code>, <code>ĵ → ж</code>, <code>ŝ → ш</code>, <code>j → й</code>, and even <code>ŭ → ў</code> (the exact Belarusian short-u!). Despite this neat Slavic fit — and the existence of historical experiments and editions transcribed into Cyrillic (as well as Braille and Shavian) — <strong>the Latin script is strongly recommended and universally standard</strong> across Esperanto books, libraries, and Unicode <code>xml:lang="eo"</code> publishing (and vast original and translated works are published in Esperanto Latin).')}
+
+          <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">The 16 Fundamental Rules (Fundamento de Esperanto, 1887 / 1905)</h4>
           <ol class="help-list">
             <li><strong>Article</strong> — One invariable definite article: <code>la</code> (no gender, plural, or case changes). No indefinite article.</li>
             <li><strong>Nouns</strong> — All nouns end in <code>-o</code>; plural adds <code>-j</code> (<code>-oj</code>); accusative (direct object) adds <code>-n</code> (<code>-on</code>, <code>-ojn</code>).</li>
@@ -652,7 +764,7 @@ function renderSectionBody(secId) {
           ${kvList([
             { title: 'Greetings &amp; Basics', body: '<code>saluton</code> (hello) · <code>dankon</code> (thank you) · <code>bonvolu</code> (please) · <code>jes</code> (yes) · <code>ne</code> (no) · <code>kaj</code> (and) · <code>sed</code> (but)' },
             { title: 'People &amp; Community', body: '<code>homo</code> (person) · <code>amiko</code> (friend) · <code>samideano</code> (fellow thinker / Esperantist) · <code>verkisto</code> (author) · <code>tradukisto</code> (translator) · <code>leganto</code> (reader)' },
-            { title: 'Books &amp; Publishing', body: '<code>libro</code> (book) · <code>paĝo</code> (page) · <code>ĉapitro</code> (chapter) · <code>vortaro</code> (dictionary) · <code>eldonejo</code> (publishing house) · <code>librovendejo</code> (bookshop) · <code>tiparo</code> (typeface)' },
+            { title: 'Books &amp; Publishing', body: '<code>libro</code> (book) · <code>paĝo</code> (page) · <code>ĉapitro</code> (chapter) · <code>vortaro</code> (dictionary) · <code>libroservo</code> (book service) · <code>eldonejo</code> (publishing house) · <code>librovendejo</code> (bookshop) · <code>tiparo</code> (typeface)' },
             { title: 'Nature &amp; Daily Life', body: '<code>domo</code> (house) · <code>hejmo</code> (home) · <code>akvo</code> (water) · <code>pano</code> (bread) · <code>pomo</code> (apple) · <code>pomarbo</code> (apple tree) · <code>pomarbaro</code> (apple orchard) · <code>malsanulejo</code> (hospital)' },
             { title: 'Core Verbs &amp; Qualities', body: '<code>legi</code> (read) · <code>skribi</code> (write) · <code>eldoni</code> (publish) · <code>korekti</code> (proofread) · <code>presi</code> (print) · <code>bona / malbona</code> (good / bad) · <code>espero</code> (hope) · <code>paco</code> (peace) · <code>stelo</code> (star)' },
           ], true)}
@@ -660,18 +772,82 @@ function renderSectionBody(secId) {
           <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">ASCII Orthography — X-System vs. Fundamento H-System</h4>
           <p class="help-p">When typing without Esperanto diacritics (<code>ĉ ĝ ĥ ĵ ŝ ŭ</code>), two conventions exist — Studio supports <strong>both</strong> live alongside Unicode:</p>
           ${kvList([
-            { title: '<code>ĉ / Ĉ</code>', meta: 'X: cx · H: ch', body: '<code>ĉerizarbaro</code> · <code>cxerizarbaro</code> · <code>cherizarbaro</code> → <em>cherry orchard</em>' },
-            { title: '<code>ĝ / Ĝ</code>', meta: 'X: gx · H: gh', body: '<code>manĝoĉambro</code> · <code>mangxocxambro</code> · <code>manghochambro</code> → <em>dining room</em>' },
-            { title: '<code>ĥ / Ĥ</code>', meta: 'X: hx · H: hh', body: '<code>eĥo</code> · <code>ehxo</code> · <code>ehho</code> → <em>echo</em>' },
-            { title: '<code>ĵ / Ĵ</code>', meta: 'X: jx · H: jh', body: '<code>ĵurnalo</code> · <code>jxurnalo</code> · <code>jhurnalo</code> → <em>newspaper / journal</em>' },
-            { title: '<code>ŝ / Ŝ</code>', meta: 'X: sx · H: sh', body: '<code>vaporŝipo</code> · <code>vaporsxipo</code> · <code>vaporshipo</code> → <em>steamship</em>' },
-            { title: '<code>ŭ / Ŭ</code>', meta: 'X: ux · H: u', body: '<code>aŭtuno</code> · <code>auxtuno</code> · <code>autuno</code> → <em>autumn</em> (H-system drops breve after <code>a</code>/<code>e</code>)' },
+            { title: '<code>ĉ / Ĉ</code> (c-ĉapelo)', meta: 'X: cx · H: ch', body: '<code>ĉerizarbaro</code> · <code>cxerizarbaro</code> · <code>cherizarbaro</code> → <em>cherry orchard</em>' },
+            { title: '<code>ĝ / Ĝ</code> (g-ĉapelo)', meta: 'X: gx · H: gh', body: '<code>manĝoĉambro</code> · <code>mangxocxambro</code> · <code>manghochambro</code> → <em>dining room</em>' },
+            { title: '<code>ĥ / Ĥ</code> (h-ĉapelo)', meta: 'X: hx · H: hh', body: '<code>eĥo</code> · <code>ehxo</code> · <code>ehho</code> → <em>echo</em>' },
+            { title: '<code>ĵ / Ĵ</code> (j-ĉapelo)', meta: 'X: jx · H: jh', body: '<code>ĵurnalo</code> · <code>jxurnalo</code> · <code>jhurnalo</code> → <em>newspaper / journal</em>' },
+            { title: '<code>ŝ / Ŝ</code> (s-ĉapelo)', meta: 'X: sx · H: sh', body: '<code>vaporŝipo</code> · <code>vaporsxipo</code> · <code>vaporshipo</code> → <em>steamship</em>' },
+            { title: '<code>ŭ / Ŭ</code> (u-hoko)', meta: 'X: ux · H: u', body: '<code>aŭtuno</code> · <code>auxtuno</code> · <code>autuno</code> → <em>autumn</em> (H-system drops the <em>hoko</em> after <code>a</code>/<code>e</code>)' },
           ], true)}
           ${callout('best', 'Predictive Agglutinative Analyzer Built Into Studio', 'Select any Esperanto word in the EPUB Reader, PDF Reader, or <strong>★ Esperanto Vortaro &amp; Predictor</strong> — even an unrecognised compound! Studio decomposes prefixes, roots, linking vowels (<code>-o-/-a-/-e-/-i-</code>), suffixes, and endings:<br/>• <code>pomarbaro</code> → <code>pom</code> (apple) + <code>arb</code> (tree) + <code>-ar-</code> (collection) + <code>-o</code> (noun) = <strong>apple orchard</strong><br/>• <code>librovendejo</code> → <code>libr</code> + <code>o</code> + <code>vend</code> + <code>-ej-</code> + <code>-o</code> = <strong>bookshop</strong><br/>• <code>flughaveno</code> → preserves true <code>flug</code> + <code>haven</code> boundary (airport) instead of mangling <code>gh</code> into <code>ĝ</code>!')}
         </div>
 
         <div class="mini-card help-card">
-          <h3>Well-Known Works in Esperanto — Original, Learning &amp; Translated</h3>
+          <h3>Affixes, Prefixes &amp; Suffixes — The Lego Engine of Esperanto Vocabulary</h3>
+          <p class="help-p">Learning ~40 reusable affixes multiplies every root you know by 10×–30×. Even better: every affix in Esperanto is itself an independent root (so <code>mal-</code> gives <code>mala</code> = opposite, <code>ej-</code> gives <code>ejo</code> = place, and <code>il-</code> gives <code>ilo</code> = tool!). Watch one single root blossom: <strong><code>libr-</code></strong> → <code>libro</code> (book), <code>libreto</code> (booklet/chapbook), <code>librego</code> (huge tome), <code>libraĉo</code> (trashy book), <code>libraro</code> (book collection/library), <code>librejo</code> (bookshop), <code>libristo</code> (bookseller), <code>senlibra</code> (bookless)!</p>
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">All 10 Official Prefixes (+ Key Productive Prefixes)</h4>
+          ${kvList([
+            { title: '<code>bo-</code> (Relation by Marriage)', body: '<code>bopatrino</code> (mother-in-law) · <code>bofrato</code> (brother-in-law)' },
+            { title: '<code>dis-</code> (Scattering / Apart)', body: '<code>dissendi</code> (broadcast/distribute) · <code>disdoni</code> (hand out) · <code>disiri</code> (part ways)' },
+            { title: '<code>ek-</code> (Sudden / Momentary Start)', body: '<code>ekridi</code> (burst out laughing) · <code>ekvidi</code> (catch sight of) · <code>eklegi</code> (start reading)' },
+            { title: '<code>eks-</code> (Former / Ex-)', body: '<code>eksprezidanto</code> (former president) · <code>eksedzo</code> (ex-husband)' },
+            { title: '<code>fi-</code> (Shameful / Morally Contemptible)', body: '<code>fiago</code> (vile deed) · <code>fifama</code> (infamous) · <code>filibro</code> (sordid book)' },
+            { title: '<code>ge-</code> (Both Sexes Together)', body: '<code>gepatroj</code> (parents) · <code>geamikoj</code> (friends of both sexes) · <code>gesinjoroj</code> (ladies &amp; gentlemen)' },
+            { title: '<code>mal-</code> (Direct Opposite)', body: '<code>malbona</code> (bad) · <code>malfermi</code> (open) · <code>malsanulejo</code> (hospital: un-healthy-person-place!)' },
+            { title: '<code>mis-</code> (Wrongly / Mis-)', body: '<code>miskompreni</code> (misunderstand) · <code>mispreso</code> (misprint/typo!)' },
+            { title: '<code>pra-</code> (Primordial / Ancient / Great-)', body: '<code>praavo</code> (great-grandfather) · <code>pralingvo</code> (proto-language) · <code>prahistorio</code> (prehistory)' },
+            { title: '<code>re-</code> (Again / Back)', body: '<code>relegi</code> (reread) · <code>reeldoni</code> (republish!) · <code>redoni</code> (give back)' },
+            { title: 'Productive Compound Prefixes (<code>ĉef- · mem- · ne- · sen- · vic-</code>)', body: '<code>ĉefredaktoro</code> (editor-in-chief) · <code>memeldoni</code> (self-publish!) · <code>nelibera</code> (unfree) · <code>senerara</code> (error-free!) · <code>vicprezidanto</code> (vice-president)' },
+          ], true)}
+
+          <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">Core Official &amp; Productive Suffixes (30 Covered with Examples)</h4>
+          ${kvList([
+            { title: '<code>-aĉ-</code> (Poor Quality / Pejorative)', body: '<code>libraĉo</code> (trashy/badly made book) · <code>domaĉo</code> (shack) · <code>skribaĉi</code> (scribble)' },
+            { title: '<code>-ad-</code> (Continuous / Repeated Action)', body: '<code>legado</code> (reading) · <code>skribado</code> (writing) · <code>parolado</code> (speech/lecture)' },
+            { title: '<code>-aĵ-</code> (Concrete Thing / Product)', body: '<code>skribaĵo</code> (piece of writing) · <code>manĝaĵo</code> (food) · <code>novaĵo</code> (news)' },
+            { title: '<code>-an-</code> (Member / Inhabitant)', body: '<code>samideano</code> (fellow Esperantist) · <code>urbano</code> (townsperson) · <code>klubano</code> (club member)' },
+            { title: '<code>-ar-</code> (Collective Group)', body: '<code>vortaro</code> (dictionary!) · <code>libraro</code> (book collection) · <code>pomarbaro</code> (apple orchard)' },
+            { title: '<code>-ĉj- / -nj-</code> (Affectionate Nicknames)', body: '<code>paĉjo</code> (dad) · <code>panjo</code> (mum) · <code>Joĉjo</code> (Johnny) · <code>Manjo</code> (Maggie)' },
+            { title: '<code>-ebl-</code> (Possibility: “-able / -ible”)', body: '<code>legebla</code> (legible!) · <code>komprenebla</code> (understandable) · <code>videbla</code> (visible)' },
+            { title: '<code>-ec-</code> (Abstract Quality: “-ness / -ity”)', body: '<code>amikeco</code> (friendship) · <code>beleco</code> (beauty) · <code>libereco</code> (freedom)' },
+            { title: '<code>-eg-</code> (Augmentative: Huge / Intense)', body: '<code>librego</code> (massive tome) · <code>domego</code> (mansion) · <code>ridegi</code> (roar with laughter)' },
+            { title: '<code>-ej-</code> (Place Devoted To)', body: '<code>librovendejo</code> (bookshop) · <code>lernejo</code> (school) · <code>eldonejo</code> (publishing house)' },
+            { title: '<code>-em-</code> (Tendency / Inclination)', body: '<code>legema</code> (fond of reading / bookish) · <code>laborema</code> (hardworking) · <code>babilema</code> (chatty)' },
+            { title: '<code>-end-</code> (Obligation: “Must Be Done”)', body: '<code>legenda</code> (required reading) · <code>pagenda</code> (due for payment) · <code>farinda vs farenda</code>' },
+            { title: '<code>-er-</code> (Single Grain / Unit)', body: '<code>sablero</code> (grain of sand) · <code>neĝero</code> (snowflake) · <code>monero</code> (coin)' },
+            { title: '<code>-estr-</code> (Leader / Head / Chief)', body: '<code>ŝipestro</code> (ship’s captain) · <code>lernejestro</code> (headteacher) · <code>urbestro</code> (mayor)' },
+            { title: '<code>-et-</code> (Diminutive: Small / Mild)', body: '<code>libreto</code> (booklet / chapbook!) · <code>rideti</code> (smile) · <code>varmeta</code> (lukewarm)' },
+            { title: '<code>-id-</code> (Offspring / Descendant)', body: '<code>katido</code> (kitten) · <code>hundido</code> (puppy) · <code>reĝido</code> (prince)' },
+            { title: '<code>-ig-</code> (Causative: “Make / Cause To”)', body: '<code>publikigi</code> (make public / publish) · <code>beligi</code> (beautify) · <code>purigi</code> (clean)' },
+            { title: '<code>-iĝ-</code> (Inchoative: “Become”)', body: '<code>ekmalfermiĝis</code> (suddenly swung open) · <code>ruĝiĝi</code> (blush) · <code>edziĝi</code> (get married)' },
+            { title: '<code>-il-</code> (Tool / Instrument)', body: '<code>skribilo</code> (pen) · <code>tranĉilo</code> (knife) · <code>ŝlosilo</code> (key) · <code>komputilo</code> (computer)' },
+            { title: '<code>-in-</code> (Feminine)', body: '<code>verkistino</code> (female author) · <code>patrino</code> (mother) · <code>reĝino</code> (queen)' },
+            { title: '<code>-ind-</code> (Worthy Of)', body: '<code>leginda</code> (worth reading!) · <code>laŭdinda</code> (praiseworthy) · <code>vidindaĵo</code> (sight worth seeing)' },
+            { title: '<code>-ing-</code> (Holder / Socket / Sheath)', body: '<code>kandelingo</code> (candlestick) · <code>glavingo</code> (scabbard) · <code>plumingo</code> (penholder)' },
+            { title: '<code>-ism-</code> (Doctrine / System / Movement)', body: '<code>esperantismo</code> (Esperantism) · <code>humanismo</code> (humanism) · <code>realismo</code> (realism)' },
+            { title: '<code>-ist-</code> (Profession / Habitual Adherent)', body: '<code>verkisto</code> (author) · <code>tradukisto</code> (translator) · <code>presisto</code> (printer) · <code>esperantisto</code>' },
+            { title: '<code>-obl- / -on- / -op-</code> (Multiples · Fractions · Groups)', body: '<code>duobla</code> (double) · <code>duono</code> (half) · <code>triope</code> (in a group of three)' },
+            { title: '<code>-uj- / -i-</code> (Container · Fruit Tree · Country)', body: '<code>inkujo</code> (inkwell) · <code>pomujo</code> (apple tree) · <code>Esperantujo</code> · <code>Anglujo / Anglio</code> (England)' },
+            { title: '<code>-ul-</code> (Person Characterised By)', body: '<code>junulo</code> (young person) · <code>saĝulo</code> (wise person) · <code>denaskulo</code> (native Esperanto speaker!)' },
+            { title: '<code>-um-</code> (Flexible / Idiomatic Suffix)', body: '<code>brakumi</code> (hug) · <code>kolumo</code> (collar) · <code>foliumi</code> (leaf/flip through a book!) · <code>plenumi</code> (fulfil)' },
+          ], true)}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3><em>Vortaroj</em> — What the Word Means &amp; From the 1887 <em>Unua Libro</em> to Wells (2010)</h3>
+          <p class="help-p">The word <strong><em>vortaro</em></strong> (plural: <strong><em>vortaroj</em></strong>) is a textbook showcase of Esperanto’s logical beauty: <strong><code>vort-</code></strong> (word) + <strong><code>-ar-</code></strong> (collective group of things) + <strong><code>-o</code></strong> (noun) = literally <strong>“a collection of words”</strong> — i.e., a <em>dictionary</em>!</p>
+          ${kvList([
+            { title: '1887 · L. L. Zamenhof’s <em>Unua Libro</em> Vortaro', badge: '★ Built into Studio', badgeClass: 'clean', body: 'The original ~920 foundational roots printed on a fold-out sheet inside Zamenhof’s 1887 Warsaw booklet — proving that an entire expressive language could fit in a coat pocket. <strong>All ~920+ original 1887 roots are seeded in Ebookbuild Studio’s SQLite <code>esperanto_vortaro</code> table with the green <code>★ Unua Libro (1887)</code> badge!</strong>' },
+            { title: '1894 / 1905 · <em>Universala Vortaro</em> (Fundamento de Esperanto)', badge: 'Official Core', body: 'Zamenhof’s five-language canonical root dictionary (French, English, German, Russian, Polish), ratified at the 1905 Boulogne-sur-Mer Congress as the untouchable linguistic bedrock of Esperanto.' },
+            { title: '1930 → 2020 · <em>Plena Vortaro (PV)</em> &amp; <em>Plena Ilustrita Vortaro (PIV / vortaro.net)</em>', badge: 'Monolingual Authority', badgeClass: 'clean', body: 'Published by SAT (<em>Sennacieca Asocio Tutmonda</em>), <strong>PIV</strong> is Esperanto’s equivalent of the <em>Oxford English Dictionary</em> — tens of thousands of definitions, literary citations, scientific terms, and free online lookup at <code>vortaro.net</code>.' },
+            { title: '1969 → 2010 · <em>John C. Wells’s Vortaro</em> (<em>English–Esperanto–English Dictionary</em>, Mondial 2010)', badge: '★ Modern EN↔EO Gold Standard', badgeClass: 'clean', body: 'Compiled by eminent British phonetician <strong>Prof. John C. Wells</strong> (University College London) and massively updated &amp; expanded in the landmark <strong>2010 Mondial edition</strong>. Indispensable for English-speaking authors and translators for its clear modern idioms, British/American nuances, and crisp usage guidance.' },
+            { title: 'Digital Open Lexicons · <em>Reta Vortaro</em> &amp; <em>Vikivortaro</em>', badge: 'Open Source', body: '<strong>Reta Vortaro</strong> (<code>reta-vortaro.de</code>, XML/GPL multilingual dictionary with cross-links into dozens of languages) and <strong>Vikivortaro</strong> (Esperanto Wiktionary) provide living, community-maintained definitions alongside <strong>Tekstaro de Esperanto</strong> (<code>tekstaro.com</code>) for checking real literary usage.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Well-Known Works in Esperanto — Original, Learning &amp; Rich Literary Translations</h3>
           <div class="help-grid-3">
             <div class="help-step-box">
               <strong>Original Literature &amp; Learning Classics</strong>
@@ -682,41 +858,79 @@ function renderSectionBody(secId) {
                 <li><strong>Kálmán Kalocsay</strong> — <em>Streĉita Kordo</em> &amp; <em>Parnasa Gvidlibro</em> (Budapest School)</li>
                 <li><strong>Julio Baghy</strong> — <em>Viktimoj</em> &amp; <em>Hura!</em></li>
                 <li><strong>Raymond Schwartz</strong> — <em>Kiel Akvo de l’ Rivero</em> (1963 classic novel)</li>
-                <li><strong>Marjorie Boulton</strong> — <em>Zamenhof: Creator of Esperanto</em>, poetry &amp; stories</li>
+                <li><strong>Marjorie Boulton</strong> — <em>Zamenhof: Creator of Esperanto</em>, poetry &amp; short stories</li>
                 <li><strong>Sten Johansson</strong> — <em>Dis!</em>, <em>Marina</em>, <em>Skabio</em> (modern novelist &amp; OLE curator)</li>
+                <li><strong>Cezaro Rossetti</strong> — <em>Kredu min, sinjorino!</em> (1950 — witty, page-turning picaresque classic and one of the most beloved original Esperanto novels!)</li>
+                <li><strong>Baldur Ragnarsson</strong> — Acclaimed Icelandic Esperanto poet (<em>Ŝtupoj sen nomo</em>, <em>Esploroj</em>), nominated for the Nobel Prize in Literature</li>
+                <li><strong>Heinrich August Luyken</strong> — <em>Paŭlo Debenham</em> &amp; <em>Stranga Heredaĵo</em> (pioneering early 20th-century Esperanto novelist)</li>
+                <li><strong>Edith Alleyne Sinnotte</strong> — <em>Lilio</em> (1918, BEA London) — the first original Esperanto novel written by a woman and the first Australian Esperanto novel!</li>
                 <li><strong>Spomenka Štimec</strong> (<em>Ombro sur interna pejzaĝo</em>) &amp; <strong>Trevor Steele</strong> (<em>Sed nur fragmento</em>)</li>
               </ul>
             </div>
             <div class="help-step-box">
               <strong>Landmark Translations into Esperanto</strong>
               <ul class="help-list">
-                <li><strong>L. L. Zamenhof</strong> — <em>La Sankta Biblio</em> (Old Testament direct from Hebrew!), Shakespeare’s <em>Hamleto</em>, Gogol’s <em>La Revizoro</em>, Dickens’s <em>La Batalo de l’ Vivo</em>, Andersen’s <em>Fabeloj</em></li>
+                <li><strong>Eliza Orzeszkowa — <em>Marta</em> (tr. L. L. Zamenhof, 1910)</strong>: One of Zamenhof’s crowning prose translations — a deeply moving Polish social novel about a widowed mother’s fight for survival and dignity in 19th-century Warsaw, famously translated into Japanese via Zamenhof’s Esperanto edition!</li>
+                <li><strong>Bolesław Prus — <em>La Faraono</em> (tr. Kazimierz Bein / “Kabe”, 1907)</strong>: Widely revered as a stylistic benchmark of crystal-clear classical Esperanto prose.</li>
+                <li><strong>L. L. Zamenhof</strong> — <em>La Sankta Biblio</em> (Old Testament direct from Hebrew!), Shakespeare’s <em>Hamleto</em>, Gogol’s <em>La Revizoro</em>, Molière’s <em>Georgo Dandin</em>, Schiller’s <em>La Rabistoj</em>, Goethe’s <em>Ifigenio en Taŭrido</em>, Dickens’s <em>La Batalo de l’ Vivo</em>, Andersen’s <em>Fabeloj</em></li>
                 <li><strong>William Auld</strong> — J. R. R. Tolkien’s <em>La Mastro de l’ Ringoj</em> (<em>The Lord of the Rings</em>) &amp; <em>La Hobito</em> (with Christopher Gledhill)</li>
                 <li><strong>Antoni Grabowski</strong> — Adam Mickiewicz’s <em>Sinjoro Tadeo</em> (<em>Pan Tadeusz</em>)</li>
                 <li><strong>Kálmán Kalocsay</strong> — Dante’s <em>Infero</em>, Madách’s <em>La Tragedio de l’ Homo</em>, Baudelaire’s <em>La Floroj de l’ Malbono</em></li>
-                <li><strong>World Classics</strong> — <em>La Eta Princo</em> (<em>The Little Prince</em>), <em>Alico en Mirlando</em>, <em>Don Kiĥoto</em>, <em>Krimo kaj Puno</em>, <em>La Kalevala</em></li>
+                <li><strong>World Classics</strong> — <em>La Eta Princo</em> (<em>The Little Prince</em>), <em>La Aventuroj de Alico en Mirlando</em>, <em>Don Kiĥoto</em>, <em>Krimo kaj Puno</em>, George Orwell’s <em>La Besto-Farmo</em> &amp; <em>1984</em>, Homer’s <em>Iliado</em> &amp; <em>Odiseado</em>, and <em>La Kalevala</em></li>
               </ul>
             </div>
           </div>
         </div>
 
         <div class="mini-card help-card">
-          <h3>Esperanto Subculture: <em>Esperantujo</em>, <em>Kongresoj</em>, <em>Vikipedio</em> &amp; Key Websites</h3>
+          <h3>Physical Places in <em>Esperantujo</em> You Can Visit, <em>Libroservo</em> &amp; <em>Pasporta Servo</em></h3>
+          <p class="help-p"><em>Esperantujo</em> (“Esperanto-Land”) isn’t just online — it has real bricks-and-mortar libraries, castles, museums, bookshops, and welcoming homes across Europe and the world!</p>
+          ${kvList([
+            { title: 'Barlaston, Staffordshire (England) — Esperanto House &amp; Butler Library', badge: 'UK Hub · EAB', badgeClass: 'clean', body: 'Headquarters of the <strong>Esperanto Association of Britain (EAB)</strong>, situated right near Wedgwood in Staffordshire. Home to the extraordinary <strong>Montagu Butler Library</strong> (over 12,000 books, periodicals, and historic archives), weekend immersion courses, and the British <em>Libroservo</em>!' },
+            { title: 'Rotterdam (Netherlands) — UEA <em>Centra Oficejo</em> &amp; <em>Libroservo</em>', badge: 'Global HQ', body: 'Historic headquarters of the <strong>Universal Esperanto Association (UEA)</strong> on Nieuwe Binnenweg, housing the Hector Hodler Library and the world’s largest Esperanto <strong><em>Libroservo</em></strong> (<code>katalogo.uea.org</code> — thousands of original &amp; translated books shipped worldwide and sold at bustling bookstalls at every Congress).' },
+            { title: 'Vienna (Austria) — <em>Esperantomuzeo</em> (Austrian National Library)', badge: 'UNESCO-Linked Archive', badgeClass: 'clean', body: 'Located inside the stunning Baroque <strong>Palais Mollard</strong> in central Vienna: a permanent public museum and the world’s largest Planned Languages Collection.' },
+            { title: 'Grésillon (France) — <em>Kastelo Greziljono</em>', badge: 'Esperanto Château', body: 'A genuine 18th-century French château in the Loire Valley owned by Esperantists since 1951 — hosting summer cultural festivals, theatre, choir weeks, and language courses.' },
+            { title: 'Herzberg am Harz (Germany) — <em>Die Esperanto-Stadt</em>', badge: 'Official Esperanto City', body: 'Officially designated “The Esperanto City” by its town council, complete with bilingual signs, the Interkultura Centro Herzberg (ICH), Esperanto-themed streets, and international training courses.' },
+            { title: 'Białystok (Poland) &amp; La Chaux-de-Fonds (Switzerland)', badge: 'Birthplace &amp; CDELI', body: '<strong>Centrum im. Ludwika Zamenhofa</strong> in Zamenhof’s birthplace Białystok, and <strong>CDELI</strong> in La Chaux-de-Fonds (one of Europe’s premier interlinguistics research libraries).' },
+            { title: 'Malta! — <em>Malta Esperanto-Societo</em>', badge: 'Mediterranean Community', badgeClass: 'clean', body: 'Even sunny <strong>Malta</strong> has a proud, welcoming Esperanto tradition via the <strong>Malta Esperanto-Societo</strong> — hosting courses, <em>Zamenhof-Tago</em> celebrations, Mediterranean meetups, and warm island hospitality for travelling <em>samideanoj</em>!' },
+            { title: '<em>Pasporta Servo</em> (Worldwide Hospitality Network since 1974)', badge: 'Free Hosting · 80+ Countries', badgeClass: 'clean', body: 'Long before Couchsurfing or Airbnb existed, TEJO launched <strong><em>Pasporta Servo</em></strong> (<code>pasportaservo.org</code>): a global network of Esperanto hosts offering <strong>free lodging</strong> to visiting travellers — with one joyful rule: you speak Esperanto together!' },
+            { title: '<em>Libroservo</em> (The Esperanto Book Service Ecosystem)', badge: 'Publishing Lifeline', body: 'Alongside UEA’s Rotterdam <em>Libroservo</em>, national book services — including <strong>EAB Libroservo</strong> (UK), <strong>FEL Retbutiko</strong> (Antwerp), <strong>Mondial</strong> (New York), and <strong>KAVA-PECH</strong> (Czechia) — form the dedicated distribution backbone connecting Esperanto micropublishers directly to collectors.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Publishing Esperanto E-Books: Google Play Books vs. Kindle + <em>Kongresoj</em>, <em>Vikipedio</em> &amp; OLE</h3>
+          ${callout('warn', 'Amazon Kindle / KDP Rejects <code>xml:lang="eo"</code> — Use Google Play Books!', '<strong>Critical Storefront Reality:</strong> Amazon KDP enforces a closed whitelist of supported languages, and <strong>Kindle Previewer actively rejects EPUBs whose <code>&lt;dc:language&gt;</code> is set to <code>eo</code></strong>!<br/><br/>By contrast, <strong>Google Play Books is a paradise for Esperanto publishers</strong>: Google does <strong>not</strong> restrict e-books to an approved language whitelist, accepts valid <code>&lt;dc:language&gt;eo&lt;/dc:language&gt;</code> EPUB 3 files globally, and <strong>both Google’s flagship bundled fonts — Literata (serif) and Roboto (sans-serif), both bundled offline inside Ebookbuild Studio! — have complete, razor-sharp support for every Esperanto <em>ĉapelo</em> (<code>ĉ ĝ ĥ ĵ ŝ</code>) and <em>hoko</em> (<code>ŭ</code>) character!</strong> Pair Google Play Books with <strong>Kobo Writing Life</strong>, direct DRM-free sales, <strong>Mondial</strong>, and the <strong>UEA / EAB Libroservoj</strong>.')}
           <ul class="help-list">
-            <li><strong><em>Esperantujo</em> (“Esperanto-Land”)</strong>: The borderless global community wherever Esperanto is spoken — complete with native speakers raised in Esperanto-speaking families (<em>denaskuloj</em>), independent record label <strong>Vinilkosmo</strong> (Persone, Dolchamar, Kajto, JoMo, La Perdita Generacio), literary journals (<strong><em>Beletra Almanako</em></strong>, <strong><em>Monato</em></strong>, <strong><em>Libera Folio</em></strong>, <strong><em>La Ondo de Esperanto</em></strong>), and <strong><em>Pasporta Servo</em></strong> (worldwide hospitality hosting for Esperanto travellers).</li>
             <li><strong><em>Kongresoj</em> (International Gatherings)</strong>: Flagship events include the annual <strong>Universala Kongreso (UK)</strong> running since Boulogne-sur-Mer (1905), youth congress <strong>IJK</strong> (TEJO), <strong>JES</strong> (<em>Junulara E-Semajno</em>), <strong>SES</strong> (<em>Somera Esperanto-Studado</em>), <strong>NASK</strong> (North American Summer Courses), and national gatherings like the <strong>Brita Kongreso de Esperanto</strong> — vibrant book fairs and literary launches happen at every UK!</li>
+            <li><strong>Music &amp; Periodicals in <em>Esperantujo</em></strong>: Native speakers raised in Esperanto families (<em>denaskuloj</em>), independent label <strong>Vinilkosmo</strong> (Persone, Dolchamar, Kajto, JoMo, La Perdita Generacio), and leading journals (<strong><em>Beletra Almanako</em></strong>, <strong><em>Monato</em></strong>, <strong><em>Libera Folio</em></strong>, <strong><em>La Ondo de Esperanto</em></strong>).</li>
             <li><strong><em>Vikipedio</em> (Esperanto Wikipedia — <code>eo.wikipedia.org</code>)</strong>: With 360,000+ articles, <em>Vikipedio</em> is one of the world’s largest and most active Wikipedias, serving as a vital hub for cross-cultural translation alongside <strong>Vikifontaro</strong> (Esperanto Wikisource) and <strong>Vikivortaro</strong>.</li>
             <li><strong>OLE — <em>Originala Literaturo Esperanta</em> by Sten Johansson</strong> (<code>esperanto.net/literaturo/</code>): The indispensable online bibliography, author directory, and critical review portal covering original Esperanto novels, novellas, poetry, and drama.</li>
-            <li><strong>Essential Reference &amp; Publishing Sites</strong>: <strong>PMEG</strong> (<code>bertilow.com/pmeg/</code>, Bertilo Wennergren’s authoritative grammar), <strong>PIV / Vortaro.net</strong> (<code>vortaro.net</code>), <strong>Reta Vortaro</strong> (<code>reta-vortaro.de</code>), <strong>Tekstaro de Esperanto</strong> (<code>tekstaro.com</code>), <strong>UEA Retbutiko</strong> (<code>katalogo.uea.org</code>), <strong>Mondial</strong>, <strong>FEL</strong>, and <strong>Project Gutenberg Esperanto</strong>. Tag books <code>xml:lang="eo"</code> and distribute wide via Google Play Books, Kobo, Mondial &amp; UEA (since Amazon KDP restricts storefront languages).</li>
+            <li><strong>Essential Reference Sites</strong>: <strong>PMEG</strong> (<code>bertilow.com/pmeg/</code>, Bertilo Wennergren’s authoritative grammar), <strong>PIV / Vortaro.net</strong> (<code>vortaro.net</code>), <strong>Reta Vortaro</strong> (<code>reta-vortaro.de</code>), <strong>Tekstaro de Esperanto</strong> (<code>tekstaro.com</code>), and <strong>Project Gutenberg Esperanto</strong>.</li>
           </ul>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Esperanto Publisher Profiles (Scale, Premises &amp; Reach)</h3>
+          <p class="help-p">Esperanto publishing is a classic international micro-niche — small dedicated teams and cultural associations punch far above their headcount through low-overhead POD, direct <em>Libroservo</em> mail order, Congress bookstalls, and Google Play Books:</p>
+          ${kvList([
+            { title: 'UEA (Universala Esperanto-Asocio) &amp; Libroservo', badge: 'Flagship NGO · ~5–12 Staff + Volunteers', badgeClass: 'clean', body: '<strong>Premises:</strong> Nieuwe Binnenweg 176, Rotterdam (Netherlands) · <strong>Scale:</strong> ~€500k–€1M/yr total association budget; largest global Esperanto book catalogue (4,000+ titles stocked) · <strong>Focus:</strong> Official handbooks, <em>Jarlibro</em>, literature, and worldwide <em>Libroservo</em> fulfilment.' },
+            { title: 'Mondial (Ulrich Becker)', badge: 'Leading Commercial Press · 1–3 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> New York City, USA · <strong>Scale:</strong> Lean independent micropublisher (low-six-figure USD/yr) · <strong>Focus:</strong> Modern Esperanto literary flagship — publishes <em>Beletra Almanako</em>, Prof. John C. Wells’s 2010 <em>English–Esperanto Dictionary</em>, original novels, and global POD + e-book editions.' },
+            { title: 'FEL (Flandra Esperanto-Ligo)', badge: 'Regional Powerhouse · ~2–5 Staff', body: '<strong>Premises:</strong> Lange Beeldekensstraat, Antwerp (Belgium) · <strong>Scale:</strong> Small cultural non-profit + vibrant <em>Retbutiko</em> online shop · <strong>Focus:</strong> International news magazine <em>Monato</em>, original fiction (<em>Serio Stafeto</em>), and pioneering Esperanto EPUB/PDF e-books.' },
+            { title: 'KAVA-PECH (Petr Chrdle) &amp; Impeto (Moscow)', badge: 'Boutique Literary Presses · 1–4 Staff', body: '<strong>Premises:</strong> Dobřichovice near Prague (KAVA-PECH) &amp; Moscow (Impeto) · <strong>Scale:</strong> Specialist micro-presses · <strong>Focus:</strong> High-craft hardcover translations, historical memoirs, encyclopaedic reference works, and Slavic–Esperanto editions.' },
+            { title: 'Esperanto Association of Britain (EAB)', badge: 'UK Charity · 1–3 Staff + Trustees', badgeClass: 'clean', body: '<strong>Premises:</strong> Esperanto House, Station Road, Barlaston, Staffordshire · <strong>Scale:</strong> UK registered charity (~£100k–£250k/yr) · <strong>Focus:</strong> UK <em>Libroservo</em>, learner books, <em>La Brita Esperantisto</em>, and the Montagu Butler Library.' },
+          ])}
         </div>
       `;
 
-    case 'religions':
+    case 'niche-christianity':
       return `
         <div class="mini-card help-card">
-          <h3>09 · Christianity &amp; Bible 101 for Publishers</h3>
-          <p class="help-p">Publishing Christian theology, liturgical editions, devotionals, or scripture-quoting works requires careful attention to textual history, translation copyright, and clean verse typography (see also <strong><em>The 1-Hour Bible</em></strong> in Chapter 14 for a rapid big-picture grounding in the biblical arc).</p>
+          <div class="mini-card-head">
+            <h3 style="margin:0">13 · Niche: Christianity — Bible 101, Top 8 Translations, Scripture Cake &amp; Publishers</h3>
+            <button type="button" class="small-btn" data-help-act="web-bible">📜 Open Scripture Panel</button>
+          </div>
+          <p class="help-p">Publishing Christian theology, liturgical editions, devotionals, apologetics, or scripture-quoting works requires careful attention to textual history, translation copyright, and clean verse typography (see also <strong><em>The 1-Hour Bible</em></strong> in Chapter 27 for a rapid big-picture grounding in the biblical arc).</p>
           <ul class="help-list">
             <li><strong>Textual Origins</strong>: The Old Testament rests primarily on the Hebrew <em>Masoretic Text</em> (Leningrad &amp; Aleppo Codices), illuminated by the <em>Dead Sea Scrolls</em> (Qumran) and the ancient Greek <em>Septuagint (LXX)</em>. The New Testament rests on thousands of Koine Greek manuscripts edited in the critical <em>Novum Testamentum Graece</em> (Nestle-Aland / UBS) alongside the traditional <em>Byzantine / Majority Text</em> and <em>Textus Receptus</em>.</li>
             <li><strong>Liturgical &amp; Scripture Typography</strong>: Style chapter/verse numbers cleanly with <code>&lt;sup class="verse-num"&gt;</code>, render the Hebrew Tetragrammaton translation in genuine CSS small caps (<code>&lt;span class="smcp"&gt;Lord&lt;/span&gt;</code>) rather than crude fake all-caps, and test poetic psalms in 6″ Kindle Paperwhite mode so wrapped lines use clean hanging indents.</li>
@@ -732,29 +946,174 @@ function renderSectionBody(secId) {
         </div>
 
         <div class="mini-card help-card">
-          <h3>Judaism &amp; Hebrew Scriptural Literature</h3>
-          <ul class="help-list">
-            <li><strong>The Tanakh (Hebrew Bible)</strong>: Acronym for its three canonical divisions: <strong>Torah</strong> (The Five Books of Moses — Genesis through Deuteronomy), <strong>Nevi’im</strong> (The Prophets), and <strong>Ketuvim</strong> (The Writings — Psalms, Proverbs, Job, Song of Songs, etc.).</li>
-            <li><strong>The Talmud</strong>: The central rabbinic legal and narrative compendium, combining the <strong>Mishnah</strong> (codified Oral Law, c. 200 CE) with the <strong>Gemara</strong> (rabbinic commentary and debate) in two editions: the authoritative <strong>Babylonian Talmud (<em>Bavli</em>)</strong> and the <strong>Jerusalem Talmud (<em>Yerushalmi</em>)</strong>.</li>
-            <li><strong>The Zohar</strong>: The foundational mystical commentary of <em>Kabbalah</em> (primarily in Aramaic, published in 13th-century Spain).</li>
-            <li><strong>Editorial &amp; Typesetting Respect</strong>: Wrap Hebrew/Aramaic phrases in <code>&lt;span xml:lang="he" dir="rtl"&gt;</code>, verify vowel points (<em>niqqud</em>) and <em>Yod</em> spacing in Hyperglot, and honour house conventions for the Divine Name (<em>HaShem</em>, <em>Adonai</em>, <em>G-d</em>, or unvocalised <code>יהוה</code>). The 1917 JPS Tanakh is public domain in the US; modern JPS (1985), ArtScroll, and Koren editions are copyrighted.</li>
-          </ul>
+          <div class="mini-card-head">
+            <h3 style="margin:0">Top 8 English Bible Translation Profile Cards</h3>
+            <button type="button" class="small-btn" data-help-act="web-bible">📜 Open Offline WEB Bible</button>
+          </div>
+          <p class="help-p">Every major English translation sits at a deliberate point on the spectrum between <strong>Formal Equivalence</strong> (word-for-word) and <strong>Dynamic / Functional Equivalence</strong> (thought-for-thought), drawing on distinct Hebrew/Greek textual bases and strict copyright terms:</p>
+          ${kvList([
+            { title: '1. KJV — King James Version (Authorised Version)', badge: 'Formal · 1611 (1769 Blayney)', body: '<strong>Publisher:</strong> Crown / Cambridge University Press &amp; Oxford University Press · <strong>Textual Base:</strong> Masoretic Hebrew (OT) &amp; <em>Textus Receptus</em> (NT) · <strong>Style:</strong> Early Modern English cadence that shaped Western literature · <strong>Copyright:</strong> Public Domain in US &amp; most of world; <strong>Perpetual UK Crown Copyright</strong> (Letters Patent).' },
+            { title: '2. NIV — New International Version', badge: 'Optimal / Dynamic · 1978 (Rev. 2011)', body: '<strong>Publisher:</strong> Biblica (licence) / Zondervan (US) &amp; Hodder &amp; Stoughton (UK) · <strong>Textual Base:</strong> Critical MT + DSS/LXX (OT) &amp; NA/UBS Critical Greek (NT) · <strong>Style:</strong> Smooth, evangelical global bestseller · <strong>Copyright:</strong> Strictly copyrighted (up to 500 verses free quotation if &lt;25% of work &amp; no whole book).' },
+            { title: '3. ESV — English Standard Version', badge: 'Essentially Literal (Formal) · 2001 (Rev. 2016/2025)', body: '<strong>Publisher:</strong> Crossway (Wheaton, IL; revision of 1971 RSV) · <strong>Textual Base:</strong> Critical MT/DSS (OT) &amp; NA28/UBS5 Greek (NT) · <strong>Style:</strong> Crisp literary rhythm favoured in Reformed &amp; study-Bible publishing · <strong>Copyright:</strong> Strictly copyrighted (up to 500 verses free quotation if &lt;25% of text).' },
+            { title: '4. NRSVue — New Revised Standard Version Updated Edition', badge: 'Formal Academic · 1989 (NRSVue 2021)', body: '<strong>Publisher:</strong> National Council of Churches / Friendship Press (UK: SPCK/HarperCollins) · <strong>Textual Base:</strong> Latest Dead Sea Scrolls, LXX &amp; critical NA28/SBLGNT · <strong>Style:</strong> Gold standard in universities, seminaries, Anglican &amp; mainline scholarship · <strong>Copyright:</strong> Strictly copyrighted (up to 500 verses; attribution required).' },
+            { title: '5. NLT — New Living Translation', badge: 'Dynamic (Thought-for-Thought) · 1996 (Rev. 2015)', body: '<strong>Publisher:</strong> Tyndale House Publishers (Carol Stream, IL) · <strong>Textual Base:</strong> Critical Hebrew &amp; Greek texts translated by 90+ scholars for immediate spoken clarity · <strong>Style:</strong> Warm, natural contemporary English ideal for devotionals &amp; audio · <strong>Copyright:</strong> Strictly copyrighted (up to 500 verses if &lt;25% of work).' },
+            { title: '6. CSB — Christian Standard Bible', badge: 'Optimal Equivalence · 2004 HCSB → 2017 CSB (Rev. 2020)', body: '<strong>Publisher:</strong> Holman Bible Publishers / Lifeway (Nashville, TN) · <strong>Textual Base:</strong> Critical Hebrew/Greek balancing literal precision with smooth modern idiom · <strong>Style:</strong> Rapidly growing study &amp; church edition · <strong>Copyright:</strong> Strictly copyrighted (up to 1,000 verses free quotation if &lt;50% of work).' },
+            { title: '7. NASB — New American Standard Bible', badge: 'Ultra-Formal · 1971 (1995 &amp; 2020)', body: '<strong>Publisher:</strong> The Lockman Foundation (La Habra, CA) · <strong>Textual Base:</strong> Critical MT &amp; NA28 Greek · <strong>Style:</strong> Prized by Greek/Hebrew exegesis students for tight lexical consistency (italicising supplied English words) · <strong>Copyright:</strong> Strictly copyrighted (up to 500–1,000 verses depending on edition).' },
+            { title: '8. WEB — World English Bible (★ Built Into Ebookbuild Studio!)', badge: 'Formal/Modern · 1997–2020+ · PUBLIC DOMAIN', badgeClass: 'clean', body: '<strong>Publisher:</strong> Rainbow Missions / eBible.org (modern update of the 1901 ASV) · <strong>Textual Base:</strong> Masoretic Hebrew (OT) &amp; Majority/Byzantine Greek Text (NT) + full Deuterocanon · <strong>Style:</strong> Clean modern English (“you” instead of “thee/thou”, uses “Yahweh” in OT) · <strong>Copyright:</strong> <strong>100% Dedicated Public Domain worldwide</strong> — quote, embed, or publish entire books royalty-free! All <strong>35,168 verses</strong> ship offline inside Studio’s SQLite DB.' },
+          ])}
         </div>
 
         <div class="mini-card help-card">
-          <h3>Islam — The Qur’an, Translations &amp; Hadith Source Hierarchy</h3>
+          <div class="mini-card-head">
+            <h3 style="margin:0">🍰 Bonus Worked Example: Victorian Scripture Cake (Live Yellow Wavy Demo!)</h3>
+            <button type="button" class="small-btn" data-help-act="web-bible">📜 Open Scripture Panel</button>
+          </div>
+          <p class="help-p">Whenever <strong>🟡 Yellow Wavy Scripture Proofing</strong> is enabled (Settings → Proofing), Studio detects every Bible citation in your XHTML/Markdown manuscript, verifies it offline against its <strong>35,168-verse World English Bible (WEB)</strong> SQLite database, and pops up the exact verse on hover (with one-click <em>Insert Inline WEB Quote</em> &amp; <em>Open in Scripture Panel</em>). Test it with a genuine 19th-century <strong>Victorian Scripture Cake</strong> — a spiced fruitcake whose ingredients &amp; method are encoded entirely as Bible verses!</p>
+
+          <h4 style="margin:10px 0 6px;font-size:12.5px;color:var(--accent)">Dry &amp; Wet Ingredients (Decoded Key)</h4>
+          ${kvList([
+            { title: '4½ cups of 1 Kings 4:22', badge: 'Fine Flour', body: '<em>“Solomon’s provision for one day was thirty cors of <strong>fine flour</strong>…”</em> → 4½ cups (560 g) plain flour' },
+            { title: '1½ cups of Judges 5:25', badge: 'Butter', body: '<em>“…she brought him <strong>butter</strong> in a lordly dish.”</em> → 1½ cups (340 g) softened butter' },
+            { title: '2 cups of Jeremiah 6:20', badge: 'Sugar (Sweet Cane)', body: '<em>“…and the <strong>sweet cane</strong> from a far country?”</em> → 2 cups (400 g) caster or soft brown sugar' },
+            { title: '6 of Isaiah 10:14', badge: 'Eggs', body: '<em>“…and as one gathers <strong>eggs</strong> that are left…”</em> → 6 large eggs, beaten' },
+            { title: '1 cup of Judges 4:19', badge: 'Milk', body: '<em>“She opened a container of <strong>milk</strong>, and gave him a drink…”</em> → 1 cup (240 ml) whole milk' },
+            { title: '2 tbsp of 1 Samuel 14:25', badge: 'Honey', body: '<em>“…and there was <strong>honey</strong> on the ground.”</em> → 2 tablespoons runny honey' },
+            { title: '2 cups of 1 Samuel 30:12', badge: 'Raisins', body: '<em>“…and two clusters of <strong>raisins</strong>…”</em> → 2 cups raisins (or mixed vine fruit)' },
+            { title: '2 cups of Nahum 3:12', badge: 'Figs', body: '<em>“…like fig trees with the first-ripe <strong>figs</strong>…”</em> → 2 cups finely chopped dried figs' },
+            { title: '1 cup of Numbers 17:8', badge: 'Almonds', body: '<em>“…and bore ripe <strong>almonds</strong>.”</em> → 1 cup chopped blanched almonds' },
+            { title: 'A pinch of Leviticus 2:13', badge: 'Salt', body: '<em>“Every offering… you shall season with <strong>salt</strong>.”</em> → ½ tsp fine sea salt' },
+            { title: 'Season with 2 Chronicles 9:9', badge: 'Spices', body: '<em>“…and <strong>spices</strong> in great abundance…”</em> → 2 tsp mixed spice, 1 tsp cinnamon, ½ tsp nutmeg' },
+            { title: '2 tsp of Amos 4:5', badge: 'Leaven / Baking Powder', body: '<em>“Offer a sacrifice of thanksgiving with <strong>leaven</strong>…”</em> → 2 tsp baking powder' },
+          ], true)}
+
+          <h4 style="margin:10px 0 6px;font-size:12.5px;color:var(--accent)">Baking Method</h4>
+          <ol class="help-list">
+            <li><strong>Cream &amp; Beat (Proverbs 23:14)</strong>: Follow Solomon’s Victorian kitchen joke in <strong>Proverbs 23:14</strong> (<em>“You shall <strong>beat</strong> him with the rod…”</em>) — cream the butter and sugar until pale, then beat in the eggs and honey thoroughly!</li>
+            <li><strong>Fold Dry &amp; Fruit</strong>: Sift the flour, salt, spices, and baking powder; fold alternately with the milk, then stir in the raisins, chopped figs, and almonds.</li>
+            <li><strong>Bake Low &amp; Slow</strong>: Turn into a lined deep 9-inch (23 cm) tin and bake at <strong>160°C / 325°F (Gas Mark 3)</strong> for <strong>90–105 minutes</strong> until a skewer emerges clean.</li>
+          </ol>
+
+          ${codeBlock('Copyable XHTML Demo — Paste Into Any Chapter to See 13 Live Yellow Wavy Underlines!', 'xhtml', `<section id="scripture-cake">
+  <h2>Victorian Scripture Cake</h2>
+  <ul>
+    <li>4½ cups of 1 Kings 4:22 (flour) and 1½ cups of Judges 5:25 (butter)</li>
+    <li>2 cups of Jeremiah 6:20 (sugar), 6 of Isaiah 10:14 (eggs), and 1 cup of Judges 4:19 (milk)</li>
+    <li>2 tbsp of 1 Samuel 14:25 (honey), 2 cups of 1 Samuel 30:12 (raisins), and 2 cups of Nahum 3:12 (figs)</li>
+    <li>1 cup of Numbers 17:8 (almonds), a pinch of Leviticus 2:13 (salt), 2 Chronicles 9:9 (spices), and 2 tsp of Amos 4:5 (leaven)</li>
+  </ul>
+  <p>Method: Follow Solomon’s advice in Proverbs 23:14 — beat well and bake slowly! (Try changing Judges 5:25 to Judges 5:99 to test Studio’s out-of-range verse error detector.)</p>
+</section>`)}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Christian Publisher Profiles (Global Giants to Beloved UK Independents)</h3>
+          <p class="help-p">Christian publishing spans billion-dollar Nashville conglomerates down to revered monastic presses in Oxford and Scottish Highland heritage houses (approximate public figures):</p>
+          ${kvList([
+            { title: 'HarperCollins Christian Publishing (Zondervan &amp; Thomas Nelson)', badge: 'Global Giant · ~600–800 Staff', body: '<strong>Premises:</strong> Nashville, TN &amp; Grand Rapids, MI · <strong>Revenue:</strong> ~$300M+/yr · <strong>Focus:</strong> World’s largest commercial Christian publisher — NIV, NKJV, study Bibles, apologetics, and mainstream trade.' },
+            { title: 'Tyndale House Publishers', badge: 'Major Non-Profit · ~250–300 Staff', body: '<strong>Premises:</strong> Carol Stream, Illinois · <strong>Revenue:</strong> ~$100M+/yr · <strong>Focus:</strong> Creator of the NLT Bible, devotionals, Christian fiction, and major philanthropic grant-making.' },
+            { title: 'Crossway', badge: 'Mid-Size Ministry · ~100–130 Staff', body: '<strong>Premises:</strong> Wheaton, Illinois · <strong>Revenue:</strong> ~$40M–$60M/yr · <strong>Focus:</strong> Publisher of the ESV Bible, high-craft clothbound editions, and Reformed theology.' },
+            { title: 'SPCK Group (incorporating IVP UK &amp; Lion Hudson)', badge: 'UK Flagship Charity · ~70–100 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> London, UK (founded 1698 — one of Britain’s oldest publishers!) · <strong>Revenue:</strong> ~£8M–£12M/yr · <strong>Focus:</strong> Anglican, ecumenical, biblical commentaries (Tyndale/IVP series), and N. T. Wright.' },
+            { title: 'Christian Focus Publications (CFP)', badge: 'Scottish Independent · ~25–35 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Geanies House, Fearn, Ross-shire, Scottish Highlands (18th-century country house!) · <strong>Scale:</strong> ~£3M–£5M/yr, 1,200+ active titles in 80+ languages · <strong>Focus:</strong> Reformed &amp; evangelical books across <em>Mentor</em> (academic), <em>Christian Heritage</em> (classics), and <em>CF4Kids</em> (famous children’s biographies).' },
+            { title: 'Banner of Truth Trust', badge: 'Heritage Scottish Press · ~20–30 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Murrayfield, Edinburgh (UK) &amp; Carlisle, PA (US) · <strong>Scale:</strong> ~£2.5M–£4M/yr · <strong>Focus:</strong> Renowned Smyth-sewn cloth hardbacks preserving Puritan, Reformed, and Martyn Lloyd-Jones classics built to last generations.' },
+            { title: 'Anchor Recordings (David Pawson Publishing)', badge: 'Specialist Ministry · ~3–10 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> UK (associated with David Pawson Teaching Trust) · <strong>Scale:</strong> Lean specialist charitable/independent publisher · <strong>Focus:</strong> Print, e-book, and audio editions of Bible teacher David Pawson’s expositions (<em>Unlocking the Bible</em>, <em>A Commentary on Romans</em>, etc.) with devoted worldwide readership.' },
+            { title: 'SLG Press (Community of the Sisters of the Love of God)', badge: 'Monastic Oxford Press · Small Religious Community', badgeClass: 'clean', body: '<strong>Premises:</strong> Convent of the Incarnation, Fairacres, Parker Street, Oxford (founded 1967) · <strong>Scale:</strong> Intimate contemplative micro-press run by Anglican Benedictine-inspired nuns &amp; collaborators · <strong>Focus:</strong> Beloved <em>Fairacres Publications</em> chapbooks, patristics, prayer, silence, Rowan Williams &amp; Sister Wendy Beckett titles, and the <em>Fairacres Chronicle</em> — proof that quiet editorial purity builds a timeless global following.' },
+          ])}
+        </div>
+      `;
+
+    case 'niche-judaism':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">14 · Niche: Judaism — Tanakh, LXX vs. Masoretic, Translation Diffs, Hebrew/Yiddish &amp; Publishers</h3>
+            <button type="button" class="small-btn" data-help-act="web-bible">📜 Open Scripture Panel</button>
+          </div>
           <ul class="help-list">
-            <li><strong>Structure of the Qur’an</strong>: Comprises <strong>114 Surahs</strong> (chapters, revealed in Mecca or Medina) subdivided into <strong>Ayahs</strong> (verses), traditionally also grouped into <strong>30 Juz’</strong> for liturgical recitation. Cite cleanly as <em>Qur’an 2:255</em> (Surah:Ayah).</li>
-            <li><strong>Major English Translations</strong>: Distinguish classic public-domain translations (<strong>Marmaduke Pickthall</strong> [1930], <strong>Abdullah Yusuf Ali</strong> [1934] — verify territory terms!) from modern copyrighted translations widely favoured for clarity and scholarship, such as <strong><em>The Clear Qur’an</em></strong> (Dr Mustafa Khattab), <strong>M. A. S. Abdel Haleem</strong> (Oxford World’s Classics), and <strong><em>Sahih International</em></strong>.</li>
-            <li><strong>Hadith &amp; The <em>Kutub al-Sittah</em> (Six Canonical Sunni Collections) — Reliability Hierarchy</strong>:
-              <ol class="help-list" style="margin-top:4px">
-                <li><strong><em>Sahih al-Bukhari</em> &amp; <em>Sahih Muslim</em> (<em>Sahihayn</em>)</strong> — Highest canonical tier of authenticated prophetic traditions (<em>sahih</em> chains of transmission / <em>isnad</em>).</li>
-                <li><strong>The Four <em>Sunan</em></strong> — <em>Sunan Abi Dawud</em>, <em>Jami’ at-Tirmidhi</em>, <em>Sunan an-Nasa’i</em>, and <em>Sunan Ibn Majah</em> (graded individually from <em>sahih</em> and <em>hasan</em> down to <em>da’if</em>).</li>
-                <li><strong>Early Compendia &amp; <em>Sirah</em> (Biographical Literature)</strong> — Works like <em>Muwatta Malik</em>, <em>Musnad Ahmad</em>, and historical/biographical <em>Sirah</em> narratives (Ibn Ishaq / Ibn Hisham, al-Tabari), which historians treat with far looser <em>isnad</em> scrutiny than <em>Sahih</em> legal Hadith — never conflate popular <em>Sirah</em> anecdotes with <em>Sahih</em> Hadith in scholarly footnotes!</li>
-              </ol>
-            </li>
-            <li><strong>Arabic Typesetting Tips</strong>: Use <code>xml:lang="ar" dir="rtl"</code>, test <em>Naskh</em> readability at small e-ink sizes, and test honourific ligatures such as <code>ﷺ</code> (<code>U+FDFA</code>) in Hyperglot — many Latin fonts lack Arabic presentation forms, so embed a SIL OFL Arabic font (e.g. Amiri or Scheherazade New) or spell out <em>(peace be upon him)</em>.</li>
+            <li><strong>The Tanakh (Hebrew Bible)</strong>: Acronym for its three canonical divisions: <strong>Torah</strong> (The Five Books of Moses — Genesis through Deuteronomy), <strong>Nevi’im</strong> (The Prophets), and <strong>Ketuvim</strong> (The Writings — Psalms, Proverbs, Job, Song of Songs, etc.).</li>
+            <li><strong>The Talmud &amp; Zohar</strong>: The central rabbinic legal and narrative compendium, combining the <strong>Mishnah</strong> (codified Oral Law, c. 200 CE) with the <strong>Gemara</strong> (rabbinic commentary and debate) in the authoritative <strong>Babylonian Talmud (<em>Bavli</em>)</strong> and the <strong>Jerusalem Talmud (<em>Yerushalmi</em>)</strong>, alongside the <strong>Zohar</strong> (13th-century Aramaic mystical commentary of <em>Kabbalah</em>).</li>
+            <li><strong>Editorial &amp; Typesetting Respect</strong>: Wrap Hebrew/Aramaic phrases in <code>&lt;span xml:lang="he" dir="rtl"&gt;</code>, verify vowel points (<em>niqqud</em>) and <em>Yod</em> spacing in Hyperglot, and honour house conventions for the Divine Name (<em>HaShem</em>, <em>Adonai</em>, <em>G-d</em>, or unvocalised <code>יהוה</code>). The 1917 JPS Tanakh is Public Domain in the US; modern JPS (1985), ArtScroll, and Koren editions are copyrighted.</li>
           </ul>
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Septuagint (LXX) vs. Masoretic Text (MT) — Why the Masoretic Became Central After the Fall of Judea</h4>
+          ${kvList([
+            { title: 'The Septuagint (LXX · 3rd–1st c. BCE, Alexandria)', badge: 'Greek Diaspora Bible', body: 'Translated into Koine Greek by Jewish scholars in Ptolemaic Alexandria for Greek-speaking Jews across the Mediterranean. Preserves an older Hebrew textual family (<em>Vorlage</em>) echoed in several Dead Sea Scrolls, plus books later called Deuterocanon/Apocrypha (Tobit, Judith, Wisdom, Sirach, 1–2 Maccabees). It became the primary Old Testament cited by the New Testament writers and the Eastern Orthodox Church.' },
+            { title: 'Consolidation Around the Proto-Masoretic Hebrew After the Fall of Judea (70 CE &amp; 135 CE)', badge: 'Historical Turning Point', badgeClass: 'warn', body: 'Prior to 70 CE, Second Temple Judaism was textually plural (as proven at Qumran!). Following the catastrophic <strong>Fall of Judea</strong> — Rome’s destruction of the Second Temple in <strong>70 CE</strong>, the rabbinic regrouping at <strong>Yavneh (Jamnia)</strong>, and the crushing of the <strong>Bar Kokhba Revolt in 135 CE</strong> — Pharisaic/Rabbinic Judaism standardised exclusively around the consonantal <strong>proto-Masoretic Hebrew text</strong> (preserving Hebrew national &amp; liturgical identity, and distancing synagogue scripture from the Greek LXX adopted by early Christianity and contested in Jewish–Christian polemics). Centuries later (6th–10th c. CE), the <strong>Masoretes</strong> of Tiberias added vowel points (<em>niqqud</em>), cantillation accents (<em>te’amim</em>), and marginal verification notes (<em>Masorah</em>), culminating in the <strong>Aleppo Codex</strong> (c. 930) and <strong>Leningrad Codex</strong> (1008).' },
+          ])}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Iconic LXX vs. Masoretic &amp; Translation Differences (Including <em>Tannîn</em>: Dragons vs. Jackals!)</h4>
+          ${kvList([
+            { title: 'Hebrew <em>tannîn / tannîm</em> (<code>תַּנִּין / תַּנִּים</code>) — “Dragons” vs. “Jackals”!', badge: 'Famous Translation Diff', badgeClass: 'warn', body: 'One of the most striking differences between older and modern translations! Classical Hebrew has two closely overlapping roots: <strong><em>tannîn</em></strong> (singular sea monster / serpent / crocodile / mythic dragon — e.g. Exodus 7:9, Psalm 74:13, Isaiah 27:1) and plural <strong><em>tannîm</em></strong> (desert howling <strong>jackals</strong> — e.g. Micah 1:8, Isaiah 13:22, Jeremiah 9:11, Psalm 44:19). Because the LXX often rendered both with Greek <em>drakōn</em> (serpent/dragon) and the 1611 KJV followed suit, KJV reads <em>“wailing like the <strong>dragons</strong>”</em> (Micah 1:8) and <em>“a den of <strong>dragons</strong>”</em> (Jeremiah 9:11), whereas modern Masoretic-informed translations (NIV, ESV, NRSV, WEB, JPS) distinguish desert <strong>jackals</strong> from cosmic <strong>sea monsters / serpents</strong>!' },
+            { title: 'Isaiah 7:14 — <em>‘Almah</em> (“Young Woman”) vs. LXX <em>Parthenos</em> (“Virgin”)', body: 'Hebrew MT uses <code>עַלְמָה</code> (<em>‘almah</em>, young woman of marriageable age — rendered “young woman” in JPS/NRSV); the pre-Christian Greek LXX rendered it <code>παρθένος</code> (<em>parthenos</em>, “virgin”), which Matthew 1:23 quotes directly.' },
+            { title: 'Psalm 22:16 (MT 22:17) — “Like a Lion” vs. “They Pierced”', body: 'Standard MT reads <code>כָּאֲרִי</code> (<em>ka’ari</em>, “like a lion [are] my hands and feet” — JPS); LXX (<code>ὤρυξαν</code>, “they dug/pierced”) and the Nahal Hever Dead Sea Scroll fragment (<code>כארו</code>) read a verb meaning “pierced / gouged” (KJV/NIV/ESV/WEB).' },
+            { title: 'Book of Jeremiah (~1/8 Shorter in LXX &amp; Qumran 4QJer-b)', body: 'The Septuagint Jeremiah is roughly 2,700 words shorter than the Masoretic Jeremiah and places the Oracles Against the Nations in the middle of the book rather than at the end — revealing two ancient editions circulating side by side.' },
+            { title: '1 Samuel 17:4 — Goliath’s Height', body: 'MT gives Goliath as <strong>six cubits and a span</strong> (~9 ft 9 in / 2.97 m), whereas both the Greek LXX and Dead Sea Scroll <code>4QSam-a</code> (and Josephus) give <strong>four cubits and a span</strong> (~6 ft 9 in / 2.06 m — towering in the Iron Age!).' },
+            { title: 'Deuteronomy 32:8 &amp; Psalm 40:6', body: 'In <strong>Deut 32:8</strong>, MT reads “according to the number of the <em>sons of Israel</em>”, while Dead Sea Scroll <code>4QDeut-j</code> and LXX read “<em>sons of God / angels of God</em>”. In <strong>Ps 40:6</strong>, MT reads “my <em>ears</em> you have dug/opened”, while LXX (quoted in Hebrews 10:5) reads “a <em>body</em> you have prepared for me”.' },
+          ], true)}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Essential Hebrew &amp; Yiddish Religious Vocabulary (Editorial &amp; Proofing Reference)</h4>
+          ${kvList([
+            { title: 'Core Hebrew Terms', badge: 'Biblical &amp; Rabbinic', body: '<strong>Torah</strong> (Instruction/Law) · <strong>Halakha</strong> (Jewish legal path) · <strong>Midrash</strong> (scriptural exegesis/story) · <strong>Mitzvah / Mitzvot</strong> (commandment[s]) · <strong>Shabbat</strong> (Sabbath) · <strong>Kosher / Kashrut</strong> (ritually fit / dietary laws) · <strong>Tzedakah</strong> (righteous charity) · <strong>Pikuach Nefesh</strong> (saving a life overrides almost all laws) · <strong>Tikkun Olam</strong> (repairing the world) · <strong>Kavanah</strong> (focused intention in prayer) · <strong>Kiddush</strong> (sanctification blessing over wine) · <strong>Mezuzah</strong> (doorpost parchment scroll) · <strong>Tallit</strong> (prayer shawl) · <strong>Tefillin</strong> (phylacteries) · <strong>Shofar</strong> (ram’s horn) · <strong>Siddur</strong> (daily prayer book) · <strong>Machzor</strong> (High Holiday prayer book).' },
+            { title: 'Core Yiddish Religious &amp; Cultural Terms', badge: 'Ashkenazi Heritage', body: '<strong>Shul</strong> (synagogue) · <strong>Shabbos</strong> (Sabbath) · <strong>Daven</strong> (to pray) · <strong>Yahrzeit</strong> (anniversary of a death) · <strong>Mensch</strong> (person of integrity) · <strong>Frum</strong> (religiously observant) · <strong>Treif</strong> (non-kosher) · <strong>Tzadik</strong> (righteous sage) · <strong>Heimish</strong> (warm/homely/traditional) · <strong>Mazel Tov</strong> (congratulations / good fortune) · <strong>Naches</strong> (pride/joy from family) · <strong>Chutzpah</strong> (audacity/nerve) · <strong>Kvetch</strong> (complain) · <strong>Goy / Goyim</strong> (nation[s] / non-Jew).' },
+          ], true)}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Notable Jewish Publisher Profiles</h4>
+          ${kvList([
+            { title: 'ArtScroll / Mesorah Publications', badge: 'Orthodox Leader · ~50–80 Staff', body: '<strong>Premises:</strong> Brooklyn, NY &amp; Rahway, NJ · <strong>Scale:</strong> ~$25M–$40M/yr · <strong>Focus:</strong> Monumental 73-volume <em>Schottenstein Edition</em> of the Babylonian Talmud, Stone Chumash, Siddurim, and Orthodox commentaries.' },
+            { title: 'Koren Publishers Jerusalem (incl. Maggid Books)', badge: 'Typographic Icon · ~30–50 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Jerusalem, Israel · <strong>Focus:</strong> Renowned for Eliyahu Koren’s masterwork Hebrew typeface, Rabbi Lord Jonathan Sacks’s editions, and the Steinsaltz Talmud.' },
+            { title: 'Jewish Publication Society (JPS)', badge: 'Historic Non-Profit · ~10–15 Staff', body: '<strong>Premises:</strong> Philadelphia, PA (founded 1888; partnered with Univ. of Nebraska Press) · <strong>Focus:</strong> The landmark 1917 &amp; 1985 NJPS English Tanakh and scholarly Torah commentaries.' },
+            { title: 'Littman Library of Jewish Civilization', badge: 'Oxford Scholarly Micro-Press · ~5–10 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Oxford, UK (distributed with Liverpool University Press) · <strong>Focus:</strong> Premier academic monographs on Jewish history, Hasidism, philosophy, and Polish Jewry.' },
+            { title: 'Gefen Publishing House &amp; Schocken Books', badge: 'Israel &amp; Literary Heritage · 10–30 Staff', body: '<strong>Premises:</strong> Jerusalem &amp; New York (Schocken imprint within Knopf/PRH) · <strong>Focus:</strong> Jewish history, memoirs, Franz Kafka, Gershom Scholem, and modern Israeli non-fiction.' },
+          ])}
+        </div>
+      `;
+
+    case 'niche-islam':
+      return `
+        <div class="mini-card help-card">
+          <h3>15 · Niche: Islam — Non-Chronological Ordering, Abrogation (<em>Naskh</em>), Translations, Hadith &amp; Publishers</h3>
+          <ul class="help-list">
+            <li><strong>Structure of the Qur’an</strong>: Comprises <strong>114 Surahs</strong> (chapters, revealed in Mecca or Medina over 23 years, 610–632 CE) subdivided into <strong>Ayahs / Ayat</strong> (verses), traditionally also grouped into <strong>30 Juz’</strong> for liturgical recitation. Cite cleanly as <em>Qur’an 2:255</em> (Surah:Ayah).</li>
+            <li><strong>Non-Chronological (<em>Uthmanic</em>) Ordering</strong>: Crucially for editors and readers, <strong>the Qur’an is NOT arranged in chronological order of revelation</strong>! After the short opening prayer (<em>Surah 1, al-Fatihah</em>), the remaining 113 surahs are ordered roughly from <strong>longest to shortest</strong> — meaning early Meccan revelations (such as <em>Surah 96, al-‘Alaq</em>, traditionally the very first revelation) appear near the back, while late Medinan legislative surahs (such as <em>Surah 2, al-Baqarah</em> and <em>Surah 9, at-Tawbah</em>) sit right near the front. Scholars therefore reconstruct revelation sequence using classical <strong><em>asbab al-nuzul</em></strong> (“occasions of revelation”) and traditional chronological lists (such as the standard Egyptian / Azhar chronology and Nöldeke’s academic sequence).</li>
+          </ul>
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Abrogation (<em>Naskh</em>) — Why Chronological Order Determines Precedence of <em>Ayat</em></h4>
+          ${callout('note', 'Understanding <em>Naskh</em> (Abrogation: <em>Nasikh</em> vs. <em>Mansukh</em>)', 'Because Qur’anic legal rulings unfolded progressively over 23 years — and the final Uthmanic codex is non-chronological — classical Islamic jurisprudence (<em>usul al-fiqh</em>) developed the science of <strong><em>Naskh</em> (abrogation)</strong>, grounded in <em>Qur’an 2:106</em> and <em>16:101</em>. Where two verses address the same legal obligation in different stages, the <strong>later verse (<em>nasikh</em> — “abrogating”) takes legal precedence over the earlier verse (<em>mansukh</em> — “abrogated”)</strong>, even if the earlier verse is printed physically later in the book! Never cite a Qur’anic verse on law without checking its chronological context and classical <em>tafsir</em>.')}
+          ${kvList([
+            { title: 'Classic Gradual Example: Prohibition of Intoxicants (Alcohol / <em>Khamr</em>)', badge: '4 Chronological Stages', body: '1) <strong>16:67</strong> (Meccan — mentions wholesome drink &amp; intoxicant neutrally) → 2) <strong>2:219</strong> (Medinan — “great sin and some benefit, but the sin is greater”) → 3) <strong>4:43</strong> (do not approach prayer while intoxicated) → 4) <strong>5:90–91</strong> (late Medinan — complete, permanent prohibition). Notice how <strong>5:90</strong> supersedes <strong>2:219</strong> and <strong>4:43</strong>!' },
+            { title: 'Change of the <em>Qiblah</em> (Prayer Direction)', badge: 'Qur’an 2:142–144', body: 'Early Muslims in Medina initially prayed facing Jerusalem (<em>Bayt al-Maqdis</em>); <em>2:142–144</em> abrogated that practice and established the Ka’bah in Mecca as the permanent <em>Qiblah</em>.' },
+            { title: 'Night Vigil &amp; Bequest Rulings (Plus Scholarly Debate)', body: 'Extended compulsory night prayer in <strong>73:2–4</strong> was eased in <strong>73:20</strong>; earlier bequest instructions (<strong>2:180</strong>) were superseded by fixed inheritance shares (<strong>4:11–12</strong>). Scholars differ sharply on how many verses are legally abrogated — classical jurists like al-Suyuti narrowed genuine cases to ~20, while Shah Waliullah reduced them to 5, and many modernists read earlier Meccan verses as situational rather than permanently erased.' },
+          ], true)}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">English Qur’an Translations Compared — <em>Sahih International</em> vs. <em>The Clear Qur’an</em> &amp; Others</h4>
+          ${kvList([
+            { title: '<em>Sahih International</em> (1997 · Abul-Qasim Publishing House, Jeddah)', badge: 'Literal / Formal · Widely Cited', body: 'Translated by three American Muslim women converts (Emily Assami, Mary Kennedy, Amatullah Bantley) under Saudi sponsorship. <strong>Strengths:</strong> Tight, faithful word-for-word rendering of the Arabic with clean modern syntax and parenthetical theological clarifications (often reflecting classic Ibn Kathir / Salafi-leaning <em>tafsir</em>). Very popular on <code>quran.com</code> and in apologetic &amp; comparative study.' },
+            { title: '<em>The Clear Qur’an</em> (2015 · Dr Mustafa Khattab, Book of Signs / Al-Furqaan)', badge: 'Dynamic / Thematic · Modern Bestseller', badgeClass: 'clean', body: 'Translated by Canadian-Egyptian Azhari scholar Dr Mustafa Khattab. <strong>Strengths:</strong> Flows like smooth contemporary English prose, groups passages under helpful <strong>thematic subheadings</strong>, avoids awkward brackets, and embeds concise mainstream Sunni <em>tafsir</em> footnotes explaining historical context — the most widely recommended edition for newcomers and non-specialists.' },
+            { title: 'M. A. S. Abdel Haleem (2004 · Oxford World’s Classics)', badge: 'Academic British English', badgeClass: 'clean', body: 'Professor of Islamic Studies at SOAS, University of London. Clean, idiomatic, paragraph-formatted British English with crisp historical introductions to every surah; widely used in UK universities.' },
+            { title: '<em>The Study Quran</em> (2015 · Seyyed Hossein Nasr et al., HarperOne)', badge: 'Encyclopaedic Commentary', body: 'Massive verse-by-verse scholarly apparatus synthesising classical Sunni, Shia, and Sufi commentators (al-Tabari, al-Qurtubi, al-Razi, Ibn Arabi, Tabataba’i) plus essays on <em>naskh</em>, law, and theology.' },
+            { title: 'Classic Historical Editions: Pickthall (1930) &amp; Abdullah Yusuf Ali (1934)', badge: 'Archaic / KJV-Style Cadence', body: '<strong>Marmaduke Pickthall</strong> (English novelist convert, concise archaic prose) and <strong>Yusuf Ali</strong> (poetic cadence + famous extensive commentary). Often used in public-domain projects (always check territory copyright &amp; revised-edition status!).' },
+          ])}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Hadith &amp; The <em>Kutub al-Sittah</em> (Six Canonical Sunni Collections) — Reliability Hierarchy</h4>
+          <ol class="help-list" style="margin-top:4px">
+            <li><strong><em>Sahih al-Bukhari</em> &amp; <em>Sahih Muslim</em> (<em>Sahihayn</em>)</strong> — Highest canonical tier of authenticated prophetic traditions (<em>sahih</em> chains of transmission / <em>isnad</em>).</li>
+            <li><strong>The Four <em>Sunan</em></strong> — <em>Sunan Abi Dawud</em>, <em>Jami’ at-Tirmidhi</em>, <em>Sunan an-Nasa’i</em>, and <em>Sunan Ibn Majah</em> (graded individually from <em>sahih</em> and <em>hasan</em> down to <em>da’if</em>).</li>
+            <li><strong>Early Compendia &amp; <em>Sirah</em> (Biographical Literature)</strong> — Works like <em>Muwatta Malik</em>, <em>Musnad Ahmad</em>, and historical/biographical <em>Sirah</em> narratives (Ibn Ishaq / Ibn Hisham, al-Tabari), which historians treat with far looser <em>isnad</em> scrutiny than <em>Sahih</em> legal Hadith — never conflate popular <em>Sirah</em> anecdotes with <em>Sahih</em> Hadith in scholarly footnotes!</li>
+          </ol>
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Essential Arabic Religious Vocabulary &amp; Typesetting Tips</h4>
+          ${kvList([
+            { title: 'Scripture, Law &amp; Scholarship', body: '<strong>Qur’an</strong> (Recitation) · <strong>Surah</strong> (chapter) · <strong>Ayah / Ayat</strong> (verse/sign) · <strong>Tafsir</strong> (exegesis) · <strong>Naskh</strong> (abrogation) · <strong>Sunnah</strong> (prophetic practice) · <strong>Hadith</strong> (reported tradition) · <strong>Isnad</strong> (chain of narrators) · <strong>Matn</strong> (hadith text) · <strong>Sahih / Hasan / Da’if</strong> (authentic / good / weak) · <strong>Fiqh</strong> (jurisprudence) · <strong>Shari’ah</strong> (divine legal path) · <strong>Halal / Haram / Makruh</strong> (permissible / forbidden / disliked) · <strong>Fatwa</strong> (non-binding legal opinion) · <strong>Madhhab</strong> (school of law: Hanafi, Maliki, Shafi’i, Hanbali, Ja’fari).' },
+            { title: 'Belief, Worship &amp; Everyday Devotion', body: '<strong>Tawhid</strong> (absolute monotheism) · <strong>Shirk</strong> (associating partners with God) · <strong>Iman</strong> (faith) · <strong>Ihsan</strong> (spiritual excellence) · <strong>Taqwa</strong> (God-consciousness) · <strong>Salah</strong> (ritual prayer) · <strong>Zakah</strong> (obligatory alms) · <strong>Sawm</strong> (fasting) · <strong>Hajj</strong> (pilgrimage) · <strong>Qiblah</strong> (prayer direction) · <strong>Masjid</strong> (mosque) · <strong>Ummah</strong> (global Muslim community) · <strong>Barakah</strong> (blessing) · <strong>Jihad</strong> (striving/struggle) · <strong>Bismillah</strong> (in the name of God) · <strong>Insha’Allah</strong> (God willing) · <strong>Alhamdulillah</strong> (praise be to God) · <strong>SubhanAllah</strong> (glory be to God).' },
+            { title: 'Arabic EPUB Typesetting', body: 'Use <code>xml:lang="ar" dir="rtl"</code>, test <em>Naskh</em> readability at small e-ink sizes, and check honourific ligatures such as <code>ﷺ</code> (<code>U+FDFA</code>) in Hyperglot — many Latin fonts lack Arabic presentation forms, so embed a SIL OFL Arabic font (e.g. Amiri or Scheherazade New) or spell out <em>(peace be upon him)</em>.' },
+          ], true)}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Notable Islamic Publisher Profiles</h4>
+          ${kvList([
+            { title: 'Darussalam Publishers &amp; Distributors', badge: 'Global Giant · ~150–300+ Staff', body: '<strong>Premises:</strong> Riyadh (HQ), London, Houston, Lahore · <strong>Scale:</strong> Major international Islamic house (1,500+ multilingual titles) · <strong>Focus:</strong> Full English translations of the <em>Kutub al-Sittah</em>, <em>Tafsir Ibn Kathir</em>, <em>The Sealed Nectar</em>, and children’s books.' },
+            { title: 'Kube Publishing (The Islamic Foundation)', badge: 'UK Flagship · ~15–25 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Markfield, Leicestershire, UK · <strong>Scale:</strong> Leading British Muslim independent publisher · <strong>Focus:</strong> Academic studies, modern Muslim fiction, award-winning children’s books, and educational titles.' },
+            { title: 'The Islamic Texts Society (ITS)', badge: 'Cambridge Scholarly Press · ~5–10 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Cambridge, UK (founded 1981) · <strong>Scale:</strong> Boutique UK charity/academic press · <strong>Focus:</strong> High-craft definitive English translations of Imam al-Ghazali’s <em>Ihya’ ‘Ulum al-Din</em>, Martin Lings’s <em>Muhammad</em>, and classical Sufism &amp; jurisprudence.' },
+            { title: 'Turath Publishing', badge: 'London Independent · ~5–12 Staff', body: '<strong>Premises:</strong> London, UK · <strong>Focus:</strong> Accessible classical Sunni scholarship, Hanafi/Shafi’i/Maliki manuals, and beautifully bound heritage editions.' },
+          ])}
         </div>
       `;
 
@@ -762,7 +1121,7 @@ function renderSectionBody(secId) {
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">10 · Link Rot, Reference Rot &amp; Permanent Citations</h3>
+            <h3 style="margin:0">08 · Link Rot, Reference Rot &amp; Permanent Citations</h3>
             <button type="button" class="small-btn" data-help-act="rulelist">⚙ Configure PRE-LINK-004</button>
           </div>
           <p class="help-p">Books are meant to outlive websites. Empirical studies show that <strong>25%–50%+ of external web URLs suffer “link rot”</strong> (404 errors, expired domains, paywalls, or silent content drift — “reference rot”) within a decade. Every unarchived external link in a non-fiction EPUB is a ticking time bomb for future readers.</p>
@@ -785,7 +1144,7 @@ function renderSectionBody(secId) {
     case 'images':
       return `
         <div class="mini-card help-card">
-          <h3>11 · Wikimedia Commons &amp; Public-Domain Museum Archives</h3>
+          <h3>09 · Wikimedia Commons &amp; Public-Domain Museum Archives</h3>
           <p class="help-p"><strong>Wikimedia Commons</strong> (<code>commons.wikimedia.org</code>) is one of the finest resources on Earth for independent and academic publishers: over 100 million freely usable historical engravings, woodcuts, title pages, maps, botanical plates, portraits, SVG diagrams, and high-resolution photographs — with clear provenance and licence templates on every file page.</p>
           <ul class="help-list">
             <li><strong>Always Open the Full Commons File Page</strong>: Never just right-click a Wikipedia thumbnail! Click through to <code>File:...</code> on Commons, inspect the <strong>Licensing</strong> box, verify the original source/author/date, download the highest-resolution master, and archive the Commons URL!</li>
@@ -819,14 +1178,28 @@ function renderSectionBody(secId) {
     case 'external-apps':
       return `
         <div class="mini-card help-card">
-          <h3>12 · Companion &amp; External Apps Ecosystem</h3>
-          <p class="help-p">Ebookbuild Studio is built to handle the core e-book production pipeline under one roof, yet great publishing houses pair Studio with specialist creative, layout, and device-testing applications where each shines:</p>
+          <h3>10 · Novel-Writing Tools, LaTeX / Overleaf &amp; Companion Apps Ecosystem</h3>
+          <p class="help-p">Ebookbuild Studio is built to master the entire e-book production pipeline under one roof, yet drafting a novel or scholarly monograph is deeply personal. Use whichever writing environment puts you in flow — Studio imports clean manuscripts from all of them!</p>
+          ${callout('best', 'Our Definitive Novel-Writing Recommendation: Bibis-Go (by Hal Motley)', '<strong>Bibis-Go</strong> — actively developed by <strong>Hal Motley</strong> — is our definitive recommendation for serious novelists. Combining lightning-fast native Go/SQLite reliability with deep story architecture (characters, psychological interviews, locations, narrative strands, timelines, scene planning, and an encyclopaedic craft reference), Bibis-Go pairs natively with Ebookbuild Studio via direct <code>.bibis</code> / SQLite / JSON manuscript import!')}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Writing &amp; Typesetting Environments (Different Tools Suit Different Minds)</h4>
+          ${kvList([
+            { title: 'Bibis-Go (by Hal Motley)', badge: '★ Definitive Novel Tool', badgeClass: 'clean', body: 'Our flagship companion for fiction writers: structured chapters &amp; scenes, deep character &amp; world-building dossiers, offline SQLite safety, and seamless import straight into Ebookbuild Studio for handcrafted EPUB 3.3 &amp; 5×8″ print mastering.' },
+            { title: 'WordStar (The George R. R. Martin Way)', badge: 'Zero-Distraction Classic', badgeClass: 'muted', body: 'Proof that great prose needs focus, not bloat: George R. R. Martin famously writes <em>A Song of Ice and Fire</em> in DOS <strong>WordStar 4.0</strong> because there are no notifications, no squiggly spellcheck interruptions, and no internet rabbit holes.' },
+            { title: 'Scrivener (Literature &amp; Latte)', badge: 'Research Binder &amp; Corkboard', badgeClass: 'clean', body: 'Beloved by novelists and non-fiction authors juggling heavy research folders, index cards, and non-linear chapter reorganising (used to draft <code>docs/ebookbuild-manual.scriv</code>). Compile to clean DOCX, RTF, or Markdown and import directly into Studio.' },
+            { title: 'Snowflake Pro (by Randy Ingermanson)', badge: 'Snowflake Method Planning', badgeClass: 'muted', body: 'Purpose-built around <strong>Randy Ingermanson’s</strong> acclaimed 10-step <em>Snowflake Method</em> — growing a novel organically from a 1-sentence hook → 1-paragraph pitch → character sheets → 4-page synopsis → full scene spreadsheet before drafting.' },
+            { title: 'Microsoft Word &amp; LibreOffice Writer', badge: 'Old-Reliable Industry Standard', badgeClass: 'clean', body: 'Still the universal standard for traditional editors, proofreaders, and agents relying on <strong>Track Changes</strong> and Comments. Studio’s pure-Go <code>.docx</code>, <code>.odt</code>, and <code>.rtf</code> importers preserve headings, emphasis, lists, quotes, and links cleanly without Word’s notorious HTML bloat.' },
+            { title: 'LaTeX &amp; Overleaf (Scholarly &amp; Technical Typesetting)', badge: 'Math, Citations &amp; Print Precision', badgeClass: 'clean', body: 'Unrivalled for mathematics, linguistics, critical editions, BibTeX bibliographies, and razor-sharp academic print PDFs. <strong>Overleaf</strong> is especially helpful for getting started without fighting local TeX Live installations, offering live split-screen PDF compilation, Git sync, and effortless co-author collaboration — and Ebookbuild Studio natively highlights <code>.tex</code>/<code>.latex</code>/<code>.ltx</code> and imports LaTeX manuscripts straight into EPUB 3 XHTML!' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Design, Illustration, Type &amp; QA Companion Apps</h3>
           ${kvList([
             { title: 'Affinity Suite (Designer, Photo, Publisher)', badge: 'Covers, Vector & Print DTP', badgeClass: 'clean', body: 'Superb for designing crisp print/e-book covers, vector typography diagrams (like <code>docs/ligature_example.afdesign</code>), photo retouching, and complex print-ready CMYK PDF interiors. Export sRGB covers/SVGs straight into Studio’s <code>OEBPS/images/</code>.' },
             { title: 'Adobe Creative Cloud (Photoshop, Illustrator, InDesign)', badge: 'Industry Interchange', badgeClass: 'muted', body: 'Ideal when collaborating with external cover designers, photographers, or print agencies exchanging PSD/AI/INDD masters. Avoid raw InDesign EPUB div-soup exports — export clean artwork &amp; text and assemble handcrafted EPUB 2/3 in Studio!' },
             { title: 'Artcraft', badge: 'Creative Direction', badgeClass: 'muted', body: 'Excellent companion for visual art direction, creative exploration, and concept work alongside Studio’s optional AI-off / Agentic workflow.' },
             { title: 'FOSS Graphics &amp; Print (Inkscape, GIMP, Krita, Scribus)', badge: 'Open Source', badgeClass: 'clean', body: '100% open-source pipeline for clean SVG illustrations, cover photo editing, and CMYK print layout matching Studio’s GPLv3 ethos.' },
-            { title: 'Long-Form Novel &amp; Book Drafting (Bibisco, Bibis-Go, Scrivener, LibreOffice)', badge: 'Manuscript Drafting', badgeClass: 'clean', body: 'Develop novel structure, character sheets, scenes, and research binders (like <code>docs/ebookbuild-manual.scriv</code>), then export DOCX or Markdown straight into Studio for final EPUB &amp; 5×8″ production.' },
             { title: 'Font Creation (FontForge, Glyphs, BirdFont)', badge: 'Type Design', badgeClass: 'muted', body: 'Build custom display fonts or add missing Esperanto/polytonic Greek glyphs, then verify SFNT <code>cmap</code> coverage in Studio’s Font Previewer &amp; Hyperglot Character Map.' },
             { title: 'Validation, Scanning &amp; Device Proofing (W3C EPUBCheck, Calibre, Kindle Previewer, NVDA, NAPS2, Tesseract)', badge: 'QA &amp; Capture', badgeClass: 'muted', body: 'Studio integrates directly with local <code>epubcheck</code>, <code>NAPS2</code>, <code>Tesseract</code>, and Calibre/ADE folders. Run final KFX checks in Kindle Previewer and real spoken-audio testing in free Windows <strong>NVDA</strong>!' },
           ])}
@@ -837,7 +1210,7 @@ function renderSectionBody(secId) {
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">13 · Allan Dib Marketing — The 1-Page Marketing Plan &amp; Lean Marketing</h3>
+            <h3 style="margin:0">14 · Allan Dib Marketing — The 1-Page Marketing Plan &amp; Lean Marketing</h3>
             <span class="lib-val-pill clean">Direct Response for Micropublishers</span>
           </div>
           <p class="help-p">Most independent authors and small presses waste money on “big-brand” awareness ads that don’t pay back. <strong>Allan Dib</strong>’s two landmark books — <em>The 1-Page Marketing Plan</em> and <em>Lean Marketing</em> — give micropublishers a practical, repeatable <strong>Direct Response</strong> system you can track directly inside Studio’s <strong>CRM → Business &amp; ITILv5</strong> tab.</p>
@@ -886,12 +1259,211 @@ function renderSectionBody(secId) {
             { title: 'Copyright Territories &amp; Font Licences', meta: 'Life+70 (UK/EU/US) · Mexico Life+100 · UK KJV Crown Copyright', body: 'Always verify territory PD status (especially <strong>Mexico Life+100</strong> and <strong>UK indefinite Crown Copyright on KJV &amp; BCP</strong>) and confirm commercial EPUB embedding rights in <strong>CRM → Font Licences</strong> (SIL OFL fonts are free for commercial EPUBs).' },
           ])}
         </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">Amazon KDP Approved Languages (as of December 2026) &amp; Who Gets Left Out</h3>
+            <span class="lib-val-pill warn">Only ~48 Languages · 4B+ Readers Excluded</span>
+          </div>
+          <p class="help-p">Amazon KDP strictly enforces a closed whitelist of supported languages: <strong>any e-book uploaded in an unsupported language risks rendering errors, file rejection in Kindle Previewer, or outright removal from sale</strong> — and your Bookshelf language metadata must match the manuscript language. As of <strong>December 2026</strong>, KDP’s entire approved list breaks down as follows:</p>
+          ${kvList([
+            { title: 'Full KDP Support (eBook, Paperback &amp; Hardcover · 36 Languages)', badge: 'Mostly Western European', badgeClass: 'clean', body: 'Afrikaans · Alsatian · Basque · Bokmål Norwegian · Breton · Catalan · Cornish · Corsican · Danish · Dutch/Flemish · Eastern Frisian · English · Finnish · French · Frisian · Galician · German · Hebrew · Icelandic · Irish · Italian · Latin · Luxembourgish · Manx · Northern Frisian · Norwegian · Nynorsk Norwegian · Portuguese · Provençal · Romansh · Scots · Scottish Gaelic · Spanish · Swedish · Welsh.' },
+            { title: 'KDP eBook-Only Languages (Cannot Convert to KDP Paperback · 8 Languages)', badge: 'No KDP Print', badgeClass: 'warn', body: '<strong>Arabic</strong> · <strong>Chinese (Traditional)</strong> · <strong>Gujarati</strong> · <strong>Hindi</strong> · <strong>Malayalam</strong> · <strong>Marathi</strong> · <strong>Persian</strong> · <strong>Tamil</strong>.' },
+            { title: 'KDP Paperback / Hardcover-Only Languages (NO Kindle eBooks! · 3 Languages)', badge: 'No Kindle eBook', badgeClass: 'err', body: '<strong>Polish</strong> (paperback &amp; hardcover only) · <strong>Ukrainian</strong> (paperback &amp; hardcover only) · <strong>Yiddish</strong> (paperback &amp; LTR hardcover only). Content uploaded in a paperback-only language cannot be converted into a Kindle eBook!' },
+            { title: 'KDP eBook + Paperback Only (NO Hardcover · 1 Language)', badge: 'No KDP Hardcover', badgeClass: 'warn', body: '<strong>Japanese</strong> (eBook + paperback only; XDMF available for Japanese publishers). Hardcover publishing is not supported on <code>kdp.amazon.co.jp</code>, and standard-colour distribution for RTL paperbacks is limited to <code>Amazon.co.jp</code>.' },
+            { title: 'KDP PDF Upload Restriction (Only 9 Languages!)', badge: '9 of 48 Only', badgeClass: 'warn', body: 'KDP only accepts PDF manuscript uploads in <strong>English, French, German, Italian, Portuguese, Spanish, Catalan, Galician, and Basque</strong>. All other supported languages must use EPUB (<code>.epub</code>), HTML/Zipped HTML, DOCX/DOC, RTF, or TXT.' },
+          ])}
+          ${callout('warn', 'Over 4 Billion+ Readers Left Out of Amazon KDP — Why Going Wide Is Non-Negotiable', 'Look at the staggering global readership <strong>completely excluded from KDP (or blocked from Kindle eBooks)</strong> as of December 2026 — even while tiny European regional tongues like Cornish, Manx, Alsatian, and Eastern Frisian are approved:<br/>• <strong>East &amp; Southeast Asia (~1.6B+ readers):</strong> Zero <strong>Simplified Chinese</strong> (~1.1B+), zero <strong>Korean</strong> (~80M+), zero <strong>Vietnamese</strong> (~85M+), zero <strong>Indonesian / Malay</strong> (~290M+), zero <strong>Thai</strong> (~70M+), zero <strong>Tagalog / Filipino</strong> (~80M+).<br/>• <strong>South Asia &amp; Africa (~1.0B+ readers):</strong> Zero <strong>Bengali</strong> (~270M+), zero <strong>Urdu</strong> (~230M+), zero <strong>Punjabi</strong> (~150M+), zero <strong>Telugu</strong> (~95M+), zero <strong>Kannada</strong> (~60M+), zero <strong>Swahili</strong> (~200M+), zero <strong>Amharic</strong> (~60M+), zero <strong>Hausa / Yoruba</strong>.<br/>• <strong>Eastern Europe, Mediterranean, Caucasus &amp; Middle East (~600M+ readers):</strong> Zero <strong>Russian</strong> (~250M+), zero <strong>Turkish</strong> (~90M+), zero <strong>Greek</strong> (neither Modern nor Polytonic!), zero <strong>Czech, Slovak, Hungarian, Romanian, Bulgarian, Serbian, Croatian, Lithuanian, Latvian, Estonian, Georgian, Armenian</strong> — plus <strong>zero Kindle eBooks in Polish, Ukrainian, or Yiddish</strong>.<br/>• <strong>International &amp; Constructed Languages:</strong> Zero <strong>Esperanto (<code>eo</code>)</strong> (Kindle Previewer actively rejects <code>&lt;dc:language&gt;eo&lt;/dc:language&gt;</code>!).<br/><br/><strong>Publisher Takeaway:</strong> Never hand Amazon exclusivity (KDP Select) for international, multilingual, scholarly, Greek, Slavic, CJK, or Esperanto books. Publish wide on <strong>Google Play Books</strong> (no language whitelist + Literata/Roboto Unicode coverage), <strong>Kobo Writing Life</strong>, <strong>Apple Books</strong>, <strong>Draft2Digital / IngramSpark</strong>, specialist <em>Libroservoj</em>, and your own <strong>DRM-free direct store</strong>!')}
+        </div>
+      `;
+
+    case 'project-mgmt':
+      return `
+        <div class="mini-card help-card">
+          <h3>15 · Project Management Encyclopaedia for E-Book &amp; Print Publishing</h3>
+          <p class="help-p">Writing a single draft is creative craft; <strong>shipping a polished, error-free EPUB, print paperback, audiobook, ONIX feed, and launch campaign on schedule</strong> is project management. Borrowing the strongest, lightest pieces of classical and modern project management turns chaotic late-night sprints into calm, repeatable publishing releases.</p>
+          ${callout('best', 'The Golden Rule of Methodology Selection', 'Never worship a framework for its own sake. Use <strong>Gantt + Critical Path</strong> when fixed external dates exist (printers, pre-orders, book fairs), <strong>Agile / Kanban</strong> while writing, editing, and typesetting iteratively, and <strong>PRINCE2 stage gates</strong> to protect your budget and quality bar.')}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>How Gantt Charts Actually Work (Henry Gantt, 1910s)</h3>
+          <p class="help-p">A <strong>Gantt chart</strong> maps <em>what must happen</em> on the vertical axis (your Work Breakdown Structure) against <em>when it happens</em> on the horizontal calendar axis. Unlike a flat to-do list, a true Gantt chart reveals <strong>concurrency</strong> (what can happen in parallel) and <strong>bottlenecks</strong> (what will delay launch day if it slips by a single day).</p>
+          ${kvList([
+            { title: '1. Work Breakdown Structure (WBS)', badge: 'Scope Tree', body: 'Decompose the book into deliverable-oriented phases (<em>1. Manuscript → 2. Editorial → 3. Design &amp; Typeset → 4. QA &amp; Proofing → 5. Distribution &amp; Launch</em>) until every leaf task is small enough to estimate honestly (0.5 to 5 days).' },
+            { title: '2. Task Dependencies (The 4 Link Types)', badge: 'FS · SS · FF · SF', body: '<strong>Finish-to-Start (FS)</strong> — most common: Copy-editing must finish before XHTML typesetting starts. <strong>Start-to-Start (SS)</strong> — Cover art research can start as soon as developmental editing starts. <strong>Finish-to-Finish (FF)</strong> — Index/glossary finishes alongside final page proof. <strong>Start-to-Finish (SF)</strong> — rare: legacy edition retires only when revised edition goes live.' },
+            { title: '3. Milestones (◆ Zero-Duration Gates)', badge: 'Decision Points', body: 'Markers with zero duration representing contractual or irreversible checkpoints: <em>◆ Manuscript Freeze</em>, <em>◆ Zero-Error EPUBCheck Sign-Off</em>, <em>◆ Print Proof Approved</em>, <em>◆ Pre-Order Upload Cutoff (KDP/Ingram)</em>.' },
+            { title: '4. Critical Path Method (CPM) &amp; Float / Slack', badge: 'Schedule Math', badgeClass: 'warn', body: 'The <strong>Critical Path</strong> is the longest chain of dependent tasks from start to launch — it has <strong>zero float (slack)</strong>. Any 3-day slip on a critical-path task pushes launch back by 3 days. Tasks <em>off</em> the critical path (e.g. writing author bio or ordering ISBN barcodes early) have positive <strong>float</strong> and can slip slightly without hurting launch day.' },
+            { title: '5. Baselines vs. Actuals &amp; Resource Levelling', badge: 'Tracking', body: 'Freeze your original schedule as a <strong>Baseline</strong> before production begins so you can see where slippage occurs (e.g. proofing always takes 2× longer than estimated) and feed that reality back into your next book’s estimates.' },
+          ])}
+          ${codeBlock('Worked 10-Week E-Book & 5×8″ Paperback Launch Gantt (Critical Path Marked with ===)', 'text', `TASK                                 W1  W2  W3  W4  W5  W6  W7  W8  W9  W10
+1. Developmental & Copy Edit        [==========]
+   ◆ Manuscript Freeze                          ◆
+2. Cover Design (Parallel / SS)          [==============]
+3. XHTML Typeset + House CSS                    [===========]
+4. Pre-Flight + EPUBCheck + NVDA                            [======]
+5. Print 5×8″ PDF + Proof Copy                              [==========]
+6. ARC Readers & Errata Fixes                                   [======]
+   ◆ Gold Master & SHA-256 Sign-Off                                     ◆
+7. ONIX 3.0 + KDP / Kobo / Apple                                        [===]
+8. Launch Week & Newsletter                                                 [===]
+
+Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Agile 101 — Manifesto, Backlog Hierarchy (Theme → Subtask), Scrum &amp; Kanban</h3>
+          <p class="help-p"><strong>Agile</strong> replaces big-bang, 12-month-in-the-dark planning with short feedback loops, inspect-and-adapt cycles, and working increments. In publishing, Agile means compiling a readable EPUB every week — testing typography, links, and pacing early instead of discovering structural nightmares on launch eve.</p>
+          ${kvList([
+            { title: 'The 4 Agile Manifesto Values (Publishing Translation)', badge: 'Core Mindset', body: '<strong>Readers &amp; collaborators</strong> over rigid bureaucracy · <strong>Readable working EPUB increments</strong> over endless planning docs · <strong>Beta-reader collaboration</strong> over isolated perfectionism · <strong>Responding to editorial reality</strong> over blindly following a stale calendar.' },
+            { title: 'Level 1 · Theme (Strategic Umbrella)', badge: 'Multi-Quarter', badgeClass: 'clean', body: 'A high-level strategic goal spanning multiple books or quarters. <em>Example:</em> <strong>“2026 Bilingual Literary Classics Imprint (English + Esperanto)”</strong>.' },
+            { title: 'Level 2 · Epic (Major Deliverable)', badge: 'Multi-Sprint', badgeClass: 'clean', body: 'A substantial body of work too big for a single 1–2 week sprint, broken down into multiple User Stories. <em>Example:</em> <strong>“Produce &amp; Ship Lilio (EN + EO) EPUB 3.3 &amp; 5×8″ Trade Paperback”</strong>.' },
+            { title: 'Level 3 · User Story (Reader-Centred Outcome)', badge: '1 Sprint', badgeClass: 'clean', body: 'Written as <em>“As a [persona], I want [goal] so that [value]”</em> with testable <strong>Acceptance Criteria</strong> &amp; <strong>Definition of Done (DoD)</strong>. <em>Example:</em> “As an Esperanto Kindle reader, I want clickable glossed footnotes and zero EPUBCheck errors so I can read smoothly on Paperwhite.”' },
+            { title: 'Level 4 · Task (Concrete Sprint Work Unit)', badge: 'Half-Day to 2 Days', body: 'An actionable production job inside a story. <em>Example:</em> “Typeset Esperanto Chapters 1–6 in Studio XHTML and verify CSS drop-caps.”' },
+            { title: 'Level 5 · Subtask (Granular Atomic Step)', badge: '15–90 Mins', body: 'A binary, checkable micro-step beneath a task. <em>Example:</em> “Run Style Guide Auto-Fix on ch03.xhtml”, “Verify <code>xml:lang="eo"</code>”, “Check <code>PRE-LINK-004</code> archive.org links”.' },
+          ])}
+          ${kvList([
+            { title: 'Scrum (Time-Boxed 1–2 Week Sprints)', badge: 'Cadence', body: 'Uses a prioritised <strong>Product Backlog</strong>, <strong>Sprint Planning</strong> (commit to a Sprint Goal), relative sizing in <strong>Story Points</strong> (Fibonacci: <code>1, 2, 3, 5, 8, 13</code>), a 5-minute daily stand-up (Done / Next / Blockers), a <strong>Sprint Review</strong> (demo the compiled EPUB!), and a <strong>Sprint Retrospective</strong> (what to improve next sprint).' },
+            { title: 'Kanban &amp; WIP Limits (Visual Continuous Flow)', badge: 'Best for Solo Presses', badgeClass: 'clean', body: 'No fixed sprints — chapters flow continuously across columns: <code>Backlog → Drafting → Editing → Typesetting → Pre-Flight/QA → Done</code>. Crucially, enforce <strong>WIP (Work-In-Progress) Limits</strong> (e.g. max 2 chapters in Typesetting at once): by <strong>Little’s Law</strong> (<em>Lead Time = WIP ÷ Throughput</em>), finishing before starting slashes delivery time and eliminates half-built books!' },
+            { title: 'Scrumban (Hybrid Flow + Retrospectives)', badge: 'Sweet Spot', body: 'Combines Kanban’s pull-based board &amp; WIP limits with Scrum’s bi-weekly retrospectives and milestone reviews — ideal for a 1–5 person micropublisher.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>PRINCE2 (PRojects IN Controlled Environments) — All 7 Guiding Principles</h3>
+          <p class="help-p">Born in UK government &amp; widely respected across Oxford, academic, and institutional publishing, <strong>PRINCE2</strong> is a process- and governance-driven method built to stop scope creep, runaway costs, and unclear ownership. A project is only truly PRINCE2 if it honours all <strong>7 Guiding Principles</strong>:</p>
+          ${kvList([
+            { title: '1. Ensure Continued Business Justification', badge: 'Principle 1', body: 'Every book project must have a living <strong>Business Case</strong> (target audience, realistic sales/grant/mission value vs. production cost). If costs double or the niche evaporates mid-way, you have explicit permission to pause, rescope, or kill it before sinking more capital.' },
+            { title: '2. Learn from Experience', badge: 'Principle 2', body: 'Maintain a persistent <strong>Lessons Log</strong> (in Studio Notes!) across every book — recording font glitches, KDP bleed surprises, cover artist turnaround times, and marketing ROI — and review it at the start of every new project.' },
+            { title: '3. Define Roles, Responsibilities &amp; Relationships', badge: 'Principle 3', body: 'Separates three core stakeholder interests: <strong>Business</strong> (Executive/Publisher funding the book), <strong>User</strong> (Reader Advocate demanding readability &amp; accessibility), and <strong>Supplier</strong> (Author, Typesetter, Cover Designer, Printer). Even as a solo founder, consciously wear one hat at a time!' },
+            { title: '4. Manage by Stages', badge: 'Principle 4', body: 'Divide production into controlled management stages (<em>Initiation → Manuscript → Production/Typeset → Proof/QA → Launch</em>). Plan the overall book at high level, plan the <em>current</em> stage in detail, and hold a formal go/no-go gate before spending money on the next stage.' },
+            { title: '5. Manage by Exception', badge: 'Principle 5', badgeClass: 'clean', body: 'Define explicit <strong>6 Tolerances</strong> up front — <strong>Time</strong> (±1 week), <strong>Cost</strong> (±10%), <strong>Quality</strong> (0 EPUBCheck errors), <strong>Scope</strong>, <strong>Risk</strong>, and <strong>Benefits</strong>. Team members work autonomously inside tolerances and only escalate when a tolerance is forecast to be breached.' },
+            { title: '6. Focus on Products (Product-Based Planning)', badge: 'Principle 6', badgeClass: 'clean', body: 'Define exact <strong>Product Descriptions</strong> and objective Quality Criteria <em>before</em> writing task lists (e.g. “Reflowable EPUB 3.3 + NCX, 0 RSC-005 errors, Literata fallback, 1600×2560 RGB cover, ONIX 3.0 XML”). This prevents ambiguous “done-ish” handoffs.' },
+            { title: '7. Tailor to Suit the Project', badge: 'Principle 7', body: 'Never drown a 40-page chapbook in enterprise paperwork. Keep PRINCE2 featherlight (a 1-page Business Case + Studio Tasks board) for solo titles, and scale up formal Stage Plans and Risk Registers for multi-author anthologies or institutional contracts.' },
+          ])}
+          ${callout('note', 'PRINCE2 7 Practices &amp; 7 Processes at a Glance', '<strong>7 Practices (formerly Themes):</strong> Business Case, Organizing, Quality, Plans, Risk, Issues, Progress. <strong>7 Processes:</strong> Starting Up a Project (SU) → Directing a Project (DP) → Initiating a Project (IP) → Controlling a Stage (CS) → Managing Product Delivery (MP) → Managing a Stage Boundary (SB) → Closing a Project (CP). Pair PRINCE2 governance on the outside with Agile Kanban on the inside (<strong>PRINCE2 Agile</strong>) for publishing perfection!')}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Other Notable Methodologies Applicable to E-Book Dev &amp; Publishing</h3>
+          ${kvList([
+            { title: 'Waterfall (Sequential Editorial Gatekeeping)', badge: 'Fixed Print Dates', body: 'Linear phase-by-phase execution (Acquisition → Copyedit → Proof → Print Press). Ideal when a litho offset printer or academic journal has immovable physical press slots and requirements are completely stable.' },
+            { title: 'Lean Publishing &amp; Lean Six Sigma (Kaizen / Muda)', badge: 'Zero Waste', badgeClass: 'clean', body: 'Eliminates the 7 wastes (<em>Muda</em> — waiting on slow handoffs, rework from broken Word styles, over-engineering unused features). Champions continuous small improvements (<em>Kaizen</em>) and shipping early reader proofs to validate market demand before ordering 500 print copies.' },
+            { title: 'Shape Up (Basecamp — 6-Week Appetite Cycles)', badge: 'Solo Dev-Publisher', badgeClass: 'clean', body: 'Replaces infinite backlogs with fixed-time, variable-scope <strong>Appetites</strong> (e.g. “We have a 6-week appetite to ship this annotated edition + 2-week cooldown for maintenance &amp; tools”). Cuts endless perfectionism with a clean circuit-breaker.' },
+            { title: 'Critical Chain Project Management (CCPM — Theory of Constraints)', badge: 'Anti-Delay', body: 'Eliyahu Goldratt’s breakthrough: instead of padding every chapter with hidden safety margin (which gets eaten by Student Syndrome &amp; Parkinson’s Law), estimate aggressive 50%-confidence task durations and pool safety time into a single visible <strong>Project Buffer</strong> before launch day.' },
+          ])}
+        </div>
+      `;
+
+    case 'itil-service-mgmt':
+      return `
+        <div class="mini-card help-card">
+          <h3>16 · ITIL 4 (and ITIL v5 Evolution) for Modern Digital Publishers</h3>
+          <p class="help-p"><strong>ITIL</strong> (<em>Information Technology Infrastructure Library</em>) is the world’s leading framework for <strong>Service Management</strong> — turning ad-hoc heroics into reliable, repeatable <strong>Value Co-Creation</strong>. Whether you run a solo micropress selling direct EPUBs or a full editorial/production studio serving client authors (such as university presses or Oxford-grade digital imprints), ITIL stops small operational failures from eroding reader and author trust.</p>
+          ${kvList([
+            { title: 'The ITIL Service Value System (SVS)', badge: 'Architecture', body: 'Every request or publishing opportunity flows through 5 components to create Value: <strong>Guiding Principles</strong>, <strong>Governance</strong>, the <strong>Service Value Chain</strong> (<em>Plan · Improve · Engage · Design &amp; Transition · Obtain/Build · Deliver &amp; Support</em>), <strong>Management Practices</strong>, and <strong>Continual Improvement</strong>.' },
+            { title: 'The 4 Dimensions of Service Management', badge: 'Balanced View', body: 'Never fix only software while ignoring people or suppliers. Balance all four: (1) <strong>Organizations &amp; People</strong> (skills, editorial roles), (2) <strong>Information &amp; Technology</strong> (Ebookbuild Studio, SQLite, Git, ONIX), (3) <strong>Partners &amp; Suppliers</strong> (freelance editors, KDP, IngramSpark, printers), and (4) <strong>Value Streams &amp; Processes</strong> (manuscript-to-reader workflow).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>All 7 ITIL Guiding Principles (Applied to Book Publishing)</h3>
+          ${kvList([
+            { title: '1. Focus on Value', badge: 'Principle 1', badgeClass: 'clean', body: 'Everything you do must map — directly or indirectly — to value for the reader, bookseller, library, or client author. Spend hours polishing chapter legibility, footnote usability, and cover clarity — not obscure CSS tricks no e-reader supports.' },
+            { title: '2. Start Where You Are', badge: 'Principle 2', body: 'Observe and measure your actual current workflow before ripping everything out. Keep what already works (your clean Word styles, house CSS, existing backlist metadata) and upgrade the real bottlenecks one by one.' },
+            { title: '3. Progress Iteratively with Feedback', badge: 'Principle 3', badgeClass: 'clean', body: 'Break big book launches and tool builds into small, shippable iterations. Send an early ARC EPUB to 10 real readers, inspect their feedback, refine, and repeat — never disappear for two years hoping the market agrees.' },
+            { title: '4. Collaborate and Promote Visibility', badge: 'Principle 4', body: 'Hidden work breeds missed deadlines and duplicated effort. Share clear ONIX feeds, transparent proofing schedules, and visible errata logs with co-authors, translators, cover artists, and printers.' },
+            { title: '5. Think and Work Holistically', badge: 'Principle 5', body: 'An e-book never lives in isolation. Typography, XHTML semantics, Paperwhite contrast, 5×8″ print trim, ISBN/ONIX metadata, archival links, website checkout, and customer support form one integrated reader experience.' },
+            { title: '6. Keep It Simple and Practical', badge: 'Principle 6', badgeClass: 'clean', body: 'Use the minimum number of steps and tools required to deliver excellence. A single clean SQLite database (<code>studio.db</code>), semantic XHTML, and zero-bloat stylesheets always outperform fragile 14-plugin toolchains.' },
+            { title: '7. Optimize and Automate', badge: 'Principle 7', badgeClass: 'clean', body: '<strong>Optimize first, automate second</strong> (automating a messy manual workflow only creates faster mess!). Once your XHTML conventions and checklist are clean, let Studio automate Pre-Flight, EPUBCheck, SHA-256 ARC checksums, Local History, and ONIX 3.0 generation.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Core ITIL Management Practices Mapped to Publishing Operations</h3>
+          <p class="help-p">ITIL organizes 34 practices into <em>General</em>, <em>Service</em>, and <em>Technical</em> management. These 9 core practices deliver 90% of the operational payoff for a publishing house (and tie directly into Studio’s built-in <strong>Business CRM → ITILv5 Service &amp; Request Catalog</strong>):</p>
+          ${kvList([
+            { title: 'Incident Management', badge: 'Restore Fast', badgeClass: 'err', body: '<em>Goal:</em> Restore normal reader experience as fast as possible after an unplanned disruption (e.g. broken KDP chapter upload, dead download link, wrong price). Fix the live file first; do deep root-cause analysis afterward.' },
+            { title: 'Problem Management &amp; Known Error Database (KEDB)', badge: 'Kill Root Causes', badgeClass: 'warn', body: '<em>Goal:</em> Find and permanently eliminate the underlying root cause of recurring incidents (e.g. why ADE de-DRMed covers fail or why legacy DOCX exports inject <code>&amp;nbsp;</code>). Document workarounds and permanent fixes in Studio Notes.' },
+            { title: 'Change Enablement', badge: 'Safe Updates', body: 'Classify updates into <strong>Standard Changes</strong> (pre-approved low-risk typo fixes), <strong>Normal Changes</strong> (revised 2nd edition with new ISBN/cover), and <strong>Emergency Changes</strong> (legal/errata pull) — always backed by Git &amp; Local History rollback plans.' },
+            { title: 'Release &amp; Deployment Management', badge: 'Versioned Editions', body: 'Bundle tested edits into clean versioned releases (<code>v1.0.0 → v1.0.1</code>) with recorded SHA-256 ARC checksums, changelogs, and coordinated deployment across KDP, Apple Books, Kobo, IngramSpark, and direct store.' },
+            { title: 'Service Catalogue &amp; Service Request Management', badge: 'Client Clarity', badgeClass: 'clean', body: 'If you offer typesetting, EPUB conversion, or cover design to other authors, publish a clear <strong>Service Catalogue</strong> with fixed deliverables, turnaround SLAs, and standard request intake forms (tracked in Studio’s CRM tab!).' },
+            { title: 'Service Level Management (SLAs, OLAs &amp; XLAs)', badge: 'Reader Delight', body: 'Set realistic <strong>SLAs</strong> (commitments to clients/readers), <strong>OLAs</strong> (internal turnaround targets between editing and proofing), and modern <strong>XLAs (Experience Level Agreements)</strong> measuring genuine reader satisfaction, not just vanity speed.' },
+            { title: 'Service Configuration Management (CMDB) &amp; IT Asset Management', badge: 'Single Source of Truth', body: 'Treat every ISBN, font licence (in Studio’s Font Licensing Manager), Wikimedia image attribution, cover PSD/Affinity source, and compiled EPUB hash as a tracked <strong>Configuration Item (CI)</strong>.' },
+            { title: 'Continual Improvement (7-Step CSI Model)', badge: 'Compounding Quality', badgeClass: 'clean', body: 'Run the classic 7-step loop after every book release: (1) <em>What is the vision?</em> → (2) <em>Where are we now?</em> → (3) <em>Where do we want to be?</em> → (4) <em>How do we get there?</em> → (5) <em>Take action</em> → (6) <em>Did we get there?</em> → (7) <em>How do we keep momentum going?</em>' },
+            { title: 'Information Security Management', badge: 'Cyber Essentials', body: 'Protect unpublished manuscripts, author PII, and store credentials: 2FA on KDP/Ingram/DNS, Studio’s Universal VCS <strong>TLS Guard</strong> anti-MITM pinning, encrypted backups, and portable offline SQLite snapshots.' },
+          ])}
+        </div>
+      `;
+
+    case 'publishing-business':
+      return `
+        <div class="mini-card help-card">
+          <h3>17 · Running a Competitive Publishing Business: Moats, Niches &amp; Survival Economics</h3>
+          <p class="help-p">Publishing is one of the most romantic — and brutally competitive — businesses on earth. Millions of new titles hit Amazon KDP and Ingram every year, ad costs climb relentlessly, and algorithmic feeds reward volume over craft. Yet <strong>disciplined, niche-focused micropublishers consistently build durable, profitable, deeply respected catalogues</strong>. Here is the unvarnished playbook.</p>
+          ${callout('warn', 'The 4 Traps That Bankrupt New Indie Presses', '<strong>1. Generalist Catalogues:</strong> Publishing random genres destroys brand recognition and prevents cross-selling readers from Book 1 to Book 5.<br/><strong>2. Returnable Print Runs:</strong> Opting into bookstore returnability (55% wholesale discount + return shipping + damaged returns) without deep cash reserves can wipe out a small press 6 months after launch.<br/><strong>3. Cold Ads on a Single Book:</strong> Paying £0.50–£1.20 per click on Amazon Ads rarely breaks even on a single £3.99 e-book without a backlist.<br/><strong>4. Competing in AI-Slop Commodity Niches:</strong> Generic “beginner guides” and shallow summaries are flooded with zero-cost AI spam — never compete on cheapness.')}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>The Unfair Advantage: Owning a Defensible Micro-Niche (“Category of One”)</h3>
+          <p class="help-p">You cannot outspend Penguin Random House on airport tables — and you don’t need to. Big publishers need 15,000+ copies just to cover corporate overhead, leaving hundreds of passionate, high-value niches completely underserved. A lean micropublisher needs only 1,000–3,000 loyal readers to build a thriving business.</p>
+          ${kvList([
+            { title: 'Criterion 1 · Passionate, Identifiable Community', badge: 'Reachable', badgeClass: 'clean', body: 'Can you name 5 specific newsletters, podcasts, associations, forums, bookshops, or annual congresses where your ideal readers already gather? (e.g. <em>Universala Kongreso</em> &amp; OLE for Esperanto; classical/patristic societies for polytonic Greek; regional heritage societies for Mediterranean/Gibraltar history; specialist craft guilds).' },
+            { title: 'Criterion 2 · Underserved Craft &amp; Typography Bar', badge: 'Quality Gap', badgeClass: 'clean', body: 'Look at the top 10 books in the niche: are they ugly scanned PDFs, broken Kindle auto-conversions, missing diacritics, or outdated 1990s editions? Delivering <strong>Oxford-calibre typography, spotless EPUB 3.3, real footnotes, and archival accuracy</strong> creates instant authority.' },
+            { title: 'Criterion 3 · Multi-Book Backlist &amp; Collector Potential', badge: 'Series LTV', body: 'A reader who loves one thoughtfully edited book in a cohesive imprint immediately asks <em>“What else have you published?”</em> — think <strong>NYRB Classics</strong>, <strong>Fitzcarraldo Editions</strong>, or <strong>Loeb Classical Library</strong> where the spine design itself signals trust.' },
+            { title: 'Criterion 4 · Direct-Sales &amp; Institutional Viability', badge: '90%+ Margin', body: 'Does the niche support direct website bundles (signed paperback + DRM-free EPUB + PDF) and bulk non-returnable orders from museums, universities, heritage gift shops, churches, or libraries?' },
+            { title: 'Criterion 5 · AI-Proof Human Authority', badge: 'Durable Moat', badgeClass: 'clean', body: 'Original scholarship, lived expertise, authentic literary translation, verified <code>archive.org</code> citations, curatorial introductions, and bespoke design cannot be replicated by commodity LLM generators.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Organisational Siloing &amp; Allan Dib’s Recommendations on Being Agile</h3>
+          <p class="help-p">Even small publishing houses can sabotage themselves the moment editorial, cover design, EPUB engineering, and marketing stop talking to one another. <strong>Organisational siloing</strong> — where each function protects its own turf, tools, and jargon — is one of the primary reasons legacy publishers move at glacial speed while nimble micropublishers run circles around them.</p>
+          ${kvList([
+            { title: 'Why Siloing Kills Publishing Businesses (Conway’s Law in Action)', badge: 'Anti-Pattern', badgeClass: 'err', body: 'In traditional houses, <em>Editorial</em> acquires a book without consulting <em>Marketing</em> on audience demand; <em>Production</em> typesets an EPUB without consulting <em>Design</em> on thumbnail legibility; and <em>IT/Metadata</em> uploads ONIX feeds months late. Readers end up experiencing the company’s internal org chart as broken links, mismatched blurbs, and late launches!' },
+            { title: 'Breaking Silos with Cross-Functional Craft &amp; Shared Visibility', badge: 'ITIL Principle 4', badgeClass: 'clean', body: 'Keep one shared source of truth (<code>metadata.json</code> + <code>studio.db</code> + Git repo) where editorial quality, typographic design, ONIX metadata, and launch marketing evolve together from Day 1 — never “thrown over the wall” at the end.' },
+            { title: 'Allan Dib’s Recommendations on Being Agile (<em>Lean Marketing</em> &amp; <em>1-Page Marketing Plan</em>)', badge: 'Dib Agile Playbook', badgeClass: 'clean', body: 'Allan Dib stresses that small businesses hold one unbeatable superpower over corporate giants: <strong>speed and agility</strong>. Instead of writing 80-page marketing plans or waiting 18 months for committee approval:<br/>• <strong>Ship Lean MVPs &amp; Test Early:</strong> Validate book concepts, titles, subtitles, and cover thumbnails with real target readers before investing thousands.<br/>• <strong>Short Feedback Loops Over Perfectionism:</strong> Treat every launch email, lead magnet, and back-matter CTA as a fast measurable experiment — keep what converts, kill what doesn’t.<br/>• <strong>Act Like a Speedboat, Not an Oil Tanker:</strong> Pivot rapidly when a niche responds (e.g. a breakout graded reader or bilingual restoration) while legacy publishers are still booking Q3 steering meetings.<br/>• <strong>Systematise Without Bureaucratising:</strong> Turn winning experiments into simple 1-page repeatable checklists inside Studio’s CRM so agility scales without chaos.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Unit Economics, Pricing &amp; The Backlist Flywheel</h3>
+          ${kvList([
+            { title: 'Know Your True Break-Even Before Spending £1', badge: 'Cashflow', body: 'Separate <strong>Fixed Costs</strong> (editing, proofreading, cover art, ISBN block, font licences, marketing) from <strong>Variable Costs</strong> (POD print cost per copy + retailer commission 30%–55% + KDP delivery fee). Divide Fixed Costs by Net Profit Per Copy to know your exact break-even unit count.' },
+            { title: 'Direct-to-Reader DRM-Free Bundles (Your Highest-Margin Channel)', badge: '90–95% Net', badgeClass: 'clean', body: 'Selling direct via Payhip, WooCommerce, Shopify, or BookFunnel keeps ~92% after Stripe fees AND gives you the reader’s email permission — whereas Amazon keeps 30%–65% and hides who bought your book. Offering <strong>DRM-free EPUB + PDF</strong> builds fierce reader loyalty.' },
+            { title: 'The Backlist Flywheel (Why Book 3 Changes Everything)', badge: 'Compounding', body: 'If Book 1 nets £3.00 and costs £4.00 in ads to acquire a reader, you lose £1.00. When you have 5 cohesive books in your imprint and 40% of readers buy 3 more books via your newsletter &amp; back-of-book links, each reader is worth £10–£18 — suddenly your marketing turns sustainably profitable!' },
+            { title: 'Wide Distribution + Libraries + Special Sales', badge: 'Resilience', body: 'Never build your entire livelihood on one retailer’s algorithm (KDP account bans happen!). Distribute wide (Kobo, Apple Books, Barnes &amp; Noble, Draft2Digital, IngramSpark), enable <strong>Library channels</strong> (OverDrive/Libby, BorrowBox, Hoopla — strong steady revenue for non-fiction &amp; classics), and pitch <strong>non-returnable Special Sales</strong> directly to heritage shops and societies at 45–50% off retail.' },
+            { title: 'Treat Your Colophon &amp; Brand Like an Asset', badge: 'Imprint Trust', body: 'Consistent spine grids, honest copyright &amp; font-licence colophons, crisp metadata (ONIX 3.0 + Dewey DDC + BISAC/THEMA), and zero-error EPUBs compound over years into a press readers and institutions actively seek out by name.' },
+          ])}
+          ${codeBlock('Copyable Publishing Business & Pre-Launch Feasibility Checklist', 'markdown', `# Title Feasibility & Launch Checklist
+- [ ] Niche & Reader Persona: Named 5 communities/newsletters where readers gather
+- [ ] PRINCE2 Business Case: Fixed costs budgeted; break-even units calculated
+- [ ] Rights & Assets Cleared: Text copyright / PD proof, Wikimedia TASL credits, font e-book licences
+- [ ] Technical Quality Gate: 0 Pre-Flight errors, 0 W3C EPUBCheck errors, Paperwhite & NVDA pass
+- [ ] Metadata & Discovery: Unique ISBN per format, ONIX 3.0 XML, Dewey DDC, 7 keywords, blurb tested
+- [ ] Direct Channel Ready: DRM-free EPUB+PDF bundle live + email reader magnet in back matter
+- [ ] Post-Launch ITIL CSI: Logged lessons learned, errata tracker open, 30-day review scheduled`)}
+        </div>
       `;
 
     case 'music-reading':
       return `
         <div class="mini-card help-card">
-          <h3>14 · Recommended Reading Shelf</h3>
+          <h3>18 · Bundled Repository Source Books &amp; Reference Library (Open Inside Studio!)</h3>
+          <p class="help-p">Click any bundled PDF or document below to open it directly inside Ebookbuild Studio’s Native PDFium Reader or Code Editor — no external browser or Acrobat required:</p>
+          ${kvList([
+            { title: 'Baldur Bjarnason — <em>The End of Ebook Development</em>', badge: 'source/ PDF', badgeClass: 'clean', body: 'Candid analysis of why e-book tooling stalled and how standards-first craft tools change the game. <button type="button" class="small-btn" style="margin-left:6px" data-help-source="source/The end of ebook development.pdf">📖 Read PDF in Studio</button>' },
+            { title: 'Baldur Bjarnason — <em>The Web and Ebooks Have Little in Common</em>', badge: 'source/ PDF', badgeClass: 'clean', body: 'Why strict XML, pagination, and e-ink readers demand dedicated e-book engineering rather than web assumptions. <button type="button" class="small-btn" style="margin-left:6px" data-help-source="source/The web and ebooks have little in common.pdf">📖 Read PDF in Studio</button>' },
+            { title: 'Baldur Bjarnason — <em>Aftermath: Notes on the Amazon Post</em>', badge: 'source/ PDF', badgeClass: 'clean', body: 'Reflections on vendor lock-in, independent publishing ecosystems, and open e-book formats. <button type="button" class="small-btn" style="margin-left:6px" data-help-source="source/Aftermath – notes on the Amazon post.pdf">📖 Read PDF in Studio</button>' },
+            { title: '<em>The Danger of Ebooks / DRM-Free Manifesto</em> (<code>source/ebooks.pdf</code>)', badge: 'source/ PDF', badgeClass: 'clean', body: 'Foundational case for DRM-free ownership and non-oppressive e-book formats. <button type="button" class="small-btn" style="margin-left:6px" data-help-source="source/ebooks.pdf">📖 Read PDF in Studio</button>' },
+            { title: '<em>Regular Expressions Cheat Sheet v2</em>', badge: 'source/ PDF', badgeClass: 'muted', body: 'Handy regex quick-reference companion to Studio’s Go RE2 Find &amp; Replace and Regex Lab. <button type="button" class="small-btn" style="margin-left:6px" data-help-source="source/regular-expressions-cheat-sheet-v2.pdf">📖 Read PDF in Studio</button>' },
+            { title: 'InkShard — <em>How To Make An eBook EPUB File</em>', badge: 'docs/ PDF', badgeClass: 'clean', body: 'Hands-on EPUB structure walkthrough archived in <code>docs/</code>. <button type="button" class="small-btn" style="margin-left:6px" data-help-source="docs/How To Make An eBook EPUB File _ InkShard _.pdf">📖 Read PDF in Studio</button>' },
+            { title: 'Repository Manuals — <em>Code Commentary</em>, <em>Git Tutorial</em> &amp; <em>Curated Sources</em>', badge: 'Markdown Docs', badgeClass: 'muted', body: '<button type="button" class="small-btn" data-help-source="docs/ebookbuild_codecommentary.md">📝 Code Commentary</button> <button type="button" class="small-btn" data-help-source="docs/ebookbuild_gittutorial.md">📝 Git Tutorial</button> <button type="button" class="small-btn" data-help-source="source/sourcestouse.md">📝 Sources to Use</button>' },
+            { title: 'Archived Web Citations from <code>source/sourcestouse.md</code>', badge: 'With archive.fo Mirrors', badgeClass: 'muted', body: '<button type="button" class="small-btn" data-help-url="https://archive.fo/WuWVi">W3C Graceful Degradation ↗</button> <button type="button" class="small-btn" data-help-url="https://archive.fo/RqF33">BBC E-Book DRM ↗</button> <button type="button" class="small-btn" data-help-url="https://www.defectivebydesign.org/">Defective by Design ↗</button> <button type="button" class="small-btn" data-help-url="https://stallman.org/non-oppressive-ebooks.html">Stallman Non-Oppressive Ebooks ↗</button> <button type="button" class="small-btn" data-help-url="https://archive.fo/roHyY">NYT Amazon Erases Orwell ↗</button>' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Recommended Reading Shelf</h3>
           <p class="help-p">A curated shelf of high-signal books on micropublisher marketing, scripture overview, Esperanto mastery, and typographic craft:</p>
 
           <h4 style="margin:10px 0 6px;font-size:12.5px;color:var(--accent)">Marketing &amp; Independent Business</h4>
@@ -935,7 +1507,7 @@ function renderSectionBody(secId) {
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">15 · Native PDFium Studio, CBZ/XPS &amp; Scan/OCR</h3>
+            <h3 style="margin:0">19 · Native PDFium Studio, CBZ/XPS &amp; Scan/OCR</h3>
             <button type="button" class="small-btn" data-help-act="pdftools">Open PDF Toolkit</button>
           </div>
           <ul class="help-list">
@@ -962,7 +1534,7 @@ function renderSectionBody(secId) {
     case 'troubleshooting':
       return `
         <div class="mini-card help-card">
-          <h3>16 · Troubleshooting &amp; FAQ Playbook</h3>
+          <h3>20 · Troubleshooting &amp; FAQ Playbook</h3>
           ${kvList([
             { title: 'EPUBCheck fails with RSC-005 on &amp;nbsp; or &amp;mdash;', meta: 'Cause: EPUB 3 XHTML forbids HTML4 named entities', body: '<strong>Fix:</strong> Run Studio Early Pre-Flight (<code>F8</code> jumps to exact <code>Ln, Col</code>). Replace with UTF-8 characters (—, “, ”) or numeric <code>&amp;#160;</code>.' },
             { title: 'Image shows on Windows, fails EPUBCheck (RSC-007)', meta: 'Cause: NTFS is case-insensitive, ZIP/EPUB is case-sensitive', body: '<strong>Fix:</strong> Watch Studio’s <code>PRE-LINK-001</code> error — it checks actual disk casing via <code>os.ReadDir</code> and reports exact mismatches before build.' },
@@ -1016,8 +1588,23 @@ function renderSectionBody(secId) {
     case 'shortcuts':
       return `
         <div class="mini-card help-card">
-          <h3>17 · Complete Keyboard Shortcuts Reference</h3>
-          <h4 style="margin:10px 0 6px;font-size:12.5px;color:var(--accent)">Navigation, Palette &amp; Files</h4>
+          <div class="mini-card-head">
+            <h3 style="margin:0">21 · Complete Keyboard Shortcuts Reference</h3>
+            <button type="button" class="small-btn" data-help-source="source/regular-expressions-cheat-sheet-v2.pdf">📄 Open Regex Cheat Sheet PDF</button>
+          </div>
+          <h4 style="margin:10px 0 6px;font-size:12.5px;color:var(--accent)">JetBrains Commercial-IDE Suite</h4>
+          ${kvList([
+            { title: '<kbd class="help-kbd">Shift+Shift</kbd> · Search Everywhere', body: 'Double-tap Shift to fuzzy-search Files, Chapter Headings, CSS Classes/IDs, Actions &amp; all 20 Handbook chapters.' },
+            { title: '<kbd class="help-kbd">Alt+Enter</kbd> · Intention Actions &amp; Quick Fixes (💡)', body: 'Context-aware refactoring: swap <code>&lt;i&gt;</code>↔<code>&lt;em&gt;</code> / <code>&lt;b&gt;</code>↔<code>&lt;strong&gt;</code>, unwrap tags, fix HTML4 entities, add <code>alt=""</code>, create CSS stubs, convert hex→RGB/HSL, or extract chapter.' },
+            { title: '<kbd class="help-kbd">Ctrl+F12</kbd> · File Structure / Outline Popup', body: 'Instant searchable outline of all headings, anchors, landmarks &amp; CSS selectors in the active file.' },
+            { title: '<kbd class="help-kbd">Ctrl+E</kbd> · Recent Files Switcher (MRU)', body: 'Hop instantly between recently visited chapters and stylesheets.' },
+            { title: '<kbd class="help-kbd">Alt+Shift+Right</kbd> / <kbd class="help-kbd">Left</kbd> · Smart Selection Expand/Shrink', body: 'Semantically expand or shrink selection: Word → Quoted → Inner Tag → Element → Parent → Document.' },
+            { title: '<kbd class="help-kbd">Ctrl+Shift+Insert</kbd> · Clipboard History Ring', body: 'Preview and paste any of your last 20 editor copies/cuts.' },
+            { title: '<kbd class="help-kbd">Alt+Shift+H</kbd> · Local History &amp; Line Diffs (SQLite)', body: 'Browse auto-saved snapshots &amp; named Labels with green/red line diffs and undo-safe restore.' },
+            { title: '<kbd class="help-kbd">Ctrl+Click</kbd> (on CSS class/id) · Instant Jump to CSS', body: 'Hover for syntax-highlighted CSS rule overlay; Ctrl+Click to jump straight to its CSS line.' },
+          ], true)}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Navigation, Palette &amp; Files</h4>
           ${kvList([
             { title: '<kbd class="help-kbd">Ctrl+Shift+P</kbd> · Command Palette', body: 'Search and run any Studio command.' },
             { title: '<kbd class="help-kbd">Ctrl+P</kbd> · Fuzzy Quick Open', body: 'Open any project file (or type <code>:42</code> to jump directly to line 42).' },
@@ -1059,7 +1646,7 @@ function renderSectionBody(secId) {
       `;
 
     default:
-      return '';
+      return renderExtraNicheSection(id, { kvList, callout }) || '';
   }
 }
 
@@ -1094,7 +1681,7 @@ export function renderHelpCenterTab(container, tab, hooks) {
             ${html}
           </div>
         `).join('')
-      : `<div class="empty-state" style="padding:32px">No handbook topics matched “${escapeHTML(st.query)}”. Try <code>polytonic</code>, <code>tonos</code>, <code>allan dib</code>, <code>tim owen</code>, <code>gerda malaperis</code>, <code>1-hour bible</code>, <code>somafm</code>, <code>archive.today</code>, or <code>wikimedia</code>.</div>`;
+      : `<div class="empty-state" style="padding:32px">No handbook topics matched “${escapeHTML(st.query)}”. Try <code>gantt</code>, <code>agile</code>, <code>prince2</code>, <code>itil</code>, <code>niche</code>, <code>bibis-go</code>, <code>overleaf</code>, <code>polytonic</code>, or <code>allan dib</code>.</div>`;
   } else {
     const sec = HELP_SECTIONS[curIdx];
     bodyHTML = `
@@ -1128,7 +1715,7 @@ export function renderHelpCenterTab(container, tab, hooks) {
         <span class="lib-val-pill muted">${HELP_SECTIONS.length} Chapters · List-First · Offline</span>
       </div>
       <div class="reader-tb-group">
-        <input type="text" id="help-search" value="${escapeHTML(st.query)}" placeholder="Search 17 chapters: Polytonic Greek, Dib, Tim Owen, 1-Hour Bible, SomaFM…" style="width:360px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:12px"/>
+        <input type="text" id="help-search" value="${escapeHTML(st.query)}" placeholder="Search 21 chapters: Niches, Zamenhof, Affixes, KDP, Gantt, PRINCE2, ITIL, Bibis-Go…" style="width:410px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:12px"/>
         ${st.query ? '<button type="button" class="small-btn" id="help-clear">Clear</button>' : ''}
       </div>
     </div>
@@ -1180,6 +1767,11 @@ export function renderHelpCenterTab(container, tab, hooks) {
   container.querySelectorAll('[data-help-url]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (hooks && hooks.openExternalURL) hooks.openExternalURL(btn.dataset.helpUrl);
+    });
+  });
+  container.querySelectorAll('[data-help-source]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (hooks && hooks.openSourceDoc) hooks.openSourceDoc(btn.dataset.helpSource);
     });
   });
   container.querySelectorAll('.help-copy-btn').forEach((btn) => {

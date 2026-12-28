@@ -102,11 +102,13 @@ type Annotation struct {
 
 // DictionaryEntry represents a user-defined or studio glossary word definition.
 type DictionaryEntry struct {
-	Word         string `json:"word"`
-	PartOfSpeech string `json:"partOfSpeech"`
-	Definition   string `json:"definition"`
-	Source       string `json:"source"` // built-in or custom
-	UnuaLibro    bool   `json:"unuaLibro"`
+	Word              string `json:"word"`
+	PartOfSpeech      string `json:"partOfSpeech"`
+	Definition        string `json:"definition"`
+	Source            string `json:"source"` // built-in or custom
+	UnuaLibro         bool   `json:"unuaLibro"`
+	UniversalaVortaro bool   `json:"universalaVortaro"`
+	Category          string `json:"category,omitempty"`
 }
 
 // LibraryBook represents an EPUB or PDF cataloged in Ebookbuild Studio's built-in Library.
@@ -516,6 +518,9 @@ CREATE TABLE IF NOT EXISTS crm_compliance (
 
 	// Dedicated SQLite lexicons for Koine Greek (NT/LXX + Bible verse cross-refs), Coptic Greek, and Project-Scoped Dictionaries.
 	if err := s.migrateKoineAndCoptic(); err != nil {
+		return err
+	}
+	if err := s.migrateFileHistory(); err != nil {
 		return err
 	}
 	if err := s.migrateProjectDictionary(); err != nil {
@@ -1106,6 +1111,26 @@ func (s *Store) LookupCustomWord(word string) (DictionaryEntry, bool) {
 	}
 	e.Source = "custom"
 	return e, true
+}
+
+// ListCustomWordKeys returns all custom dictionary headwords (lowercased) for fast spellcheck lookup.
+func (s *Store) ListCustomWordKeys() ([]string, error) {
+	if s == nil || s.db == nil {
+		return nil, nil
+	}
+	rows, err := s.db.Query(`SELECT LOWER(word) FROM custom_dictionary`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var w string
+		if rows.Scan(&w) == nil && w != "" {
+			out = append(out, w)
+		}
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) SaveCustomWord(word, pos, def string) error {

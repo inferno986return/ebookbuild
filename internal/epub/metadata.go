@@ -265,11 +265,24 @@ func (m *Metadata) PrimaryAuthor() string {
 	return strings.TrimSpace(m.Creator)
 }
 
-// LoadMetadata reads and parses metadata.json inside projectDir.
+// ResolveMetadataPath returns the existing metadata.json / Metadata.json path inside projectDir,
+// defaulting to lowercase metadata.json when neither exists yet.
+func ResolveMetadataPath(projectDir string) string {
+	for _, name := range []string{"metadata.json", "Metadata.json", "METADATA.JSON"} {
+		p := filepath.Join(projectDir, name)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	return filepath.Join(projectDir, "metadata.json")
+}
+
+// LoadMetadata reads and parses metadata.json (or Metadata.json) inside projectDir.
 func LoadMetadata(projectDir string) (*Metadata, error) {
-	raw, err := os.ReadFile(filepath.Join(projectDir, "metadata.json"))
+	p := ResolveMetadataPath(projectDir)
+	raw, err := os.ReadFile(p)
 	if err != nil {
-		return nil, fmt.Errorf("read metadata.json: %w", err)
+		return nil, fmt.Errorf("read %s: %w", filepath.Base(p), err)
 	}
 	var m Metadata
 	// Default LastModified and checksums true unless specified false
@@ -278,13 +291,13 @@ func LoadMetadata(projectDir string) (*Metadata, error) {
 	m.SHA256 = true
 	m.SHA512 = true
 	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, fmt.Errorf("parse metadata.json: %w", err)
+		return nil, fmt.Errorf("parse %s: %w", filepath.Base(p), err)
 	}
 	m.ApplyDefaults()
 	return &m, nil
 }
 
-// SaveMetadata writes metadata.json formatted nicely to projectDir.
+// SaveMetadata writes metadata.json (preserving Metadata.json casing if present) formatted nicely to projectDir.
 func SaveMetadata(projectDir string, m *Metadata) error {
 	m.ApplyDefaults()
 	raw, err := json.MarshalIndent(m, "", "    ")
@@ -292,5 +305,110 @@ func SaveMetadata(projectDir string, m *Metadata) error {
 		return fmt.Errorf("marshal metadata.json: %w", err)
 	}
 	raw = append(raw, '\n')
-	return os.WriteFile(filepath.Join(projectDir, "metadata.json"), raw, 0o644)
+	return os.WriteFile(ResolveMetadataPath(projectDir), raw, 0o644)
+}
+
+// InitMetadataFromProject inspects an existing project directory and generates a clean,
+// native metadata.json discovering its container folder, assets, cover image, and XHTML chapters.
+func InitMetadataFromProject(projectDir string) (*Metadata, error) {
+	if existing, err := LoadMetadata(projectDir); err == nil {
+		return existing, nil
+	}
+	baseName := filepath.Base(projectDir)
+	if baseName == "" || baseName == "." || baseName == string(filepath.Separator) {
+		baseName = "Untitled Book"
+	}
+	container := "OEBPS"
+	for _, cand := range []string{"OEBPS", "EPUB", "OPS", "Text", "content"} {
+		if st, err := os.Stat(filepath.Join(projectDir, cand)); err == nil && st.IsDir() {
+			container = cand
+			break
+		}
+	}
+	if _, err := os.Stat(filepath.Join(projectDir, container)); err != nil {
+		container = "."
+	}
+
+	m := &Metadata{
+		ContainerFolder:  container,
+		CSSFolder:        "styles",
+		ImagesFolder:     "images",
+		FontsFolder:      "fonts",
+		FileName:         strings.ReplaceAll(baseName, " ", ""),
+		EpubVersion:      "3.3",
+		TextPresentation: "Reflowable",
+		EnableNcx:        true,
+		LastModified:     true,
+		EnableChecksums:  true,
+		MD5:              true,
+		SHA256:           true,
+		SHA512:           true,
+		EnableGuide:      true,
+		Title:            baseName,
+		TitleShort:       baseName,
+		Language:         "en",
+		Rights:           "All rights reserved",
+		Print: &PrintSpec{
+			FormFactor:   "paperback",
+			TrimWidthIn:  5.0,
+			TrimHeightIn: 8.0,
+		},
+	}
+
+	// Discover cover & chapters inside container
+	scanRoot := projectDir
+	if container != "." {
+		scanRoot = filepath.Join(projectDir, container)
+	}
+	for _, imgDir := range []string{filepath.Join(scanRoot, "images"), filepath.Join(scanRoot, "Images"), scanRoot} {
+		entries, err := os.ReadDir(imgDir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			low := strings.ToLower(e.Name())
+			if strings.Contains(low, "cover") && (strings.HasSuffix(low, ".png") || strings.HasSuffix(low, ".jpg") || strings.HasSuffix(low, ".jpeg") || strings.HasSuffix(low, ".webp")) {
+				m.EpubCover = e.Name()
+				m.MobiCover = e.Name()
+				break
+			}
+		}
+		if m.EpubCover != "" {
+			break
+		}
+	}
+
+	if entries, err := os.ReadDir(scanRoot); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			low := strings.ToLower(e.Name())
+			if strings.HasSuffix(low, ".xhtml") || strings.HasSuffix(low, ".html") {
+				if low == "nav.xhtml" {
+					continue
+				}
+				label := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
+				m.Pages = append(m.Pages, Page{PageName: label, FileName: e.Name()})
+				if m.FrontCoverFile == "" && strings.Contains(low, "cover") {
+					m.FrontCoverFile = e.Name()
+					m.FrontCoverPage = "Front Cover"
+				} else if m.TocFile == "" && strings.Contains(low, "toc") {
+					m.TocFile = e.Name()
+					m.TocPage = "Contents"
+				} else if m.StartReadingFile == "" && !strings.Contains(low, "title") && !strings.Contains(low, "indicia") && !strings.Contains(low, "copyright") {
+					m.StartReadingFile = e.Name()
+					m.StartReadingPage = label
+				}
+			}
+		}
+	}
+	m.ApplyDefaults()
+	if err := SaveMetadata(projectDir, m); err != nil {
+		return nil, err
+	}
+	return m, nil
 }

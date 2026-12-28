@@ -8,12 +8,14 @@ import (
 // EsperantoVortaroEntry represents a root or word stored in the SQLite esperanto_vortaro table,
 // with the explicit unua_libro boolean column flagging L. L. Zamenhof's original 1887 Unua Libro roots.
 type EsperantoVortaroEntry struct {
-	ID           int64  `json:"id"`
-	Root         string `json:"root"`
-	Headword     string `json:"headword"`
-	PartOfSpeech string `json:"partOfSpeech"`
-	Definition   string `json:"definition"`
-	UnuaLibro    bool   `json:"unuaLibro"`
+	ID                int64  `json:"id"`
+	Root              string `json:"root"`
+	Headword          string `json:"headword"`
+	PartOfSpeech      string `json:"partOfSpeech"`
+	Definition        string `json:"definition"`
+	UnuaLibro         bool   `json:"unuaLibro"`
+	UniversalaVortaro bool   `json:"universalaVortaro"`
+	Category          string `json:"category"`
 }
 
 // UnuaLibroSeed is one canonical entry from L. L. Zamenhof's original 1887 Unua Libro Vortaro
@@ -2502,7 +2504,10 @@ CREATE INDEX IF NOT EXISTS idx_eo_vortaro_unua ON esperanto_vortaro(unua_libro);
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
 	}
-	return s.seedUnuaLibro()
+	if err := s.seedUnuaLibro(); err != nil {
+		return err
+	}
+	return s.seedUniversalaVortaroAndModern()
 }
 
 func (s *Store) seedUnuaLibro() error {
@@ -2540,17 +2545,19 @@ func (s *Store) LookupEsperantoVortaro(word string) (EsperantoVortaroEntry, bool
 		return EsperantoVortaroEntry{}, false
 	}
 	var e EsperantoVortaroEntry
-	var ul int
+	var ul, uv int
 	err := s.db.QueryRow(`
-		SELECT id, root, headword, part_of_speech, definition, unua_libro
+		SELECT id, root, headword, part_of_speech, definition, unua_libro,
+		       COALESCE(universala_vortaro, 0), COALESCE(category, 'root')
 		FROM esperanto_vortaro
 		WHERE LOWER(headword) = ? OR LOWER(root) = ?
 		LIMIT 1`, q, q).
-		Scan(&e.ID, &e.Root, &e.Headword, &e.PartOfSpeech, &e.Definition, &ul)
+		Scan(&e.ID, &e.Root, &e.Headword, &e.PartOfSpeech, &e.Definition, &ul, &uv, &e.Category)
 	if err != nil {
 		return EsperantoVortaroEntry{}, false
 	}
 	e.UnuaLibro = ul != 0
+	e.UniversalaVortaro = uv != 0
 	return e, true
 }
 
@@ -2571,11 +2578,12 @@ func (s *Store) SearchEsperantoVortaro(query string, unuaLibroOnly bool) ([]Espe
 		args = append(args, like, like, like)
 	}
 	rows, err := s.db.Query(`
-		SELECT id, root, headword, part_of_speech, definition, unua_libro
+		SELECT id, root, headword, part_of_speech, definition, unua_libro,
+		       COALESCE(universala_vortaro, 0), COALESCE(category, 'root')
 		FROM esperanto_vortaro
 		WHERE `+where+`
 		ORDER BY LOWER(headword) ASC
-		LIMIT 1000`, args...)
+		LIMIT 1500`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -2583,9 +2591,10 @@ func (s *Store) SearchEsperantoVortaro(query string, unuaLibroOnly bool) ([]Espe
 	out := make([]EsperantoVortaroEntry, 0, 128)
 	for rows.Next() {
 		var e EsperantoVortaroEntry
-		var ul int
-		if rows.Scan(&e.ID, &e.Root, &e.Headword, &e.PartOfSpeech, &e.Definition, &ul) == nil {
+		var ul, uv int
+		if rows.Scan(&e.ID, &e.Root, &e.Headword, &e.PartOfSpeech, &e.Definition, &ul, &uv, &e.Category) == nil {
 			e.UnuaLibro = ul != 0
+			e.UniversalaVortaro = uv != 0
 			out = append(out, e)
 		}
 	}

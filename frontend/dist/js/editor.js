@@ -85,9 +85,95 @@ function maskTokens(src, regexes) {
   };
 }
 
-export function highlightCode(text, ext, cssSymbols = null) {
+function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableInlineStyles) {
+  // Single-pass HTML/XML tokenizer so comments, tags, attributes, CSS symbols, and
+  // optional inline <b>/<strong> bold & <i>/<em> italic text never collide or corrupt spans.
+  const tokenRe = /(&lt;!--[\s\S]*?--&gt;)|(&lt;\/?[a-zA-Z0-9:_-]+)([\s\S]*?)(\/?&gt;)/g;
+  let out = '';
+  let lastIdx = 0;
+  let boldDepth = 0;
+  let italicDepth = 0;
+
+  const emitText = (chunk) => {
+    if (!chunk) return;
+    if (!enableInlineStyles || (boldDepth <= 0 && italicDepth <= 0)) {
+      out += chunk;
+      return;
+    }
+    const cls = boldDepth > 0 && italicDepth > 0
+      ? 'syn-inline-bold syn-inline-italic'
+      : boldDepth > 0
+        ? 'syn-inline-bold'
+        : 'syn-inline-italic';
+    // Split on newlines so each line's span stays self-contained for whitespace/indent decorators.
+    const parts = chunk.split('\n');
+    out += parts.map((p) => (p ? `<span class="${cls}">${p}</span>` : '')).join('\n');
+  };
+
+  let m;
+  while ((m = tokenRe.exec(safe)) !== null) {
+    if (m.index > lastIdx) {
+      emitText(safe.slice(lastIdx, m.index));
+    }
+    if (m[1]) {
+      out += `<span class="syn-comment">${m[1]}</span>`;
+    } else {
+      const open = m[2];
+      const attrs = m[3] || '';
+      const close = m[4];
+      const isClosing = open.startsWith('&lt;/');
+      const isSelfClosing = close.startsWith('/');
+      const tagName = open.replace(/^&lt;\/?/, '').toLowerCase();
+
+      const hiAttrs = attrs.replace(/([a-zA-Z0-9:_-]+)(=)(&quot;[^&]*&quot;|"[^"]*"|'[^']*')/g,
+        (am, attrName, eq, rawVal) => {
+          if (checkCSS && (attrName === 'class' || attrName === 'id')) {
+            const q = rawVal[0];
+            const inner = rawVal.slice(1, -1);
+            if (attrName === 'class') {
+              const marked = inner.replace(/[A-Za-z_-][A-Za-z0-9_-]*/g, (tok) => (
+                Object.prototype.hasOwnProperty.call(defClasses, tok)
+                  ? `<span class="syn-css-ok" data-css-kind="class" data-css-name="${tok}">${tok}</span>`
+                  : `<span class="syn-css-undef" data-css-kind="class" data-css-name="${tok}">${tok}</span>`
+              ));
+              return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}${marked}${q}</span>`;
+            }
+            const trimmedId = inner.trim();
+            if (trimmedId) {
+              const ok = Object.prototype.hasOwnProperty.call(defIDs, trimmedId);
+              const cls = ok ? 'syn-css-ok' : 'syn-css-id-undef';
+              return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}<span class="${cls}" data-css-kind="id" data-css-name="${trimmedId}">${inner}</span>${q}</span>`;
+            }
+          }
+          return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${rawVal}</span>`;
+        });
+
+      out += `<span class="syn-tag">${open}</span>${hiAttrs}<span class="syn-tag">${close}</span>`;
+
+      if (enableInlineStyles && !isSelfClosing) {
+        if (tagName === 'b' || tagName === 'strong') {
+          boldDepth = isClosing ? Math.max(0, boldDepth - 1) : boldDepth + 1;
+        } else if (tagName === 'i' || tagName === 'em') {
+          italicDepth = isClosing ? Math.max(0, italicDepth - 1) : italicDepth + 1;
+        } else if (isClosing && (tagName === 'p' || tagName === 'div' || tagName === 'li' || tagName === 'body' || tagName === 'section' || /^h[1-6]$/.test(tagName))) {
+          // Guard against unclosed inline tags bleeding past block boundaries.
+          boldDepth = 0;
+          italicDepth = 0;
+        }
+      }
+    }
+    lastIdx = tokenRe.lastIndex;
+  }
+  if (lastIdx < safe.length) {
+    emitText(safe.slice(lastIdx));
+  }
+  return out;
+}
+
+export function highlightCode(text, ext, cssSymbols = null, opts = null) {
   const safe = escapeHTML(text);
   const e = (ext || '').toLowerCase();
+  const inlineStyles = !opts || opts.inlineStyles !== false;
 
   if (e === '.nfo' || e === '.diz') {
     return safe
@@ -96,12 +182,16 @@ export function highlightCode(text, ext, cssSymbols = null) {
   }
 
   if (e === '.md' || e === '.markdown') {
-    return safe
+    let md = safe
       .replace(/^(#{1,6}\s.*)$/gm, '<span class="syn-heading">$1</span>')
       .replace(/^(&gt;\s?.*)$/gm, '<span class="syn-quote">$1</span>')
-      .replace(/^(```.*)$/gm, '<span class="syn-comment">$1</span>')
-      .replace(/(\*\*[^*\n]+\*\*)/g, '<span class="syn-bold">$1</span>')
-      .replace(/(^|[^*])(\*[^*\n]+\*)(?!\*)/g, '$1<span class="syn-italic">$2</span>')
+      .replace(/^(```.*)$/gm, '<span class="syn-comment">$1</span>');
+    if (inlineStyles) {
+      md = md
+        .replace(/(\*\*[^*\n]+\*\*)/g, '<span class="syn-bold">$1</span>')
+        .replace(/(^|[^*])(\*[^*\n]+\*)(?!\*)/g, '$1<span class="syn-italic">$2</span>');
+    }
+    return md
       .replace(/(`[^`\n]+`)/g, '<span class="syn-code">$1</span>')
       .replace(/(\[[^\]]+\]\([^)]+\))/g, '<span class="syn-link">$1</span>')
       .replace(/^(\s*(?:[-*+]|\d+\.)\s)/gm, '<span class="syn-keyword">$1</span>');
@@ -111,34 +201,8 @@ export function highlightCode(text, ext, cssSymbols = null) {
     const checkCSS = (e === '.xhtml' || e === '.html' || e === '.htm') && cssSymbols && cssSymbols.files && cssSymbols.files.length > 0;
     const defClasses = checkCSS ? (cssSymbols.classes || {}) : null;
     const defIDs = checkCSS ? (cssSymbols.ids || {}) : null;
-
-    return safe
-      .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="syn-comment">$1</span>')
-      .replace(/(&lt;\/?[a-zA-Z0-9:_-]+)([\s\S]*?)(\/?&gt;)/g, (_, open, attrs, close) => {
-        const hiAttrs = attrs.replace(/([a-zA-Z0-9:_-]+)(=)(&quot;[^&]*&quot;|"[^"]*"|'[^']*')/g,
-          (m, attrName, eq, rawVal) => {
-            if (checkCSS && (attrName === 'class' || attrName === 'id')) {
-              const q = rawVal[0];
-              const inner = rawVal.slice(1, -1);
-              if (attrName === 'class') {
-                const marked = inner.replace(/[A-Za-z_-][A-Za-z0-9_-]*/g, (tok) => (
-                  Object.prototype.hasOwnProperty.call(defClasses, tok)
-                    ? `<span class="syn-css-ok" data-css-kind="class" data-css-name="${tok}">${tok}</span>`
-                    : `<span class="syn-css-undef" data-css-kind="class" data-css-name="${tok}">${tok}</span>`
-                ));
-                return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}${marked}${q}</span>`;
-              }
-              const trimmedId = inner.trim();
-              if (trimmedId) {
-                const ok = Object.prototype.hasOwnProperty.call(defIDs, trimmedId);
-                const cls = ok ? 'syn-css-ok' : 'syn-css-id-undef';
-                return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}<span class="${cls}" data-css-kind="id" data-css-name="${trimmedId}">${inner}</span>${q}</span>`;
-              }
-            }
-            return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${rawVal}</span>`;
-          });
-        return `<span class="syn-tag">${open}</span>${hiAttrs}<span class="syn-tag">${close}</span>`;
-      });
+    const useInline = inlineStyles && (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.docbook');
+    return highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, useInline);
   }
 
   // PHP & WordPress (.php, .phtml)
@@ -211,7 +275,12 @@ export function highlightCode(text, ext, cssSymbols = null) {
     return safe
       .replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="syn-comment">$1</span>')
       .replace(/([a-zA-Z-]+)(\s*:)/g, '<span class="syn-attr">$1</span>$2')
-      .replace(/(#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|%|pt|in|vh|vw)?\b)/g, '<span class="syn-number">$1</span>');
+      .replace(/(#[0-9a-fA-F]{3,8}\b)|(\b\d+(?:\.\d+)?(?:px|em|rem|%|pt|in|vh|vw)?\b)/g, (m, hex, num) => {
+        if (hex && (hex.length === 4 || hex.length === 7 || hex.length === 9)) {
+          return `<span class="syn-number syn-css-color" style="--swatch:${hex}">${hex}</span>`;
+        }
+        return `<span class="syn-number">${m}</span>`;
+      });
   }
 
   if (e === '.json' || e === '.jsonc' || e === '.bibis') {

@@ -83,6 +83,8 @@ function renderEOAnalysisCard(an) {
           <span class="lib-val-pill muted">${escapeHTML(an.partOfSpeech || 'word')}</span>
           <span class="lib-val-pill ${pillClass}">★ ${escapeHTML(modeLabel)}</span>
           ${an.unuaLibro ? '<span class="lib-val-pill clean" title="Original L. L. Zamenhof 1887 Unua Libro Vortaro">★ Unua Libro (1887)</span>' : ''}
+          ${an.universalaVortaro ? '<span class="lib-val-pill muted" title="Official 1905 Fundamento Universala Vortaro">🏛 UV 1905</span>' : ''}
+          ${(an.category === 'modern' || an.category === 'phrase') ? '<span class="lib-val-pill clean" title="Modern Esperanto vocabulary or phrase">💬 Modern / Phrase</span>' : ''}
         </div>
         <button type="button" class="small-btn" id="eo-save-predicted" title="Save this predicted Esperanto word into your SQLite Vortaro">+ Save to SQLite Vortaro</button>
       </div>
@@ -110,6 +112,15 @@ export async function renderDictionariesTab(container, tab, hooks) {
       koineItems: [],
       copticQuery: '',
       copticItems: [],
+      webQuery: 'Judges 5:25',
+      webTestament: 'ALL',
+      webBook: 'Genesis',
+      webChapter: 1,
+      webBooks: [],
+      webVerses: [],
+      websterQuery: 'solace',
+      websterItems: [],
+      websterTotal: 0,
       projQuery: '',
       projItems: [],
       harvestReport: null,
@@ -122,18 +133,30 @@ export async function renderDictionariesTab(container, tab, hooks) {
   const st = tab.dictState;
   if (!st.loaded) {
     try {
-      const [items, cat, koineItems, copticItems, projItems] = await Promise.all([
+      const [items, cat, koineItems, copticItems, projItems, webBooks, webVerses, websterItems, websterTotal] = await Promise.all([
         st.sub === 'lexicon' || st.sub === 'eo-vortaro' ? api.searchDictionary(st.lang, st.query).catch(() => []) : Promise.resolve(st.items || []),
         st.eoCatalog ? Promise.resolve(st.eoCatalog) : api.getEsperantoAffixCatalog().catch(() => null),
         st.sub === 'koine' || !st.koineItems?.length ? api.searchKoineLexicon(st.koineQuery || '').catch(() => []) : Promise.resolve(st.koineItems),
         st.sub === 'coptic' || !st.copticItems?.length ? api.searchCopticLexicon(st.copticQuery || '').catch(() => []) : Promise.resolve(st.copticItems),
         st.sub === 'project' ? api.listProjectDictionary(st.projQuery || '').catch(() => []) : Promise.resolve(st.projItems || []),
+        st.sub === 'web-bible' && !(st.webBooks && st.webBooks.length) ? api.listWEBBooks().catch(() => []) : Promise.resolve(st.webBooks || []),
+        st.sub === 'web-bible'
+          ? ((st.webQuery || '').trim()
+            ? api.searchWEBBible(st.webQuery.trim(), st.webTestament === 'ALL' ? '' : st.webTestament, 100).catch(() => [])
+            : api.getWEBChapter(st.webBook || 'Genesis', st.webChapter || 1).catch(() => []))
+          : Promise.resolve(st.webVerses || []),
+        st.sub === 'webster' ? api.searchWebsterDict(st.websterQuery || '', 60).catch(() => []) : Promise.resolve(st.websterItems || []),
+        st.sub === 'webster' && !st.websterTotal ? api.websterWordCount().catch(() => 0) : Promise.resolve(st.websterTotal || 0),
       ]);
       st.items = items || [];
       if (cat) st.eoCatalog = cat;
       st.koineItems = koineItems || [];
       st.copticItems = copticItems || [];
       st.projItems = projItems || [];
+      st.webBooks = webBooks || [];
+      st.webVerses = webVerses || [];
+      st.websterItems = websterItems || [];
+      if (websterTotal) st.websterTotal = websterTotal;
       const probe = (st.sub === 'eo-vortaro' ? st.eoWord : st.query).trim();
       if (probe && !/\s/.test(probe) && (st.sub === 'eo-vortaro' || st.lang === 'eo' || st.lang === 'all')) {
         st.eoAnalysis = await api.analyzeEsperantoWord(probe).catch(() => null);
@@ -224,9 +247,11 @@ export async function renderDictionariesTab(container, tab, hooks) {
         <span class="reader-book-title">Dictionaries · Koine &amp; Coptic SQLite · Project Vocab</span>
         <div class="seg-group">
           <button class="seg-btn ${st.sub === 'lexicon' ? 'active' : ''}" data-ds="lexicon">Dictionaries (${st.items.length})</button>
+          <button class="seg-btn ${st.sub === 'webster' ? 'active' : ''}" data-ds="webster">📚 Webster 1913 (102k PD)</button>
           <button class="seg-btn ${st.sub === 'project' ? 'active' : ''}" data-ds="project">📖 Project Dict (${st.projItems.length})</button>
           <button class="seg-btn ${st.sub === 'koine' ? 'active' : ''}" data-ds="koine">☧ Koine Greek (${st.koineItems.length})</button>
           <button class="seg-btn ${st.sub === 'coptic' ? 'active' : ''}" data-ds="coptic">Ⲁ Coptic (${st.copticItems.length})</button>
+          <button class="seg-btn ${st.sub === 'web-bible' ? 'active' : ''}" data-ds="web-bible">📜 WEB Bible (PD)</button>
           <button class="seg-btn ${st.sub === 'eo-vortaro' ? 'active' : ''}" data-ds="eo-vortaro">★ Esperanto Vortaro</button>
           <button class="seg-btn ${st.sub === 'eo101' ? 'active' : ''}" data-ds="eo101">Esperanto 101</button>
           <button class="seg-btn ${st.sub === 'guides' ? 'active' : ''}" data-ds="guides">Tools</button>
@@ -250,6 +275,8 @@ export async function renderDictionariesTab(container, tab, hooks) {
             <option value="en" ${st.lang === 'en' ? 'selected' : ''}>English Publishing Core</option>
             <option value="eo" ${st.lang === 'eo' ? 'selected' : ''}>Esperanto (Full Vortaro + Predictor)</option>
             <option value="eo-1887" ${st.lang === 'eo-1887' ? 'selected' : ''}>★ Esperanto — Original Unua Libro (1887)</option>
+            <option value="eo-1905" ${st.lang === 'eo-1905' ? 'selected' : ''}>🏛 Esperanto — Complete Universala Vortaro (1905)</option>
+            <option value="eo-modern" ${st.lang === 'eo-modern' ? 'selected' : ''}>💬 Esperanto — Modern Words &amp; Phrases</option>
             <option value="grc" ${st.lang === 'grc' ? 'selected' : ''}>Koine / Polytonic Greek (SQLite + Bible Refs)</option>
             <option value="cop" ${st.lang === 'cop' ? 'selected' : ''}>Coptic Greek (SQLite Sahidic/Bohairic)</option>
             <option value="el" ${st.lang === 'el' ? 'selected' : ''}>Modern Greek (Monotonic)</option>
@@ -274,6 +301,8 @@ export async function renderDictionariesTab(container, tab, hooks) {
                   <strong style="font-size:14px">${escapeHTML(it.word)}</strong>
                   <span style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
                     ${it.unuaLibro ? '<span class="lib-val-pill clean" title="Original 1887 Zamenhof Unua Libro Vortaro">★ Unua Libro (1887)</span>' : ''}
+                    ${it.universalaVortaro ? '<span class="lib-val-pill muted" title="Official 1905 Fundamento Universala Vortaro">🏛 UV 1905</span>' : ''}
+                    ${(it.category === 'modern' || it.category === 'phrase') ? '<span class="lib-val-pill clean" title="Modern Esperanto / Phrase">💬 Modern</span>' : ''}
                     <span class="lib-val-pill muted">${escapeHTML(it.language)} · ${escapeHTML(it.partOfSpeech)}</span>
                   </span>
                 </div>
@@ -354,7 +383,7 @@ export async function renderDictionariesTab(container, tab, hooks) {
                   ${verses.length ? `
                     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:7px;align-items:center">
                       <span class="mini-card-sub" style="font-weight:600">Bible Cross-Refs:</span>
-                      ${verses.map((v) => `<button type="button" class="small-btn" style="padding:1px 6px;font-size:11px" data-kn-verse="${escapeHTML(v.split(':')[0])}" title="Filter Koine terms in ${escapeHTML(v.split(':')[0])}">${escapeHTML(v)}</button>`).join('')}
+                      ${verses.map((v) => `<button type="button" class="small-btn" style="padding:1px 6px;font-size:11px" data-kn-open-web="${escapeHTML(v.replace(/\s*\(LXX\)/i, '').trim())}" title="Read ${escapeHTML(v)} in offline World English Bible (WEB)">📜 ${escapeHTML(v)}</button>`).join('')}
                     </div>
                   ` : ''}
                   ${k.notes ? `<div class="mini-card-sub" style="margin-top:5px">${escapeHTML(k.notes)}</div>` : ''}
@@ -401,6 +430,45 @@ export async function renderDictionariesTab(container, tab, hooks) {
           `).join('') || '<div class="mini-card-sub">No Coptic entries matched that query.</div>'}
         </div>
       </div>
+    ` : st.sub === 'web-bible' ? `
+      <div class="reader-device-bar">
+        <div class="reader-tb-group" style="flex-wrap:wrap">
+          <input type="text" id="wb-search" value="${escapeHTML(st.webQuery || '')}" placeholder="Search citation (Judges 5:25, John 3:5–8) or idiom (salt of the earth, jackals, sweet cane)…" style="width:360px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:12.5px"/>
+          <select id="wb-testament" class="reader-select">
+            <option value="ALL" ${st.webTestament === 'ALL' ? 'selected' : ''}>All (OT + NT + DC)</option>
+            <option value="OT" ${st.webTestament === 'OT' ? 'selected' : ''}>Old Testament (39)</option>
+            <option value="NT" ${st.webTestament === 'NT' ? 'selected' : ''}>New Testament (27)</option>
+            <option value="DC" ${st.webTestament === 'DC' ? 'selected' : ''}>Deuterocanon / Apocrypha (7)</option>
+          </select>
+          <select id="wb-book" class="reader-select">
+            ${(st.webBooks || []).map((b) => `<option value="${escapeHTML(b.book)}" ${st.webBook === b.book ? 'selected' : ''}>${escapeHTML(b.book)} (${b.testament})</option>`).join('')}
+          </select>
+          <input type="number" id="wb-ch" min="1" max="150" value="${Number(st.webChapter) || 1}" style="width:62px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 6px;font-size:12px" title="Chapter number"/>
+          <button type="button" class="small-btn" id="wb-read-ch">Read Chapter</button>
+          ${st.webQuery ? `<button type="button" class="small-btn" id="wb-clear">Clear Search</button>` : ''}
+        </div>
+        <span class="mini-card-sub">World English Bible (WEB · Public Domain · 35,168 verses offline in SQLite)</span>
+      </div>
+      <div class="lib-grid-scroll">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+          <span class="mini-card-sub">Scripture Cake &amp; Classic Quick Lookups:</span>
+          ${['Judges 5:25', '1 Kings 4:22', 'Jeremiah 6:20', '1 Samuel 30:12', 'Nahum 3:12', 'Numbers 17:8', 'Proverbs 23:14', 'John 3:5–8', 'salt of the earth', 'jackals'].map((q) => `<button type="button" class="small-btn" data-wb-quick="${escapeHTML(q)}">${escapeHTML(q)}</button>`).join('')}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          ${(st.webVerses || []).map((v) => `
+            <div class="mini-card" style="padding:8px 11px">
+              <div class="mini-card-head">
+                <span>
+                  <strong style="color:#eab308">${escapeHTML(v.ref)}</strong>
+                  <span class="lib-val-pill muted" style="margin-left:6px">WEB · ${escapeHTML(v.testament)}</span>
+                </span>
+                <button type="button" class="small-btn" data-wb-copy="${escapeHTML(`${v.ref} — “${v.text}” (WEB)`)}">📋 Copy Quote</button>
+              </div>
+              <div style="font-size:13.5px;line-height:1.58;margin-top:4px;font-family:'Literata',Georgia,serif">${escapeHTML(v.text)}</div>
+            </div>
+          `).join('') || '<div class="mini-card-sub">No matching verses found. Try a citation like <code>John 3:16</code> or phrase like <code>salt of the earth</code>.</div>'}
+        </div>
+      </div>
     ` : st.sub === 'eo-vortaro' ? `
       <div class="reader-device-bar">
         <div class="reader-tb-group" style="flex:1;flex-wrap:wrap">
@@ -437,6 +505,41 @@ export async function renderDictionariesTab(container, tab, hooks) {
               ${it.variant ? `<div class="mini-card-sub" style="margin-top:6px;color:var(--accent)">${escapeHTML(it.variant)}</div>` : ''}
             </div>
           `).join('')}
+        </div>
+      </div>
+    ` : st.sub === 'webster' ? `
+      <div class="lib-grid-scroll">
+        <div class="mini-card" style="margin-bottom:14px">
+          <div class="mini-card-head" style="flex-wrap:wrap;gap:6px">
+            <span><strong>Webster’s Revised Unabridged Dictionary (1913 · Public Domain)</strong> — Offline SQLite</span>
+            <span class="lib-val-pill clean">${(st.websterTotal || 102217).toLocaleString()} Headwords · 100% Offline</span>
+          </div>
+          <p class="mini-card-sub" style="margin:4px 0 8px">Every English word you select in the Code Editor, Previewer, EPUB Reader, or PDF Reader automatically checks this complete 1913 Public Domain unabridged dictionary alongside Studio’s ~200,000-word UK/US/Commonwealth spellchecker.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input type="text" id="wb-search" value="${escapeHTML(st.websterQuery || '')}" placeholder="Search any English word (e.g. solace, pathos, patronymic, antipodean, edify, colophon)…" style="flex:1;min-width:240px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:6px 10px;font-size:13px"/>
+            <button type="button" class="small-btn" id="wb-clear">Clear</button>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">
+            ${['solace', 'pathos', 'patronymic', 'antipodean', 'edify', 'pseudonym', 'reincarnation', 'colophon', 'typographical', 'availeth'].map((w) =>
+              `<button type="button" class="small-btn" data-wb-quick="${escapeHTML(w)}">${escapeHTML(w)}</button>`
+            ).join('')}
+          </div>
+        </div>
+        <div class="css-ref-grid">
+          ${(st.websterItems || []).map((it) => `
+            <div class="mini-card css-ref-card">
+              <div>
+                <div class="mini-card-head">
+                  <strong style="font-size:14.5px;text-transform:capitalize">${escapeHTML(it.display || it.word)}</strong>
+                  <span class="lib-val-pill muted">Webster 1913 (PD)</span>
+                </div>
+                <div style="font-size:12.5px;line-height:1.55;margin-top:6px;white-space:pre-wrap">${escapeHTML(it.definition)}</div>
+              </div>
+              <div style="margin-top:8px;display:flex;justify-content:flex-end">
+                <button type="button" class="small-btn" data-wb-copy="${escapeHTML((it.display || it.word) + ': ' + it.definition)}">📋 Copy Definition</button>
+              </div>
+            </div>
+          `).join('') || '<div class="mini-card-sub">No matching Webster 1913 headwords found.</div>'}
         </div>
       </div>
     ` : st.sub === 'eo101' ? `
@@ -558,6 +661,52 @@ export async function renderDictionariesTab(container, tab, hooks) {
   });
   container.querySelectorAll('[data-ext-url]').forEach((b) => {
     b.addEventListener('click', () => api.openExternalURL(b.dataset.extUrl).catch(() => {}));
+  });
+  // Clickable Bible Cross-Ref pills in Koine Greek -> jump straight to offline WEB Bible!
+  container.querySelectorAll('[data-kn-open-web]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.sub = 'web-bible';
+      st.webQuery = b.dataset.knOpenWeb;
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelector('#wb-search')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      st.webQuery = e.target.value;
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    }
+  });
+  container.querySelector('#wb-testament')?.addEventListener('change', (e) => {
+    st.webTestament = e.target.value;
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelector('#wb-read-ch')?.addEventListener('click', () => {
+    st.webBook = container.querySelector('#wb-book')?.value || 'Genesis';
+    st.webChapter = Number(container.querySelector('#wb-ch')?.value) || 1;
+    st.webQuery = '';
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelector('#wb-clear')?.addEventListener('click', () => {
+    st.webQuery = '';
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelectorAll('[data-wb-quick]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.webQuery = b.dataset.wbQuick;
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelectorAll('[data-wb-copy]').forEach((b) => {
+    b.addEventListener('click', () => {
+      navigator.clipboard?.writeText(b.dataset.wbCopy || '').catch(() => {});
+      hooks.toast('Copied WEB Scripture quote to clipboard');
+    });
   });
   container.querySelector('#dc-lang')?.addEventListener('change', (e) => {
     st.lang = e.target.value;
@@ -791,6 +940,33 @@ export async function renderDictionariesTab(container, tab, hooks) {
       await api.deleteCopticEntry(Number(b.dataset.delCoptic));
       st.loaded = false;
       renderDictionariesTab(container, tab, hooks);
+    });
+  });
+
+  container.querySelector('#wb-search')?.addEventListener('input', (e) => {
+    st.websterQuery = e.target.value;
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks).then(() => {
+      const inp = container.querySelector('#wb-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+  });
+  container.querySelector('#wb-clear')?.addEventListener('click', () => {
+    st.websterQuery = '';
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks);
+  });
+  container.querySelectorAll('[data-wb-quick]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.websterQuery = b.dataset.wbQuick || '';
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelectorAll('[data-wb-copy]').forEach((b) => {
+    b.addEventListener('click', () => {
+      navigator.clipboard?.writeText(b.dataset.wbCopy || '').catch(() => {});
+      hooks.toast('Copied Webster 1913 definition');
     });
   });
 

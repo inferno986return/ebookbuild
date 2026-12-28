@@ -245,6 +245,8 @@ async function showSelectionPopover({
               <span class="pop-dict-pos">${escapeHTML(res.entry.partOfSpeech)}</span>
               <span class="pop-dict-src">${escapeHTML(res.entry.source)}</span>
               ${res.entry.unuaLibro ? '<span class="lib-val-pill clean" title="Original L. L. Zamenhof 1887 Unua Libro Vortaro (unua_libro = true)">★ Unua Libro (1887)</span>' : ''}
+              ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted" title="Official 1905 Fundamento Universala Vortaro">🏛 UV 1905</span>' : ''}
+              ${(res.entry.category === 'modern' || res.entry.category === 'phrase') ? '<span class="lib-val-pill clean" title="Modern Esperanto / Phrase">💬 Modern</span>' : ''}
             </div>
             <div class="pop-dict-def">${escapeHTML(res.entry.definition)}</div>
           </div>
@@ -584,6 +586,79 @@ export function bindPDFFootnoteOverlay(textLayer, pageTextObj) {
       });
     });
   }
+}
+
+// Standalone floating Dictionary Lookup Card (used by Code Editor overlay & Right-Click Context Menu)
+export async function showDictionaryPopup({ word, clientX, clientY, toast = null, onAddProjectWord = null }) {
+  const clean = String(word || '').trim();
+  if (!clean) return;
+  closeReaderPopovers();
+  let res = { found: false, entry: { word: clean } };
+  try {
+    res = await api.lookupWord(clean);
+  } catch (_) {}
+
+  const dictWord = res.entry?.word || clean;
+  const pop = document.createElement('div');
+  pop.className = 'studio-popover';
+  if (res.found) {
+    pop.innerHTML = `
+      <div class="pop-header">
+        <span class="pop-badge">📖 Dictionary</span>
+        <button type="button" class="pop-close" title="Close">×</button>
+      </div>
+      <div class="pop-dict">
+        <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px">
+          <strong>${escapeHTML(res.entry.word)}</strong>
+          <span class="pop-dict-pos">${escapeHTML(res.entry.partOfSpeech || '')}</span>
+          <span class="pop-dict-src">${escapeHTML(res.entry.source || '')}</span>
+          ${res.entry.unuaLibro ? '<span class="lib-val-pill clean">★ Unua Libro (1887)</span>' : ''}
+          ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted">🏛 UV 1905</span>' : ''}
+        </div>
+        <div class="pop-dict-def" style="max-height:240px;overflow:auto;white-space:pre-wrap">${escapeHTML(res.entry.definition || '')}</div>
+      </div>
+      <div class="pop-footer">
+        <button type="button" class="small-btn" id="pop-copy-def">📋 Copy</button>
+        ${onAddProjectWord ? '<button type="button" class="small-btn" id="pop-add-proj">+ Project Dict</button>' : ''}
+      </div>
+    `;
+  } else {
+    pop.innerHTML = `
+      <div class="pop-header">
+        <span class="pop-badge">📖 Dictionary</span>
+        <button type="button" class="pop-close" title="Close">×</button>
+      </div>
+      <div class="pop-dict">
+        <div class="pop-dict-head"><strong>${escapeHTML(dictWord)}</strong><span class="pop-dict-src">Not in studio dictionary</span></div>
+        <div style="display:flex;gap:4px;margin-top:6px">
+          <input type="text" id="pop-custom-def" placeholder="Add definition to SQLite glossary…" style="flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:11.5px"/>
+          <button type="button" class="small-btn" id="pop-save-def">Save</button>
+        </div>
+        ${onAddProjectWord ? '<div style="margin-top:6px"><button type="button" class="small-btn" id="pop-add-proj">+ Add Word to Project Dictionary</button></div>' : ''}
+      </div>
+    `;
+  }
+
+  pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+  pop.querySelector('#pop-copy-def')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(`${res.entry.word}: ${res.entry.definition}`).catch(() => {});
+    if (toast) toast(`Copied definition for "${res.entry.word}"`);
+    closeReaderPopovers();
+  });
+  pop.querySelector('#pop-save-def')?.addEventListener('click', async () => {
+    const def = pop.querySelector('#pop-custom-def')?.value.trim();
+    if (!def) return;
+    await api.saveDictionaryWord(dictWord, 'term', def);
+    if (toast) toast(`Saved "${dictWord}" to SQLite dictionary`);
+    closeReaderPopovers();
+  });
+  pop.querySelector('#pop-add-proj')?.addEventListener('click', () => {
+    closeReaderPopovers();
+    onAddProjectWord?.(clean);
+  });
+
+  activePopover = pop;
+  positionPopover(pop, clientX, clientY);
 }
 
 // Attach mouseup selection handler inside an iframe for Dictionary (+ optional 4-Colour Annotations)

@@ -237,4 +237,25 @@ export const api = {
   listCRMCompliance: () => backend().ListCRMCompliance(),
   saveCRMCompliance: (c) => backend().SaveCRMCompliance(c),
   deleteCRMCompliance: (id) => backend().DeleteCRMCompliance(id),
+
+  // JetBrains-style Local History (SQLite automatic & labeled per-file revisions)
+  listFileHistory: (relOrAbsPath) => backend().ListFileHistory(relOrAbsPath || ''),
+  getFileHistorySnapshot: (id) => backend().GetFileHistorySnapshot(Number(id) || 0),
+  createManualFileSnapshot: (relOrAbsPath, label, content) => backend().CreateManualFileSnapshot(relOrAbsPath || '', label || 'Snapshot', content || ''),
+  deleteFileHistorySnapshot: (id) => backend().DeleteFileHistorySnapshot(Number(id) || 0),
+  resolveBundledDocPath: (relPath) => backend().ResolveBundledDocPath(relPath || ''),
+  proofDocument: (content, language, ext, red = true, green = true, blue = true, purple = true, yellow = true, ignored = []) =>
+    backend().ProofDocument(content || '', language || 'auto', ext || '', Boolean(red), Boolean(green), Boolean(blue), Boolean(purple), Boolean(yellow), ignored || []),
+  getProofingDictStats: () => backend().GetProofingDictStats(),
+
+  // Offline World English Bible (WEB — Public Domain, 66+7 books in SQLite)
+  lookupWEBPassage: (ref) => backend().LookupWEBPassage(ref || ''),
+  searchWEBBible: (query, testament = '', limit = 80) => backend().SearchWEBBible(query || '', testament || '', Number(limit) || 80),
+  listWEBBooks: () => backend().ListWEBBooks(),
+  getWEBChapter: (book, chapter) => backend().GetWEBChapter(book || 'Genesis', Number(chapter) || 1),
+
+  // Offline Public Domain Webster's Unabridged Dictionary (1913 · 102k entries in SQLite)
+  searchWebsterDict: (query, limit = 60) => backend().SearchWebsterDict(query || '', Number(limit) || 60),
+  websterWordCount: () => backend().WebsterWordCount(),
+  initProjectMetadata: () => backend().InitProjectMetadata(),
 };

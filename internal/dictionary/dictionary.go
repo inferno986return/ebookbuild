@@ -200,6 +200,18 @@ func LookupForProject(store *db.Store, projectPath, rawWord string) (db.Dictiona
 		}, true
 	}
 
+	// 2c. Full Public Domain Webster's Unabridged Dictionary (1913) in SQLite (102,217 entries)
+	if store != nil {
+		if we, ok := store.LookupWebsterWord(cleaned); ok {
+			return db.DictionaryEntry{
+				Word:         we.Display,
+				PartOfSpeech: "en (Webster 1913)",
+				Definition:   we.Definition,
+				Source:       "Webster 1913 (PD · SQLite)",
+			}, true
+		}
+	}
+
 	// 3. Inflection fallback (English plurals/-ed/-ing + Esperanto -j/-n/-as/-is/-os/-us/-u)
 	candidates := append(stemCandidates(cleaned), esperantoStemCandidates(cleaned)...)
 	for _, c := range candidates {
@@ -233,9 +245,19 @@ func LookupForProject(store *db.Store, projectPath, rawWord string) (db.Dictiona
 				UnuaLibro:    ul,
 			}, true
 		}
+		if store != nil {
+			if we, ok := store.LookupWebsterWord(c); ok {
+				return db.DictionaryEntry{
+					Word:         we.Display,
+					PartOfSpeech: "en (Webster 1913)",
+					Definition:   we.Definition,
+					Source:       "Webster 1913 (PD · SQLite)",
+				}, true
+			}
+		}
 	}
 
-	// 4. Predictive Esperanto Vortaro & Agglutinative/Affix Morphological Analyzer (incl. 1887 Unua Libro)
+	// 4. Predictive Esperanto Vortaro & Agglutinative/Affix Morphological Analyzer (1887 Unua Libro + 1905 Universala Vortaro + Modern Phrases)
 	if eo := AnalyzeEsperantoWord(rawWord); eo.Recognized && eo.Confidence >= 0.7 {
 		def := eo.Predicted
 		if eo.Breakdown != "" && eo.Breakdown != eo.Normalized {
@@ -244,25 +266,31 @@ func LookupForProject(store *db.Store, projectPath, rawWord string) (db.Dictiona
 		src := "built-in (eo)"
 		if eo.Mode == "agglutinated" || eo.Mode == "affixed" {
 			src = "built-in (eo predictive)"
+		} else if eo.Category == "phrase" || eo.Category == "modern" {
+			src = "built-in (eo modern)"
 		}
 		return db.DictionaryEntry{
-			Word:         eo.Normalized,
-			PartOfSpeech: eo.PartOfSpeech,
-			Definition:   def,
-			Source:       src,
-			UnuaLibro:    eo.UnuaLibro,
+			Word:              eo.Normalized,
+			PartOfSpeech:      eo.PartOfSpeech,
+			Definition:        def,
+			Source:            src,
+			UnuaLibro:         eo.UnuaLibro,
+			UniversalaVortaro: eo.UniversalaVortaro,
+			Category:          eo.Category,
 		}, true
 	}
 
-	// 4b. Direct SQLite esperanto_vortaro fallback (covers every 1887 Unua Libro headword & root)
+	// 4b. Direct SQLite esperanto_vortaro fallback (1887 Unua Libro + 1905 Universala Vortaro + Modern)
 	if store != nil {
 		if ev, ok := store.LookupEsperantoVortaro(NormalizeEsperanto(rawWord)); ok {
 			return db.DictionaryEntry{
-				Word:         ev.Headword,
-				PartOfSpeech: ev.PartOfSpeech,
-				Definition:   ev.Definition,
-				Source:       "esperanto_vortaro (sqlite)",
-				UnuaLibro:    ev.UnuaLibro,
+				Word:              ev.Headword,
+				PartOfSpeech:      ev.PartOfSpeech,
+				Definition:        ev.Definition,
+				Source:            "esperanto_vortaro (sqlite)",
+				UnuaLibro:         ev.UnuaLibro,
+				UniversalaVortaro: ev.UniversalaVortaro,
+				Category:          ev.Category,
 			}, true
 		}
 	}
