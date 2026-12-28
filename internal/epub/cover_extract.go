@@ -13,6 +13,7 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"io"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -386,6 +387,35 @@ func extractBestEPUBCoverDataURL(filesByPath map[string]*zip.File, opfDir string
 		if strings.Contains(low, "cover") && (strings.HasSuffix(low, ".jpg") || strings.HasSuffix(low, ".jpeg") || strings.HasSuffix(low, ".png") || strings.HasSuffix(low, ".webp")) {
 			if raw, err := readZipEntry(zf); err == nil {
 				if u, ok := normalizeCoverImage(filesByPath, name, raw); ok {
+					return u
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// extractSiblingCoverFallback provides graceful cover art for cataloged DRM-protected ADE books
+// by reading Adobe Digital Editions' own plain PNG thumbnail (Thumbnails/<BookFileName>.png)
+// or a sibling cover.jpg/cover.png inside a single-book Calibre directory (alongside metadata.opf).
+func extractSiblingCoverFallback(epubAbsPath string) string {
+	dir := filepath.Dir(epubAbsPath)
+	base := filepath.Base(epubAbsPath)
+
+	// 1. Adobe Digital Editions plain PNG thumbnail: <dir>/Thumbnails/<BookFileName>.png
+	adeThumb := filepath.Join(dir, "Thumbnails", base+".png")
+	if raw, err := os.ReadFile(adeThumb); err == nil && len(raw) > 0 {
+		if u, ok := normalizeCoverImage(nil, adeThumb, raw); ok {
+			return u
+		}
+	}
+
+	// 2. Single-book Calibre directory cover.jpg / cover.png (only when metadata.opf exists beside the EPUB)
+	if _, err := os.Stat(filepath.Join(dir, "metadata.opf")); err == nil {
+		for _, cand := range []string{"cover.jpg", "cover.jpeg", "cover.png", "cover.webp"} {
+			p := filepath.Join(dir, cand)
+			if raw, rerr := os.ReadFile(p); rerr == nil && len(raw) > 0 {
+				if u, ok := normalizeCoverImage(nil, p, raw); ok {
 					return u
 				}
 			}

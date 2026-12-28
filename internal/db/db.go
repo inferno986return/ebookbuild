@@ -553,6 +553,8 @@ CREATE TABLE IF NOT EXISTS crm_compliance (
 		"defaultFormFactor": "paperback",
 		"defaultTrimWidth":  "5.0",
 		"defaultTrimHeight": "8.0",
+		"dictionaryOverlay": "on",
+		"footnoteOverlays":  "on",
 		"aiMode":            "off",
 	}
 	for k, v := range defaults {

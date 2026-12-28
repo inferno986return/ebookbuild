@@ -7,34 +7,40 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // MatchSpan describes a single Go RE2 regex match inside text.
+// Start and End are UTF-16 code-unit offsets (exact 1:1 match for JavaScript strings & textarea.setSelectionRange,
+// even when prose contains curly quotes “ ” ’, em-dashes —, Esperanto ĉ/ĝ/ŝ, or Greek/CJK!).
 type MatchSpan struct {
 	Start   int      `json:"start"`
 	End     int      `json:"end"`
 	Line    int      `json:"line"`
 	Column  int      `json:"column"`
+	EndCol  int      `json:"endColumn"`
 	Text    string   `json:"text"`
 	Groups  []string `json:"groups"`
 }
 
 // EvalResult holds the result of evaluating a Go RE2 pattern (and optional replacement) on text.
 type EvalResult struct {
-	Valid       bool        `json:"valid"`
-	Error       string      `json:"error,omitempty"`
-	MatchCount  int         `json:"matchCount"`
-	Matches     []MatchSpan `json:"matches"`
-	Replaced    string      `json:"replaced"`
+	Valid      bool        `json:"valid"`
+	Error      string      `json:"error,omitempty"`
+	MatchCount int         `json:"matchCount"`
+	Matches    []MatchSpan `json:"matches"`
+	Replaced   string      `json:"replaced"`
 }
 
 // ProjectMatch represents one Go RE2 match across a project file.
 type ProjectMatch struct {
-	File    string `json:"file"`
-	Line    int    `json:"line"`
-	Column  int    `json:"column"`
-	Preview string `json:"preview"`
-	Match   string `json:"match"`
+	File      string `json:"file"`
+	Line      int    `json:"line"`
+	Column    int    `json:"column"`
+	EndColumn int    `json:"endColumn"`
+	Preview   string `json:"preview"`
+	Match     string `json:"match"`
 }
 
 // ProjectReplaceResult reports the outcome of a project-wide Go RE2 find & replace.
@@ -71,6 +77,27 @@ func Compile(pattern string, caseSensitive, multiline, dotAll, wholeWord, litera
 	return regexp.Compile(expr)
 }
 
+// utf8ByteToUTF16Table builds an O(n) lookup slice mapping every UTF-8 byte offset [0..len(s)]
+// to its exact JavaScript UTF-16 code-unit offset.
+func utf8ByteToUTF16Table(s string) []int {
+	tbl := make([]int, len(s)+1)
+	u16 := 0
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		for b := 0; b < size && i+b < len(s); b++ {
+			tbl[i+b] = u16
+		}
+		if r > 0xFFFF {
+			u16 += 2
+		} else {
+			u16++
+		}
+		i += size
+	}
+	tbl[len(s)] = u16
+	return tbl
+}
+
 // Evaluate runs Go RE2 matching and optional capture-group replacement ($1, ${name}, \t, \n) on input text.
 func Evaluate(text, pattern, replacement string, caseSensitive, multiline, dotAll, wholeWord, literal bool) EvalResult {
 	re, err := Compile(pattern, caseSensitive, multiline, dotAll, wholeWord, literal)
@@ -78,11 +105,13 @@ func Evaluate(text, pattern, replacement string, caseSensitive, multiline, dotAl
 		return EvalResult{Valid: false, Error: err.Error(), Matches: []MatchSpan{}}
 	}
 
-	rawLocs := re.FindAllStringSubmatchIndex(text, 500)
+	rawLocs := re.FindAllStringSubmatchIndex(text, 10000)
+	u16Table := utf8ByteToUTF16Table(text)
 	matches := make([]MatchSpan, 0, len(rawLocs))
 	for _, loc := range rawLocs {
-		start, end := loc[0], loc[1]
-		line, col := byteOffsetToLineCol(text, start)
+		bStart, bEnd := loc[0], loc[1]
+		line, col := byteOffsetToLineCol(text, bStart)
+		_, endCol := byteOffsetToLineCol(text, bEnd)
 		groups := make([]string, 0)
 		for g := 2; g+1 < len(loc); g += 2 {
 			if loc[g] >= 0 && loc[g+1] >= 0 {
@@ -92,17 +121,25 @@ func Evaluate(text, pattern, replacement string, caseSensitive, multiline, dotAl
 			}
 		}
 		matches = append(matches, MatchSpan{
-			Start:  start,
-			End:    end,
+			Start:  u16Table[bStart],
+			End:    u16Table[bEnd],
 			Line:   line,
 			Column: col,
-			Text:   text[start:end],
+			EndCol: endCol,
+			Text:   text[bStart:bEnd],
 			Groups: groups,
 		})
 	}
 
-	expandedRepl := unescapeReplacement(replacement)
-	replaced := re.ReplaceAllString(text, expandedRepl)
+	replaced := text
+	if len(matches) > 0 {
+		if literal {
+			replaced = re.ReplaceAllLiteralString(text, replacement)
+		} else {
+			expandedRepl := unescapeReplacement(replacement)
+			replaced = re.ReplaceAllString(text, expandedRepl)
+		}
+	}
 
 	return EvalResult{
 		Valid:      true,
@@ -112,13 +149,41 @@ func Evaluate(text, pattern, replacement string, caseSensitive, multiline, dotAl
 	}
 }
 
+// buildCenteredPreview returns a rune-safe snippet centered around byte range [bStart:bEnd] inside line
+// so matches deep inside long EPUB <p> paragraphs (e.g. col 500) are always clearly visible!
+func buildCenteredPreview(line string, bStart, bEnd int) string {
+	const beforeRunes = 48
+	const afterRunes = 72
+	// Convert byte offsets to rune index
+	rStart := utf8.RuneCountInString(line[:bStart])
+	rEnd := utf8.RuneCountInString(line[:bEnd])
+	runes := []rune(line)
+	winStart := rStart - beforeRunes
+	prefix := ""
+	if winStart < 0 {
+		winStart = 0
+	} else if winStart > 0 {
+		prefix = "…"
+	}
+	winEnd := rEnd + afterRunes
+	suffix := ""
+	if winEnd > len(runes) {
+		winEnd = len(runes)
+	} else if winEnd < len(runes) {
+		suffix = "…"
+	}
+	return strings.TrimSpace(prefix + strings.TrimSpace(string(runes[winStart:winEnd])) + suffix)
+}
+
 // SearchProject runs a Go RE2 search across text/source files in projectDir.
+// Finds EVERY occurrence on each line (including long XHTML paragraphs), computes exact rune columns,
+// and centers preview snippets around the match.
 func SearchProject(projectDir, pattern string, isRegex, caseSensitive, wholeWord bool, maxResults int) ([]ProjectMatch, error) {
-	if strings.TrimSpace(pattern) == "" {
+	if pattern == "" {
 		return []ProjectMatch{}, nil
 	}
 	if maxResults <= 0 {
-		maxResults = 300
+		maxResults = 2000
 	}
 	re, err := Compile(pattern, caseSensitive, true, false, wholeWord, !isRegex)
 	if err != nil {
@@ -151,18 +216,18 @@ func SearchProject(projectDir, pattern string, isRegex, caseSensitive, wholeWord
 		relSlash := filepath.ToSlash(rel)
 		lines := strings.Split(string(raw), "\n")
 		for idx, line := range lines {
-			loc := re.FindStringIndex(line)
-			if loc != nil {
-				preview := strings.TrimSpace(line)
-				if len(preview) > 150 {
-					preview = preview[:150] + "…"
-				}
+			cleanLine := strings.TrimSuffix(line, "\r")
+			locs := re.FindAllStringIndex(cleanLine, -1)
+			for _, loc := range locs {
+				col := utf16Len(cleanLine[:loc[0]]) + 1
+				endCol := utf16Len(cleanLine[:loc[1]]) + 1
 				matches = append(matches, ProjectMatch{
-					File:    relSlash,
-					Line:    idx + 1,
-					Column:  loc[0] + 1,
-					Preview: preview,
-					Match:   line[loc[0]:loc[1]],
+					File:      relSlash,
+					Line:      idx + 1,
+					Column:    col,
+					EndColumn: endCol,
+					Preview:   buildCenteredPreview(cleanLine, loc[0], loc[1]),
+					Match:     cleanLine[loc[0]:loc[1]],
 				})
 				if len(matches) >= maxResults {
 					return filepath.SkipAll
@@ -180,7 +245,10 @@ func ReplaceInProject(projectDir, pattern, replacement string, isRegex, caseSens
 	if err != nil {
 		return ProjectReplaceResult{}, err
 	}
-	expandedRepl := unescapeReplacement(replacement)
+	expandedRepl := replacement
+	if isRegex {
+		expandedRepl = unescapeReplacement(replacement)
+	}
 	var out ProjectReplaceResult
 
 	err = filepath.WalkDir(projectDir, func(p string, d fs.DirEntry, err error) error {
@@ -206,7 +274,12 @@ func ReplaceInProject(projectDir, pattern, replacement string, isRegex, caseSens
 		if count == 0 {
 			return nil
 		}
-		updated := re.ReplaceAllString(orig, expandedRepl)
+		var updated string
+		if !isRegex {
+			updated = re.ReplaceAllLiteralString(orig, replacement)
+		} else {
+			updated = re.ReplaceAllString(orig, expandedRepl)
+		}
 		if updated != orig {
 			if werr := os.WriteFile(p, []byte(updated), 0o644); werr != nil {
 				return werr
@@ -219,11 +292,19 @@ func ReplaceInProject(projectDir, pattern, replacement string, isRegex, caseSens
 	return out, err
 }
 
-// unescapeReplacement allows users to type \t and \n in replacement boxes (super handy for Motley Press tab indenting!).
+// unescapeReplacement allows users to type \t and \n in regex replacement boxes.
 func unescapeReplacement(s string) string {
 	s = strings.ReplaceAll(s, `\t`, "\t")
 	s = strings.ReplaceAll(s, `\n`, "\n")
 	return s
+}
+
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n += len(utf16.Encode([]rune{r}))
+	}
+	return n
 }
 
 func byteOffsetToLineCol(text string, offset int) (int, int) {
@@ -236,14 +317,23 @@ func byteOffsetToLineCol(text string, offset int) (int, int) {
 	prefix := text[:offset]
 	line := strings.Count(prefix, "\n") + 1
 	lastNL := strings.LastIndexByte(prefix, '\n')
-	col := offset - lastNL
+	var linePrefix string
+	if lastNL < 0 {
+		linePrefix = prefix
+	} else {
+		linePrefix = prefix[lastNL+1:]
+	}
+	col := utf16Len(linePrefix) + 1
 	return line, col
 }
 
 func isSearchableExt(ext string) bool {
 	switch ext {
-	case ".xhtml", ".html", ".htm", ".css", ".json", ".jsonc", ".xml", ".opf", ".ncx", ".svg",
-		".md", ".markdown", ".txt", ".js", ".mjs", ".cjs", ".go", ".v", ".vsh", ".vv",
+	case ".xhtml", ".html", ".htm", ".css", ".json", ".jsonc", ".bibis", ".xml", ".opf", ".ncx", ".svg",
+		".docbook", ".smil", ".pls", ".ttml", ".vtt", ".rtf", ".tex", ".latex", ".ltx", ".lyx", ".sty", ".bib",
+		".md", ".markdown", ".txt", ".nfo", ".diz", ".ly", ".ily", ".php", ".phtml",
+		".yaml", ".yml", ".toml", ".ini", ".csv",
+		".js", ".mjs", ".cjs", ".go", ".v", ".vsh", ".vv",
 		".py", ".pyw", ".pl", ".pm", ".t", ".vba", ".bas", ".cls", ".frm", ".vbs", ".cmd", ".bat", ".sh":
 		return true
 	default:

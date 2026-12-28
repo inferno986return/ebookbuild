@@ -123,8 +123,8 @@ export function highlightCode(text, ext, cssSymbols = null) {
               if (attrName === 'class') {
                 const marked = inner.replace(/[A-Za-z_-][A-Za-z0-9_-]*/g, (tok) => (
                   Object.prototype.hasOwnProperty.call(defClasses, tok)
-                    ? `<span class="syn-css-ok">${tok}</span>`
-                    : `<span class="syn-css-undef">${tok}</span>`
+                    ? `<span class="syn-css-ok" data-css-kind="class" data-css-name="${tok}">${tok}</span>`
+                    : `<span class="syn-css-undef" data-css-kind="class" data-css-name="${tok}">${tok}</span>`
                 ));
                 return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}${marked}${q}</span>`;
               }
@@ -132,7 +132,7 @@ export function highlightCode(text, ext, cssSymbols = null) {
               if (trimmedId) {
                 const ok = Object.prototype.hasOwnProperty.call(defIDs, trimmedId);
                 const cls = ok ? 'syn-css-ok' : 'syn-css-id-undef';
-                return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}<span class="${cls}">${inner}</span>${q}</span>`;
+                return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${q}<span class="${cls}" data-css-kind="id" data-css-name="${trimmedId}">${inner}</span>${q}</span>`;
               }
             }
             return `<span class="syn-attr">${attrName}</span>${eq}<span class="syn-string">${rawVal}</span>`;
@@ -377,6 +377,10 @@ export function renderMarkdownToHTML(md, opts = {}) {
     });
     out = out
       .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1"/>')
+      .replace(/\[\^([A-Za-z0-9_-]+)\]/g, (_, fid) => {
+        const safeId = escapeHTML(fid);
+        return `<sup class="md-fnref"><a href="#fn-${safeId}" id="fnref-${safeId}" epub:type="noteref" role="doc-noteref" class="footnote-ref">${safeId}</a></sup>`;
+      })
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
       .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -423,8 +427,24 @@ export function renderMarkdownToHTML(md, opts = {}) {
     return '';
   });
 
-  for (let idx = 0; idx < lines.length; idx++) {
-    const raw = lines[idx];
+  const fnDefs = [];
+  const filteredLines = [];
+  for (let i = 0; i < lines.length; i++) {
+    const fnm = lines[i].match(/^\[\^([A-Za-z0-9_-]+)\]:\s+(.*)$/);
+    if (fnm) {
+      let body = fnm[2];
+      while (i + 1 < lines.length && /^(?:  |\t)\S/.test(lines[i + 1])) {
+        i++;
+        body += ' ' + lines[i].trim();
+      }
+      fnDefs.push({ id: fnm[1], body });
+    } else {
+      filteredLines.push(lines[i]);
+    }
+  }
+
+  for (let idx = 0; idx < filteredLines.length; idx++) {
+    const raw = filteredLines[idx];
     const t = raw.trim();
     if (t.startsWith('```')) {
       flushPara();
@@ -453,16 +473,16 @@ export function renderMarkdownToHTML(md, opts = {}) {
       continue;
     }
     // GFM Pipe Table: header row followed by | --- | --- | separator row
-    if (t.includes('|') && idx + 1 < lines.length && isTableSep(lines[idx + 1])) {
+    if (t.includes('|') && idx + 1 < filteredLines.length && isTableSep(filteredLines[idx + 1])) {
       flushPara();
       flushQuote();
       closeList();
       const headers = splitTableCells(t);
-      const aligns = parseTableAligns(lines[idx + 1]);
+      const aligns = parseTableAligns(filteredLines[idx + 1]);
       idx += 2;
       const bodyRows = [];
-      while (idx < lines.length) {
-        const rowT = lines[idx].trim();
+      while (idx < filteredLines.length) {
+        const rowT = filteredLines[idx].trim();
         if (!rowT || !rowT.includes('|')) {
           idx--;
           break;
@@ -554,6 +574,15 @@ export function renderMarkdownToHTML(md, opts = {}) {
   flushPara();
   flushQuote();
   closeList();
+
+  if (fnDefs.length) {
+    html += '<section class="md-footnotes" epub:type="footnotes" role="doc-endnotes"><hr/><ol>\n';
+    for (const fn of fnDefs) {
+      const sid = escapeHTML(fn.id);
+      html += `<li id="fn-${sid}" epub:type="footnote">${inline(fn.body)} <a href="#fnref-${sid}" class="footnote-backref" title="Back to text">↩</a></li>\n`;
+    }
+    html += '</ol></section>\n';
+  }
 
   return `<!DOCTYPE html>
 <html>

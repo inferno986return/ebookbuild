@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { escapeHTML, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, renderNFOToHTML, detectLanguageLabel, lintBookTypography, fixBookTypography } from './editor.js';
 import {
   getIndentUnit as computeIndentUnit,
+  replaceTextareaRange,
   handleEditorKeydown,
   indentSelection,
   outdentSelection,
@@ -27,7 +28,24 @@ import { createMenuModel, initMenuBar, renderCommandBar } from './chrome.js';
 import { renderEPUBReaderTab, renderPDFReaderTab, renderRegexLabTab, renderMarkdownReaderTab, renderSQLiteViewerTab, renderLibraryTab } from './studio-tabs.js';
 import { renderCBZReaderTab, renderXPSReaderTab } from './pdf-studio.js';
 import { renderFontPreviewTab, renderImagePreviewTab } from './media-tabs.js';
-import { renderCharMapTab, renderNotesTab, detectHTMLClassOrIDContext, showCSSSymbolSuggestPopup } from './author-tools.js';
+import {
+  renderCharMapTab,
+  renderNotesTab,
+  detectHTMLClassOrIDContext,
+  showCSSSymbolSuggestPopup,
+  showCSSHoverOverlay,
+  hideCSSHoverOverlay,
+  isPointInsideCSSHoverOverlay,
+} from './author-tools.js';
+import {
+  loadFindHistory,
+  pushFindHistory,
+  prepareFindArgs,
+  applyPreserveCase,
+  matchesFileGlobs,
+  overlayFindHighlightsHTML,
+  attachPreviewFindController,
+} from './find-replace.js';
 import { renderHelpCenterTab, HELP_SECTIONS } from './help-center.js';
 import {
   renderDictionariesTab,
@@ -46,6 +64,17 @@ import {
   showCSSSuggestPopup,
   renderCSSReferenceTab,
 } from './css-reference.js';
+import {
+  bindSelectionOverlay,
+  isFootnoteRefAnchor,
+  extractFootnoteContent,
+  showFootnotePopup,
+  isDictionaryOverlayEnabled,
+  setDictionaryOverlayEnabled,
+  isFootnoteOverlayEnabled,
+  setFootnoteOverlayEnabled,
+  syncOverlayPrefsFromSettings,
+} from './reader-overlays.js';
 
 const DARK_THEMES = new Set(['motley-dark', 'dracula', 'solarized-dark']);
 
@@ -105,12 +134,22 @@ const state = {
   expandedDirs: new Set(['OEBPS', 'META-INF', 'OEBPS/styles']),
   searchQuery: '',
   searchReplace: '',
+  searchMode: 'regex',     // 'normal' | 'extended' | 'regex'
   searchRegex: true,
   searchCase: false,
   searchWord: false,
+  searchPreserveCase: false,
+  searchInclude: '',
+  searchExclude: '',
+  searchScope: 'project',  // 'project' | 'open-tabs'
   searchResults: [],
+  searchCollapsedFiles: new Set(),
+  searchDismissed: new Set(),
+  findMode: 'regex',       // 'normal' | 'extended' | 'regex'
   findMatches: [],
   findIndex: -1,
+  findSelRange: null,
+  findListOpen: false,
   lastCodeTabPath: null,
   diagnostics: [],
   diagFilter: 'all',        // 'all' | 'error' | 'warning' | 'info'
@@ -153,6 +192,9 @@ async function init() {
   try {
     state.appInfo = await api.getAppInfo();
     state.settings = await api.getSettings();
+    syncOverlayPrefsFromSettings(state.settings);
+    $('btn-preview-dict')?.classList.toggle('active-btn', isDictionaryOverlayEnabled());
+    $('btn-preview-fn')?.classList.toggle('active-btn', isFootnoteOverlayEnabled());
     const initialTheme = state.settings.theme || 'motley-dark';
     document.documentElement.setAttribute('data-theme', initialTheme);
     api.setNativeWindowTheme(DARK_THEMES.has(initialTheme)).catch(() => {});
@@ -1745,6 +1787,10 @@ function updateCodeHighlight(tab) {
   if ((state.renderWhitespace && state.renderWhitespace !== 'off') || state.showIndentGuides) {
     rendered = decorateWhitespaceHTML(rendered, state.renderWhitespace, state.indentSize, state.showIndentGuides);
   }
+  const fwOpen = !$('find-widget')?.classList.contains('hidden');
+  if (fwOpen && state.findMatches && state.findMatches.length) {
+    rendered = overlayFindHighlightsHTML(rendered, state.findMatches, state.findIndex);
+  }
   hl.innerHTML = rendered + '\n';
   const lineCount = content.split('\n').length;
   let nums = '';
@@ -1877,6 +1923,85 @@ function bindEditorEvents() {
     });
     if (handled) {
       updateCursorPosition();
+    }
+  });
+
+  // VS Code / JetBrains CSS Class & ID Hover Overlay + Ctrl+Click Instant Jump to CSS!
+  let cssHoverTimer = null;
+  const hitTestCSSToken = (clientX, clientY) => {
+    const tab = getActiveTab();
+    if (!tab || tab.isBinary || !['.xhtml', '.html', '.htm'].includes((tab.ext || '').toLowerCase())) return null;
+    const hl = $('code-highlight');
+    if (!hl) return null;
+    const spans = hl.querySelectorAll('span[data-css-kind][data-css-name]');
+    for (let i = 0; i < spans.length; i++) {
+      const sp = spans[i];
+      const r = sp.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (clientX >= r.left - 2 && clientX <= r.right + 2 && clientY >= r.top - 2 && clientY <= r.bottom + 2) {
+        return { kind: sp.dataset.cssKind, name: sp.dataset.cssName, rect: r };
+      }
+    }
+    return null;
+  };
+
+  const createCSSStubAndJump = async (kind, name) => {
+    if (!state.project) { toast('Open a project first'); return; }
+    const targetFile = (state.cssSymbols?.files && state.cssSymbols.files[0]) || findFirstCSSPath(state.project.tree);
+    if (!targetFile) { toast('No .css stylesheet found in project'); return; }
+    await openFile(targetFile);
+    const cssTab = getActiveTab();
+    if (!cssTab || cssTab.isBinary) return;
+    const prefix = kind === 'id' ? '#' : '.';
+    const stub = `\n\n${prefix}${name} {\n\t\n}\n`;
+    const newLine = cssTab.content.split('\n').length + 2;
+    const ed = $('code-input');
+    replaceTextareaRange(ed, ed.value.length, ed.value.length, stub);
+    ed.dispatchEvent(new Event('input'));
+    await saveActiveTab();
+    await reloadCSSSymbols();
+    jumpToEditorLine(newLine);
+    toast(`Created ${prefix}${name} in ${targetFile} (Ln ${newLine})`);
+  };
+
+  input.addEventListener('mousemove', (e) => {
+    if (cssHoverTimer) { clearTimeout(cssHoverTimer); cssHoverTimer = null; }
+    const hit = hitTestCSSToken(e.clientX, e.clientY);
+    input.classList.toggle('css-ctrl-hover', Boolean(hit && (e.ctrlKey || e.metaKey)));
+    if (!hit) {
+      if (!isPointInsideCSSHoverOverlay(e.clientX, e.clientY)) hideCSSHoverOverlay(false);
+      return;
+    }
+    cssHoverTimer = setTimeout(() => {
+      const defs = (hit.kind === 'id' ? state.cssSymbols?.ids?.[hit.name] : state.cssSymbols?.classes?.[hit.name]) || [];
+      showCSSHoverOverlay({
+        kind: hit.kind,
+        name: hit.name,
+        defs,
+        cssFiles: state.cssSymbols?.files || [],
+        anchorRect: hit.rect,
+        onJump: (file, line) => openFile(file, line),
+        onCreateStub: createCSSStubAndJump,
+      });
+    }, 180);
+  });
+
+  input.addEventListener('mouseleave', (e) => {
+    if (cssHoverTimer) { clearTimeout(cssHoverTimer); cssHoverTimer = null; }
+    input.classList.remove('css-ctrl-hover');
+    if (!isPointInsideCSSHoverOverlay(e.clientX, e.clientY)) hideCSSHoverOverlay(false);
+  });
+
+  input.addEventListener('mousedown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return;
+    const hit = hitTestCSSToken(e.clientX, e.clientY);
+    if (!hit) return;
+    const defs = (hit.kind === 'id' ? state.cssSymbols?.ids?.[hit.name] : state.cssSymbols?.classes?.[hit.name]) || [];
+    if (defs.length > 0) {
+      e.preventDefault();
+      hideCSSHoverOverlay(true);
+      openFile(defs[0].file, defs[0].line);
+      toast(`Jumped to ${hit.kind === 'id' ? '#' : '.'}${hit.name} (${defs[0].file}:${defs[0].line})`);
     }
   });
 }
@@ -2151,7 +2276,18 @@ async function renderLivePreview() {
       const doc = frame.contentDocument;
       if (!doc) return;
 
-      // Standard web browser hyperlink behaviour for citations & links (never opens Studio inside preview!)
+      // Bind Ctrl+F / Cmd+F live in-preview Find Bar (XHTML & Markdown Previewers!)
+      previewFindCtrl?.bindDocHotkey(doc);
+
+      // Optional Dictionary Lookup Overlay on word selection in both XHTML Previewer & Markdown Previewer!
+      bindSelectionOverlay(doc, frame, {
+        projectPath,
+        fileHref: currentFile,
+        dictionaryOnly: true,
+        toast,
+      });
+
+      // Standard web browser hyperlink behaviour + optional Google Play Books / Kindle Footnote Overlay!
       doc.addEventListener('click', async (e) => {
         const anchor = e.target?.closest ? e.target.closest('a[href]') : null;
         if (!anchor) return;
@@ -2168,21 +2304,49 @@ async function renderLivePreview() {
 
         const resolved = resolveRelativeProjectPath(currentFile, rawHref);
 
-        if (resolved.path === currentFile && resolved.fragment) {
-          const target = doc.getElementById(resolved.fragment) || doc.querySelector(`[name="${CSS.escape(resolved.fragment)}"]`);
-          if (target) {
-            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            const prevBg = target.style.backgroundColor;
-            target.style.backgroundColor = 'rgba(211, 31, 38, 0.22)';
-            setTimeout(() => { target.style.backgroundColor = prevBg; }, 900);
+        const jumpToTarget = async () => {
+          if (resolved.path === currentFile && resolved.fragment) {
+            const target = doc.getElementById(resolved.fragment) || doc.querySelector(`[name="${CSS.escape(resolved.fragment)}"]`);
+            if (target) {
+              target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              const prevBg = target.style.backgroundColor;
+              target.style.backgroundColor = 'rgba(211, 31, 38, 0.22)';
+              setTimeout(() => { target.style.backgroundColor = prevBg; }, 900);
+            }
+          } else if (resolved.path) {
+            pendingPreviewAnchor = resolved.fragment;
+            await openFile(resolved.path);
           }
-          return;
+        };
+
+        // Optional Google Play Books / Kindle Footnote Overlay (same-file or cross-chapter endnote!)
+        if (isFootnoteOverlayEnabled() && isFootnoteRefAnchor(anchor, resolved.fragment)) {
+          const fr = frame.getBoundingClientRect();
+          let refContent = null;
+          if (resolved.path === currentFile) {
+            refContent = extractFootnoteContent(doc, resolved.fragment);
+          } else if (resolved.path && state.project) {
+            try {
+              const targetFile = await api.readFile(resolved.path);
+              if (targetFile && !targetFile.isBinary && targetFile.content) {
+                const parsed = new DOMParser().parseFromString(targetFile.content, 'text/html');
+                refContent = extractFootnoteContent(parsed, resolved.fragment);
+              }
+            } catch (_) {}
+          }
+          if (refContent && refContent.text) {
+            showFootnotePopup({
+              label: anchor.textContent?.trim() || resolved.fragment,
+              text: refContent.text,
+              clientX: fr.left + e.clientX,
+              clientY: fr.top + e.clientY,
+              onJump: jumpToTarget,
+            });
+            return;
+          }
         }
 
-        if (resolved.path) {
-          pendingPreviewAnchor = resolved.fragment;
-          await openFile(resolved.path);
-        }
+        await jumpToTarget();
       }, true);
 
       if (pendingPreviewAnchor) {
@@ -2199,9 +2363,28 @@ async function renderLivePreview() {
   }
 }
 
+let previewFindCtrl = null;
+
 function bindPreviewControls() {
+  previewFindCtrl = attachPreviewFindController({
+    hostEl: $('preview-pane'),
+    getDoc: () => $('preview-frame')?.contentDocument,
+    toggleBtn: $('btn-preview-find'),
+  });
   $('preview-font').addEventListener('change', renderLivePreview);
   $('preview-paper').addEventListener('change', renderLivePreview);
+  $('btn-preview-dict')?.addEventListener('click', () => {
+    const next = !isDictionaryOverlayEnabled();
+    setDictionaryOverlayEnabled(next);
+    $('btn-preview-dict')?.classList.toggle('active-btn', next);
+    toast(next ? 'Dictionary Overlay enabled' : 'Dictionary Overlay disabled');
+  });
+  $('btn-preview-fn')?.addEventListener('click', () => {
+    const next = !isFootnoteOverlayEnabled();
+    setFootnoteOverlayEnabled(next);
+    $('btn-preview-fn')?.classList.toggle('active-btn', next);
+    toast(next ? 'Footnote Overlays enabled (Play Books / Kindle style)' : 'Footnote Overlays disabled (direct jump)');
+  });
   $('preview-width').addEventListener('change', () => {
     applyPreviewViewportAndZoom();
   });
@@ -2797,27 +2980,45 @@ function renderSpineView(actions, body) {
 function renderSearchView(body) {
   body.innerHTML = `
     <div class="side-section">
-      <div class="field">
-        <label>Search across book (Go RE2 Regex)</label>
-        <input type="text" id="search-input" value="${escapeHTML(state.searchQuery)}" placeholder="e.g. ^<p> or <b>(.*?)</b>" style="font-family:var(--editor-font-family)"/>
+      <div class="field" style="margin-bottom:6px">
+        <label style="display:flex;justify-content:space-between;align-items:center">
+          <span>Search Across Book (VS Code + Notepad++)</span>
+          <span class="mini-card-sub">Ctrl+Shift+F</span>
+        </label>
+        <input type="text" id="search-input" value="${escapeHTML(state.searchQuery)}" placeholder="Find text, \\n\\t, or Go RE2 regex…" style="font-family:var(--editor-font-family)"/>
       </div>
-      <div class="field">
-        <label>Replace ($1, \\t, \\n)</label>
-        <input type="text" id="search-replace" value="${escapeHTML(state.searchReplace)}" placeholder="Optional replacement…" style="font-family:var(--editor-font-family)"/>
+      <div class="field" style="margin-bottom:6px">
+        <input type="text" id="search-replace" value="${escapeHTML(state.searchReplace)}" placeholder="Replace (live diff preview shown below)…" style="font-family:var(--editor-font-family)"/>
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-        <label class="check-row"><input type="checkbox" id="sr-regex" ${state.searchRegex ? 'checked' : ''}/> Go RE2 (<code>.*</code>)</label>
-        <label class="check-row"><input type="checkbox" id="sr-case" ${state.searchCase ? 'checked' : ''}/> Case (<code>Aa</code>)</label>
-        <label class="check-row"><input type="checkbox" id="sr-word" ${state.searchWord ? 'checked' : ''}/> Word (<code>\\b</code>)</label>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px">
+        <div class="fw-mode-seg" title="Search Mode">
+          <button type="button" class="fw-mode-btn ${state.searchMode === 'normal' ? 'active' : ''}" data-sr-mode="normal" title="Normal Plain Text">Abc</button>
+          <button type="button" class="fw-mode-btn ${state.searchMode === 'extended' ? 'active' : ''}" data-sr-mode="extended" title="Extended (\\n, \\t, \\\\)">\\n</button>
+          <button type="button" class="fw-mode-btn ${state.searchMode === 'regex' ? 'active' : ''}" data-sr-mode="regex" title="Go RE2 Regex">.*</button>
+        </div>
+        <button type="button" class="fw-toggle ${state.searchCase ? 'active' : ''}" id="sr-case" title="Match Case">Aa</button>
+        <button type="button" class="fw-toggle ${state.searchWord ? 'active' : ''}" id="sr-word" title="Match Whole Word">\\b</button>
+        <button type="button" class="fw-toggle ${state.searchPreserveCase ? 'active' : ''}" id="sr-preserve" title="Preserve Case (AB)">AB</button>
+      </div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">
+        <button type="button" class="small-btn ${state.searchScope === 'project' && !state.searchInclude ? 'active-btn' : ''}" data-sr-scope="all">All Files</button>
+        <button type="button" class="small-btn ${state.searchInclude === '*.xhtml, *.html' ? 'active-btn' : ''}" data-sr-scope="xhtml">XHTML</button>
+        <button type="button" class="small-btn ${state.searchInclude === '*.css' ? 'active-btn' : ''}" data-sr-scope="css">CSS</button>
+        <button type="button" class="small-btn ${state.searchScope === 'open-tabs' ? 'active-btn' : ''}" data-sr-scope="open-tabs">Open Tabs</button>
+      </div>
+      <div class="field-row" style="margin-bottom:7px">
+        <div class="field" style="margin:0"><label>Files to Include</label><input type="text" id="sr-include" value="${escapeHTML(state.searchInclude)}" placeholder="*.xhtml, *.md"/></div>
+        <div class="field" style="margin:0"><label>Files to Exclude</label><input type="text" id="sr-exclude" value="${escapeHTML(state.searchExclude)}" placeholder="nav.xhtml, *.bak"/></div>
       </div>
       <div class="field-row">
         <button class="btn btn-primary" id="btn-run-search">Search</button>
         <button class="btn" id="btn-run-replace">Replace All</button>
       </div>
-      <div style="height:6px"></div>
-      <button class="btn btn-block" id="btn-replace-open-tabs">Replace Across Open Tabs…</button>
-      <div style="height:6px"></div>
-      <button class="btn btn-block" id="btn-open-regex-lab">Open Go RE2 Regex Lab &amp; Reference Tab</button>
+      <div style="height:5px"></div>
+      <div class="field-row">
+        <button class="small-btn" id="btn-replace-open-tabs">Replace Open Tabs</button>
+        <button class="small-btn" id="btn-open-regex-lab">Regex Lab ↗</button>
+      </div>
     </div>
     <div class="side-section" id="search-results"></div>
   `;
@@ -2825,60 +3026,129 @@ function renderSearchView(body) {
   const syncOpts = () => {
     state.searchQuery = $('search-input').value;
     state.searchReplace = $('search-replace').value;
-    state.searchRegex = $('sr-regex').checked;
-    state.searchCase = $('sr-case').checked;
-    state.searchWord = $('sr-word').checked;
+    state.searchRegex = state.searchMode === 'regex';
+    state.searchInclude = $('sr-include').value.trim();
+    state.searchExclude = $('sr-exclude').value.trim();
   };
 
   const runSearch = async () => {
     syncOpts();
-    if (!state.project) {
-      toast('Open a project first');
+    state.searchDismissed = new Set();
+    if (!state.searchQuery) {
+      state.searchResults = [];
+      renderSearchResults();
       return;
     }
+    pushFindHistory('find', state.searchQuery);
+    const prep = prepareFindArgs(state.searchQuery, state.searchReplace, state.searchMode);
+
     try {
-      state.searchResults = await api.searchProjectRegex(state.searchQuery, state.searchRegex, state.searchCase, state.searchWord);
+      let hits = [];
+      if (state.searchScope === 'open-tabs') {
+        for (const t of state.openTabs) {
+          if (t.isBinary || (t.kind && t.kind !== 'file')) continue;
+          if (!matchesFileGlobs(t.path, state.searchInclude, state.searchExclude)) continue;
+          const res = await api.regexEvaluate(t.content, prep.pattern, '', state.searchCase, true, false, state.searchWord, prep.literal);
+          if (res.valid && res.matches) {
+            const lines = t.content.split('\n');
+            for (const m of res.matches) {
+              const ln = lines[m.line - 1] || '';
+              hits.push({ file: t.path, line: m.line, column: m.column, endColumn: m.endColumn, preview: ln.trim().slice(0, 160), match: m.text });
+            }
+          }
+        }
+      } else {
+        if (!state.project) { toast('Open a project first'); return; }
+        const rawHits = await api.searchProjectRegex(prep.pattern, !prep.literal, state.searchCase, state.searchWord);
+        hits = (rawHits || []).filter((h) => matchesFileGlobs(h.file, state.searchInclude, state.searchExclude));
+      }
+      state.searchResults = hits;
       renderSearchResults();
     } catch (err) {
-      toast(`Regex search error: ${err}`);
+      toast(`Search error: ${err}`);
     }
   };
+
+  body.querySelectorAll('[data-sr-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.searchMode = b.dataset.srMode;
+      state.searchRegex = state.searchMode === 'regex';
+      renderSearchView(body);
+    });
+  });
+  $('sr-case')?.addEventListener('click', () => { state.searchCase = !state.searchCase; renderSearchView(body); });
+  $('sr-word')?.addEventListener('click', () => { state.searchWord = !state.searchWord; renderSearchView(body); });
+  $('sr-preserve')?.addEventListener('click', () => { state.searchPreserveCase = !state.searchPreserveCase; renderSearchResults(); $('sr-preserve').classList.toggle('active', state.searchPreserveCase); });
+  body.querySelectorAll('[data-sr-scope]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const sc = b.dataset.srScope;
+      if (sc === 'open-tabs') { state.searchScope = 'open-tabs'; state.searchInclude = ''; }
+      else if (sc === 'xhtml') { state.searchScope = 'project'; state.searchInclude = '*.xhtml, *.html'; }
+      else if (sc === 'css') { state.searchScope = 'project'; state.searchInclude = '*.css'; }
+      else { state.searchScope = 'project'; state.searchInclude = ''; }
+      renderSearchView(body);
+      if (state.searchQuery) runSearch();
+    });
+  });
+  $('search-replace')?.addEventListener('input', () => {
+    state.searchReplace = $('search-replace').value;
+    renderSearchResults();
+  });
 
   $('btn-run-search').addEventListener('click', runSearch);
   $('btn-open-regex-lab').addEventListener('click', openRegexLabTab);
   $('btn-replace-open-tabs')?.addEventListener('click', async () => {
     syncOpts();
     if (!state.searchQuery) { toast('Enter a search pattern first'); return; }
-    const ok = window.confirm(`WARNING: Replace all matches of "${state.searchQuery}" with "${state.searchReplace}" across ALL open text tabs?`);
+    const prep = prepareFindArgs(state.searchQuery, state.searchReplace, state.searchMode);
+    const ok = window.confirm(`Replace all matches of "${state.searchQuery}" with "${state.searchReplace}" across ALL open text tabs?`);
     if (!ok) return;
+    pushFindHistory('replace', state.searchReplace);
     await applyRegexToAllOpenTabs({
-      pattern: state.searchQuery,
-      replacement: state.searchReplace,
+      pattern: prep.pattern,
+      replacement: prep.replacement,
       caseSensitive: state.searchCase,
       multiline: true,
       dotAll: false,
       wholeWord: state.searchWord,
-      literal: !state.searchRegex,
+      literal: prep.literal,
     });
   });
   $('btn-run-replace').addEventListener('click', async () => {
     syncOpts();
-    if (!state.project || !state.searchQuery) {
-      toast('Open a project and enter a search pattern first');
+    if (!state.searchQuery) { toast('Enter a search pattern first'); return; }
+    const prep = prepareFindArgs(state.searchQuery, state.searchReplace, state.searchMode);
+    if (state.searchScope === 'open-tabs') {
+      $('btn-replace-open-tabs').click();
       return;
     }
+    if (!state.project) { toast('Open a project first'); return; }
+    // If file globs or Preserve Case are active, perform exact per-file filtered replace safely!
+    const activeFiles = [...new Set(state.searchResults.filter((_, idx) => !state.searchDismissed.has(idx)).map((h) => h.file))];
+    if (!activeFiles.length && (state.searchInclude || state.searchExclude)) {
+      await runSearch();
+    }
+    const targetFiles = [...new Set(state.searchResults.filter((_, idx) => !state.searchDismissed.has(idx)).map((h) => h.file))];
+    if (!window.confirm(`Replace matches of "${state.searchQuery}" → "${state.searchReplace}" across ${targetFiles.length || 'all matching'} file(s)?`)) return;
+    pushFindHistory('replace', state.searchReplace);
     try {
-      const res = await api.replaceInProjectRegex(state.searchQuery, state.searchReplace, state.searchRegex, state.searchCase, state.searchWord);
-      appendLog(`Go RE2 project replace: ${res.replacements} replacement(s) across ${res.filesChanged} file(s).`, 'ok');
-      toast(`Replaced ${res.replacements} match(es) in ${res.filesChanged} file(s)`);
-      // Reload any open non-dirty tabs from disk
+      if (state.searchInclude || state.searchExclude || state.searchPreserveCase || state.searchDismissed.size > 0) {
+        let totalRepl = 0;
+        let filesChanged = 0;
+        for (const f of targetFiles) {
+          const n = await replaceMatchesInSingleProjectFile(f, prep, state.searchCase, state.searchWord, state.searchPreserveCase);
+          if (n > 0) { totalRepl += n; filesChanged++; }
+        }
+        toast(`Replaced ${totalRepl} match(es) in ${filesChanged} file(s)`);
+      } else {
+        const res = await api.replaceInProjectRegex(prep.pattern, prep.replacement, !prep.literal, state.searchCase, state.searchWord);
+        appendLog(`Go RE2 project replace: ${res.replacements} replacement(s) across ${res.filesChanged} file(s).`, 'ok');
+        toast(`Replaced ${res.replacements} match(es) in ${res.filesChanged} file(s)`);
+      }
       for (const tab of state.openTabs) {
         if (!tab.dirty && (!tab.kind || tab.kind === 'file') && !tab.isBinary) {
           const fc = await api.readFile(tab.path).catch(() => null);
-          if (fc) {
-            tab.content = fc.content;
-            tab.savedContent = fc.content;
-          }
+          if (fc) { tab.content = fc.content; tab.savedContent = fc.content; }
         }
       }
       renderActiveEditor();
@@ -2894,28 +3164,137 @@ function renderSearchView(body) {
   renderSearchResults();
 }
 
+async function replaceMatchesInSingleProjectFile(relFile, prep, caseSens, wholeWord, preserveCase) {
+  const openTab = state.openTabs.find((t) => t.path === relFile && !t.isBinary && (!t.kind || t.kind === 'file'));
+  const content = openTab ? openTab.content : ((await api.readFile(relFile))?.content ?? '');
+  if (!content) return 0;
+  const res = await api.regexEvaluate(content, prep.pattern, prep.replacement, caseSens, true, false, wholeWord, prep.literal);
+  if (!res.valid || !res.matchCount) return 0;
+  let updated = res.replaced;
+  if (preserveCase && res.matches && res.matches.length) {
+    // Apply match-by-match from end to start with VS Code Preserve Case!
+    let buf = content;
+    for (let i = res.matches.length - 1; i >= 0; i--) {
+      const m = res.matches[i];
+      const one = await api.regexEvaluate(m.text, prep.pattern, prep.replacement, caseSens, true, false, wholeWord, prep.literal);
+      const rText = applyPreserveCase(m.text, one.valid ? one.replaced : prep.replacement);
+      buf = buf.slice(0, m.start) + rText + buf.slice(m.end);
+    }
+    updated = buf;
+  }
+  if (updated === content) return 0;
+  await api.saveFile(relFile, updated);
+  if (openTab) {
+    openTab.content = updated;
+    openTab.savedContent = updated;
+    openTab.dirty = false;
+  }
+  return res.matchCount;
+}
+
 function renderSearchResults() {
   const container = $('search-results');
   if (!container) return;
   if (!state.searchQuery) {
-    container.innerHTML = '<div class="mini-card-sub">Enter text to search the open project.</div>';
+    container.innerHTML = '<div class="mini-card-sub">Enter text, <code>\\n\\t</code>, or Go RE2 regex to search the open book.</div>';
     return;
   }
-  if (!state.searchResults.length) {
+  const active = state.searchResults
+    .map((m, idx) => ({ ...m, _idx: idx }))
+    .filter((m) => !state.searchDismissed.has(m._idx));
+  if (!active.length) {
     container.innerHTML = `<div class="mini-card-sub">No matches for "${escapeHTML(state.searchQuery)}".</div>`;
     return;
   }
-  container.innerHTML = `<h4>${state.searchResults.length} matches</h4>`;
-  for (const m of state.searchResults) {
-    const el = document.createElement('div');
-    el.className = 'mini-card';
-    el.style.cursor = 'pointer';
-    el.innerHTML = `
-      <div class="mini-card-head"><span>${escapeHTML(m.file)}</span><span class="mini-card-sub">Ln ${m.line}</span></div>
-      <div class="mini-card-sub" style="font-family:monospace">${escapeHTML(m.preview)}</div>
+
+  // Group by file (VS Code style!)
+  const groups = new Map();
+  for (const m of active) {
+    if (!groups.has(m.file)) groups.set(m.file, []);
+    groups.get(m.file).push(m);
+  }
+  const showDiff = state.searchReplace !== '';
+  const prep = prepareFindArgs(state.searchQuery, state.searchReplace, state.searchMode);
+
+  const renderPreviewWithDiff = (m) => {
+    const prev = m.preview || '';
+    const matchStr = m.match || '';
+    if (!matchStr) return escapeHTML(prev);
+    const at = prev.toLowerCase().indexOf(matchStr.toLowerCase());
+    if (at === -1) return escapeHTML(prev);
+    const before = escapeHTML(prev.slice(0, at));
+    const found = prev.slice(at, at + matchStr.length);
+    const after = escapeHTML(prev.slice(at + matchStr.length));
+    if (showDiff) {
+      const replText = state.searchPreserveCase ? applyPreserveCase(found, prep.replacement) : prep.replacement;
+      return `${before}<span class="sr-diff-del">${escapeHTML(found)}</span><span class="sr-diff-add">${escapeHTML(replText)}</span>${after}`;
+    }
+    return `${before}<span class="sr-hit-hl">${escapeHTML(found)}</span>${after}`;
+  };
+
+  container.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <strong style="font-size:11.5px">${active.length} result${active.length === 1 ? '' : 's'} in ${groups.size} file${groups.size === 1 ? '' : 's'}</strong>
+      <span style="display:flex;gap:3px">
+        <button type="button" class="icon-mini" id="sr-expand-all" title="Expand all files">⊞</button>
+        <button type="button" class="icon-mini" id="sr-collapse-all" title="Collapse all files">⊟</button>
+      </span>
+    </div>
+  `;
+
+  container.querySelector('#sr-expand-all')?.addEventListener('click', () => { state.searchCollapsedFiles.clear(); renderSearchResults(); });
+  container.querySelector('#sr-collapse-all')?.addEventListener('click', () => { groups.forEach((_, f) => state.searchCollapsedFiles.add(f)); renderSearchResults(); });
+
+  for (const [file, hits] of groups.entries()) {
+    const collapsed = state.searchCollapsedFiles.has(file);
+    const grpEl = document.createElement('div');
+    grpEl.className = 'sr-file-group';
+    grpEl.innerHTML = `
+      <div class="sr-file-head">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1" title="${escapeHTML(file)}">
+          ${collapsed ? '▸' : '▾'} <strong>${escapeHTML(file.split('/').pop())}</strong> <span class="mini-card-sub">${escapeHTML(file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '')}</span>
+        </span>
+        <span style="display:flex;align-items:center;gap:4px">
+          <span class="lib-val-pill muted">${hits.length}</span>
+          ${showDiff ? `<button type="button" class="icon-mini" data-sr-repl-file="${escapeHTML(file)}" title="Replace all matches in ${escapeHTML(file)}">↻</button>` : ''}
+        </span>
+      </div>
+      ${collapsed ? '' : hits.map((h) => `
+        <div class="sr-hit-row" data-sr-jump="${h._idx}">
+          <span class="mini-card-sub" style="min-width:34px;flex-shrink:0">:${h.line}</span>
+          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${renderPreviewWithDiff(h)}</span>
+          <button type="button" class="icon-mini" data-sr-dismiss="${h._idx}" title="Dismiss this match">×</button>
+        </div>
+      `).join('')}
     `;
-    el.addEventListener('click', () => openFile(m.file, m.line));
-    container.appendChild(el);
+    grpEl.querySelector('.sr-file-head').addEventListener('click', (e) => {
+      if (e.target.closest('[data-sr-repl-file]')) return;
+      if (state.searchCollapsedFiles.has(file)) state.searchCollapsedFiles.delete(file);
+      else state.searchCollapsedFiles.add(file);
+      renderSearchResults();
+    });
+    grpEl.querySelector('[data-sr-repl-file]')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const n = await replaceMatchesInSingleProjectFile(file, prep, state.searchCase, state.searchWord, state.searchPreserveCase);
+      toast(`Replaced ${n} match(es) in ${file}`);
+      renderActiveEditor();
+      state.searchResults = state.searchResults.filter((x) => x.file !== file);
+      renderSearchResults();
+    });
+    grpEl.querySelectorAll('[data-sr-dismiss]').forEach((b) => {
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        state.searchDismissed.add(Number(b.dataset.srDismiss));
+        renderSearchResults();
+      });
+    });
+    grpEl.querySelectorAll('[data-sr-jump]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const hit = state.searchResults[Number(row.dataset.srJump)];
+        if (hit) openFile(hit.file, hit.line, hit.column || 1, hit.endColumn || 0);
+      });
+    });
+    container.appendChild(grpEl);
   }
 }
 
@@ -4762,8 +5141,24 @@ function showAboutModal() {
   $('modal-cancel').addEventListener('click', closeModal);
 }
 
+function closeFindWidget() {
+  $('find-widget')?.classList.add('hidden');
+  document.getElementById('studio-fw-hist-menu')?.remove();
+  state.findMatches = [];
+  state.findIndex = -1;
+  state.findSelRange = null;
+  $('fw-sel')?.classList.remove('active');
+  const tab = getActiveTab();
+  if (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) updateCodeHighlight(tab);
+  $('code-input')?.focus();
+}
+
 function openFindWidget(showReplace = false) {
   const tab = getActiveTab();
+  if (tab && tab.kind === 'md-reader' && tab._openFind) {
+    tab._openFind();
+    return;
+  }
   if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
     openRegexLabTab();
     return;
@@ -4771,124 +5166,397 @@ function openFindWidget(showReplace = false) {
   const fw = $('find-widget');
   fw.classList.remove('hidden');
   $('fw-replace-row').classList.toggle('hidden', !showReplace);
+  if ($('fw-toggle-replace')) $('fw-toggle-replace').textContent = showReplace ? '▾' : '▸';
   const input = $('code-input');
-  const sel = input.value.slice(input.selectionStart, input.selectionEnd);
-  if (sel && !sel.includes('\n') && sel.length < 80) {
+  const s0 = input.selectionStart || 0;
+  const s1 = input.selectionEnd || 0;
+  const sel = input.value.slice(s0, s1);
+  if (sel && sel.includes('\n')) {
+    // VS Code behavior: multi-line selection automatically activates "Find in Selection" scope!
+    state.findSelRange = { start: s0, end: s1 };
+    $('fw-sel')?.classList.add('active');
+  } else if (sel && sel.length < 120) {
     $('fw-find').value = sel;
+    state.findSelRange = null;
+    $('fw-sel')?.classList.remove('active');
   }
   $('fw-find').focus();
   $('fw-find').select();
-  runInFileFind();
+  runInFileFind(0);
+}
+
+function getFindWidgetOptions() {
+  return {
+    rawPattern: $('fw-find').value,
+    rawReplace: $('fw-replace').value,
+    mode: state.findMode || 'regex',
+    caseSens: $('fw-case').classList.contains('active'),
+    wholeWord: $('fw-word').classList.contains('active'),
+    dotAll: $('fw-dotall').classList.contains('active'),
+    preserveCase: $('fw-preserve-case').classList.contains('active'),
+    wrapAround: $('fw-wrap').classList.contains('active'),
+    inSelection: $('fw-sel').classList.contains('active') && state.findSelRange,
+  };
+}
+
+function renderFindWidgetList(tab) {
+  const box = $('fw-results-list');
+  if (!box) return;
+  if (!state.findListOpen || !state.findMatches.length) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  const lines = tab.content.split('\n');
+  const limit = Math.min(state.findMatches.length, 250);
+  box.innerHTML = state.findMatches.slice(0, limit).map((m, i) => {
+    const lnText = (lines[m.line - 1] || '').trim().slice(0, 120);
+    return `
+      <button type="button" class="fw-result-row ${i === state.findIndex ? 'active' : ''}" data-fw-idx="${i}">
+        <span class="fw-result-loc">${m.line}:${m.column}</span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(lnText)}</span>
+      </button>
+    `;
+  }).join('') + (state.findMatches.length > limit ? `<div class="mini-card-sub" style="padding:3px 6px">Showing first ${limit} of ${state.findMatches.length} matches</div>` : '');
+
+  box.querySelectorAll('[data-fw-idx]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.findIndex = Number(b.dataset.fwIdx);
+      scrollToCurrentFindMatch(tab);
+      renderFindWidgetList(tab);
+    });
+  });
+}
+
+function scrollToCurrentFindMatch(tab) {
+  const countEl = $('fw-count');
+  if (!state.findMatches.length || state.findIndex < 0) {
+    countEl.textContent = '0/0';
+    updateCodeHighlight(tab);
+    return;
+  }
+  countEl.textContent = `${state.findIndex + 1}/${state.findMatches.length}`;
+  updateCodeHighlight(tab);
+
+  const m = state.findMatches[state.findIndex];
+  const editor = $('code-input');
+  editor.setSelectionRange(m.start, m.end);
+
+  // Word-wrap-exact scrolling: use the real rendered <mark class="find-hit-cur"> DOM position!
+  const curMark = $('code-highlight')?.querySelector('mark.find-hit-cur');
+  if (curMark) {
+    editor.scrollTop = Math.max(0, curMark.offsetTop - Math.floor(editor.clientHeight * 0.35));
+  } else {
+    const { lineHeight } = getEditorMetrics();
+    editor.scrollTop = Math.max(0, (m.line - 6) * lineHeight);
+  }
+  syncEditorScroll();
 }
 
 async function runInFileFind(jumpDir = 0) {
   const tab = getActiveTab();
   if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
-  const pattern = $('fw-find').value;
-  const isRegex = $('fw-regex').classList.contains('active');
-  const caseSens = $('fw-case').classList.contains('active');
-  const wholeWord = $('fw-word').classList.contains('active');
+  const opts = getFindWidgetOptions();
   const countEl = $('fw-count');
+  const statusEl = $('fw-status-msg');
+  const modeLabel = { normal: 'Normal', extended: 'Extended (\\n \\t)', regex: 'Go RE2 Regex' }[opts.mode] || 'Go RE2';
 
-  if (!pattern) {
+  if (!opts.rawPattern) {
     state.findMatches = [];
     state.findIndex = -1;
     countEl.textContent = '0/0';
+    if (statusEl) { statusEl.className = 'fw-status-msg'; statusEl.textContent = opts.inSelection ? `${modeLabel} · Selection Scope` : modeLabel; }
+    updateCodeHighlight(tab);
+    renderFindWidgetList(tab);
     return;
   }
 
+  const prep = prepareFindArgs(opts.rawPattern, '', opts.mode);
   try {
-    const res = await api.regexEvaluate(tab.content, pattern, '', caseSens, true, false, wholeWord, !isRegex);
+    const res = await api.regexEvaluate(tab.content, prep.pattern, '', opts.caseSens, true, opts.dotAll, opts.wholeWord, prep.literal);
     if (!res.valid) {
       state.findMatches = [];
       state.findIndex = -1;
       countEl.textContent = 'Err';
+      if (statusEl) { statusEl.className = 'fw-status-msg err'; statusEl.textContent = res.error || 'Invalid pattern'; }
+      updateCodeHighlight(tab);
+      renderFindWidgetList(tab);
       return;
     }
-    state.findMatches = res.matches || [];
-    if (!state.findMatches.length) {
+
+    let matches = res.matches || [];
+    if (opts.inSelection && state.findSelRange) {
+      const { start, end } = state.findSelRange;
+      matches = matches.filter((m) => m.start >= start && m.end <= end);
+    }
+    state.findMatches = matches;
+
+    if (!matches.length) {
       state.findIndex = -1;
       countEl.textContent = '0/0';
+      if (statusEl) { statusEl.className = 'fw-status-msg'; statusEl.textContent = opts.inSelection ? 'No matches in selection' : 'No matches'; }
+      updateCodeHighlight(tab);
+      renderFindWidgetList(tab);
       return;
     }
+
     if (jumpDir !== 0) {
-      state.findIndex = (state.findIndex + jumpDir + state.findMatches.length) % state.findMatches.length;
-    } else if (state.findIndex < 0 || state.findIndex >= state.findMatches.length) {
-      state.findIndex = 0;
+      const next = state.findIndex + jumpDir;
+      if (!opts.wrapAround && (next < 0 || next >= matches.length)) {
+        toast(jumpDir > 0 ? 'Reached last match (Wrap Around is off)' : 'Reached first match (Wrap Around is off)');
+        return;
+      }
+      state.findIndex = (next + matches.length) % matches.length;
+    } else if (state.findIndex < 0 || state.findIndex >= matches.length) {
+      // Pick the first match at or after the current editor cursor (VS Code behavior!)
+      const curPos = $('code-input')?.selectionStart || 0;
+      const ahead = matches.findIndex((m) => m.start >= curPos);
+      state.findIndex = ahead >= 0 ? ahead : 0;
     }
-    countEl.textContent = `${state.findIndex + 1}/${state.findMatches.length}`;
-    const m = state.findMatches[state.findIndex];
-    const editor = $('code-input');
-    editor.setSelectionRange(m.start, m.end);
-    editor.scrollTop = Math.max(0, (m.line - 6) * 21);
-    syncEditorScroll();
+
+    if (statusEl) {
+      statusEl.className = 'fw-status-msg';
+      const cur = matches[state.findIndex];
+      statusEl.textContent = `${modeLabel} · Ln ${cur.line}, Col ${cur.column}${opts.inSelection ? ' · Selection' : ''}`;
+    }
+    scrollToCurrentFindMatch(tab);
+    renderFindWidgetList(tab);
   } catch (_) {}
 }
 
+function showFindHistoryMenu(anchorBtn, histKey, targetTextarea, onPicked) {
+  document.getElementById('studio-fw-hist-menu')?.remove();
+  const items = loadFindHistory(histKey);
+  if (!items.length) { toast('No history yet'); return; }
+  const menu = document.createElement('div');
+  menu.id = 'studio-fw-hist-menu';
+  menu.className = 'fw-hist-menu';
+  menu.innerHTML = items.map((val, i) => `<button type="button" class="fw-hist-item" data-hi="${i}">${escapeHTML(val.replace(/\n/g, '⏎'))}</button>`).join('');
+  const r = anchorBtn.getBoundingClientRect();
+  menu.style.left = `${Math.min(window.innerWidth - 280, Math.max(8, r.left - 180))}px`;
+  menu.style.top = `${r.bottom + 4}px`;
+  menu.querySelectorAll('[data-hi]').forEach((b) => {
+    b.addEventListener('click', () => {
+      targetTextarea.value = items[Number(b.dataset.hi)];
+      menu.remove();
+      targetTextarea.focus();
+      if (onPicked) onPicked();
+    });
+  });
+  document.body.appendChild(menu);
+  const closeMenu = (ev) => {
+    if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('mousedown', closeMenu); }
+  };
+  setTimeout(() => document.addEventListener('mousedown', closeMenu), 0);
+}
+
 function bindFindWidget() {
-  $('fw-find').addEventListener('input', () => runInFileFind(0));
-  $('fw-find').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+  const findEl = $('fw-find');
+  const replEl = $('fw-replace');
+  let findHistIdx = -1;
+  let replHistIdx = -1;
+
+  findEl.addEventListener('input', () => { findHistIdx = -1; runInFileFind(0); });
+  findEl.addEventListener('keydown', (e) => {
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
+      const hist = loadFindHistory('find');
+      if (!hist.length) return;
+      findHistIdx = e.key === 'ArrowUp' ? Math.min(hist.length - 1, findHistIdx + 1) : Math.max(0, findHistIdx - 1);
+      findEl.value = hist[findHistIdx];
+      runInFileFind(0);
+      return;
+    }
+    if (e.key === 'Enter' && !$('find-widget').classList.contains('fw-expanded')) {
+      e.preventDefault();
+      pushFindHistory('find', findEl.value);
+      runInFileFind(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      pushFindHistory('find', findEl.value);
       runInFileFind(e.shiftKey ? -1 : 1);
     } else if (e.key === 'Escape') {
-      $('find-widget').classList.add('hidden');
-      $('code-input')?.focus();
+      closeFindWidget();
     }
   });
-  $('fw-replace').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      $('find-widget').classList.add('hidden');
-      $('code-input')?.focus();
+  replEl.addEventListener('keydown', (e) => {
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      const hist = loadFindHistory('replace');
+      if (!hist.length) return;
+      replHistIdx = e.key === 'ArrowUp' ? Math.min(hist.length - 1, replHistIdx + 1) : Math.max(0, replHistIdx - 1);
+      replEl.value = hist[replHistIdx];
+      return;
+    }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.altKey) {
+      e.preventDefault();
+      $('fw-replace-all').click();
+    } else if (e.key === 'Enter' && !$('find-widget').classList.contains('fw-expanded')) {
+      e.preventDefault();
+      $('fw-replace-one').click();
+    } else if (e.key === 'Escape') {
+      closeFindWidget();
     }
   });
-  ['fw-case', 'fw-word', 'fw-regex'].forEach((id) => {
-    $(id).addEventListener('click', () => {
+
+  $('fw-toggle-replace')?.addEventListener('click', () => {
+    const row = $('fw-replace-row');
+    const nowHidden = row.classList.toggle('hidden');
+    $('fw-toggle-replace').textContent = nowHidden ? '▸' : '▾';
+    if (!nowHidden) replEl.focus();
+  });
+  $('fw-multiline')?.addEventListener('click', () => {
+    const expanded = $('find-widget').classList.toggle('fw-expanded');
+    $('fw-multiline').classList.toggle('active-btn', expanded);
+  });
+  $('fw-find-hist')?.addEventListener('click', (e) => showFindHistoryMenu(e.currentTarget, 'find', findEl, () => runInFileFind(0)));
+  $('fw-replace-hist')?.addEventListener('click', (e) => showFindHistoryMenu(e.currentTarget, 'replace', replEl));
+
+  document.querySelectorAll('[data-fw-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.findMode = b.dataset.fwMode;
+      document.querySelectorAll('[data-fw-mode]').forEach((x) => x.classList.toggle('active', x === b));
+      runInFileFind(0);
+    });
+  });
+  ['fw-case', 'fw-word', 'fw-dotall', 'fw-preserve-case', 'fw-wrap'].forEach((id) => {
+    $(id)?.addEventListener('click', () => {
       $(id).classList.toggle('active');
       runInFileFind(0);
     });
   });
-  $('fw-prev').addEventListener('click', () => runInFileFind(-1));
-  $('fw-next').addEventListener('click', () => runInFileFind(1));
-  $('fw-lab').addEventListener('click', openRegexLabTab);
-  $('fw-close').addEventListener('click', () => {
-    $('find-widget').classList.add('hidden');
-    $('code-input')?.focus();
+  $('fw-sel')?.addEventListener('click', () => {
+    const btn = $('fw-sel');
+    if (btn.classList.contains('active')) {
+      btn.classList.remove('active');
+      state.findSelRange = null;
+    } else {
+      const ed = $('code-input');
+      if (ed && ed.selectionEnd > ed.selectionStart) {
+        state.findSelRange = { start: ed.selectionStart, end: ed.selectionEnd };
+        btn.classList.add('active');
+      } else {
+        toast('Select a range of text in the editor first to lock Find in Selection');
+        return;
+      }
+    }
+    runInFileFind(0);
   });
+
+  $('fw-prev').addEventListener('click', () => { pushFindHistory('find', findEl.value); runInFileFind(-1); });
+  $('fw-next').addEventListener('click', () => { pushFindHistory('find', findEl.value); runInFileFind(1); });
+  $('fw-lab').addEventListener('click', openRegexLabTab);
+  $('fw-close').addEventListener('click', closeFindWidget);
+
+  // Notepad++ Mark Lines: bookmark every matching line in the gutter!
+  $('fw-mark-lines')?.addEventListener('click', () => {
+    const tab = getActiveTab();
+    if (!tab || !state.findMatches.length) { toast('No matches to mark'); return; }
+    if (!tab.bookmarks) tab.bookmarks = new Set();
+    const lines = new Set(state.findMatches.map((m) => m.line));
+    lines.forEach((ln) => tab.bookmarks.add(ln));
+    updateActiveLineAndGutter();
+    toast(`Bookmarked ${lines.size} matching line(s) in gutter (jump with F2 / Shift+F2)`);
+  });
+
+  // Notepad++ Find All in Current Document: collapsible match list
+  $('fw-list-all')?.addEventListener('click', () => {
+    state.findListOpen = !state.findListOpen;
+    $('fw-list-all').classList.toggle('active-btn', state.findListOpen);
+    const tab = getActiveTab();
+    if (tab) renderFindWidgetList(tab);
+  });
+
+  // UltraEdit / Notepad++ Copy All Matches
+  $('fw-copy-matches')?.addEventListener('click', () => {
+    if (!state.findMatches.length) { toast('No matches to copy'); return; }
+    const text = state.findMatches.map((m) => m.text).join('\n');
+    navigator.clipboard?.writeText(text).catch(() => {});
+    toast(`Copied ${state.findMatches.length} matched occurrence(s) to clipboard`);
+  });
+
   $('fw-replace-one').addEventListener('click', async () => {
     const tab = getActiveTab();
     if (!tab || !state.findMatches.length || state.findIndex < 0) return;
+    const opts = getFindWidgetOptions();
+    const prep = prepareFindArgs(opts.rawPattern, opts.rawReplace, opts.mode);
     const m = state.findMatches[state.findIndex];
-    const pattern = $('fw-find').value;
-    const repl = $('fw-replace').value;
-    const isRegex = $('fw-regex').classList.contains('active');
-    const caseSens = $('fw-case').classList.contains('active');
-    const wholeWord = $('fw-word').classList.contains('active');
-    const res = await api.regexEvaluate(m.text, pattern, repl, caseSens, true, false, wholeWord, !isRegex);
+    const res = await api.regexEvaluate(m.text, prep.pattern, prep.replacement, opts.caseSens, true, opts.dotAll, opts.wholeWord, prep.literal);
     if (!res.valid) return;
+    pushFindHistory('find', opts.rawPattern);
+    pushFindHistory('replace', opts.rawReplace);
+    const replText = opts.preserveCase ? applyPreserveCase(m.text, res.replaced) : res.replaced;
     const editor = $('code-input');
-    editor.value = editor.value.slice(0, m.start) + res.replaced + editor.value.slice(m.end);
+    replaceTextareaRange(editor, m.start, m.end, replText);
     editor.dispatchEvent(new Event('input'));
     await runInFileFind(0);
   });
+
   $('fw-replace-all').addEventListener('click', async () => {
     const tab = getActiveTab();
     if (!tab || tab.isBinary) return;
-    const pattern = $('fw-find').value;
-    const repl = $('fw-replace').value;
-    const isRegex = $('fw-regex').classList.contains('active');
-    const caseSens = $('fw-case').classList.contains('active');
-    const wholeWord = $('fw-word').classList.contains('active');
-    const res = await api.regexEvaluate(tab.content, pattern, repl, caseSens, true, false, wholeWord, !isRegex);
-    if (!res.valid) {
-      toast(`Regex error: ${res.error}`);
+    const opts = getFindWidgetOptions();
+    if (!opts.rawPattern) return;
+    const prep = prepareFindArgs(opts.rawPattern, opts.rawReplace, opts.mode);
+    pushFindHistory('find', opts.rawPattern);
+    pushFindHistory('replace', opts.rawReplace);
+
+    const editor = $('code-input');
+    if (opts.inSelection && state.findSelRange) {
+      const { start, end } = state.findSelRange;
+      const slice = tab.content.slice(start, end);
+      const res = await api.regexEvaluate(slice, prep.pattern, prep.replacement, opts.caseSens, true, opts.dotAll, opts.wholeWord, prep.literal);
+      if (!res.valid) { toast(`Regex error: ${res.error}`); return; }
+      let outSlice = res.replaced;
+      if (opts.preserveCase && res.matches?.length) {
+        outSlice = slice;
+        for (let i = res.matches.length - 1; i >= 0; i--) {
+          const m = res.matches[i];
+          const one = await api.regexEvaluate(m.text, prep.pattern, prep.replacement, opts.caseSens, true, opts.dotAll, opts.wholeWord, prep.literal);
+          outSlice = outSlice.slice(0, m.start) + applyPreserveCase(m.text, one.valid ? one.replaced : prep.replacement) + outSlice.slice(m.end);
+        }
+      }
+      replaceTextareaRange(editor, start, end, outSlice);
+      state.findSelRange = { start, end: start + outSlice.length };
+      editor.dispatchEvent(new Event('input'));
+      toast(`Replaced ${res.matchCount} match(es) in selection (Ctrl+Z to undo)`);
+      await runInFileFind(0);
       return;
     }
-    const editor = $('code-input');
-    editor.value = res.replaced;
+
+    const res = await api.regexEvaluate(tab.content, prep.pattern, prep.replacement, opts.caseSens, true, opts.dotAll, opts.wholeWord, prep.literal);
+    if (!res.valid) { toast(`Regex error: ${res.error}`); return; }
+    let nextFull = res.replaced;
+    if (opts.preserveCase && res.matches?.length) {
+      nextFull = tab.content;
+      for (let i = res.matches.length - 1; i >= 0; i--) {
+        const m = res.matches[i];
+        const one = await api.regexEvaluate(m.text, prep.pattern, prep.replacement, opts.caseSens, true, opts.dotAll, opts.wholeWord, prep.literal);
+        nextFull = nextFull.slice(0, m.start) + applyPreserveCase(m.text, one.valid ? one.replaced : prep.replacement) + nextFull.slice(m.end);
+      }
+    }
+    replaceTextareaRange(editor, 0, editor.value.length, nextFull);
     editor.dispatchEvent(new Event('input'));
-    toast(`Replaced ${res.matchCount} match(es) using Go RE2`);
+    toast(`Replaced ${res.matchCount} match(es) in file (Ctrl+Z to undo)`);
     await runInFileFind(0);
+  });
+
+  $('fw-replace-tabs')?.addEventListener('click', async () => {
+    const opts = getFindWidgetOptions();
+    if (!opts.rawPattern) { toast('Enter a Find pattern first'); return; }
+    const prep = prepareFindArgs(opts.rawPattern, opts.rawReplace, opts.mode);
+    if (!window.confirm(`Replace all matches of "${opts.rawPattern}" → "${opts.rawReplace}" across ALL open text tabs?`)) return;
+    pushFindHistory('find', opts.rawPattern);
+    pushFindHistory('replace', opts.rawReplace);
+    await applyRegexToAllOpenTabs({
+      pattern: prep.pattern,
+      replacement: prep.replacement,
+      caseSensitive: opts.caseSens,
+      multiline: true,
+      dotAll: opts.dotAll,
+      wholeWord: opts.wholeWord,
+      literal: prep.literal,
+    });
   });
 }
 
@@ -5525,6 +6193,15 @@ function bindKeyboardShortcuts() {
       setPreviewFullscreen(false);
       return;
     }
+    if (e.key === 'F3') {
+      e.preventDefault();
+      if (!$('find-widget')?.classList.contains('hidden')) {
+        runInFileFind(e.shiftKey ? -1 : 1);
+      } else {
+        openFindWidget(false);
+      }
+      return;
+    }
     if (e.key === 'F8') {
       e.preventDefault();
       jumpDiagnostic(e.shiftKey ? -1 : 1);
@@ -5589,7 +6266,11 @@ function bindKeyboardShortcuts() {
       openCommandPalette(':');
     } else if (k === 'f' && !e.shiftKey) {
       e.preventDefault();
-      openFindWidget(false);
+      if (state.previewFullscreen || (document.activeElement && $('preview-pane')?.contains(document.activeElement))) {
+        previewFindCtrl?.open('');
+      } else {
+        openFindWidget(false);
+      }
     } else if (k === 'h' && !e.shiftKey) {
       e.preventDefault();
       openFindWidget(true);

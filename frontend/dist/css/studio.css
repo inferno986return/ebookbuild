@@ -2833,13 +2833,14 @@ html, body {
   background: var(--bg-sidebar);
   border: 1px solid var(--border-strong);
   border-top: 2px solid var(--accent);
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-  min-width: 420px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  min-width: 560px;
+  max-width: min(760px, calc(100% - 28px));
 }
 
 .find-row {
@@ -2848,20 +2849,325 @@ html, body {
   gap: 4px;
 }
 
-.find-row input {
+.fw-input-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  min-width: 150px;
+}
+
+.fw-input-wrap textarea {
   flex: 1;
   background: var(--bg-input);
   color: var(--fg-strong);
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: 3px 0 0 3px;
   padding: 4px 7px;
   font-family: var(--editor-font-family);
   font-size: 12px;
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+  min-height: 25px;
 }
 
-.find-row input:focus {
+.find-widget.fw-expanded .fw-input-wrap textarea {
+  min-height: 54px;
+  overflow: auto;
+  resize: vertical;
+}
+
+.fw-input-wrap textarea:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.fw-hist-btn {
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  border-left: none;
+  border-radius: 0 3px 3px 0;
+  color: var(--fg-muted);
+  padding: 0 5px;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.fw-hist-btn:hover {
+  color: var(--fg-strong);
+  background: var(--bg-hover);
+}
+
+.fw-mode-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.fw-mode-btn {
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border);
+  color: var(--fg-muted);
+  padding: 3px 6px;
+  font-size: 10.5px;
+  font-family: Consolas, monospace;
+  cursor: pointer;
+}
+
+.fw-mode-btn:last-child { border-right: none; }
+.fw-mode-btn:hover { color: var(--fg-strong); background: var(--bg-hover); }
+.fw-mode-btn.active { background: var(--accent-soft); color: var(--fg-strong); font-weight: 700; }
+
+.fw-tools-row {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+
+.fw-status-msg {
+  font-size: 11px;
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-status-msg.err { color: var(--error); font-weight: 600; }
+
+.fw-results-list {
+  max-height: 210px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fw-result-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  color: var(--fg);
+  cursor: pointer;
+  font-family: var(--editor-font-family);
+  font-size: 11.5px;
+}
+
+.fw-result-row:hover,
+.fw-result-row.active {
+  background: var(--bg-hover);
+}
+
+.fw-result-loc {
+  color: var(--accent);
+  font-weight: 600;
+  min-width: 48px;
+  flex-shrink: 0;
+}
+
+.fw-hist-menu {
+  position: fixed;
+  z-index: 95;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  min-width: 240px;
+  max-width: 420px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 4px;
+}
+
+.fw-hist-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--fg);
+  padding: 4px 7px;
+  border-radius: 3px;
+  font-family: var(--editor-font-family);
+  font-size: 11.5px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-hist-item:hover { background: var(--bg-hover); color: var(--fg-strong); }
+
+/* Live Find Match Highlights in Code Editor */
+mark.find-hit {
+  background: rgba(234, 179, 8, 0.34);
+  color: inherit;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(234, 179, 8, 0.55);
+}
+
+mark.find-hit-cur {
+  background: rgba(249, 115, 22, 0.55);
+  box-shadow: inset 0 0 0 1px #fb923c;
+}
+
+/* Previewer In-Document Find Bar (Ctrl+F / Cmd+F) */
+.preview-pane,
+.reader-body {
+  position: relative;
+}
+
+.preview-find-bar {
+  position: absolute;
+  top: 40px;
+  right: 16px;
+  z-index: 40;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-strong);
+  border-top: 2px solid var(--accent);
+  border-radius: 5px;
+  padding: 5px 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.preview-find-bar .pf-input {
+  width: 210px;
+  background: var(--bg-input);
+  color: var(--fg-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+
+.preview-find-bar .pf-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* Project Search Grouped Tree & VS Code Inline Diff Preview */
+.sr-file-group {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  margin-bottom: 6px;
+  background: var(--bg-elev);
+  overflow: hidden;
+}
+
+.sr-file-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  background: var(--bg-sidebar);
+  cursor: pointer;
+  font-size: 11.5px;
+}
+
+.sr-file-head:hover { background: var(--bg-hover); }
+
+.sr-hit-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 7px;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  font-family: var(--editor-font-family);
+  font-size: 11px;
+}
+
+.sr-hit-row:hover { background: var(--bg-hover); }
+
+.sr-diff-del {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+  text-decoration: line-through;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+.sr-diff-add {
+  background: rgba(34, 197, 94, 0.24);
+  color: #86efac;
+  padding: 0 2px;
+  border-radius: 2px;
+  font-weight: 600;
+}
+
+.sr-hit-hl {
+  background: rgba(234, 179, 8, 0.34);
+  color: var(--fg-strong);
+  padding: 0 2px;
+  border-radius: 2px;
+  font-weight: 600;
+}
+
+/* VS Code / JetBrains Floating CSS Class & ID Hover Overlay */
+.css-hover-overlay {
+  min-width: 340px;
+  max-width: 520px;
+  z-index: 90;
+}
+
+.css-hover-body {
+  max-height: 310px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.css-hover-rule-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 7px 9px;
+}
+
+.css-hover-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.css-hover-file {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg-strong);
+}
+
+.css-hover-code {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  font-family: var(--editor-font-family);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#code-input.css-ctrl-hover {
+  cursor: pointer !important;
 }
 
 .fw-toggle,

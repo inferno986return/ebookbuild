@@ -781,3 +781,138 @@ export function showCSSSymbolSuggestPopup(textarea, ctxInfo, cssSymbols, onInser
   document.addEventListener('mousedown', onDocClick);
   return true;
 }
+
+// VS Code / JetBrains-style Floating CSS Class & ID Hover Overlay with Instant Jump to CSS File
+let _cssHoverPop = null;
+let _cssHoverHideTimer = null;
+
+export function hideCSSHoverOverlay(immediate = false) {
+  if (_cssHoverHideTimer) {
+    clearTimeout(_cssHoverHideTimer);
+    _cssHoverHideTimer = null;
+  }
+  if (immediate) {
+    if (_cssHoverPop) {
+      _cssHoverPop.remove();
+      _cssHoverPop = null;
+    }
+    return;
+  }
+  _cssHoverHideTimer = setTimeout(() => {
+    if (_cssHoverPop) {
+      _cssHoverPop.remove();
+      _cssHoverPop = null;
+    }
+    _cssHoverHideTimer = null;
+  }, 190);
+}
+
+export function isPointInsideCSSHoverOverlay(clientX, clientY) {
+  if (!_cssHoverPop) return false;
+  const r = _cssHoverPop.getBoundingClientRect();
+  return clientX >= r.left - 6 && clientX <= r.right + 6 && clientY >= r.top - 6 && clientY <= r.bottom + 6;
+}
+
+function formatCSSRuleLines(rules) {
+  return String(rules || '')
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((decl) => {
+      const colon = decl.indexOf(':');
+      if (colon === -1) return `  ${escapeHTML(decl)};`;
+      const prop = decl.slice(0, colon).trim();
+      const val = decl.slice(colon + 1).trim();
+      return `  <span class="syn-attr">${escapeHTML(prop)}</span>: <span class="syn-string">${escapeHTML(val)}</span>;`;
+    })
+    .join('\n');
+}
+
+export function showCSSHoverOverlay({ kind, name, defs = [], cssFiles = [], anchorRect, onJump, onCreateStub }) {
+  if (_cssHoverHideTimer) {
+    clearTimeout(_cssHoverHideTimer);
+    _cssHoverHideTimer = null;
+  }
+  const key = `${kind}:${name}`;
+  if (_cssHoverPop && _cssHoverPop.dataset.cssKey === key) return;
+  if (_cssHoverPop) {
+    _cssHoverPop.remove();
+    _cssHoverPop = null;
+  }
+
+  const prefix = kind === 'id' ? '#' : '.';
+  const defined = defs && defs.length > 0;
+  const pop = document.createElement('div');
+  pop.id = 'studio-css-hover-overlay';
+  pop.dataset.cssKey = key;
+  pop.className = 'studio-popover css-hover-overlay';
+
+  pop.innerHTML = `
+    <div class="pop-header">
+      <span style="display:flex;align-items:center;gap:6px;min-width:0">
+        <code style="font-size:13px;font-weight:700;color:var(--fg-strong)">${escapeHTML(prefix + name)}</code>
+        <span class="lib-val-pill ${defined ? 'clean' : 'err'}">${defined ? `${defs.length} CSS rule${defs.length === 1 ? '' : 's'}` : 'Undefined in CSS'}</span>
+      </span>
+      <span style="display:flex;align-items:center;gap:4px">
+        <span class="mini-card-sub" style="font-size:10px">Ctrl+Click to jump</span>
+        <button type="button" class="pop-close" title="Close">×</button>
+      </span>
+    </div>
+    <div class="css-hover-body">
+      ${defined ? defs.map((d, idx) => `
+        <div class="css-hover-rule-card">
+          <div class="css-hover-rule-head">
+            <span class="css-hover-file" title="${escapeHTML(d.file)}">${escapeHTML(d.file.split('/').pop())} <span class="mini-card-sub">Ln ${d.line}</span></span>
+            <div style="display:flex;gap:4px">
+              <button type="button" class="small-btn css-hover-copy" data-hcopy="${idx}" title="Copy CSS rule">Copy</button>
+              <button type="button" class="btn btn-primary css-hover-jump" style="padding:2px 8px;font-size:11px" data-hjump="${idx}" title="Open ${escapeHTML(d.file)} at line ${d.line}">→ Jump to CSS (Ln ${d.line})</button>
+            </div>
+          </div>
+          <pre class="css-hover-code"><span class="syn-tag">${escapeHTML(d.selector)}</span> {\n${formatCSSRuleLines(d.rules)}\n}</pre>
+        </div>
+      `).join('') : `
+        <div class="css-hover-rule-card">
+          <p class="mini-card-sub" style="margin:0 0 8px;line-height:1.45">
+            No matching <code>${escapeHTML(prefix + name)}</code> selector was found in ${cssFiles.length ? `<code>${escapeHTML(cssFiles.join(', '))}</code>` : 'any project stylesheet'}.
+          </p>
+          ${onCreateStub ? `<button type="button" class="btn btn-primary" style="padding:3px 10px;font-size:11.5px" id="css-hover-create">+ Create ${escapeHTML(prefix + name)} { } in Stylesheet</button>` : ''}
+        </div>
+      `}
+    </div>
+  `;
+
+  pop.addEventListener('mouseenter', () => {
+    if (_cssHoverHideTimer) { clearTimeout(_cssHoverHideTimer); _cssHoverHideTimer = null; }
+  });
+  pop.addEventListener('mouseleave', () => hideCSSHoverOverlay(false));
+  pop.querySelector('.pop-close')?.addEventListener('click', () => hideCSSHoverOverlay(true));
+  pop.querySelectorAll('[data-hjump]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const d = defs[Number(b.dataset.hjump)];
+      hideCSSHoverOverlay(true);
+      if (d && onJump) onJump(d.file, d.line);
+    });
+  });
+  pop.querySelectorAll('[data-hcopy]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const d = defs[Number(b.dataset.hcopy)];
+      if (d) navigator.clipboard?.writeText(`${d.selector} {\n  ${d.rules}\n}`).catch(() => {});
+    });
+  });
+  pop.querySelector('#css-hover-create')?.addEventListener('click', () => {
+    hideCSSHoverOverlay(true);
+    if (onCreateStub) onCreateStub(kind, name);
+  });
+
+  document.body.appendChild(pop);
+  const pr = pop.getBoundingClientRect();
+  const pad = 10;
+  let left = Math.min(window.innerWidth - pr.width - pad, Math.max(pad, anchorRect.left));
+  let top = anchorRect.bottom + 6;
+  if (top + pr.height > window.innerHeight - pad) {
+    top = Math.max(pad, anchorRect.top - pr.height - 6);
+  }
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+  _cssHoverPop = pop;
+}

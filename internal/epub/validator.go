@@ -142,11 +142,21 @@ func ValidateEPUB(epubPath string) []Diagnostic {
 		return diags
 	}
 
-	// Check 3b: Detect lingering non-font DRM encryption (e.g. incomplete ADE/ADEPT de-DRM)
-	if encFile, hasEnc := lookupZipEntryCI(filesByName, "META-INF/encryption.xml"); hasEnc {
-		if encBytes, eerr := readZipFile(encFile); eerr == nil && hasNonFontEncryption(encBytes) {
-			add("warning", "DRM-001", "META-INF/encryption.xml", 1, "Archive still declares encrypted non-font content (possible ADEPT/DRM leftover); encrypted covers or chapters cannot render until decrypted.")
-		}
+	// Check 3b: Detect DRM (Adobe ADEPT, Readium LCP, Apple FairPlay, Kobo, B&N) and collect encrypted URIs
+	// so we emit one clear DRM notice instead of spamming dozens of false RSC-005 ciphertext XML errors.
+	drmInfo := DetectDRMFromZip(filesByName)
+	if drmInfo.HasDRM {
+		diags = append(diags, Diagnostic{
+			Severity:      "warning",
+			Code:          "DRM-001",
+			EpubcheckCode: drmInfo.Code,
+			Source:        "validator",
+			Category:      "drm",
+			File:          "META-INF/encryption.xml",
+			Line:          1,
+			Message:       drmInfo.Message,
+			Hint:          drmInfo.Recommendation,
+		})
 	}
 
 	if len(opf.Metadata.Title) == 0 || strings.TrimSpace(opf.Metadata.Title[0]) == "" {
@@ -184,6 +194,9 @@ func ValidateEPUB(epubPath string) []Diagnostic {
 			continue
 		}
 		if it.MediaType == "application/xhtml+xml" || strings.HasSuffix(it.MediaType, "+xml") {
+			if drmInfo.IsEncrypted(fullHref) {
+				continue // Skip XML parsing on AES-encrypted DRM resources (already reported cleanly via DRM-001)
+			}
 			if raw, err := readZipFile(zf); err == nil {
 				if err := checkXMLWellFormed(raw); err != nil {
 					add("error", "RSC-005", fullHref, xmlErrLine(err), fmt.Sprintf("Malformed XML/XHTML: %v", err))

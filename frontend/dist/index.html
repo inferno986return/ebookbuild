@@ -163,24 +163,51 @@
             <div class="breadcrumb-bar" id="breadcrumb-bar"></div>
             <div class="preflight-strip hidden" id="preflight-strip"></div>
             <div class="editor-stage" id="editor-stage">
-              <!-- Floating VS Code-style Find & Replace Bar (Go RE2 powered) -->
+              <!-- Best-of VS Code + Notepad++ + Sublime Floating Find & Replace Widget (Go RE2) -->
               <div class="find-widget hidden" id="find-widget">
                 <div class="find-row">
-                  <input type="text" id="fw-find" placeholder="Find (Go RE2 regex supported)…" />
-                  <button class="fw-toggle" id="fw-case" title="Match Case">Aa</button>
-                  <button class="fw-toggle" id="fw-word" title="Match Whole Word">\b</button>
-                  <button class="fw-toggle active" id="fw-regex" title="Use Go RE2 Regular Expression">.*</button>
+                  <button class="fw-btn fw-chevron" id="fw-toggle-replace" title="Toggle Replace Row (Ctrl+H)">▸</button>
+                  <div class="fw-input-wrap">
+                    <textarea id="fw-find" rows="1" placeholder="Find…" spellcheck="false"></textarea>
+                    <button class="fw-hist-btn" id="fw-find-hist" title="Recent Finds (Alt+↑/↓)">▾</button>
+                  </div>
+                  <div class="fw-mode-seg" title="Notepad++ Search Mode">
+                    <button class="fw-mode-btn" data-fw-mode="normal" title="Normal (Plain Text)">Abc</button>
+                    <button class="fw-mode-btn" data-fw-mode="extended" title="Extended (\n, \r, \t, \\)">\n</button>
+                    <button class="fw-mode-btn active" data-fw-mode="regex" title="Go RE2 Regular Expression">.*</button>
+                  </div>
+                  <button class="fw-toggle" id="fw-case" title="Match Case (Alt+C)">Aa</button>
+                  <button class="fw-toggle" id="fw-word" title="Match Whole Word (Alt+W)">\b</button>
+                  <button class="fw-toggle" id="fw-dotall" title="Dot Matches Newline (Regex .s)">.s</button>
+                  <button class="fw-toggle" id="fw-sel" title="Find in Selection Only (Alt+L)">≡</button>
+                  <button class="fw-toggle active" id="fw-wrap" title="Wrap Around Document">↻</button>
                   <span class="fw-count" id="fw-count">0/0</span>
-                  <button class="fw-btn" id="fw-prev" title="Previous Match (Shift+Enter)">↑</button>
-                  <button class="fw-btn" id="fw-next" title="Next Match (Enter)">↓</button>
-                  <button class="fw-btn" id="fw-lab" title="Open Go RE2 Regex Lab &amp; Reference Tab">?</button>
+                  <button class="fw-btn" id="fw-prev" title="Previous Match (Shift+Enter / Shift+F3)">↑</button>
+                  <button class="fw-btn" id="fw-next" title="Next Match (Enter / F3)">↓</button>
+                  <button class="fw-btn" id="fw-multiline" title="Expand Multi-Line Find/Replace">⤢</button>
                   <button class="fw-btn" id="fw-close" title="Close (Esc)">×</button>
                 </div>
-                <div class="find-row" id="fw-replace-row">
-                  <input type="text" id="fw-replace" placeholder="Replace ($1, \t, \n)…" />
-                  <button class="fw-btn" id="fw-replace-one" title="Replace Current Match">Replace</button>
-                  <button class="fw-btn fw-btn-accent" id="fw-replace-all" title="Replace All in File">Replace All</button>
+                <div class="find-row hidden" id="fw-replace-row">
+                  <span style="width:22px"></span>
+                  <div class="fw-input-wrap">
+                    <textarea id="fw-replace" rows="1" placeholder="Replace ($1, \t, \n)…" spellcheck="false"></textarea>
+                    <button class="fw-hist-btn" id="fw-replace-hist" title="Recent Replacements">▾</button>
+                  </div>
+                  <button class="fw-toggle" id="fw-preserve-case" title="Preserve Case (VS Code AB: Color→Colour, COLOR→COLOUR)">AB</button>
+                  <button class="fw-btn" id="fw-replace-one" title="Replace Current Match (Ctrl+Shift+1)">Replace</button>
+                  <button class="fw-btn fw-btn-accent" id="fw-replace-all" title="Replace All in File / Selection (Ctrl+Alt+Enter)">Replace All</button>
+                  <button class="fw-btn" id="fw-replace-tabs" title="Replace All Across Open Tabs">Open Tabs</button>
                 </div>
+                <div class="find-row fw-tools-row">
+                  <span class="fw-status-msg" id="fw-status-msg">Go RE2 Regex</span>
+                  <div style="display:flex;gap:4px;align-items:center">
+                    <button class="fw-btn" id="fw-mark-lines" title="Notepad++ Mark: Bookmark every line matching pattern in gutter">⚑ Mark Lines</button>
+                    <button class="fw-btn" id="fw-list-all" title="Notepad++ Find All in Current Document: show clickable match list">☰ Find All</button>
+                    <button class="fw-btn" id="fw-copy-matches" title="Copy all matched text to clipboard">📋 Copy</button>
+                    <button class="fw-btn" id="fw-lab" title="Open Go RE2 Regex Lab &amp; Reference Tab">Regex Lab</button>
+                  </div>
+                </div>
+                <div class="fw-results-list hidden" id="fw-results-list"></div>
               </div>
 
               <!-- Welcome Screen (shown when no tabs are open) -->
@@ -278,6 +305,9 @@
                   <button class="seg-btn" id="btn-zoom-reset" title="Reset Zoom to 100%">100%</button>
                   <button class="seg-btn" id="btn-zoom-in" title="Zoom In">+</button>
                 </div>
+                <button class="small-btn" id="btn-preview-find" title="Find in Preview (Ctrl+F / Cmd+F)">🔍</button>
+                <button class="small-btn active-btn" id="btn-preview-dict" title="Toggle Optional Dictionary Lookup Overlay on Word Selection">📖 Dict</button>
+                <button class="small-btn active-btn" id="btn-preview-fn" title="Toggle Optional Google Play Books / Kindle Footnote Popups">¶ Fn</button>
                 <button class="small-btn" id="btn-refresh-preview" title="Refresh Preview">↻</button>
                 <button class="small-btn" id="btn-preview-fs" title="Toggle Full-Screen XHTML Preview (Esc to exit)">⛶ Full Screen</button>
               </div>

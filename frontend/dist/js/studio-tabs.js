@@ -5,6 +5,7 @@
 
 import { api } from './api.js';
 import { escapeHTML, renderMarkdownToHTML } from './editor.js';
+import { attachPreviewFindController } from './find-replace.js';
 import {
   bundledFontFaceCSS,
   READER_FONT_STACKS,
@@ -26,6 +27,10 @@ import {
   bindElementSelectionOverlay,
   isPageNoteAnnotation,
   pageNoteSelectedText,
+  isDictionaryOverlayEnabled,
+  setDictionaryOverlayEnabled,
+  isFootnoteOverlayEnabled,
+  setFootnoteOverlayEnabled,
 } from './reader-overlays.js';
 
 const PAPER_STYLES = {
@@ -229,6 +234,10 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         <button type="button" class="small-btn ${rs.otFeatures?.onum ? 'active-btn' : ''}" data-er-ot="onum" title="Oldstyle Figures (onum)">Oldstyle</button>
         <button type="button" class="small-btn ${rs.otFeatures?.lnum ? 'active-btn' : ''}" data-er-ot="lnum" title="Lining Figures (lnum)">Lining</button>
         <button type="button" class="small-btn ${rs.otFeatures?.tnum ? 'active-btn' : ''}" data-er-ot="tnum" title="Tabular Figures (tnum)">Tabular</button>
+      </div>
+      <div class="reader-tb-group" title="Optional Overlays">
+        <button type="button" class="small-btn ${isDictionaryOverlayEnabled() ? 'active-btn' : ''}" id="er-dict-toggle" title="Toggle Optional Dictionary Lookup Overlay">📖 Dict</button>
+        <button type="button" class="small-btn ${isFootnoteOverlayEnabled() ? 'active-btn' : ''}" id="er-fn-toggle" title="Toggle Optional Google Play Books / Kindle Footnote Popups">¶ Fn</button>
       </div>
       <span class="reader-device-readout" id="er-device-readout">Fluid Viewport</span>
     </div>
@@ -763,8 +772,8 @@ export function renderEPUBReaderTab(container, tab, hooks) {
       const resolved = resolveRelativeArchiveHref(ch.href, rawHref);
       const targetChIdx = book.chapters.findIndex((c) => c.href === resolved.href);
 
-      // Google Play Books-style popup for footnote / citation / endnote refs!
-      if (isFootnoteRefAnchor(anchor, resolved.fragment)) {
+      // Optional Google Play Books / Kindle-style popup for footnote / citation / endnote refs!
+      if (isFootnoteOverlayEnabled() && isFootnoteRefAnchor(anchor, resolved.fragment)) {
         const fr = frame.getBoundingClientRect();
         const clickX = fr.left + e.clientX;
         const clickY = fr.top + e.clientY;
@@ -903,6 +912,18 @@ export function renderEPUBReaderTab(container, tab, hooks) {
     }
     api.setSetting('readerPageTurnAnim', rs.pageTurnAnim ? 'on' : 'off').catch(() => {});
     hooks.toast(rs.pageTurnAnim ? 'Page Turn animation enabled' : 'Slide page transition enabled');
+  });
+  container.querySelector('#er-dict-toggle')?.addEventListener('click', () => {
+    const next = !isDictionaryOverlayEnabled();
+    setDictionaryOverlayEnabled(next);
+    container.querySelector('#er-dict-toggle')?.classList.toggle('active-btn', next);
+    hooks.toast(next ? 'Dictionary Overlay enabled' : 'Dictionary Overlay disabled');
+  });
+  container.querySelector('#er-fn-toggle')?.addEventListener('click', () => {
+    const next = !isFootnoteOverlayEnabled();
+    setFootnoteOverlayEnabled(next);
+    container.querySelector('#er-fn-toggle')?.classList.toggle('active-btn', next);
+    hooks.toast(next ? 'Footnote Overlays enabled (Play Books / Kindle style)' : 'Footnote Overlays disabled (direct jump)');
   });
   container.querySelector('#er-device').addEventListener('change', (e) => {
     rs.device = e.target.value;
@@ -1570,8 +1591,11 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
         <span class="reader-book-title" style="font-weight:500" title="${escapeHTML(tab.sourcePath || tab.name)}">${escapeHTML(tab.name.replace(' (Reader)', ''))}</span>
       </div>
       <div class="reader-tb-group">
+        <button class="small-btn" id="mr-find-toggle" title="Find in Markdown Reader (Ctrl+F / Cmd+F)">🔍 Find</button>
         <button class="small-btn" id="mr-font-toggle" title="Toggle Sans-Serif / Serif">${ms.font === 'sans' ? 'Sans' : 'Serif'}</button>
         <button class="small-btn" id="mr-theme-toggle" title="Toggle Light / Dark">${ms.paper === 'dark' ? 'Dark' : 'Light'}</button>
+        <button class="small-btn ${isDictionaryOverlayEnabled() ? 'active-btn' : ''}" id="mr-dict-toggle" title="Toggle Optional Dictionary Lookup Overlay">📖 Dict</button>
+        <button class="small-btn ${isFootnoteOverlayEnabled() ? 'active-btn' : ''}" id="mr-fn-toggle" title="Toggle Optional Google Play Books / Kindle Footnote Popups">¶ Fn</button>
         ${tab.sourcePath ? '<button class="small-btn" id="mr-edit" title="Edit Markdown Source">Edit</button>' : ''}
         ${tab.sourcePath ? '<button class="small-btn" id="mr-to-xhtml" title="Convert Markdown to EPUB 3 XHTML Chapter">→ XHTML</button>' : ''}
         <button class="small-btn ${ms.fullscreen ? 'active-btn' : ''}" id="mr-fs" title="Toggle Full-Screen (Esc to exit)">${ms.fullscreen ? '✕' : '⛶'}</button>
@@ -1583,9 +1607,22 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
   `;
 
   const frame = container.querySelector('#mr-frame');
+  const mrBody = container.querySelector('.reader-body');
+  const mrFind = attachPreviewFindController({
+    hostEl: mrBody,
+    getDoc: () => frame.contentDocument,
+    toggleBtn: container.querySelector('#mr-find-toggle'),
+  });
+  tab._openFind = () => mrFind?.open('');
   frame.onload = () => {
     const doc = frame.contentDocument;
     if (!doc) return;
+    mrFind?.bindDocHotkey(doc);
+    bindSelectionOverlay(doc, frame, {
+      fileHref: tab.sourcePath || tab.name,
+      dictionaryOnly: true,
+      toast: hooks.toast,
+    });
     doc.addEventListener('click', (e) => {
       const a = e.target?.closest ? e.target.closest('a[href]') : null;
       if (!a) return;
@@ -1595,7 +1632,22 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
       if (/^(https?:|mailto:)/i.test(href)) {
         api.openExternalURL(href).catch(() => {});
       } else if (href.startsWith('#')) {
-        doc.getElementById(href.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+        const frag = href.slice(1);
+        if (isFootnoteOverlayEnabled() && isFootnoteRefAnchor(a, frag)) {
+          const refContent = extractFootnoteContent(doc, frag);
+          if (refContent && refContent.text) {
+            const fr = frame.getBoundingClientRect();
+            showFootnotePopup({
+              label: a.textContent?.trim() || frag,
+              text: refContent.text,
+              clientX: fr.left + e.clientX,
+              clientY: fr.top + e.clientY,
+              onJump: () => doc.getElementById(frag)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+            });
+            return;
+          }
+        }
+        doc.getElementById(frag)?.scrollIntoView({ behavior: 'smooth' });
       }
     }, true);
   };
@@ -1608,6 +1660,18 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
   container.querySelector('#mr-theme-toggle').addEventListener('click', () => {
     ms.paper = ms.paper === 'dark' ? 'light' : 'dark';
     renderMarkdownReaderTab(container, tab, hooks);
+  });
+  container.querySelector('#mr-dict-toggle')?.addEventListener('click', () => {
+    const next = !isDictionaryOverlayEnabled();
+    setDictionaryOverlayEnabled(next);
+    container.querySelector('#mr-dict-toggle')?.classList.toggle('active-btn', next);
+    hooks.toast(next ? 'Dictionary Overlay enabled' : 'Dictionary Overlay disabled');
+  });
+  container.querySelector('#mr-fn-toggle')?.addEventListener('click', () => {
+    const next = !isFootnoteOverlayEnabled();
+    setFootnoteOverlayEnabled(next);
+    container.querySelector('#mr-fn-toggle')?.classList.toggle('active-btn', next);
+    hooks.toast(next ? 'Footnote Overlays enabled (Play Books / Kindle style)' : 'Footnote Overlays disabled');
   });
   container.querySelector('#mr-edit')?.addEventListener('click', () => {
     if (hooks.openFile) hooks.openFile(tab.sourcePath);
@@ -2241,15 +2305,39 @@ export async function renderLibraryTab(container, tab, hooks) {
     }
   };
 
+  const detectDRMBadge = (b) => {
+    const raw = String(b.diagnosticsJson || '');
+    if (!raw.includes('DRM-001')) return '';
+    if (raw.includes('DRM-LCP') || raw.includes('Readium LCP')) {
+      return '<span class="lib-val-pill warn" title="Protected with Readium LCP DRM — open in Thorium Reader or import a DRM-free edition">🔒 Readium LCP</span>';
+    }
+    if (raw.includes('DRM-ADOBE') || raw.includes('Adobe ADEPT')) {
+      return '<span class="lib-val-pill warn" title="Protected with Adobe ADEPT DRM — open in Adobe Digital Editions or import your DRM-free Calibre copy">🔒 Adobe DRM</span>';
+    }
+    if (raw.includes('DRM-FAIRPLAY') || raw.includes('Apple FairPlay')) {
+      return '<span class="lib-val-pill warn" title="Protected with Apple FairPlay DRM">🔒 FairPlay DRM</span>';
+    }
+    if (raw.includes('DRM-KOBO') || raw.includes('Kobo DRM')) {
+      return '<span class="lib-val-pill warn" title="Protected with Kobo DRM">🔒 Kobo DRM</span>';
+    }
+    if (raw.includes('DRM-BN') || raw.includes('Barnes & Noble')) {
+      return '<span class="lib-val-pill warn" title="Protected with Barnes & Noble DRM">🔒 B&amp;N DRM</span>';
+    }
+    return '<span class="lib-val-pill warn" title="Encrypted EPUB DRM detected in META-INF/encryption.xml">🔒 DRM</span>';
+  };
+
   const validationBadgeMarkup = (b) => {
     if (b.mediaType === 'pdf') {
       return `<span class="lib-val-pill muted">${b.pageCount ? `${b.pageCount} pp` : 'PDF'}</span>`;
     }
     if (!b.validatedAt) return '<span class="lib-val-pill muted">Unchecked</span>';
+    const drmPill = detectDRMBadge(b);
     const e = b.errorsCount || 0;
     const w = b.warningsCount || 0;
-    if (e > 0) return `<span class="lib-val-pill err" title="${e} error(s), ${w} warning(s)">✕ ${e} err${w ? ` · ${w} warn` : ''}</span>`;
-    if (w > 0) return `<span class="lib-val-pill warn" title="0 errors, ${w} warning(s)">⚠ ${w} warn</span>`;
+    if (drmPill && e === 0 && w <= 1) return drmPill;
+    const prefix = drmPill ? `${drmPill} ` : '';
+    if (e > 0) return `${prefix}<span class="lib-val-pill err" title="${e} error(s), ${w} warning(s)">✕ ${e} err${w ? ` · ${w} warn` : ''}</span>`;
+    if (w > 0) return `${prefix}<span class="lib-val-pill warn" title="0 errors, ${w} warning(s)">⚠ ${w} warn</span>`;
     return '<span class="lib-val-pill clean" title="0 errors, 0 warnings">✓ Clean</span>';
   };
 

@@ -181,6 +181,11 @@ func ExtractLibraryBook(epubPath, shelf string) (db.LibraryBook, error) {
 		opfDir = ""
 	}
 	book.CoverDataURL = extractBestEPUBCoverDataURL(filesByPath, opfDir, opf, coverMetaID)
+	if book.CoverDataURL == "" {
+		// Graceful fallback for DRM-protected ADE books (reads plain PNG thumbnail ADE stores in Thumbnails/<file>.png)
+		// or single-book Calibre folders containing a sibling cover.jpg alongside metadata.opf.
+		book.CoverDataURL = extractSiblingCoverFallback(absPath)
+	}
 
 	// Run native Go EPUB validation so warnings/errors (or clean pass) show immediately in the Library metadata column.
 	diags := ValidateEPUB(absPath)
@@ -452,6 +457,7 @@ func DetectBookDirectories() []SuggestedBookDir {
 		cands = append(cands,
 			cand{label: "Adobe Digital Editions", kind: "ade", path: filepath.Join(home, "Documents", "My Digital Editions"), hint: "Windows default", alwaysShow: true},
 			cand{label: "Adobe Digital Editions (OneDrive)", kind: "ade", path: filepath.Join(home, "OneDrive", "Documents", "My Digital Editions"), hint: "Windows OneDrive", alwaysShow: true},
+			cand{label: "Adobe Digital Editions (OneDrive Pictures)", kind: "ade", path: filepath.Join(home, "OneDrive", "Pictures", "Documents", "My Digital Editions"), hint: "Windows OneDrive", alwaysShow: true},
 			cand{label: "Adobe Digital Editions (macOS)", kind: "ade", path: filepath.Join(home, "Documents", "Digital Editions"), hint: "macOS default", alwaysShow: true},
 			cand{label: "Calibre Library", kind: "calibre", path: filepath.Join(home, "Calibre Library"), hint: "Win / macOS / Linux default", alwaysShow: true},
 			cand{label: "Calibre Library (Documents)", kind: "calibre", path: filepath.Join(home, "Documents", "Calibre Library"), hint: "Documents folder", alwaysShow: true},

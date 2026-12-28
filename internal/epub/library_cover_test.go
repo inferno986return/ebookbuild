@@ -160,3 +160,113 @@ func TestStillEncryptedADEPTEPUBSkipsGarbageCoverAndFlagsDRM(t *testing.T) {
 		t.Fatalf("expected DRM-001 warning for lingering ADEPT encryption.xml, got %s", book.DiagnosticsJSON)
 	}
 }
+
+func TestAdobeDRMGracefulDegradationThumbnailsAndReadiumLCP(t *testing.T) {
+	// 1. Adobe ADEPT encrypted book with encrypted chapter + sibling ADE Thumbnails/<book>.png
+	adePath := buildSyntheticEPUB(t, map[string][]byte{
+		"mimetype": []byte("application/epub+zip"),
+		"META-INF/container.xml": []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>`),
+		"META-INF/rights.xml": []byte(`<adept:rights xmlns:adept="http://ns.adobe.com/adept"/>`),
+		"META-INF/encryption.xml": []byte(`<?xml version="1.0"?>
+<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
+  <enc:EncryptedData>
+    <enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/>
+    <enc:CipherData><enc:CipherReference URI="OEBPS/cover.jpg"/></enc:CipherData>
+  </enc:EncryptedData>
+  <enc:EncryptedData>
+    <enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/>
+    <enc:CipherData><enc:CipherReference URI="OEBPS/ch1.xhtml"/></enc:CipherData>
+  </enc:EncryptedData>
+</encryption>`),
+		"OEBPS/content.opf": []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Pro kio</dc:title>
+    <dc:creator>Johán Valano</dc:creator>
+    <dc:language>eo</dc:language>
+    <dc:identifier id="uid">urn:isbn:9780000000002</dc:identifier>
+    <meta name="cover" content="cov"/>
+  </metadata>
+  <manifest>
+    <item id="cov" href="cover.jpg" media-type="image/jpeg"/>
+    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="ch1"/></spine>
+</package>`),
+		"OEBPS/cover.jpg": []byte{0x4A, 0x8D, 0x4B, 0x92, 0x4D, 0xD2, 0x44, 0x9A}, // AES ciphertext
+		"OEBPS/ch1.xhtml": []byte{0x01, 0x10, '&', 'b', '9', 0xFF, 0xFE, 0x02},   // AES ciphertext (would trigger RSC-005 if parsed!)
+	})
+	// Place plain ADE sibling thumbnail beside it
+	thumbDir := filepath.Join(filepath.Dir(adePath), "Thumbnails")
+	_ = os.MkdirAll(thumbDir, 0o755)
+	_ = os.WriteFile(filepath.Join(thumbDir, filepath.Base(adePath)+".png"), makeSampleJPEG(t, false), 0o644)
+
+	adeBook, err := ExtractLibraryBook(adePath, "Reference")
+	if err != nil {
+		t.Fatalf("ExtractLibraryBook ADE failed: %v", err)
+	}
+	if adeBook.ErrorsCount != 0 {
+		t.Fatalf("expected 0 RSC-005 ciphertext errors on encrypted ADE book, got %d: %s", adeBook.ErrorsCount, adeBook.DiagnosticsJSON)
+	}
+	if !strings.Contains(adeBook.DiagnosticsJSON, "Adobe ADEPT DRM") || !strings.Contains(adeBook.DiagnosticsJSON, "DRM-ADOBE") {
+		t.Fatalf("expected Adobe ADEPT DRM warning, got %s", adeBook.DiagnosticsJSON)
+	}
+	if !strings.HasPrefix(adeBook.CoverDataURL, "data:image/jpeg;base64,") {
+		t.Fatalf("expected sibling ADE Thumbnails fallback cover, got %q", adeBook.CoverDataURL)
+	}
+
+	// Opening in EPUB Reader should gracefully show the DRM Notice chapter instead of ciphertext!
+	rb, err := OpenEPUBForReading("s1", adePath)
+	if err != nil {
+		t.Fatalf("OpenEPUBForReading ADE failed: %v", err)
+	}
+	if len(rb.Chapters) != 1 || !strings.Contains(rb.Chapters[0].Title, "Adobe ADEPT DRM") {
+		t.Fatalf("expected graceful DRM notice chapter, got %+v", rb.Chapters)
+	}
+
+	// 2. Readium LCP DRM book with META-INF/license.lcpl
+	lcpPath := buildSyntheticEPUB(t, map[string][]byte{
+		"mimetype": []byte("application/epub+zip"),
+		"META-INF/container.xml": []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>`),
+		"META-INF/license.lcpl": []byte(`{"provider":"https://edrlab.org","rights":{"end":"2027-01-01T00:00:00Z"}}`),
+		"META-INF/encryption.xml": []byte(`<?xml version="1.0"?>
+<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
+  <enc:EncryptedData>
+    <enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/>
+    <enc:CipherData><enc:CipherReference URI="OEBPS/ch1.xhtml"/></enc:CipherData>
+  </enc:EncryptedData>
+</encryption>`),
+		"OEBPS/content.opf": []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>LCP Protected Book</dc:title>
+    <dc:language>en</dc:language>
+    <dc:identifier id="uid">urn:isbn:9780000000003</dc:identifier>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="ch1"/></spine>
+</package>`),
+		"OEBPS/nav.xhtml": []byte(`<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Nav</title></head><body><nav></nav></body></html>`),
+		"OEBPS/ch1.xhtml": []byte{0x00, 0x01, 0x02, 0xFF, '&', 'X'},
+	})
+
+	lcpBook, err := ExtractLibraryBook(lcpPath, "Reference")
+	if err != nil {
+		t.Fatalf("ExtractLibraryBook LCP failed: %v", err)
+	}
+	if lcpBook.ErrorsCount != 0 {
+		t.Fatalf("expected 0 RSC-005 errors on LCP book, got %d: %s", lcpBook.ErrorsCount, lcpBook.DiagnosticsJSON)
+	}
+	if !strings.Contains(lcpBook.DiagnosticsJSON, "Readium LCP DRM") || !strings.Contains(lcpBook.DiagnosticsJSON, "DRM-LCP") || !strings.Contains(lcpBook.DiagnosticsJSON, "edrlab.org") {
+		t.Fatalf("expected Readium LCP DRM warning with provider, got %s", lcpBook.DiagnosticsJSON)
+	}
+}

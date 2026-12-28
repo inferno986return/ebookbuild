@@ -27,6 +27,50 @@ span.studio-hl-span-resolved { opacity: 0.45; }
 
 let activePopover = null;
 
+// Shared, persisted optional overlay preferences (across XHTML Previewer, Markdown Reader, EPUB Reader & PDF Reader)
+let _dictOverlayOn = (() => {
+  try { return localStorage.getItem('ebs.dictionaryOverlay') !== 'off'; } catch (_) { return true; }
+})();
+let _fnOverlayOn = (() => {
+  try { return localStorage.getItem('ebs.footnoteOverlays') !== 'off'; } catch (_) { return true; }
+})();
+
+export function syncOverlayPrefsFromSettings(settings) {
+  if (!settings) return;
+  if (settings.dictionaryOverlay === 'off' || settings.dictionaryOverlay === 'on') {
+    _dictOverlayOn = settings.dictionaryOverlay !== 'off';
+    try { localStorage.setItem('ebs.dictionaryOverlay', settings.dictionaryOverlay); } catch (_) {}
+  }
+  if (settings.footnoteOverlays === 'off' || settings.footnoteOverlays === 'on') {
+    _fnOverlayOn = settings.footnoteOverlays !== 'off';
+    try { localStorage.setItem('ebs.footnoteOverlays', settings.footnoteOverlays); } catch (_) {}
+  }
+}
+
+export function isDictionaryOverlayEnabled() {
+  return _dictOverlayOn;
+}
+
+export function setDictionaryOverlayEnabled(enabled) {
+  _dictOverlayOn = Boolean(enabled);
+  const val = _dictOverlayOn ? 'on' : 'off';
+  try { localStorage.setItem('ebs.dictionaryOverlay', val); } catch (_) {}
+  api.setSetting('dictionaryOverlay', val).catch(() => {});
+  if (!_dictOverlayOn) closeReaderPopovers();
+}
+
+export function isFootnoteOverlayEnabled() {
+  return _fnOverlayOn;
+}
+
+export function setFootnoteOverlayEnabled(enabled) {
+  _fnOverlayOn = Boolean(enabled);
+  const val = _fnOverlayOn ? 'on' : 'off';
+  try { localStorage.setItem('ebs.footnoteOverlays', val); } catch (_) {}
+  api.setSetting('footnoteOverlays', val).catch(() => {});
+  if (!_fnOverlayOn) closeReaderPopovers();
+}
+
 export function closeReaderPopovers() {
   if (activePopover) {
     activePopover.remove();
@@ -87,24 +131,28 @@ export function extractFootnoteContent(doc, fragment) {
   };
 }
 
-// Google Play Books-style floating Reference / Footnote Card
+// Google Play Books / Kindle-style floating Reference / Footnote Card
 export function showFootnotePopup({ label, text, clientX, clientY, onJump }) {
   closeReaderPopovers();
   const pop = document.createElement('div');
   pop.className = 'studio-popover playbooks-ref-pop';
   pop.innerHTML = `
     <div class="pop-header">
-      <span class="pop-badge">Reference · ${escapeHTML(label || 'Note')}</span>
+      <span class="pop-badge">¶ Footnote · ${escapeHTML(label || 'Note')}</span>
       <button type="button" class="pop-close" title="Close">×</button>
     </div>
     <div class="pop-ref-body">${escapeHTML(text)}</div>
     <div class="pop-footer">
-      ${onJump ? '<button type="button" class="small-btn" id="pop-jump-ref">Go to Reference →</button>' : ''}
+      <button type="button" class="small-btn" id="pop-copy-ref" title="Copy footnote text">Copy</button>
+      ${onJump ? '<button type="button" class="small-btn" id="pop-jump-ref">Go to Footnote →</button>' : ''}
       <button type="button" class="small-btn" id="pop-dismiss">Dismiss</button>
     </div>
   `;
   pop.querySelector('.pop-close').addEventListener('click', closeReaderPopovers);
   pop.querySelector('#pop-dismiss').addEventListener('click', closeReaderPopovers);
+  pop.querySelector('#pop-copy-ref')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(text || '').catch(() => {});
+  });
   pop.querySelector('#pop-jump-ref')?.addEventListener('click', () => {
     closeReaderPopovers();
     onJump();
@@ -167,16 +215,24 @@ export function showAnnotationDetailPopup(ann, clientX, clientY, onChanged) {
   positionPopover(pop, clientX, clientY);
 }
 
-// Show Dictionary Lookup + 4-Colour Annotation Popover for selected text inside iframe
-async function showSelectionPopover({ selectedText, projectPath, fileHref, clientX, clientY, onSaved, toast }) {
+// Show Dictionary Lookup (+ optional 4-Colour Annotation) Popover for selected text
+async function showSelectionPopover({
+  selectedText, projectPath, fileHref, clientX, clientY, onSaved, toast,
+  dictionaryOnly = false,
+  showDictionary = isDictionaryOverlayEnabled(),
+}) {
   closeReaderPopovers();
   const words = selectedText.trim().split(/\s+/);
   const singleWord = words.length === 1 ? words[0] : '';
 
+  if (dictionaryOnly && (!showDictionary || !singleWord)) {
+    return;
+  }
+
   let dictHTML = '';
   let dictWord = '';
   let dictFound = false;
-  if (singleWord) {
+  if (singleWord && showDictionary) {
     try {
       const res = await api.lookupWord(singleWord);
       dictWord = res.entry?.word || singleWord;
@@ -207,12 +263,36 @@ async function showSelectionPopover({ selectedText, projectPath, fileHref, clien
     } catch (_) {}
   }
 
+  if (dictionaryOnly) {
+    if (!dictHTML) return;
+    const pop = document.createElement('div');
+    pop.className = 'studio-popover';
+    pop.innerHTML = `
+      <div class="pop-header">
+        <span class="pop-badge">📖 Dictionary</span>
+        <button type="button" class="pop-close" title="Close">×</button>
+      </div>
+      ${dictHTML}
+    `;
+    pop.querySelector('.pop-close').addEventListener('click', closeReaderPopovers);
+    pop.querySelector('#pop-save-def')?.addEventListener('click', async () => {
+      const def = pop.querySelector('#pop-custom-def').value.trim();
+      if (!def) return;
+      await api.saveDictionaryWord(dictWord, 'term', def);
+      if (toast) toast(`Saved "${dictWord}" to built-in SQLite dictionary`);
+      closeReaderPopovers();
+    });
+    activePopover = pop;
+    positionPopover(pop, clientX, clientY);
+    return;
+  }
+
   const snippet = selectedText.length > 140 ? selectedText.slice(0, 140) + '…' : selectedText;
   const pop = document.createElement('div');
   pop.className = 'studio-popover';
   pop.innerHTML = `
     <div class="pop-header">
-      <span class="pop-badge">${singleWord ? 'Dictionary & Annotate' : 'Highlight & Annotate'}</span>
+      <span class="pop-badge">${(singleWord && showDictionary) ? 'Dictionary & Annotate' : 'Highlight & Annotate'}</span>
       <button type="button" class="pop-close" title="Close">×</button>
     </div>
     ${dictHTML}
@@ -406,7 +486,7 @@ export function applyHighlightsToRoot(root, annotations, onChanged) {
   }
 }
 
-// Dictionary + 4-colour annotation popover for selections made inside a PDF.js text layer in the main document.
+// Dictionary + 4-colour annotation popover for selections made inside a PDF text layer in the main document.
 export function bindElementSelectionOverlay(rootEl, { projectPath, getFileHref, onSaved, toast }) {
   if (!rootEl) return;
   rootEl.addEventListener('mouseup', (e) => {
@@ -425,13 +505,89 @@ export function bindElementSelectionOverlay(rootEl, { projectPath, getFileHref, 
         clientY: e.clientY,
         onSaved,
         toast,
+        showDictionary: isDictionaryOverlayEnabled(),
       });
     }, 30);
   });
 }
 
-// Attach mouseup/dblclick selection handler inside an iframe for Dictionary + 4-Colour Annotations
-export function bindSelectionOverlay(doc, iframe, { projectPath, fileHref, onSaved, toast }) {
+const SUPERSCRIPT_DIGITS = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' };
+function normalizeFootnoteMarker(raw) {
+  let s = String(raw || '').trim();
+  s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (ch) => SUPERSCRIPT_DIGITS[ch] || ch);
+  s = s.replace(/^[\[(]+|[\])]+$/g, '').trim();
+  return s;
+}
+
+// Extract a matching bottom-of-page footnote block from PDF page text for marker (e.g. "1", "12", "*", "†")
+export function findPDFFootnoteText(pageText, rawMarker) {
+  const mk = normalizeFootnoteMarker(rawMarker);
+  if (!mk || !pageText) return '';
+  const lines = String(pageText).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) return '';
+  const esc = mk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pat = new RegExp(`^(?:\\[${esc}\\]|\\(${esc}\\)|${esc}[.\\):]?)[\\s\\u00a0]+(.{8,})`);
+  // Prefer matches in the lower 55% of the page (where footnotes live!)
+  const startBottom = Math.floor(lines.length * 0.45);
+  for (let pass = 0; pass < 2; pass++) {
+    const from = pass === 0 ? startBottom : 0;
+    const to = pass === 0 ? lines.length : startBottom;
+    for (let i = from; i < to; i++) {
+      const m = lines[i].match(pat);
+      if (m) {
+        const collected = [m[1]];
+        // Gather up to 3 continuation lines that don't start a new numbered footnote
+        for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+          if (/^(?:\[\d+\]|\(\d+\)|\d+[.\):]\s|[*†‡]\s)/.test(lines[j])) break;
+          collected.push(lines[j]);
+        }
+        return collected.join(' ').trim();
+      }
+    }
+  }
+  return '';
+}
+
+// Make superscript / bracketed footnote markers inside a PDFium text layer clickable for Play-Books-style overlays!
+export function bindPDFFootnoteOverlay(textLayer, pageTextObj) {
+  if (!textLayer || !pageTextObj || !pageTextObj.text) return;
+  const spans = Array.from(textLayer.children).filter((el) => el.tagName === 'SPAN');
+  if (!spans.length) return;
+  const heights = spans.map((s) => parseFloat(s.style.height) || 0).filter((h) => h > 0).sort((a, b) => a - b);
+  const medianH = heights.length ? heights[Math.floor(heights.length / 2)] : 0;
+
+  for (const sp of spans) {
+    const txt = (sp.textContent || '').trim();
+    if (!txt || txt.length > 6) continue;
+    const norm = normalizeFootnoteMarker(txt);
+    const isNumOrSym = /^(?:\d{1,3}|[*†‡§])$/.test(norm);
+    if (!isNumOrSym) continue;
+    const h = parseFloat(sp.style.height) || 0;
+    const yPct = parseFloat(sp.style.top) || 0;
+    // Footnote reference markers in body text are usually superscript-sized OR bracketed [1] and not at the very bottom margin
+    const looksLikeRef = yPct < 82 && (/^[\[(]\d{1,3}[\])]$/.test(txt) || /^[¹²³⁴⁵⁶⁷⁸⁹]+$/.test(txt) || (medianH > 0 && h > 0 && h < medianH * 0.85));
+    if (!looksLikeRef) continue;
+    const noteText = findPDFFootnoteText(pageTextObj.text, norm);
+    if (!noteText) continue;
+    sp.style.cursor = 'pointer';
+    sp.title = `Footnote ${norm} (click to preview)`;
+    sp.addEventListener('click', (e) => {
+      if (!isFootnoteOverlayEnabled()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      showFootnotePopup({
+        label: norm,
+        text: noteText,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        onJump: null,
+      });
+    });
+  }
+}
+
+// Attach mouseup selection handler inside an iframe for Dictionary (+ optional 4-Colour Annotations)
+export function bindSelectionOverlay(doc, iframe, { projectPath = '', fileHref = '', onSaved = null, toast = null, dictionaryOnly = false } = {}) {
   if (!doc) return;
   const handleSelect = (e) => {
     setTimeout(() => {
@@ -447,6 +603,8 @@ export function bindSelectionOverlay(doc, iframe, { projectPath, fileHref, onSav
         clientY: fr.top + e.clientY,
         onSaved,
         toast,
+        dictionaryOnly,
+        showDictionary: isDictionaryOverlayEnabled(),
       });
     }, 30);
   };

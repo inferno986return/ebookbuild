@@ -5,10 +5,15 @@ import { api } from './api.js';
 import { escapeHTML } from './editor.js';
 import {
   bindElementSelectionOverlay,
+  bindPDFFootnoteOverlay,
   applyHighlightsToRoot,
   showAnnotationDetailPopup,
   isPageNoteAnnotation,
   pageNoteSelectedText,
+  isDictionaryOverlayEnabled,
+  setDictionaryOverlayEnabled,
+  isFootnoteOverlayEnabled,
+  setFootnoteOverlayEnabled,
 } from './reader-overlays.js';
 
 function formatSize(bytes) {
@@ -158,6 +163,8 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
         </select>
         <button class="small-btn" id="pr-reload" title="Reload PDF from disk (zero file lock — SumatraPDF style)">↻</button>
         <button class="small-btn" id="pr-note-btn" title="Add persistent SQLite page note">+ Note</button>
+        <button class="small-btn ${isDictionaryOverlayEnabled() ? 'active-btn' : ''}" id="pr-dict-toggle" title="Toggle Optional Dictionary Lookup Overlay on Word Selection">📖 Dict</button>
+        <button class="small-btn ${isFootnoteOverlayEnabled() ? 'active-btn' : ''}" id="pr-fn-toggle" title="Toggle Optional Google Play Books / Kindle Footnote Popups">¶ Fn</button>
         <button class="small-btn ${ps.ttsSpeaking ? 'active-btn' : ''}" id="pr-tts" title="Read Current Page Aloud (Offline TTS)">${ps.ttsSpeaking ? '⏹ Stop' : '🔊 TTS'}</button>
         <button class="small-btn ${ps.proTool ? 'active-btn' : ''}" id="pr-pro-toggle" title="Open Acrobat / PDFsam / iLovePDF / Paperbat Pro Tools">🛠 Pro Studio</button>
         <button class="small-btn ${ps.fullscreen ? 'active-btn' : ''}" id="pr-fs" title="Full Screen (Esc)">${ps.fullscreen ? '✕ Exit' : '⛶'}</button>
@@ -397,6 +404,7 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
         onSaved: () => refreshAnnotations(),
         toast: hooks.toast,
       });
+      bindPDFFootnoteOverlay(textLayer, pt);
     })();
 
     return wrap;
@@ -582,6 +590,18 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
     });
     hooks.toast(`Saved note on page ${shown()[0]}`);
     await refreshAnnotations();
+  });
+  container.querySelector('#pr-dict-toggle')?.addEventListener('click', () => {
+    const next = !isDictionaryOverlayEnabled();
+    setDictionaryOverlayEnabled(next);
+    container.querySelector('#pr-dict-toggle')?.classList.toggle('active-btn', next);
+    hooks.toast(next ? 'Dictionary Overlay enabled' : 'Dictionary Overlay disabled');
+  });
+  container.querySelector('#pr-fn-toggle')?.addEventListener('click', () => {
+    const next = !isFootnoteOverlayEnabled();
+    setFootnoteOverlayEnabled(next);
+    container.querySelector('#pr-fn-toggle')?.classList.toggle('active-btn', next);
+    hooks.toast(next ? 'Footnote Overlays enabled (Play Books / Kindle style)' : 'Footnote Overlays disabled');
   });
   container.querySelector('#pr-tts')?.addEventListener('click', async () => {
     if (!window.speechSynthesis) { hooks.toast('TTS unavailable'); return; }

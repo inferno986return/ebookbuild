@@ -155,13 +155,42 @@ func OpenEPUBForReading(sessionID, epubPath string) (*ReaderBook, error) {
 	}
 
 	var opf opfReaderDoc
-	if err := xml.Unmarshal(opfBytes, &opf); err != nil {
+	if err := unmarshalXMLPermissive(opfBytes, &opf); err != nil {
 		return nil, fmt.Errorf("parse OPF: %w", err)
 	}
 
 	opfDir := path.Dir(opfPath)
 	if opfDir == "." {
 		opfDir = ""
+	}
+
+	// Graceful DRM degradation: if this EPUB is encrypted with Adobe ADEPT, Readium LCP,
+	// Apple FairPlay, Kobo, or B&N DRM, present a clean, dignified DRM notice chapter instead
+	// of garbled AES ciphertext or XML parser crashes.
+	drmInfo := DetectDRMFromBytes(files)
+	if drmInfo.HasDRM {
+		title := firstOr(opf.Metadata.Title, strings.TrimSuffix(filepath.Base(epubPath), filepath.Ext(epubPath)))
+		author := firstOr(opf.Metadata.Creator, "")
+		noticeHref := "__studio_drm_notice__.xhtml"
+		noticeBytes := BuildDRMNoticeXHTML(title, author, drmInfo)
+		return &ReaderBook{
+			SessionID: sessionID,
+			FilePath:  epubPath,
+			FileName:  filepath.Base(epubPath),
+			Title:     title,
+			Author:    author,
+			Language:  firstOr(opf.Metadata.Language, "en"),
+			Version:   opf.Version,
+			OPFDir:    opfDir,
+			Chapters: []ReaderChapter{
+				{Index: 0, ID: "drm-notice", Href: noticeHref, Title: "🔒 " + drmInfo.Scheme},
+			},
+			TOC: []ReaderTOCItem{
+				{Title: "🔒 " + drmInfo.Scheme, Href: noticeHref, ChapterIndex: 0, Depth: 0},
+			},
+			Landmarks: []ReaderLandmark{},
+			Files:     map[string][]byte{noticeHref: noticeBytes},
+		}, nil
 	}
 
 	hrefByID := make(map[string]string, len(opf.Manifest.Items))
