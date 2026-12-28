@@ -197,6 +197,266 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
         </div>
       `;
 
+    case 'niche-norwegian':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">Niche: Norwegian Publishing — Bokmål (<code>nb</code>) &amp; Nynorsk (<code>nn</code>)</h3>
+            <span class="lib-val-pill clean">World-Leading Per-Capita Reading Market</span>
+          </div>
+          <p class="help-p">Norway (<strong>~5.64–5.65 million residents</strong> in 2026) punches far above its demographic weight in global publishing, consistently ranking among Earth’s highest per-capita readers and book buyers. Having spent over four centuries in union with Denmark (1380–1814), Norway forged a uniquely vibrant dual-standard literary ecosystem governed by <strong>Bokmål</strong> (<code>nb</code>) and <strong>Nynorsk</strong> (<code>nn</code>), reinforced by state library purchasing and fixed launch pricing.</p>
+          ${kvList([
+            { title: 'Bokmål (~85–90%) vs. Nynorsk (~10–15%) — Two Official Written Standards', badge: 'nb · nn · (Riksmål)', badgeClass: 'clean', body: 'Bokmål (“book tongue”) and Nynorsk (“new Norwegian”) are <strong>written standards, not spoken dialects</strong> — Norwegians speak their local regional dialects while learning both written norms in school (<em>hovedmål</em> + <em>sidemål</em>), and state bodies must publish ≥25% in Nynorsk. <strong>Bokmål (<code>nb</code>)</strong> evolved from urban Dano-Norwegian (reformed in 1907 &amp; 1917); <strong>Nynorsk (<code>nn</code>)</strong> was crafted in the mid-19th century by linguist-poet <strong>Ivar Aasen</strong> (1813–1896) from rural Western/Central dialects (originally <em>Landsmål</em>). A third unofficial traditionalist norm, <em>Riksmål</em>, is maintained by the Norwegian Academy (favoured by André Bjerke &amp; Arnulf Øverland).' },
+            { title: 'Key Bokmål vs. Nynorsk Differences at a Glance', badge: 'Quick Linguistic Guide', body: '• <strong>Pronouns (“I / we / they”):</strong> Bokmål <code>jeg / vi / de</code> vs. Nynorsk <code>eg / vi (me) / dei</code><br/>• <strong>Question words (“what / who / why”):</strong> Bokmål <code>hva / hvem / hvorfor</code> vs. Nynorsk <code>kva / kven / kvifor</code><br/>• <strong>Indefinite articles (M / F / N):</strong> Bokmål <code>en / ei (or en) / et</code> vs. Nynorsk <code>ein / ei / eit</code><br/>• <strong>Old Norse diphthongs:</strong> Bokmål <code>stein/sten, bein/ben</code> vs. Nynorsk <code>stein, bein</code> (retained!)<br/>• <strong>Definite plurals (“the boys, the houses”):</strong> Bokmål <code>guttene, husene</code> vs. Nynorsk <code>gutane, husa</code><br/>• <strong>Negation (“not”):</strong> Bokmål <code>ikke</code> vs. Nynorsk <code>ikkje</code>' },
+            { title: 'Industry Scale, State Purchasing &amp; Revenue', badge: '~6.5–7.0B NOK/yr (~£500M)', badgeClass: 'clean', body: '<strong>Readers:</strong> ~4M+ active adult readers (~70%+ read books annually, plus huge audiobook streaming via <strong>Storytel</strong> &amp; <strong>Fabel</strong>). <strong>Total Revenue:</strong> ~<strong>6.5–7.0 billion NOK</strong>/yr (~£480M–£530M). <strong>Secret Weapons:</strong> Arts Council Norway’s automatic purchasing scheme (<strong><em>innkjøpsordningen</em></strong>) buys ~600–1,000 copies of approved Norwegian fiction, poetry, children’s, and Nynorsk titles for public libraries nationwide, paired with the Fixed Book Price Agreement (<strong><em>bokavtalen / Bokloven</em></strong>) and 0% VAT on both print and e-books!' },
+            { title: 'EPUB Craft &amp; Challenges Facing the Niche', badge: 'KDP Supports Both nb &amp; nn ✓', body: 'Always tag <code>xml:lang="nb"</code> vs. <code>xml:lang="nn"</code> cleanly and verify <code>Æ æ Ø ø Å å</code> in Hyperglot. <strong>Storefronts:</strong> Amazon KDP supports BOTH Bokmål and Nynorsk; domestically distribute via <strong>Bokbasen</strong>, <strong>EBOK.NO</strong>, <strong>Norli</strong>, <strong>ARK</strong>, Apple Books, and Kobo. <strong>Niche Headwinds:</strong> Intense competition from English-language youth media, streaming audio squeezing traditional retail margins, and Nynorsk’s smaller commercial market (~10–15% share) making state subsidies &amp; specialist houses like Samlaget indispensable.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Norwegian Bible Translations: Nynorsk Beat Bokmål to the First NT by 15 Years!</h3>
+          <p class="help-p">For over 300 years under Danish rule, Norway read Danish Bibles (Christian III 1550, Resen-Svaning). Translating Scripture into domestic Norwegian became a battleground for cultural sovereignty — and <strong>Nynorsk actually beat Bokmål to the first distinctly Norwegian New Testament</strong>:</p>
+          ${kvList([
+            { title: 'Nynorsk (Landsmål) Milestones: 1859 → 1889 → 1921 → 1938 → 1978/85 → 2011/2024', badge: 'First Norwegian NT (1889!)', badgeClass: 'clean', body: '• <strong>1859:</strong> Ivar Aasen published the first Nynorsk Scripture portion (the Prodigal Son).<br/>• <strong>1889 (Det Norske Samlaget NT):</strong> The very first complete New Testament in any form of Norwegian — 15 years ahead of Bokmål! Translated from Greek by Elias Blix, John Belsheim &amp; Matias Skard (Bible Society revision 1899).<br/>• <strong>1921 (<em>Studentmållagsbibelen</em>):</strong> First complete Nynorsk Bible, led by Semitic scholar <strong>Alexander Seippel</strong> &amp; Peter Hognestad in vibrant, farmer-spoken idiomatic prose.<br/>• <strong>1938 (Indrebø Bible · NO38):</strong> Bible Society’s first full Nynorsk Bible (Ragnvald &amp; Gustav Indrebø), harmonised with 1930 Bokmål.<br/>• <strong>1978/85 &amp; 2011/2024:</strong> Parallel modernisation and the acclaimed literary <em>Bibel 2011 / 2024</em> (with Nobel laureate <strong>Jon Fosse</strong> contributing to Nynorsk prose!).' },
+            { title: 'Bokmål (Riksmål) Milestones: 1819–1904 → 1930 → 1978/85 → 2011/2024', badge: 'Official Church of Norway Standard', badgeClass: 'clean', body: '• <strong>1816–1904:</strong> Norwegian Bible Society gradually Norwegianised Danish orthography, publishing the 1891 OT and first non-Danish Riksmål NT in <strong>1904</strong>.<br/>• <strong>1930 (<em>Bibel 1930</em>):</strong> First complete Bokmål Bible from Hebrew &amp; Greek — beloved majestic standard for half a century.<br/>• <strong>1978/85 (<em>Bibel 78</em>):</strong> Dynamic-equivalence modernisation (parallel with Nynorsk).<br/>• <strong><em>Bibel 2011</em> &amp; <em>Bibel 2024</em>:</strong> Translated fresh from original texts with secular literary authors (including <strong>Karl Ove Knausgård</strong>!), becoming a surprise national bestseller outperforming mainstream novels; updated in March 2024.<br/>• <strong>Independent / Evangelical Editions:</strong> <em>Bibelen – Guds Ord</em> (Hermon Forlag, rev. 2017) &amp; <em>Norsk Bibel 88/07</em>.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Norwegian Literature &amp; Poetry — Public Domain (≤1955 Deaths in 2026) vs. In Copyright</h3>
+          <p class="help-p">Norway follows the EU/EEA <strong>life + 70 years</strong> copyright term — so in 2026, authors who died on or before <strong>31 December 1955</strong> are generally Public Domain (excluding modern translations/typesetting).</p>
+          <div class="help-grid-3">
+            <div class="help-step-box">
+              <strong>Public Domain (Deaths ≤ 1955 · Safe to Restore!)</strong>
+              <ul class="help-list">
+                <li><strong>Henrik Wergeland</strong> (1808–1845) — Romantic national poet (<em>Jan van Huysums Blomsterstykke</em>)</li>
+                <li><strong>Henrik Ibsen</strong> (1828–1906) — <em>Et dukkehjem</em>, <em>Hedda Gabler</em>, <em>Peer Gynt</em>, poem <em>Terje Vigen</em></li>
+                <li><strong>Bjørnstjerne Bjørnson</strong> (1832–1910, 1903 Nobel) — National anthem <em>Ja, vi elsker</em></li>
+                <li><strong>Rudolf Nilsen</strong> (1901–1929) — Iconic working-class Oslo urban poet</li>
+                <li><strong>Nordahl Grieg</strong> (1902–1943) — Wartime resistance poet (<em>Til ungdommen</em> — PD since 2014!)</li>
+                <li><strong>Sigrid Undset</strong> (1882–1949, 1928 Nobel) — <em>Kristin Lavransdatter</em> (PD in Europe 2020)</li>
+                <li><strong>Knut Hamsun</strong> (1859–1952, 1920 Nobel) — <em>Sult</em> (<em>Hunger</em>), <em>Markens Grøde</em> (PD 2023)</li>
+                <li><strong>Nynorsk PD Founders:</strong> <strong>Ivar Aasen</strong> (d. 1896, <em>Nordmannen</em>, <em>Ervingen</em>), <strong>Aasmund Olavsson Vinje</strong> (d. 1870, <em>Ferdaminni</em>, <em>Dølen</em>), <strong>Arne Garborg</strong> (d. 1924, <em>Bondestudentar</em>, <em>Haugtussa</em>), <strong>Olav Duun</strong> (d. 1939, <em>Juvikfolke</em>)</li>
+              </ul>
+            </div>
+            <div class="help-step-box">
+              <strong>In Copyright (Post-1955 Deaths &amp; Living Authors)</strong>
+              <ul class="help-list">
+                <li><strong>Kristofer Uppdal</strong> (1878–1961, Nynorsk) — 10-vol. epic <em>Dansen gjenom skuggeheimen</em> (PD 2032)</li>
+                <li><strong>Jakob Sande</strong> (1906–1967, Nynorsk) — Earthy sea &amp; folk ballads (PD 2038)</li>
+                <li><strong>Arnulf Øverland</strong> (1889–1968) — Anti-fascist poem <em>Du må ikke sove</em> (PD 2039)</li>
+                <li><strong>Tarjei Vesaas</strong> (1897–1970, Nynorsk) — <em>Is-slottet</em> (<em>The Ice Palace</em>), <em>Fuglane</em> (PD 2041)</li>
+                <li><strong>Inger Hagerup</strong> (1905–1985), <strong>Olav H. Hauge</strong> (1908–1994, Zen-inflected Nynorsk poet — <em>Det er den draumen</em>), <strong>Rolf Jacobsen</strong> (1907–1994), <strong>Halldis Moren Vesaas</strong> (1907–1995)</li>
+                <li><strong>Living &amp; Contemporary:</strong> <strong>Jon Fosse</strong> (2023 Nobel, Nynorsk — <em>Septologien</em>, <em>Trilogien</em>), <strong>Karl Ove Knausgård</strong> (<em>Min kamp</em>), <strong>Per Petterson</strong>, <strong>Jostein Gaarder</strong> (<em>Sofies verden</em>), <strong>Jo Nesbø</strong>, <strong>Maja Lunde</strong>, <strong>Kjartan Fløgstad</strong>, <strong>Frode Grytten</strong>, <strong>Maria Parr</strong> (<em>Vaffelhjarte</em>), <strong>Agnes Ravatn</strong>, <strong>Carl Frode Tiller</strong></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Norwegian Publisher Profiles (Bokmål &amp; Nynorsk)</h3>
+          ${kvList([
+            { title: 'Cappelen Damm', badge: 'Norway #1 Giant · ~250–300 Staff', body: '<strong>Premises:</strong> Akersgata 47/49, Oslo · <strong>Revenue:</strong> ~1.5B+ NOK/yr (~£115M+) · <strong>Focus:</strong> Norway’s largest trade, schoolbook, and audiobook house (co-owner of Storytel Norway / Tanum).' },
+            { title: 'Gyldendal Norsk Forlag &amp; Aschehoug', badge: 'Historic Oslo Big-3 · ~200+ Staff Each', body: '<strong>Premises:</strong> Sehesteds plass, Oslo (both!) · <strong>Revenue:</strong> ~1B+ NOK/yr each · <strong>Focus:</strong> Prestige literary fiction, non-fiction, Jo Nesbø (Aschehoug), Henrik Ibsen backlist, and co-owners of Fabel streaming audio.' },
+            { title: 'Det Norske Samlaget', badge: '★ Flagship Nynorsk House (est. 1868) · ~30–40 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Oslo · <strong>Scale:</strong> ~80M–120M NOK/yr (~£6M–£9M) · <strong>Focus:</strong> The cultural powerhouse of Nynorsk publishing — publisher of Nobel laureate <strong>Jon Fosse</strong>, Agnes Ravatn, reference dictionaries, and children’s literature.' },
+            { title: 'Skald Forlag', badge: 'Artisan Nynorsk Micro-Press · ~5–10 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Leikanger, Sogn (Western Norway fjord country!) · <strong>Focus:</strong> High-craft Nynorsk literary fiction, illustrated regional books, and acclaimed translations into Nynorsk.' },
+            { title: 'Forlaget Oktober &amp; Vigmostad &amp; Bjørke', badge: 'Literary &amp; Bergen Challenger · 15–80 Staff', body: '<strong>Premises:</strong> Oslo (Oktober — publishes Karl Ove Knausgård &amp; Per Petterson) &amp; Bergen (Vigmostad &amp; Bjørke — Norway’s fast-growing #4 publisher).' },
+            { title: 'Bibelselskapet / Verbum Forlag', badge: 'Bible &amp; Christian Flagship · ~20–30 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Bernhard Getz’ gate, Oslo · <strong>Focus:</strong> Official Bokmål &amp; Nynorsk Bibles (<em>Bibel 2011/2024</em>), liturgy, theology, and Christian non-fiction.' },
+          ])}
+        </div>
+      `;
+
+    case 'niche-maltese':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">Niche: Maltese Publishing (<code>mt</code>) — The EU’s Only Semitic Official Language</h3>
+            <span class="lib-val-pill clean">Distinctive Mediterranean Micro-Niche</span>
+          </div>
+          <p class="help-p"><strong>Maltese (<em>Malti</em> · <code>xml:lang="mt"</code>)</strong> is one of Europe’s rarest linguistic jewels: the <strong>only Semitic language written natively in the Latin alphabet</strong> and the <strong>only Semitic official language of the European Union</strong>. Shaped by bilingualism (Maltese &amp; English) and the century-long <strong><em>Il-Kwistjoni tal-Lingwa</em></strong> (Language Question — Italian vs. English vs. Maltese), it anchors a fiercely resilient micro-publishing scene serving <strong>~549,000 island residents</strong> and ~500,000–520,000 native speakers globally (including vibrant diaspora communities in Australia, Canada, and the UK).</p>
+          ${kvList([
+            { title: 'Unique Maltese Orthography &amp; Unicode Craft', badge: 'Ċ · Ġ · Ħ · Ż · Għ · Ie', badgeClass: 'clean', body: 'Maltese uses 4 distinctive accented letters — <strong><code>Ċ ċ</code></strong> (<em>ch</em>), <strong><code>Ġ ġ</code></strong> (<em>j</em>), <strong><code>Ħ ħ</code></strong> (voiceless pharyngeal <em>h</em> — the iconic Maltese barred-H!), and <strong><code>Ż ż</code></strong> (<em>z</em>; plain <code>z</code> sounds like <em>ts</em>!) — plus digraphs <strong><code>Għ għ</code></strong> and <strong><code>Ie ie</code></strong>. Verify <code>Ħ ħ</code> in Hyperglot — Studio’s bundled <strong>Literata</strong>, <strong>Charis SIL</strong> &amp; <strong>Roboto</strong> cover every Maltese glyph crisply!' },
+            { title: 'Industry Scale, Print Runs &amp; Institutional Backing', badge: '~€8M–€15M/yr · 300–1,500 Runs', badgeClass: 'clean', body: '<strong>Annual Output:</strong> ~400–600 new Maltese ISBNs/yr with naturally compact print runs (300–1,500 copies — textbook micropublishing!). Strongly supported by the <strong>National Book Council (<em>Kunsill Nazzjonali tal-Ktieb</em>)</strong>, the flagship <strong>Malta Book Festival</strong>, the <strong>National Book Prize</strong>, Public Lending Rights, and translation grants.' },
+            { title: 'Storefront Reality &amp; Niche Headwinds', badge: 'Not on KDP Whitelist!', badgeClass: 'warn', body: '<strong>KDP Block:</strong> Like Esperanto, Maltese (<code>mt</code>) is NOT on Amazon KDP’s approved e-book language list — distribute EPUB 3 files via <strong>Google Play Books</strong>, <strong>Kobo</strong>, <strong>Apple Books</strong>, direct DRM-free shops, and local retailers (Agenda Bookshop, BDL). <strong>Commercial Reality:</strong> Because Maltese readers are fluent in English and buy genre fiction/non-fiction in English, Maltese-language publishing leans heavily toward literary fiction, poetry, Melitensia history, folklore, and children’s books — making institutional grants and careful low-overhead digital production vital.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Maltese Bible Translations (<em>Il-Bibbja</em>) — Semitic Purism vs. Modern Vernacular</h3>
+          <p class="help-p">For centuries Catholic Malta used the Latin Vulgate and Italian sermons while elites dismissed Maltese as a peasant dialect. Translating Scripture became a defining battleground for Maltese literacy and identity:</p>
+          ${kvList([
+            { title: '1822 · Mikiel Anton Vassalli — Gospel of St. John (<em>L-Evanġelju ta’ San Ġwann</em>)', badge: 'First Printed Maltese Scripture', body: 'The “Father of the Maltese Language” published a bilingual Maltese–Italian John in London from the Latin Vulgate, funded by the British Church Missionary Society — famously dubbed the “<em>Kafir</em> (infidel) version” by suspicious local clergy!' },
+            { title: '1845–1847 · Michael Camilleri — First Complete Maltese New Testament', badge: 'SPCK / Anglican Pioneer', body: 'A Maltese priest who converted to Anglicanism, Camilleri revised Vassalli and translated the entire New Testament (1847, SPCK), the Psalms from Hebrew, and the Anglican Book of Common Prayer into Maltese.' },
+            { title: '1929–1959 · Mons. Pietru Pawl Saydon — <em>Il-Kotba Mqaddsa bil-Malti</em>', badge: 'First Full Bible · Semitic Purist Masterwork', badgeClass: 'clean', body: 'Professor of Scripture &amp; Semitic Languages at the Royal University of Malta, Saydon spent 30 years translating the entire Bible directly from Hebrew, Aramaic, and Greek. He deliberately purged Italian/Sicilian loanwords in favour of pure Arabic-derived Maltese roots to mirror Biblical Hebrew cadence — initially lacking official Church backing during the tense Language Question, yet revered ever since for linguistic brilliance.' },
+            { title: '1984–Present · Karm Żammit &amp; Malta Bible Society (<em>Għaqda Biblika Maltija</em>) — <em>Il-Bibbja</em>', badge: 'Current Catholic &amp; Ecumenical Standard', badgeClass: 'clean', body: 'Following Vatican II and initial revisions by Fr Karm Żammit, a scholarly committee (led by Fr Carmelo Sant &amp; colleagues) translated afresh from the original languages into clear, natural modern Maltese comfortable with standard Romance loanwords — now the universal parish, school, and liturgical Bible across Malta &amp; Gozo.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Maltese Literature &amp; Poetry — Public Domain (≤1955 Deaths in 2026) vs. In Copyright</h3>
+          <p class="help-p">Under EU <strong>life + 70 years</strong> law, in 2026 only Maltese authors who died on or before <strong>31 December 1955</strong> are in the Public Domain — watch out for major 20th-century icons whose estates remain protected into the 2030s–2040s!</p>
+          <div class="help-grid-3">
+            <div class="help-step-box">
+              <strong>Public Domain (Deaths ≤ 1955)</strong>
+              <ul class="help-list">
+                <li><strong>Pietru Caxaro</strong> (d. 1485) — <em>Il-Kantilena</em> (c. 1470–1485): 20-line poem rediscovered in the Valletta Notarial Archives in the late 1960s; oldest known text in Maltese!</li>
+                <li><strong>Mikiel Anton Vassalli</strong> (1764–1829) — <em>Ktyb yl Klym Malti</em> (1796) &amp; <em>Motti, aforismi e proverbii maltesi</em> (1828)</li>
+                <li><strong>Ġan Anton Vassallo</strong> (1817–1868) — Romantic poetry &amp; fables (<em>Ħrejjef u Ċajt</em>)</li>
+                <li><strong>Anton Manwel Caruana</strong> (1838–1907) — <em>Ineż Farruġ</em> (1889): first major novel written originally in Maltese (inspired by Manzoni)</li>
+                <li><strong>Juann Mamo</strong> (1886–1941) — <em>Ulied in-Nanna Venut fl-Amerka</em> (1930 satire on emigration)</li>
+              </ul>
+            </div>
+            <div class="help-step-box">
+              <strong>In Copyright (Post-1955 Deaths &amp; Living Authors)</strong>
+              <ul class="help-list">
+                <li><strong>Dun Karm Psaila</strong> (1871–1961) — National Poet &amp; anthem <em>L-Innu Malti</em> (<strong>PD 1 Jan 2032!</strong>)</li>
+                <li><strong>Ġużè Ellul Mercer</strong> (1897–1961) — <em>Leli ta’ Ħaż-Żgħir</em> (1938 psychological classic; <strong>PD 2032</strong>)</li>
+                <li><strong>Rużar Briffa</strong> (1906–1963) — <em>Quo Vadis?</em> &amp; <em>Jum ir-Rebħ</em> lyric poet (<strong>PD 2034</strong>)</li>
+                <li><strong>Ninu Cremona</strong> (1880–1972 · PD 2043), <strong>Herbert Ganado</strong> (<em>Rajt Malta Tinbidel</em>, 1974–77), <strong>Anton Buttigieg</strong> (1912–1983, poet &amp; President)</li>
+                <li><strong>Frans Sammut</strong> (1945–2011 — <em>Il-Gaġġa</em>, <em>Samuraj</em>), <strong>Oliver Friggieri</strong> (1947–2020 — <em>Fil-Parlament Ma Jikbrux Fjuri</em>)</li>
+                <li><strong>Contemporary:</strong> <strong>Walid Nabhan</strong> (EUPL — <em>L-Eżodu taċ-Ċikonji</em>), <strong>Trevor Żahra</strong>, <strong>Immanuel Mifsud</strong> (EUPL), <strong>Clare Azzopardi</strong>, <strong>Adrian Grima</strong>, <strong>Simone Inguanez</strong></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Maltese Publisher Profiles (Scale, Premises &amp; Specialisms)</h3>
+          ${kvList([
+            { title: 'Merlin Publishers', badge: 'Malta Trade Leader · ~10–15 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Blata l-Bajda, Malta (founded 1964) · <strong>Scale:</strong> Leading Maltese independent (~€1M–€2.5M/yr) · <strong>Focus:</strong> Contemporary Maltese fiction (Trevor Żahra, Clare Azzopardi, Loranne Vella), award-winning children’s books, and modern design craft.' },
+            { title: 'Klabb Kotba Maltin (KKM) &amp; Midsea Books', badge: 'Historic Heritage Flagship · ~10–15 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Santa Venera, Malta (KKM founded 1971) · <strong>Focus:</strong> The archival backbone of Maltese literature, Oliver Friggieri, Dun Karm, Melitensia history, art, and scholarly editions.' },
+            { title: 'Horizons', badge: 'Contemporary Literary House · ~5–10 Staff', body: '<strong>Premises:</strong> Qormi, Malta · <strong>Focus:</strong> Literary Maltese novels, poetry, translations (including world classics into Maltese), and non-fiction.' },
+            { title: 'Ede Books &amp; Kotba Calleja', badge: 'Artisan Micro-Presses · 1–3 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Malta · <strong>Focus:</strong> High-craft avant-garde contemporary literature (Ede Books), bilingual poetry, and curated small-run print + digital editions.' },
+            { title: 'BDL Publishing (Book Distributors Ltd) &amp; Malta University Publishing (MUP)', badge: 'Distributor &amp; Academic · 5–20 Staff', body: '<strong>Premises:</strong> San Ġwann (BDL — major local wholesaler &amp; Melitensia press) &amp; University of Malta, Msida (MUP — academic &amp; Maltese linguistics monographs).' },
+          ])}
+        </div>
+      `;
+
+    case 'niche-brythonic':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">Niche: Brythonic Celtic Publishing — Welsh (<code>cy</code>), Cornish (<code>kw</code>) &amp; Breton (<code>br</code>)</h3>
+            <span class="lib-val-pill clean">The Complete Living Brythonic Family</span>
+          </div>
+          <p class="help-p">The <strong>Brythonic (Brittonic)</strong> branch of the Celtic languages — <strong>Welsh (<em>Cymraeg</em> · <code>cy</code>)</strong>, <strong>Cornish (<em>Kernewek</em> · <code>kw</code>)</strong>, and <strong>Breton (<em>Brezhoneg</em> · <code>br</code>)</strong>, alongside extinct northern cousin <strong>Cumbric</strong> (of the <em>Hen Ogledd</em>) — reveals a dramatic publishing experiment: three sister tongues navigating centuries of English and French state pressure with wildly different outcomes. Remarkably, <strong>Amazon KDP supports ALL THREE (Welsh, Cornish, and Breton!)</strong>, and UK/EU <strong>life + 70 years</strong> places authors deceased <strong>≤ 31 December 1955</strong> in the Public Domain as of 2026.</p>
+          ${kvList([
+            { title: 'Welsh (<em>Cymraeg</em> · <code>xml:lang="cy"</code>) — Thriving State-Backed Literary Giant', badge: '~3.1M Pop · ~538k–850k Speakers', badgeClass: 'clean', body: 'One of Europe’s healthiest minority-language book markets! Subsidised by the <strong>Books Council of Wales (<em>Cyngor Llyfrau Cymru</em>)</strong> and anchored culturally by the annual <strong>National Eisteddfod (<em>Eisteddfod Genedlaethol</em>)</strong> awarding the coveted Crown &amp; Chair for strict-metre (<em>cynghanedd</em>) and free-metre poetry. Watch circumflex vowels <code>â ê î ô û ŵ ŷ</code> (verify <code>ŵ ŷ</code> in Hyperglot — Studio’s bundled <strong>Literata</strong> &amp; <strong>Charis SIL</strong> support them!).' },
+            { title: 'Cornish (<em>Kernewek</em> · <code>xml:lang="kw"</code>) — The Modern Revival (<em>Dasserghyans</em>)', badge: '~570k Pop · ~500–2,000 Fluent + Learners', badgeClass: 'clean', body: 'Ceased to be spoken as a traditional community language in the late 18th century, then resurrected in the 20th century from medieval plays and early modern fragments. Small dedicated houses (<em>Kesva an Taves Kernewek</em>, <em>Spyrys a Gernow</em>, Evertype) publish primers, poetry, novels, and translations — though orthography debates (Unified, Kemmyn, Modern/Late, Kernowek Standard, and the 2008 compromise <strong>Standard Written Form / SWF</strong>) remain a recurring market challenge.' },
+            { title: 'Breton (<em>Brezhoneg</em> · <code>xml:lang="br"</code>) — Continental Brythonic Under French Centralism', badge: '~4.8M Historic Brittany · ~100k–200k Speakers', badgeClass: 'warn', body: 'Carried across the Channel by British settlers in the 4th–6th centuries CE, Breton is mutually closest to Cornish — yet unlike Welsh enjoys <strong>no co-official national status</strong> under the French Constitution. Despite heavy 20th-century suppression, Brittany sustains an extraordinary grassroots publishing ecosystem powered by <strong>Diwan</strong> immersion schools, <em>Ofis Publik ar Brezhoneg</em>, the Carhaix Book Festival (<em>Festival du Livre en Bretagne</em>), and fierce indie presses. Watch the unique Breton trigraph <code>c’h</code> and <code>ñ</code>.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>How Bible Translations Decided the Fate of Welsh, Cornish &amp; Breton</h3>
+          <p class="help-p">Historians routinely point to Tudor Bible translation as the single decisive fork in the road between Welsh survival and Cornish decline:</p>
+          ${kvList([
+            { title: 'Welsh Bibles (1567 → 1588 → 1620 → 1988/2004 → 2015)', badge: 'Literally Saved Written Welsh!', badgeClass: 'clean', body: '• <strong>1567 (William Salesbury):</strong> First Welsh New Testament (<em>Testament Newydd</em>) &amp; Book of Common Prayer by Act of Parliament.<br/>• <strong>1588 (Bishop William Morgan — <em>Beibl William Morgan</em>):</strong> First complete Welsh Bible from Hebrew &amp; Greek (with Apocrypha) — its majestic prose standardised classical Welsh much as the KJV shaped English.<br/>• <strong>1620 (Richard Parry &amp; John Davies):</strong> Definitive revision used in Welsh chapels and homes for over 350 years.<br/>• <strong>1988 / rev. 2004 (<em>Y Beibl Cymraeg Newydd</em>):</strong> Modern scholarly liturgical standard.<br/>• <strong>2015 (<em>Beibl.net</em>):</strong> Accessible contemporary colloquial Welsh led by Arfon Jones.' },
+            { title: 'Cornish Bibles (1549 Tragedy → 2004 NT → 2011 First Full Bible!)', badge: '423 Years After Welsh!', badgeClass: 'warn', body: '• <strong>1549 Prayer Book Rebellion:</strong> When the English Book of Common Prayer was forced on Cornwall, Cornish protesters declared they “utterly refuse this new English” — yet no Tudor Cornish Bible was ever authorised, accelerating language shift (only John Tregear’s homilies &amp; 18th-c. fragments survived).<br/>• <strong>20th-c. Portions:</strong> A. S. D. Smith’s Gospel of Mark (1936) &amp; later Psalms.<br/>• <strong>2004 (<em>An Testament Nowyth</em>):</strong> Full New Testament by Keith Syed &amp; Ray Edwards (<em>Kesva an Taves Kernewek</em> in Kernewek Kemmyn / SWF).<br/>• <strong>2011 (<em>An Beybel Sans</em>):</strong> Cornwall’s <strong>first complete Bible ever</strong>, translated from Hebrew &amp; Greek by linguist <strong>Nicholas Williams</strong> (Kernowek Standard, published by Evertype).' },
+            { title: 'Breton Bibles (1827 → 1866 → 1953–1986 → 1982)', badge: 'Scholarly &amp; Catholic Revivals', body: '• <strong>1827 / 1866 (Jean-François Le Gonidec):</strong> Father of modern Breton orthography translated the first complete Breton New Testament (1827) and full Bible (posthumously 1866, supported by Welsh Baptist missionaries!).<br/>• <strong>1953–1986 (<em>Ar Bibl Santel</em> — Maodez Glanndour &amp; <em>Al Liamm</em>):</strong> Landmark modern literary Breton translation from original Hebrew &amp; Greek.<br/>• <strong>1982 (<em>Ar Pevar Aviel</em> / <em>Kenvreuriez ar Brezoneg</em>):</strong> Widely used Catholic liturgical Gospels in natural Léon/Cornouaille Breton.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Brythonic Works &amp; Poetry — Public Domain (≤1955) vs. In Copyright</h3>
+          <div class="help-grid-3">
+            <div class="help-step-box">
+              <strong>Welsh (<em>Cymraeg</em>)</strong>
+              <ul class="help-list">
+                <li><strong>PD (≤1955):</strong> <em>Y Gododdin</em> (Aneirin, c. 600), <em>Pedair Cainc y Mabinogi</em>, <strong>Dafydd ap Gwilym</strong> (c. 1315–1350), <strong>Morgan Llwyd</strong> (<em>Llyfr y Tri Aderyn</em>, 1653), <strong>Daniel Owen</strong> (<em>Rhys Lewis</em> 1885, <em>Enoc Huws</em> 1891), <strong>T. Gwynn Jones</strong> (d. 1949), WWI poet <strong>Hedd Wyn</strong> (1887–1917, <em>Y Gadair Ddu</em>)</li>
+                <li><strong>In Copyright:</strong> <strong>R. Williams Parry</strong> (d. 1956 · <strong>PD 2027!</strong>), <strong>Waldo Williams</strong> (d. 1971, <em>Dail Pren</em>), <strong>Caradog Prichard</strong> (d. 1980, <em>Un Nos Ola Leuad</em>), <strong>Kate Roberts</strong> (d. 1985, <em>Traed Mewn Cyffion</em>), <strong>Saunders Lewis</strong> (d. 1985, <em>Tynged yr Iaith</em>), <strong>Manon Steffan Ros</strong> (<em>Llyfr Glas Nebo</em>), <strong>Gwyneth Lewis</strong>, <strong>Mererid Hopwood</strong></li>
+              </ul>
+            </div>
+            <div class="help-step-box">
+              <strong>Cornish (<em>Kernewek</em>)</strong>
+              <ul class="help-list">
+                <li><strong>PD (≤1955):</strong> The medieval <em>Ordinalia</em> trilogy (late 14th c.), <em>Beunans Meriasek</em> (1504), <em>Beunans Ke</em> (c. 1500), <strong>Nicholas &amp; John Boson</strong> (<em>Jowan Chy-an-Horth</em>), <strong>Henry Jenner</strong> (1848–1934, <em>Handbook of the Cornish Language</em> 1904)</li>
+                <li><strong>In Copyright:</strong> <strong>Robert Morton Nance</strong> (d. 1959 · <strong>PD 2030</strong>, co-founder Gorsedh Kernow), <strong>Edwin Chirgwin</strong> (d. 1960 · <strong>PD 2031</strong>), <strong>Melville Bennetto</strong> (1925–1992, <em>An Gurun Wosek a Geltya</em> 1984 — first full Cornish novel), <strong>Tim Saunders</strong>, <strong>Nicholas Williams</strong> (translations of <em>Alice</em> &amp; <em>The Hobbit</em>), <strong>Pol Hodge</strong>, <strong>Craig Weatherhill</strong> (d. 2020), <strong>Jenefer Lowe</strong></li>
+              </ul>
+            </div>
+            <div class="help-step-box">
+              <strong>Breton (<em>Brezhoneg</em>)</strong>
+              <ul class="help-list">
+                <li><strong>PD (≤1955):</strong> <em>Catholicon</em> (Jehan Lagadeuc, 1499 — first trilingual Breton–French–Latin dictionary!), <strong>Hersart de la Villemarqué</strong> (<em>Barzaz Breiz</em>, 1839), WWI poet <strong>Yann-Ber Kalloc’h</strong> (1888–1917, <em>Ar en Deulin</em>), <strong>Jakez Riou</strong> (d. 1937), <strong>Tangi Malmanche</strong> (d. 1953)</li>
+                <li><strong>In Copyright:</strong> <strong>Roparz Hemon</strong> (d. 1978, founder of <em>Gwalarn</em>), <strong>Anjela Duval</strong> (d. 1981, beloved farmer-poet), <strong>Maodez Glanndour</strong> (d. 1986), <strong>Per-Jakez Helias</strong> (d. 1995, <em>Marh ar Lorh / Le Cheval d’orgueil</em>), <strong>Youenn Gwernig</strong>, <strong>Goulc’han Kervella</strong>, <strong>Riwal Huon</strong></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Brythonic Publishers &amp; Shared Small-Language Threats</h3>
+          ${kvList([
+            { title: 'Welsh Houses: Gwasg Gomer, Y Lolfa, Barddas &amp; University of Wales Press', badge: 'Wales · 10–40 Staff Each', badgeClass: 'clean', body: '<strong>Y Lolfa</strong> (Talybont, Ceredigion — energetic independent trade/politics/fiction leader), <strong>Gwasg Gomer</strong> (Llandysul), <strong>Cyhoeddiadau Barddas</strong> (poetry &amp; <em>cynghanedd</em>), and <strong>UWP</strong> (Cardiff — scholarly Celtic studies).' },
+            { title: 'Cornish Houses: Kesva an Taves Kernewek, Spyrys a Gernow &amp; Evertype', badge: 'Cornwall / Ireland · Micro-Presses', body: 'Small specialist teams and volunteer boards producing Cornish dictionaries, SWF/KS graded readers, poetry, and classic translations.' },
+            { title: 'Breton Houses: Al Liamm, An Alarc’h, Skol Vreizh, Keit Vimp Bev &amp; Bannoù-Heol', badge: 'Brittany · Lean Indie Presses', badgeClass: 'clean', body: '<strong>Al Liamm</strong> (flagship Breton literary journal &amp; press since 1945), <strong>An Alarc’h</strong> (Lannion), <strong>Skol Vreizh</strong> (Morlaix), <strong>Keit Vimp Bev</strong> (children’s/youth), and <strong>Bannoù-Heol</strong> (Quimper — comics &amp; Tintin/Asterix in Breton!).' },
+            { title: 'Structural Threats Facing Brythonic &amp; Small-Language Niches', badge: 'Shared Challenges', badgeClass: 'warn', body: '• <strong>Aging Native Speaker Base (Breton &amp; Esperanto):</strong> Urgent need to preserve elderly speakers’ idioms and private libraries before house clearances erase unarchived pamphlets and books.<br/>• <strong>Orthography Fragmentation (Cornish &amp; Breton):</strong> Competing spelling standards split tiny reader pools and complicate spellchecking.<br/>• <strong>Dominant-Language Gravity &amp; Subsidy Dependence:</strong> Almost all Welsh, Cornish, and Breton readers are bilingual in English or French — making distinctive cultural identity, audio/e-book accessibility, and lean micropublishing workflows essential to stay viable.' },
+          ])}
+        </div>
+      `;
+
+    case 'niche-gaelic':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">Niche: Goidelic / Gaelic Publishing — Irish (<code>ga</code>), Scottish Gaelic (<code>gd</code>) &amp; Manx (<code>gv</code>)</h3>
+            <span class="lib-val-pill clean">The Complete Living Goidelic Family</span>
+          </div>
+          <p class="help-p">Split cleanly from the Brythonic branch, the three <strong>Goidelic (Gaelic)</strong> Celtic languages — <strong>Irish (<em>Gaeilge</em> · <code>ga</code>)</strong>, <strong>Scottish Gaelic (<em>Gàidhlig</em> · <code>gd</code>)</strong>, and <strong>Manx (<em>Gaelg / Gailck</em> · <code>gv</code>)</strong> — descend from Old Irish and boast one of Europe’s oldest continuous vernacular literary traditions (dating back to the 6th century CE!). Remarkably, <strong>Amazon KDP supports ALL THREE (Irish, Scottish Gaelic, and Manx!)</strong>, and Ireland/UK/Isle of Man <strong>life + 70 years</strong> law places authors deceased <strong>≤ 31 December 1955</strong> in the Public Domain as of 2026.</p>
+          ${kvList([
+            { title: 'Irish (<em>Gaeilge</em> · <code>xml:lang="ga"</code>) — First Official Language of Ireland &amp; EU Official Language', badge: '~5.4M ROI / 1.9M NI · ~72k Daily Speakers', badgeClass: 'clean', body: 'Anchored in the western <em>Gaeltacht</em> heartlands (Donegal, Connemara, Kerry, Waterford, Meath) plus urban <em>Gaelscoileanna</em> immersion networks. Uses <strong>acute accents (<em>síneadh fada</em>: <code>á é í ó ú</code>)</strong> under the 1958 <em>Caighdeán Oifigiúil</em> (replacing traditional <em>Cló Gaelach</em> insular script and dotted lenition <em>ponc séimhithe</em>). Backed by <strong>Foras na Gaeilge</strong>, <strong>Clár na Leabhar Gaeilge</strong>, and the annual <strong>Oireachtas na Gaeilge</strong> literary awards.' },
+            { title: 'Scottish Gaelic (<em>Gàidhlig</em> · <code>xml:lang="gd"</code>) — Highland, Hebridean &amp; Nova Scotia Literary Culture', badge: '~5.5M Scotland · ~70k Speakers (130k Skills)', badgeClass: 'clean', body: 'Strongest in the Outer Hebrides (<em>Na h-Eileanan Siar</em>), Skye, and Glasgow’s urban Gaelic revival — plus historic Canadian Gaelic in Cape Breton, Nova Scotia! Unlike Irish, Scottish Gaelic uses <strong>grave accents (<code>à è ì ò ù</code>)</strong> (never mix up Irish acute and Scottish grave in EPUB proofreading!). Supported by <strong>Comhairle nan Leabhraichean</strong> (The Gaelic Books Council, Glasgow) and <strong>Bòrd na Gàidhlig</strong>.' },
+            { title: 'Manx (<em>Gaelg / Gailck</em> · <code>xml:lang="gv"</code>) — Inspiring Island Revival on <em>Ellan Vannin</em>', badge: '~84k Residents · ~1,800–2,200 Speakers', badgeClass: 'clean', body: 'Though the last traditional native speaker (<strong>Ned Maddrell</strong>) passed away in 1974, Manx achieved a celebrated modern revival led by <strong>Bunscoill Ghaelgagh</strong> (Manx-medium primary school), <strong>Culture Vannin</strong>, and <strong>Yn Cheshaght Ghailckagh</strong> (est. 1899). Unlike Irish and Scottish Gaelic, Manx uses a distinctive 17th-century phonetic orthography inspired by English/Welsh spelling (including <code>çh</code> with cedilla — verify in Hyperglot!).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Goidelic Bible Translations — Irish, Scottish Gaelic &amp; Manx</h3>
+          ${kvList([
+            { title: 'Irish Bibles (1602 → 1685 → 1981)', badge: 'Bedell’s OT &amp; Maynooth Standard', badgeClass: 'clean', body: '• <strong>1602 (Uilliam Ó Domhnaill / William Daniel):</strong> First Irish New Testament (<em>Tiomna Nuadh</em>), printed in Dublin in insular Gaelic type.<br/>• <strong>1685 (Bishop William Bedell):</strong> First complete Irish Old Testament (translated 1630s–40s with native scholars Murtagh King &amp; Denis Sheridan, finally printed in 1685 funded by scientist Robert Boyle!).<br/>• <strong>1981 (<em>An Bíobla Naofa</em> — Maynooth Bible):</strong> First complete Catholic Irish Bible translated directly from Hebrew &amp; Greek under <strong>Pádraig Ó Fiannachta</strong> — the modern liturgical &amp; literary gold standard.' },
+            { title: 'Scottish Gaelic Bibles (1690 → 1767 → 1801/1826 → 1992)', badge: 'Shaped Highland Literacy', badgeClass: 'clean', body: '• <strong>1690 (Robert Kirk):</strong> Adapted the Irish Bible into Roman type for Scottish Highlanders.<br/>• <strong>1767 (James Stuart of Killin):</strong> First truly Scottish Gaelic New Testament.<br/>• <strong>1783–1801 / rev. 1826 (John Stuart of Luss &amp; John Smith):</strong> First complete <strong><em>Am Bìoball Gàidhlig</em></strong> — became the cornerstone of Highland literacy and standard written Scottish Gaelic.<br/>• <strong>1992 (Scottish Bible Society):</strong> Modernised orthography &amp; accessible contemporary <em>Am Bìoball Gàidhlig</em>.' },
+            { title: 'Manx Bible — <em>Yn Vible Casherick</em> (1748 → 1767 → 1775)', badge: 'Lifeline of the Manx Revival!', badgeClass: 'clean', body: 'Following Bishop John Phillips’s manuscript Book of Common Prayer (c. 1610) and Bishop Thomas Wilson’s Gospel of Matthew (1748), <strong>Bishop Mark Hildesley</strong> rallied twenty-four Manx clergy to translate the entire Bible into spoken 18th-century Manx (NT 1767, full <strong><em>Yn Vible Casherick</em></strong> 1771–1775). Its massive prose corpus later made the 20th-century Manx revival possible!' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Goidelic Literature &amp; Poetry — Public Domain (≤1955) vs. In Copyright</h3>
+          <div class="help-grid-3">
+            <div class="help-step-box">
+              <strong>Irish (<em>Gaeilge</em>)</strong>
+              <ul class="help-list">
+                <li><strong>PD (≤1955):</strong> <em>Táin Bó Cúailnge</em> &amp; Ulster/Fenian sagas, <strong>Brian Merriman</strong> (<em>Cúirt an Mheán Oíche</em>, 1780), <strong>Peadar Ua Laoghaire</strong> (d. 1920, <em>Séadna</em> — first modern Irish novel!), <strong>Pádraic Ó Conaire</strong> (d. 1928, <em>Deoraíocht</em>), <strong>Tomás Ó Criomhthain</strong> (d. 1937, <em>An tOileánach</em>), <strong>Muiris Ó Súilleabháin</strong> (d. 1950, <em>Fiche Blian ag Fás</em>)</li>
+                <li><strong>In Copyright:</strong> <strong>Peig Sayers</strong> (d. 1958 · <strong>PD 2029!</strong>), <strong>Máirtín Ó Cadhain</strong> (d. 1970 · <strong>PD 2041</strong> — <em>Cré na Cille</em>, Irish modernism’s supreme masterpiece!), <strong>Seán Ó Ríordáin</strong> (d. 1977), <strong>Máirtín Ó Direáin</strong> (d. 1988), <strong>Nuala Ní Dhomhnaill</strong>, <strong>Cathal Ó Searcaigh</strong>, <strong>Alan Titley</strong>, <strong>Darach Ó Scolaí</strong>, <strong>Doireann Ní Ghríofa</strong></li>
+              </ul>
+            </div>
+            <div class="help-step-box">
+              <strong>Scottish Gaelic (<em>Gàidhlig</em>)</strong>
+              <ul class="help-list">
+                <li><strong>PD (≤1955):</strong> <strong>Alasdair mac Mhaighstir Alasdair</strong> (c. 1698–1770, <em>Birlinn Chlann Raghnaill</em>), <strong>Donnchadh Bàn Mac an t-Saoir</strong> (1724–1812, <em>Moladh Beinn Dòbhrain</em>), <strong>Màiri Mhòr nan Òran</strong> (1821–1898), <strong>Iain MacCormaic</strong> (d. 1947, <em>Dùn-Àluinn</em> 1912 — first full Scottish Gaelic novel!)</li>
+                <li><strong>In Copyright:</strong> <strong>Somhairle MacGill-Eain / Sorley MacLean</strong> (1911–1996, <em>Dàin do Eimhir</em> — giant of 20th-c. European poetry), <strong>Iain Crichton Smith / Iain Mac a’ Ghobhainn</strong> (d. 1998, <em>An t-Aonaran</em>), <strong>Ruaraidh MacThòmais / Derick Thomson</strong> (d. 2012, <em>Gairm</em>), <strong>Aonghas MacNeacail</strong>, <strong>Meg Bateman</strong>, <strong>Màrtainn Mac an t-Saoir</strong>, <strong>Maracas Mac an Tuairneir</strong></li>
+              </ul>
+            </div>
+            <div class="help-step-box">
+              <strong>Manx (<em>Gaelg</em>)</strong>
+              <ul class="help-list">
+                <li><strong>PD (≤1955):</strong> Traditional <em>carvalyn</em> (Manx religious carols), <strong>Edward Faragher / Ned Beg Hom Ruy</strong> (1831–1908, <em>Skeealyn Aesop</em> &amp; island folklore), <strong>A. W. Moore</strong> (d. 1909, Manx ballad collections), <strong>J. J. Kneen</strong> (d. 1938, Manx grammar &amp; place-names)</li>
+                <li><strong>In Copyright:</strong> <strong>Brian Stowell</strong> (1936–2019 — <em>Dunveryssyn yn Tooder-Folley</em>, 2006 first full original novel in Manx!), <strong>Robert Carswell</strong>, <strong>Christopher Lewin</strong>, <strong>Adrian Cain</strong>, and modern Manx translations of world classics &amp; children’s picture books</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Notable Goidelic Publishers &amp; Niche Challenges</h3>
+          ${kvList([
+            { title: 'Irish Houses: Cló Iar-Chonnacht, Leabhar Breac, An Gúm, Futa Fata &amp; Éabhlóid', badge: 'Ireland · Lean Specialist Presses', badgeClass: 'clean', body: '<strong>Cló Iar-Chonnacht</strong> (Indreabhán, Connemara — flagship Irish literature &amp; audio), <strong>Leabhar Breac</strong> (literary fiction &amp; world classics translated into Irish), <strong>Futa Fata</strong> (children’s books), <strong>Éabhlóid</strong> (Donegal), and <strong>An Gúm</strong> (state educational &amp; reference publisher since 1926).' },
+            { title: 'Scottish Gaelic Houses: Acair, CLÀR, Luath Press &amp; Bradán Press', badge: 'Hebrides / Highlands / Nova Scotia', badgeClass: 'clean', body: '<strong>Acair</strong> (Stornoway, Isle of Lewis — premier Gaelic house since 1977), <strong>CLÀR</strong> (Inverness — contemporary Gaelic fiction &amp; <em>Ur-sgeul</em> series), <strong>Luath Press</strong> (Edinburgh), and <strong>Bradán Press</strong> (Halifax, Nova Scotia — Canadian Gaelic!).' },
+            { title: 'Manx Houses: Culture Vannin &amp; Yn Cheshaght Ghailckagh', badge: 'Isle of Man · Cultural Trust &amp; Society', body: 'Dedicated micro-publishing powering bilingual children’s books, learner readers, audio resources, and archival restorations for <em>Ellan Vannin</em>.' },
+            { title: 'Key Challenges in Goidelic Micropublishing', badge: 'Shared Pressures', badgeClass: 'warn', body: '• <strong>Gaeltacht / Hebridean Housing &amp; Demographic Pressure:</strong> Traditional heartland communities face steep housing costs and outward migration, shrinking the native-speaker readership pool.<br/>• <strong>Acute vs. Grave vs. Cedilla Proofing:</strong> Confusing Irish acute (<code>á</code>) with Scottish grave (<code>à</code>) or corrupting Manx <code>çh</code> instantly signals amateur production — Studio’s Hyperglot &amp; bundled <strong>Charis SIL / Literata</strong> prevent broken glyphs.<br/>• <strong>Small Print-Run Economics:</strong> Grant schemes (Foras na Gaeilge, Gaelic Books Council, Culture Vannin) plus low-overhead DRM-free EPUB 3 &amp; POD distribution keep niche literary catalogues alive.' },
+          ])}
+        </div>
+      `;
+
     default:
       return '';
   }

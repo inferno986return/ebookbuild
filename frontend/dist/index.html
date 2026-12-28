@@ -35,7 +35,12 @@
           <button class="icon-action" id="btn-toggle-preview" title="Toggle Live EPUB / Markdown Preview (Ctrl+Shift+V)">
             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v10h5V3H3zm6 0v10h4V3H9z"/></svg>
           </button>
-          <button class="icon-action" id="btn-toggle-scripture" title="Toggle Right-Panel Scripture Viewer (Offline WEB Bible · Ctrl+Alt+B)" style="font-size:13px;line-height:1">📜</button>
+          <button class="icon-action" id="btn-toggle-scripture" title="Toggle Right-Panel Scripture Viewer (Offline WEB Bible · Ctrl+Alt+B)">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1.5 3.2c1.8-.6 4.2-.6 6.5.6 2.3-1.2 4.7-1.2 6.5-.6v9.8c-1.8-.6-4.2-.6-6.5.6-2.3-1.2-4.7-1.2-6.5-.6V3.2z"/>
+              <line x1="8" y1="3.8" x2="8" y2="13.6"/>
+            </svg>
+          </button>
           <button class="icon-action" id="btn-toggle-panel" title="Toggle Bottom Panel (Ctrl+J)">
             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v6h10V3H3zm0 7v3h10v-3H3z"/></svg>
           </button>
@@ -360,6 +365,7 @@
         <span class="status-item" id="status-cursor">Ln 1, Col 1</span>
         <span class="status-item" id="status-file-words">0 words</span>
         <span class="status-item" id="status-book-stats">Book: 0 words (~0 pp @ 5×8")</span>
+        <button class="status-item status-btn" id="status-file-locale" title="Per-File Localisation &amp; Proofing Locale (e.g. en-US for stories, en-GB for commentaries) — Click to Change">🌐 Auto</button>
         <button class="status-item status-btn" id="status-proofing" title="MS Word-Style Spelling &amp; Grammar Check (F7 · Red/Green/Blue/Purple/Yellow Wavy)">ABC ✓</button>
         <button class="status-item status-btn" id="status-editor-dict" title="Toggle Optional Dictionary Lookup Overlay on Word Selection in Code Editor">📖 Dict: On</button>
         <button class="status-item status-btn" id="status-inline-bi" title="Toggle Bold &amp; Italic Rendering for &lt;b&gt;/&lt;strong&gt;/&lt;i&gt;/&lt;em&gt; in Editor"><b>B</b>/<i>I</i>: On</button>

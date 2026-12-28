@@ -129,6 +129,7 @@ export const api = {
   convertMarkdownToChapter: (relPath, addToSpine) => backend().ConvertMarkdownToChapter(relPath, Boolean(addToSpine)),
 
   lookupWord: (word) => backend().LookupWord(word),
+  lookupWordInLang: (word, lang = '') => backend().LookupWordInLang(word || '', lang || ''),
   saveDictionaryWord: (word, pos, def) => backend().SaveDictionaryWord(word, pos, def),
   listAnnotations: (projectPath) => backend().ListAnnotations(projectPath || ''),
   addAnnotation: (ann) => backend().AddAnnotation(ann),
@@ -254,8 +255,19 @@ export const api = {
   listWEBBooks: () => backend().ListWEBBooks(),
   getWEBChapter: (book, chapter) => backend().GetWEBChapter(book || 'Genesis', Number(chapter) || 1),
 
-  // Offline Public Domain Webster's Unabridged Dictionary (1913 · 102k entries in SQLite)
+  // Offline Modern English Dictionary (OEWN 2026 + Concise Webster 1913 in SQLite)
   searchWebsterDict: (query, limit = 60) => backend().SearchWebsterDict(query || '', Number(limit) || 60),
   websterWordCount: () => backend().WebsterWordCount(),
   initProjectMetadata: () => backend().InitProjectMetadata(),
+  setFileLocale: (relPath, locale) => backend().SetFileLocale(relPath || '', locale || 'auto'),
+  listProjectFileLocales: () => backend().ListProjectFileLocales(),
+  searchMARCRelators: (query = '') => backend().SearchMARCRelators(query || ''),
+  lookupMARCRelator: (codeOrTerm = '') => backend().LookupMARCRelator(codeOrTerm || ''),
+  searchONIXCodeLists: (listNum = 0, query = '') => backend().SearchONIXCodeLists(Number(listNum) || 0, query || ''),
+  commitONIXRevision: (products, versionTag = '', commitMessage = '', feedName = 'catalog') =>
+    backend().CommitONIXRevision(products || [], versionTag || '', commitMessage || '', feedName || 'catalog'),
+  listONIXRevisions: () => backend().ListONIXRevisions(),
+  getONIXRevision: (id) => backend().GetONIXRevision(Number(id) || 0),
+  deleteONIXRevision: (id) => backend().DeleteONIXRevision(Number(id) || 0),
+  exportONIXFormatDialog: (products, format = 'xlsx') => backend().ExportONIXFormatDialog(products || [], format || 'xlsx'),
 };

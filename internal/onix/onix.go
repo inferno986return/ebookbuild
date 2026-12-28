@@ -164,7 +164,14 @@ func ProductFromMetadata(meta *epub.Metadata, estPages int) ONIXProduct {
 		p.Title = meta.Title
 	}
 	if a := meta.PrimaryAuthor(); a != "" {
-		p.Contributors = []Contributor{{Role: "A01", PersonName: a}}
+		role1 := MARCToONIXRole(meta.Creator1Role)
+		p.Contributors = []Contributor{{Role: role1, PersonName: a}}
+	}
+	if strings.TrimSpace(meta.Creator2) != "" {
+		p.Contributors = append(p.Contributors, Contributor{Role: MARCToONIXRole(meta.Creator2Role), PersonName: strings.TrimSpace(meta.Creator2)})
+	}
+	if strings.TrimSpace(meta.Contributor1) != "" {
+		p.Contributors = append(p.Contributors, Contributor{Role: MARCToONIXRole(meta.Contributor1Role), PersonName: strings.TrimSpace(meta.Contributor1)})
 	}
 	if meta.Publisher != "" {
 		p.Publisher = meta.Publisher
@@ -175,7 +182,7 @@ func ProductFromMetadata(meta *epub.Metadata, estPages int) ONIXProduct {
 		p.ISBN13 = cleanISBN13(meta.ISBN)
 	}
 	if meta.Language != "" {
-		p.Language = iso639To2B(meta.Language)
+		p.Language = BCP47ToONIXLanguage(meta.Language)
 	}
 	if meta.Print != nil {
 		if meta.Print.TrimWidthIn > 0 {
@@ -242,6 +249,9 @@ func GenerateFromProducts(products []ONIXProduct) ONIXResult {
 		}
 		if len(p.Prices) == 0 {
 			warns = append(warns, prefix+": No market prices defined.")
+		}
+		for _, cw := range ValidateProductCodes(p) {
+			warns = append(warns, prefix+": "+cw)
 		}
 
 		form := nonEmpty(p.ProductForm, "EA")

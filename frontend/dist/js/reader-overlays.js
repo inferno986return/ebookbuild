@@ -26,6 +26,7 @@ span.studio-hl-span-resolved { opacity: 0.45; }
 `;
 
 let activePopover = null;
+let popoverSeq = 0;
 
 // Shared, persisted optional overlay preferences (across XHTML Previewer, Markdown Reader, EPUB Reader & PDF Reader)
 let _dictOverlayOn = (() => {
@@ -72,10 +73,13 @@ export function setFootnoteOverlayEnabled(enabled) {
 }
 
 export function closeReaderPopovers() {
+  popoverSeq++;
   if (activePopover) {
     activePopover.remove();
     activePopover = null;
   }
+  // Defensive sweep: guarantee zero orphaned/stuck popovers ever remain in the DOM
+  document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
 }
 
 document.addEventListener('mousedown', (e) => {
@@ -220,10 +224,13 @@ async function showSelectionPopover({
   selectedText, projectPath, fileHref, clientX, clientY, onSaved, toast,
   dictionaryOnly = false,
   showDictionary = isDictionaryOverlayEnabled(),
+  lang = '',
 }) {
   closeReaderPopovers();
+  const mySeq = ++popoverSeq;
   const words = selectedText.trim().split(/\s+/);
   const singleWord = words.length === 1 ? words[0] : '';
+  const langHint = String(lang || '').trim();
 
   if (dictionaryOnly && (!showDictionary || !singleWord)) {
     return;
@@ -234,27 +241,33 @@ async function showSelectionPopover({
   let dictFound = false;
   if (singleWord && showDictionary) {
     try {
-      const res = await api.lookupWord(singleWord);
+      const res = langHint ? await api.lookupWordInLang(singleWord, langHint) : await api.lookupWord(singleWord);
+      if (mySeq !== popoverSeq) return;
       dictWord = res.entry?.word || singleWord;
       dictFound = Boolean(res.found);
+      const langBadge = langHint ? `<span class="lib-val-pill muted" title="Inherited from enclosing xml:lang / lang tag">🌐 ${escapeHTML(langHint)}</span>` : '';
       if (dictFound) {
+        const synHTML = res.entry.synonyms ? `<div class="pop-dict-thes" style="margin-top:5px;font-size:11px"><strong style="color:var(--accent)">Synonyms:</strong> ${escapeHTML(res.entry.synonyms)}</div>` : '';
+        const antHTML = res.entry.antonyms ? `<div class="pop-dict-thes" style="margin-top:3px;font-size:11px"><strong style="color:var(--warning,#eab308)">Antonyms:</strong> ${escapeHTML(res.entry.antonyms)}</div>` : '';
         dictHTML = `
           <div class="pop-dict">
             <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px">
               <strong>${escapeHTML(res.entry.word)}</strong>
               <span class="pop-dict-pos">${escapeHTML(res.entry.partOfSpeech)}</span>
               <span class="pop-dict-src">${escapeHTML(res.entry.source)}</span>
+              ${langBadge}
               ${res.entry.unuaLibro ? '<span class="lib-val-pill clean" title="Original L. L. Zamenhof 1887 Unua Libro Vortaro (unua_libro = true)">★ Unua Libro (1887)</span>' : ''}
               ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted" title="Official 1905 Fundamento Universala Vortaro">🏛 UV 1905</span>' : ''}
               ${(res.entry.category === 'modern' || res.entry.category === 'phrase') ? '<span class="lib-val-pill clean" title="Modern Esperanto / Phrase">💬 Modern</span>' : ''}
             </div>
             <div class="pop-dict-def">${escapeHTML(res.entry.definition)}</div>
+            ${synHTML}${antHTML}
           </div>
         `;
       } else {
         dictHTML = `
           <div class="pop-dict">
-            <div class="pop-dict-head"><strong>${escapeHTML(dictWord)}</strong><span class="pop-dict-src">Not in studio dictionary</span></div>
+            <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px"><strong>${escapeHTML(dictWord)}</strong><span class="pop-dict-src">Not in studio dictionary</span>${langBadge}</div>
             <div style="display:flex;gap:4px;margin-top:5px">
               <input type="text" id="pop-custom-def" placeholder="Add custom definition to SQLite glossary…" style="flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:11.5px"/>
               <button type="button" class="small-btn" id="pop-save-def">Save</button>
@@ -266,7 +279,8 @@ async function showSelectionPopover({
   }
 
   if (dictionaryOnly) {
-    if (!dictHTML) return;
+    if (!dictHTML || mySeq !== popoverSeq) return;
+    document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
     const pop = document.createElement('div');
     pop.className = 'studio-popover';
     pop.innerHTML = `
@@ -589,22 +603,39 @@ export function bindPDFFootnoteOverlay(textLayer, pageTextObj) {
 }
 
 // Standalone floating Dictionary Lookup Card (used by Code Editor overlay & Right-Click Context Menu)
-export async function showDictionaryPopup({ word, clientX, clientY, toast = null, onAddProjectWord = null }) {
+export async function showDictionaryPopup({ word, lang = '', clientX, clientY, toast = null, onAddProjectWord = null }) {
   const clean = String(word || '').trim();
   if (!clean) return;
+  const langHint = String(lang || '').trim();
   closeReaderPopovers();
+  const mySeq = ++popoverSeq;
   let res = { found: false, entry: { word: clean } };
   try {
-    res = await api.lookupWord(clean);
+    res = langHint ? await api.lookupWordInLang(clean, langHint) : await api.lookupWord(clean);
   } catch (_) {}
+  if (mySeq !== popoverSeq) return;
+  document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
 
   const dictWord = res.entry?.word || clean;
+  const langBadge = langHint ? `<span class="lib-val-pill muted" title="Inherited from enclosing xml:lang / lang tag or file locale">🌐 ${escapeHTML(langHint)}</span>` : '';
   const pop = document.createElement('div');
   pop.className = 'studio-popover';
   if (res.found) {
+    const syns = (res.entry.synonyms || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const ants = (res.entry.antonyms || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const synRow = syns.length ? `
+      <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px">
+        <strong style="color:var(--accent)">Syn:</strong>
+        ${syns.slice(0, 10).map((sw) => `<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(sw)}" title="Look up synonym “${escapeHTML(sw)}”">${escapeHTML(sw)}</button>`).join('')}
+      </div>` : '';
+    const antRow = ants.length ? `
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px">
+        <strong style="color:var(--warning,#eab308)">Ant:</strong>
+        ${ants.slice(0, 8).map((aw) => `<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(aw)}" title="Look up antonym “${escapeHTML(aw)}”">${escapeHTML(aw)}</button>`).join('')}
+      </div>` : '';
     pop.innerHTML = `
       <div class="pop-header">
-        <span class="pop-badge">📖 Dictionary</span>
+        <span class="pop-badge">📖 Dictionary &amp; Thesaurus</span>
         <button type="button" class="pop-close" title="Close">×</button>
       </div>
       <div class="pop-dict">
@@ -612,10 +643,13 @@ export async function showDictionaryPopup({ word, clientX, clientY, toast = null
           <strong>${escapeHTML(res.entry.word)}</strong>
           <span class="pop-dict-pos">${escapeHTML(res.entry.partOfSpeech || '')}</span>
           <span class="pop-dict-src">${escapeHTML(res.entry.source || '')}</span>
+          ${langBadge}
           ${res.entry.unuaLibro ? '<span class="lib-val-pill clean">★ Unua Libro (1887)</span>' : ''}
           ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted">🏛 UV 1905</span>' : ''}
         </div>
-        <div class="pop-dict-def" style="max-height:240px;overflow:auto;white-space:pre-wrap">${escapeHTML(res.entry.definition || '')}</div>
+        <div class="pop-dict-def" style="max-height:220px;overflow:auto;white-space:pre-wrap">${escapeHTML(res.entry.definition || '')}</div>
+        ${synRow}
+        ${antRow}
       </div>
       <div class="pop-footer">
         <button type="button" class="small-btn" id="pop-copy-def">📋 Copy</button>
@@ -629,7 +663,7 @@ export async function showDictionaryPopup({ word, clientX, clientY, toast = null
         <button type="button" class="pop-close" title="Close">×</button>
       </div>
       <div class="pop-dict">
-        <div class="pop-dict-head"><strong>${escapeHTML(dictWord)}</strong><span class="pop-dict-src">Not in studio dictionary</span></div>
+        <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px"><strong>${escapeHTML(dictWord)}</strong><span class="pop-dict-src">Not in studio dictionary</span>${langBadge}</div>
         <div style="display:flex;gap:4px;margin-top:6px">
           <input type="text" id="pop-custom-def" placeholder="Add definition to SQLite glossary…" style="flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:11.5px"/>
           <button type="button" class="small-btn" id="pop-save-def">Save</button>
@@ -640,6 +674,13 @@ export async function showDictionaryPopup({ word, clientX, clientY, toast = null
   }
 
   pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+  pop.querySelectorAll('[data-pop-thes]').forEach((b) => {
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const target = b.dataset.popThes;
+      if (target) showDictionaryPopup({ word: target, lang: langHint, clientX, clientY, toast, onAddProjectWord });
+    });
+  });
   pop.querySelector('#pop-copy-def')?.addEventListener('click', () => {
     navigator.clipboard?.writeText(`${res.entry.word}: ${res.entry.definition}`).catch(() => {});
     if (toast) toast(`Copied definition for "${res.entry.word}"`);
@@ -661,14 +702,32 @@ export async function showDictionaryPopup({ word, clientX, clientY, toast = null
   positionPopover(pop, clientX, clientY);
 }
 
+// Walk up DOM ancestors to inherit the innermost xml:lang or lang attribute (falls back to <html>)
+function detectDOMElementLang(node, doc) {
+  let el = node && (node.nodeType === 1 ? node : node.parentElement);
+  while (el && el.nodeType === 1) {
+    const l = (el.getAttribute && (el.getAttribute('xml:lang') || el.getAttribute('lang'))) || '';
+    if (l && l.trim()) return l.trim();
+    el = el.parentElement;
+  }
+  const root = doc?.documentElement;
+  if (root && root.getAttribute) {
+    const rl = root.getAttribute('xml:lang') || root.getAttribute('lang') || '';
+    if (rl && rl.trim()) return rl.trim();
+  }
+  return '';
+}
+
 // Attach mouseup selection handler inside an iframe for Dictionary (+ optional 4-Colour Annotations)
 export function bindSelectionOverlay(doc, iframe, { projectPath = '', fileHref = '', onSaved = null, toast = null, dictionaryOnly = false } = {}) {
   if (!doc) return;
+  doc.addEventListener('mousedown', () => closeReaderPopovers());
   const handleSelect = (e) => {
     setTimeout(() => {
       const sel = doc.getSelection ? doc.getSelection() : null;
       const text = sel ? sel.toString().trim() : '';
       if (!text || text.length > 600) return;
+      const inheritedLang = detectDOMElementLang(sel?.anchorNode, doc);
       const fr = iframe.getBoundingClientRect();
       showSelectionPopover({
         selectedText: text,
@@ -680,6 +739,7 @@ export function bindSelectionOverlay(doc, iframe, { projectPath = '', fileHref =
         toast,
         dictionaryOnly,
         showDictionary: isDictionaryOverlayEnabled(),
+        lang: inheritedLang,
       });
     }, 30);
   };

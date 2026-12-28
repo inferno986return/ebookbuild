@@ -336,10 +336,15 @@ func generateOPF(oebpsDir string, meta *Metadata, logf func(string, ...any)) ([]
 	}
 	buf.WriteString(fmt.Sprintf("    <dc:title>%s</dc:title>\n", xmlEscape(meta.Title)))
 
-	// Creators & contributors
+	// Creators & contributors (MARC Relators controlled vocabulary for EPUB 2.0.1 & EPUB 3.3)
 	writeCreator := func(id, tag, name, role string) {
 		if strings.TrimSpace(name) == "" {
 			return
+		}
+		if norm, ok := NormalizeMARCRelator(role); ok {
+			role = norm
+		} else {
+			role = strings.ToLower(strings.TrimSpace(role))
 		}
 		if isEPUB2 {
 			if role != "" {

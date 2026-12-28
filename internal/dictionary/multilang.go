@@ -171,14 +171,31 @@ var multiLangLexicon = []MultiLangEntry{
 	{Word: "ευχαριστώ", Language: "el", PartOfSpeech: "verb", Definition: "Modern Greek 'efcharisto': thank you."},
 }
 
-var multiLangByWord map[string]MultiLangEntry
+var (
+	multiLangByWord     map[string]MultiLangEntry
+	multiLangByLangWord map[string]map[string]MultiLangEntry
+)
 
 func init() {
 	multiLangByWord = make(map[string]MultiLangEntry, len(multiLangLexicon))
+	multiLangByLangWord = make(map[string]map[string]MultiLangEntry, 12)
+	addLangEntry := func(langKey, wordKey string, e MultiLangEntry) {
+		if multiLangByLangWord[langKey] == nil {
+			multiLangByLangWord[langKey] = make(map[string]MultiLangEntry)
+		}
+		if _, exists := multiLangByLangWord[langKey][wordKey]; !exists {
+			multiLangByLangWord[langKey][wordKey] = e
+		}
+	}
 	for _, e := range multiLangLexicon {
 		key := strings.ToLower(e.Word)
 		if _, exists := multiLangByWord[key]; !exists {
 			multiLangByWord[key] = e
+		}
+		lk := strings.ToLower(e.Language)
+		addLangEntry(lk, key, e)
+		if strings.HasPrefix(lk, "en-") {
+			addLangEntry("en", key, e)
 		}
 	}
 }

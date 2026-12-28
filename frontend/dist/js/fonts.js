@@ -3,6 +3,9 @@
 
 export const BUNDLED_FONT_NAMES = new Set([
   'literata',
+  'charis sil',
+  'charis',
+  'charter',
   'sorts mill goudy',
   'goudy',
   'vollkorn',
@@ -14,6 +17,34 @@ export const BUNDLED_FONT_NAMES = new Set([
 export function bundledFontFaceCSS(origin = '') {
   const base = origin || (typeof window !== 'undefined' && window.location ? window.location.origin : '');
   return `
+@font-face {
+  font-family: "Charis SIL";
+  src: url("${base}/fonts/Charis-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Charis SIL";
+  src: url("${base}/fonts/Charis-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Charis SIL";
+  src: url("${base}/fonts/Charis-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Charis SIL";
+  src: url("${base}/fonts/Charis-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
 @font-face {
   font-family: "Literata";
   src: url("${base}/fonts/Literata-Roman.ttf") format("truetype");
@@ -106,6 +137,7 @@ export const READER_FONT_STACKS = {
   'book-default': '',
   // Bundled SIL OFL (Google Play Books / Studio)
   'serif-literata': '"Literata", Georgia, serif',
+  'serif-charis': '"Charis SIL", "Charis", "Charter", "Bitstream Charter", Georgia, serif',
   'serif-goudy': '"Sorts Mill Goudy", "Goudy Old Style", Georgia, serif',
   'serif-vollkorn': '"Vollkorn", Georgia, serif',
   'serif-merriweather': '"Merriweather", Georgia, serif',
@@ -125,10 +157,17 @@ export const READER_FONT_STACKS = {
   'apple-sfpro': '"SF Pro Text", "SF Pro", "-apple-system", "San Francisco", "Roboto", sans-serif',
   'serif-iowan': '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif',
   'apple-athelas': '"Athelas", "Literata", Georgia, serif',
-  'apple-charter': '"Charter", "Bitstream Charter", "XCharter", Georgia, serif',
+  'apple-charter': '"Charis SIL", "Charis", "Charter", "Bitstream Charter", Georgia, serif',
   'apple-seravek': '"Seravek", "Segoe UI", "Roboto", sans-serif',
   'apple-hoefler': '"Hoefler Text", "Literata", Georgia, serif',
   'serif-georgia': 'Georgia, "Times New Roman", serif',
+  // Rakuten Kobo Fonts (work automatically when installed locally)
+  'kobo-rakuten-serif': '"Rakuten Serif", "Literata", Georgia, serif',
+  'kobo-rakuten-sans': '"Rakuten Sans", "Roboto", -apple-system, sans-serif',
+  'kobo-nickel': '"Kobo Nickel", "Avenir Next", "Roboto", sans-serif',
+  'kobo-malabar': '"Malabar", "Malabar LT", "Charis SIL", Georgia, serif',
+  'kobo-amasis': '"Amasis", "Amasis MT", "PMN Caecilia", Georgia, serif',
+  'kobo-gillsans': '"Gill Sans", "Gill Sans MT", "Roboto", sans-serif',
   // Craft, Scholarly & System Presets
   'serif-garamontio': '"Garamontio", "Garamontio Regular", "EB Garamond", Garamond, "Literata", Georgia, serif',
   'serif-gentium': '"Gentium Plus", "Gentium Book Plus", "Literata", Georgia, serif',
@@ -149,9 +188,10 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
       ],
     },
     {
-      label: 'Bundled Free Fonts (Google Play Books / Studio)',
+      label: 'Bundled Free Fonts (Google Play Books / SIL / Studio)',
       items: [
         ['serif-literata', 'Literata — Play Books (Bundled · Polytonic Greek ✓)'],
+        ['serif-charis', 'Charis SIL — Proper Charter (Bundled · SIL OFL · Latin/Cyrillic/IPA ✓)'],
         ['serif-goudy', 'Goudy — Sorts Mill Goudy (Bundled)'],
         ['serif-vollkorn', 'Vollkorn (Bundled · Polytonic Greek ✓)'],
         ['serif-merriweather', 'Merriweather (Bundled)'],
@@ -169,7 +209,7 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
         ['kindle-baskerville', 'Baskerville (Kindle / Apple)'],
         ['kindle-palatino', 'Palatino (Kindle / Apple)'],
         ['kindle-futura', 'Futura (Kindle Sans)'],
-        ['kindle-opendyslexic', 'OpenDyslexic (Kindle Accessibility)'],
+        ['kindle-opendyslexic', 'OpenDyslexic (Kindle / Kobo Accessibility)'],
       ],
     },
     {
@@ -179,10 +219,20 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
         ['apple-sfpro', 'San Francisco / SF Pro — Apple Books Sans'],
         ['serif-iowan', 'Iowan Old Style (Apple Books)'],
         ['apple-athelas', 'Athelas (Apple Books)'],
-        ['apple-charter', 'Charter (Apple Books)'],
         ['apple-seravek', 'Seravek (Apple Books Sans)'],
         ['apple-hoefler', 'Hoefler Text (Apple Books)'],
-        ['serif-georgia', 'Georgia (Apple Books / Windows)'],
+        ['serif-georgia', 'Georgia (Apple Books / Kobo / Windows)'],
+      ],
+    },
+    {
+      label: 'Rakuten Kobo Fonts (If Installed)',
+      items: [
+        ['kobo-rakuten-serif', 'Rakuten Serif — Kobo Default (Proprietary · Dalton Maag)'],
+        ['kobo-rakuten-sans', 'Rakuten Sans — Kobo Sans (Proprietary · Dalton Maag)'],
+        ['kobo-nickel', 'Kobo Nickel — Kobo Proprietary Non-Public House Sans'],
+        ['kobo-malabar', 'Malabar — Kobo Classic / Nook Serif (Legacy)'],
+        ['kobo-amasis', 'Amasis — Kobo / Nook Slab Serif (Legacy)'],
+        ['kobo-gillsans', 'Gill Sans — Kobo / Nook Humanist Sans'],
       ],
     },
     {

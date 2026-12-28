@@ -156,6 +156,9 @@ func NewApp(store *db.Store) *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if a.store != nil {
+		go a.store.WarmModernDictionary()
+	}
 }
 
 func (a *App) domReady(ctx context.Context) {
@@ -1036,6 +1039,7 @@ func (a *App) GetLanguageOrthographies() []mediaview.LanguageOrthography {
 func (a *App) InspectBundledFontCoverage(fontID string) (*mediaview.FontCoverageReport, error) {
 	bundled := map[string][2]string{
 		"literata":     {"Literata", "frontend/dist/fonts/Literata-Roman.ttf"},
+		"charis":       {"Charis SIL", "frontend/dist/fonts/Charis-Regular.ttf"},
 		"roboto":       {"Roboto", "frontend/dist/fonts/Roboto-Roman.ttf"},
 		"vollkorn":     {"Vollkorn", "frontend/dist/fonts/Vollkorn-Roman.ttf"},
 		"merriweather": {"Merriweather", "frontend/dist/fonts/Merriweather-Roman.ttf"},
@@ -2412,10 +2416,16 @@ type DictionaryLookupResult struct {
 }
 
 func (a *App) LookupWord(word string) DictionaryLookupResult {
+	return a.LookupWordInLang(word, "")
+}
+
+// LookupWordInLang resolves word while prioritizing the dictionary/vortaro matching lang
+// (inherited from an enclosing xml:lang / lang tag or per-file locale).
+func (a *App) LookupWordInLang(word, lang string) DictionaryLookupResult {
 	a.mu.RLock()
 	proj := a.projectDir
 	a.mu.RUnlock()
-	e, ok := dictionary.LookupForProject(a.store, proj, word)
+	e, ok := dictionary.LookupForProjectInLang(a.store, proj, word, lang)
 	return DictionaryLookupResult{Found: ok, Entry: e}
 }
 
@@ -3353,4 +3363,178 @@ func (a *App) InitProjectMetadata() (*ProjectState, error) {
 		return nil, err
 	}
 	return a.OpenProject(dir)
+}
+
+// --- Per-File Localisation (e.g. en-US for stories, en-GB for commentaries) ---
+
+func (a *App) SetFileLocale(relPath, locale string) (map[string]string, error) {
+	a.mu.RLock()
+	dir := a.projectDir
+	a.mu.RUnlock()
+	if dir == "" {
+		return nil, fmt.Errorf("no project folder open")
+	}
+	if err := a.store.SetFileLocale(dir, relPath, locale); err != nil {
+		return nil, err
+	}
+	return a.store.ListProjectFileLocales(dir)
+}
+
+func (a *App) ListProjectFileLocales() (map[string]string, error) {
+	a.mu.RLock()
+	dir := a.projectDir
+	a.mu.RUnlock()
+	if dir == "" {
+		return map[string]string{}, nil
+	}
+	return a.store.ListProjectFileLocales(dir)
+}
+
+// --- Library of Congress MARC Code List for Relators (EPUB 2.0.1 opf:role & EPUB 3+ marc:relators) ---
+
+func (a *App) SearchMARCRelators(query string) []epub.MARCRelator {
+	return epub.SearchMARCRelators(query)
+}
+
+func (a *App) LookupMARCRelator(codeOrTerm string) map[string]any {
+	r, ok := epub.LookupMARCRelator(codeOrTerm)
+	return map[string]any{"found": ok, "relator": r}
+}
+
+// --- EDItEUR ONIX for Books 3.0 / 3.1 Official Code Lists ---
+
+func (a *App) SearchONIXCodeLists(listNum int, query string) []onix.CodeList {
+	return onix.SearchCodeLists(listNum, query)
+}
+
+// --- ONIX Feed Version Control (SQLite) & Multi-Format Export (.xml, .xlsx, .xls, .ods, .csv, .tsv) ---
+
+func (a *App) CommitONIXRevision(products []onix.ONIXProduct, versionTag, commitMessage, feedName string) (*db.ONIXRevision, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("database not open")
+	}
+	res := onix.GenerateFromProducts(products)
+	rawJSON, err := json.Marshal(products)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.RLock()
+	dir := a.projectDir
+	a.mu.RUnlock()
+	rev, err := a.store.SaveONIXRevision(db.ONIXRevision{
+		ProjectPath:   dir,
+		FeedName:      feedName,
+		VersionTag:    versionTag,
+		CommitMessage: commitMessage,
+		ONIXRelease:   "3.0",
+		ProductCount:  len(products),
+		ProductsJSON:  string(rawJSON),
+		XMLContent:    res.XML,
+		ErrorsCount:   len(res.Errors),
+		WarningsCount: len(res.Warnings),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &rev, nil
+}
+
+func (a *App) ListONIXRevisions() ([]db.ONIXRevision, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("database not open")
+	}
+	a.mu.RLock()
+	dir := a.projectDir
+	a.mu.RUnlock()
+	return a.store.ListONIXRevisions(dir, 80)
+}
+
+func (a *App) GetONIXRevision(id int64) (*db.ONIXRevision, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("database not open")
+	}
+	rev, err := a.store.GetONIXRevision(id)
+	if err != nil {
+		return nil, err
+	}
+	return &rev, nil
+}
+
+func (a *App) DeleteONIXRevision(id int64) error {
+	if a.store == nil {
+		return fmt.Errorf("database not open")
+	}
+	return a.store.DeleteONIXRevision(id)
+}
+
+func (a *App) ExportONIXFormatDialog(products []onix.ONIXProduct, format string) (string, error) {
+	fmtLow := strings.ToLower(strings.TrimSpace(format))
+	var (
+		title      string
+		defName    string
+		filterName string
+		filterPat  string
+		payload    []byte
+		err        error
+	)
+	switch fmtLow {
+	case "xlsx", "numbers":
+		if fmtLow == "numbers" {
+			title = "Export ONIX 3.0 Workbook for Apple Numbers (.xlsx)"
+			defName = "onix-catalog-apple-numbers.xlsx"
+			filterName = "Apple Numbers / Excel Workbook (*.xlsx)"
+		} else {
+			title = "Export ONIX 3.0 Excel Workbook (.xlsx)"
+			defName = "onix-catalog.xlsx"
+			filterName = "Excel Workbook (*.xlsx)"
+		}
+		filterPat = "*.xlsx"
+		payload, err = onix.ExportXLSX(products)
+	case "xls":
+		title = "Export ONIX 3.0 Legacy Excel (.xls)"
+		defName = "onix-catalog.xls"
+		filterName = "Excel 2003 SpreadsheetML (*.xls)"
+		filterPat = "*.xls"
+		payload, err = onix.ExportXLS(products)
+	case "ods":
+		title = "Export ONIX 3.0 OpenDocument Spreadsheet (.ods)"
+		defName = "onix-catalog.ods"
+		filterName = "OpenDocument Spreadsheet (*.ods)"
+		filterPat = "*.ods"
+		payload, err = onix.ExportODS(products)
+	case "csv":
+		title = "Export ONIX 3.0 CSV Spreadsheet (.csv)"
+		defName = "onix-catalog.csv"
+		filterName = "CSV UTF-8 Spreadsheet (*.csv)"
+		filterPat = "*.csv"
+		payload, err = onix.ExportCSV(products)
+	case "tsv":
+		title = "Export ONIX 3.0 Tab-Separated Table (.tsv)"
+		defName = "onix-catalog.tsv"
+		filterName = "TSV Spreadsheet (*.tsv)"
+		filterPat = "*.tsv"
+		payload, err = onix.ExportTSV(products)
+	default:
+		title = "Export ONIX for Books 3.0 XML (.xml)"
+		defName = "onix-3.0-catalog.xml"
+		filterName = "ONIX 3.0 XML (*.xml)"
+		filterPat = "*.xml"
+		res := onix.GenerateFromProducts(products)
+		payload = []byte(res.XML)
+	}
+	if err != nil {
+		return "", err
+	}
+	dst, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           title,
+		DefaultFilename: defName,
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: filterName, Pattern: filterPat}},
+	})
+	if err != nil || dst == "" {
+		return "", err
+	}
+	if err := os.WriteFile(dst, payload, 0o644); err != nil {
+		return "", err
+	}
+	return dst, nil
 }

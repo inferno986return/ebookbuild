@@ -829,7 +829,7 @@ export function findMatchingPair(text, pos, ext) {
 //   'boundary' -> arrows (→) for all tabs + dots (·) for leading/trailing/multiple spaces
 //   'off'      -> indent guides only (if enabled), no whitespace dots/arrows
 // Uses CSS background images & inset box-shadow so zero pseudo-elements or width changes can ever shift caret alignment!
-export function decorateWhitespaceHTML(highlightedHTML, mode = 'all', indentSize = 4, showIndentGuides = true) {
+export function decorateWhitespaceHTML(highlightedHTML, mode = 'all', indentSize = 4, showIndentGuides = true, showWhitespaceInTags = false) {
   const hasWS = mode && mode !== 'off';
   if (!hasWS && !showIndentGuides) return highlightedHTML;
   // Performance safety cap on enormous single-line minified files (> 260 KB)
@@ -859,6 +859,66 @@ export function decorateWhitespaceHTML(highlightedHTML, mode = 'all', indentSize
     return out;
   };
 
+  let inDocTag = false;
+  const decorateRest = (str, isLastTextChunk, rawChunk) => {
+    if (!str || !hasWS) return str;
+    if (showWhitespaceInTags) {
+      if (mode === 'all') {
+        return str
+          .replace(/\t/g, '<span class="ws-tab">\t</span>')
+          .replace(/ /g, '<span class="ws-space"> </span>');
+      }
+      if (mode === 'boundary') {
+        let out = str
+          .replace(/\t/g, '<span class="ws-tab">\t</span>')
+          .replace(/ {2,}/g, (m) => m.replace(/ /g, '<span class="ws-space"> </span>'));
+        if (isLastTextChunk && / $/.test(rawChunk) && !/ {2,}$/.test(rawChunk)) {
+          out = out.replace(/ $/, '<span class="ws-space"> </span>');
+        }
+        return out;
+      }
+      return str;
+    }
+
+    // VS Code-style clean markup: skip grey space dots & tab arrows inside document <...> tags!
+    const segs = str.split(/(&lt;|&gt;)/g);
+    let out = '';
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      if (!seg) continue;
+      if (seg === '&lt;') {
+        inDocTag = true;
+        out += seg;
+        continue;
+      }
+      if (seg === '&gt;') {
+        inDocTag = false;
+        out += seg;
+        continue;
+      }
+      if (inDocTag) {
+        out += seg;
+        continue;
+      }
+      if (mode === 'all') {
+        out += seg
+          .replace(/\t/g, '<span class="ws-tab">\t</span>')
+          .replace(/ /g, '<span class="ws-space"> </span>');
+      } else if (mode === 'boundary') {
+        let tmp = seg
+          .replace(/\t/g, '<span class="ws-tab">\t</span>')
+          .replace(/ {2,}/g, (m) => m.replace(/ /g, '<span class="ws-space"> </span>'));
+        if (isLastTextChunk && s === segs.length - 1 && / $/.test(rawChunk) && !/ {2,}$/.test(rawChunk)) {
+          tmp = tmp.replace(/ $/, '<span class="ws-space"> </span>');
+        }
+        out += tmp;
+      } else {
+        out += seg;
+      }
+    }
+    return out;
+  };
+
   return String(highlightedHTML || '').split('\n').map((line) => {
     const parts = line.split(/(<[^>]+>)/g);
     let inLeading = true;
@@ -876,25 +936,14 @@ export function decorateWhitespaceHTML(highlightedHTML, mode = 'all', indentSize
       if (inLeading) {
         const leadM = chunk.match(/^[ \t]+/);
         if (leadM) {
-          leadHTML = decorateIndentLead(leadM[0]);
+          leadHTML = (!inDocTag || showWhitespaceInTags) ? decorateIndentLead(leadM[0]) : leadM[0];
           rest = chunk.slice(leadM[0].length);
         }
         if (rest.length > 0) inLeading = false;
       }
 
-      if (rest.length > 0 && hasWS) {
-        if (mode === 'all') {
-          rest = rest
-            .replace(/\t/g, '<span class="ws-tab">\t</span>')
-            .replace(/ /g, '<span class="ws-space"> </span>');
-        } else if (mode === 'boundary') {
-          rest = rest
-            .replace(/\t/g, '<span class="ws-tab">\t</span>')
-            .replace(/ {2,}/g, (m) => m.replace(/ /g, '<span class="ws-space"> </span>'));
-          if (i === lastTextIdx && / $/.test(chunk) && !/ {2,}$/.test(chunk)) {
-            rest = rest.replace(/ $/, '<span class="ws-space"> </span>');
-          }
-        }
+      if (rest.length > 0) {
+        rest = decorateRest(rest, i === lastTextIdx, chunk);
       }
       parts[i] = leadHTML + rest;
     }

@@ -186,7 +186,9 @@ const state = {
   outputLogs: [],
   previewVisible: true,
   scriptureVisible: false,
+  statusBarVisible: true,
   editorDictOverlay: true,
+  fileLocales: {},        // relPath -> locale ('en-GB', 'en-US', 'eo', etc.) from SQLite project_file_locales
   previewZoom: 100,       // 50..200 (%)
   previewLandscape: false,
   previewFullscreen: false,
@@ -197,6 +199,7 @@ const state = {
   indentSize: 4,            // 2 | 4
   renderWhitespace: 'all',  // 'all' | 'boundary' | 'off'
   showIndentGuides: true,
+  showWhitespaceInTags: false, // Hide grey space dots & tab arrows inside <...> HTML/XML tags by default (VS Code style)
   editorInlineStyles: true, // Render <b>/<strong>/<i>/<em> as bold & italic inside editor
   stickyScroll: true,       // JetBrains / VS Code Sticky Scroll Scope Header
   proofingEnabled: true,    // MS Word-style 4-colour wavy spelling & grammar proofing
@@ -237,6 +240,7 @@ async function init() {
     api.setNativeWindowTheme(DARK_THEMES.has(initialTheme)).catch(() => {});
     applyEditorTypographyFromSettings();
     applyWordWrap(state.settings.editorWordWrap === 'on', false);
+    applyStatusBarSetting((state.settings.statusBarVisible || 'on') !== 'off', false);
     applyInlineStyleSetting((state.settings.editorInlineStyles || 'on') !== 'off', false);
     applyEditorDictOverlaySetting((state.settings.editorDictOverlay || 'on') !== 'off', false);
     applyStickyScrollSetting((state.settings.editorStickyScroll || 'on') !== 'off', false);
@@ -255,6 +259,7 @@ async function init() {
       state.settings.editorRenderWhitespace || 'all',
       false,
       (state.settings.editorIndentGuides || 'on') !== 'off',
+      state.settings.editorWhitespaceInTags === 'on',
     );
     bindCommandPalette();
     bindWorkspaceWatcher();
@@ -368,15 +373,17 @@ function normalizeWhitespaceMode(val) {
   return 'all'; // maps true / 'on' / 'all'
 }
 
-function applyIndentSettings(style, size, renderWS, persist = true, indentGuides = state.showIndentGuides) {
+function applyIndentSettings(style, size, renderWS, persist = true, indentGuides = state.showIndentGuides, wsInTags = state.showWhitespaceInTags) {
   state.indentStyle = style === 'spaces' ? 'spaces' : 'tabs';
   state.indentSize = Number(size) === 2 ? 2 : 4;
   state.renderWhitespace = normalizeWhitespaceMode(renderWS);
   state.showIndentGuides = Boolean(indentGuides);
+  state.showWhitespaceInTags = Boolean(wsInTags);
   state.settings.editorIndentStyle = state.indentStyle;
   state.settings.editorIndentSize = String(state.indentSize);
   state.settings.editorRenderWhitespace = state.renderWhitespace;
   state.settings.editorIndentGuides = state.showIndentGuides ? 'on' : 'off';
+  state.settings.editorWhitespaceInTags = state.showWhitespaceInTags ? 'on' : 'off';
 
   document.documentElement.style.setProperty('--editor-tab-size', String(state.indentSize));
   const indEl = $('status-indent');
@@ -392,6 +399,7 @@ function applyIndentSettings(style, size, renderWS, persist = true, indentGuides
     api.setSetting('editorIndentSize', String(state.indentSize)).catch(() => {});
     api.setSetting('editorRenderWhitespace', state.renderWhitespace).catch(() => {});
     api.setSetting('editorIndentGuides', state.showIndentGuides ? 'on' : 'off').catch(() => {});
+    api.setSetting('editorWhitespaceInTags', state.showWhitespaceInTags ? 'on' : 'off').catch(() => {});
   }
 }
 
@@ -435,6 +443,150 @@ function applyEditorDictOverlaySetting(enabled, persist = true) {
   if (persist) {
     api.setSetting('editorDictOverlay', state.editorDictOverlay ? 'on' : 'off').catch(() => {});
   }
+}
+
+function applyStatusBarSetting(visible, persist = true) {
+  state.statusBarVisible = Boolean(visible);
+  state.settings.statusBarVisible = state.statusBarVisible ? 'on' : 'off';
+  $('statusbar')?.classList.toggle('hidden', !state.statusBarVisible);
+  if (persist) {
+    api.setSetting('statusBarVisible', state.statusBarVisible ? 'on' : 'off').catch(() => {});
+  }
+}
+
+function detectHTMLTagLang(content) {
+  if (!content) return '';
+  const m = String(content).slice(0, 1200).match(/<html\b[^>]*\b(?:xml:lang|lang)\s*=\s*["']([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,4})?)["']/i);
+  return m ? m[1] : '';
+}
+
+function getEffectiveLocaleForTab(tab) {
+  if (!tab || !tab.path || (tab.kind && tab.kind !== 'file')) return state.proofingLang || 'auto';
+  const norm = String(tab.path).replace(/\\/g, '/').replace(/^\.\//, '');
+  if (state.fileLocales && state.fileLocales[norm]) {
+    return state.fileLocales[norm];
+  }
+  const htmlLang = detectHTMLTagLang(tab.content);
+  if (htmlLang) return htmlLang;
+  return state.proofingLang || 'auto';
+}
+
+function updateFileLocalePill(tab) {
+  const pill = $('status-file-locale');
+  if (!pill) return;
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    pill.textContent = '🌐 Auto';
+    return;
+  }
+  const norm = String(tab.path || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  const override = state.fileLocales?.[norm] || '';
+  const htmlLang = detectHTMLTagLang(tab.content);
+  if (override) {
+    pill.textContent = `🌐 ${override}`;
+    pill.title = `Per-file localisation override for ${tab.name}: ${override} (click to change)`;
+  } else if (htmlLang) {
+    pill.textContent = `🌐 ${htmlLang} (xml)`;
+    pill.title = `Detected from <html xml:lang="${htmlLang}"> in ${tab.name} (click to set per-file override)`;
+  } else {
+    pill.textContent = `🌐 ${state.proofingLang === 'auto' ? 'Auto' : state.proofingLang}`;
+    pill.title = `Using project/global proofing locale (${state.proofingLang}) — click to set a per-file locale for ${tab.name}`;
+  }
+}
+
+function showFileLocaleModal(relPath) {
+  if (!relPath) {
+    toast('Open or right-click a file first to set its per-file locale');
+    return;
+  }
+  const norm = String(relPath).replace(/\\/g, '/').replace(/^\.\//, '');
+  const openTab = state.openTabs.find((t) => String(t.path || '').replace(/\\/g, '/').replace(/^\.\//, '') === norm);
+  const current = state.fileLocales?.[norm] || detectHTMLTagLang(openTab?.content) || 'auto';
+  const isXHTML = /\.(?:xhtml|html|htm)$/i.test(norm);
+  const locales = [
+    ['auto', 'Auto (Detect / Project Default)'],
+    ['en-GB', 'English — UK / British (en-GB) · e.g. commentaries, UK editions'],
+    ['en-US', 'English — US / American (en-US) · e.g. US stories, US editions'],
+    ['eo', 'Esperanto (eo) · Full Vortaro + Agglutination'],
+    ['fr', 'French — Français (fr)'],
+    ['es', 'Spanish — Español (es)'],
+    ['it', 'Italian — Italiano (it)'],
+    ['de', 'German — Deutsch (de)'],
+    ['grc', 'Koine / Polytonic Greek (grc)'],
+  ];
+  openModal(`
+    <h3>🌐 Per-File Localisation</h3>
+    <p class="mini-card-sub" style="margin-bottom:10px">Set an independent spelling &amp; localisation locale for <strong><code>${escapeHTML(norm)}</code></strong> — ideal for mixed-locale books (e.g. <code>en-US</code> stories alongside <code>en-GB</code> editor’s notes!).</p>
+    <form id="modal-file-locale-form">
+      <div class="field">
+        <label>File Locale</label>
+        <select id="m-file-locale-sel">
+          ${locales.map(([v, lbl]) => `<option value="${v}" ${current.toLowerCase() === v.toLowerCase() ? 'selected' : ''}>${escapeHTML(lbl)}</option>`).join('')}
+        </select>
+      </div>
+      ${isXHTML ? `<label class="check-row" style="margin-top:8px"><input type="checkbox" id="m-file-locale-sync-html" checked/> Also update <code>&lt;html xml:lang="…" lang="…"&gt;</code> in this XHTML file</label>` : ''}
+      <div class="modal-actions">
+        <button type="button" class="btn" id="m-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Apply Locale</button>
+      </div>
+    </form>
+  `);
+  $('m-cancel')?.addEventListener('click', closeModal);
+  $('modal-file-locale-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const chosen = $('m-file-locale-sel')?.value || 'auto';
+    const syncHTML = $('m-file-locale-sync-html')?.checked;
+    closeModal();
+    try {
+      if (state.project?.path) {
+        state.fileLocales = await api.setFileLocale(norm, chosen);
+      } else {
+        if (chosen === 'auto') delete state.fileLocales[norm];
+        else state.fileLocales[norm] = chosen;
+      }
+      // Optionally update <html xml:lang="..." lang="..."> inside the open XHTML file
+      if (syncHTML && isXHTML && chosen !== 'auto') {
+        const targetTab = openTab || (getActiveTab()?.path === norm ? getActiveTab() : null);
+        if (targetTab && typeof targetTab.content === 'string') {
+          let next = targetTab.content;
+          if (/<html\b[^>]*>/i.test(next)) {
+            next = next.replace(/<html\b([^>]*)>/i, (full, attrs) => {
+              let a = attrs;
+              if (/\bxml:lang\s*=\s*["'][^"']*["']/i.test(a)) {
+                a = a.replace(/\bxml:lang\s*=\s*["'][^"']*["']/i, `xml:lang="${chosen}"`);
+              } else {
+                a += ` xml:lang="${chosen}"`;
+              }
+              if (/\blang\s*=\s*["'][^"']*["']/i.test(a)) {
+                a = a.replace(/\blang\s*=\s*["'][^"']*["']/i, `lang="${chosen}"`);
+              } else {
+                a += ` lang="${chosen}"`;
+              }
+              return `<html${a}>`;
+            });
+            if (next !== targetTab.content) {
+              targetTab.content = next;
+              targetTab.dirty = true;
+              if (getActiveTab()?.path === targetTab.path) {
+                const ed = $('code-input');
+                if (ed) ed.value = next;
+                updateCodeHighlight(targetTab);
+              }
+              renderTabs();
+            }
+          }
+        }
+      }
+      renderSidebar();
+      const active = getActiveTab();
+      updateFileLocalePill(active);
+      if (active && isProofableTab(active)) {
+        runProofingForTab(active);
+      }
+      toast(chosen === 'auto' ? `Reset locale for ${norm} to Auto` : `Set ${norm} locale to ${chosen} (Proofing updated!)`);
+    } catch (err) {
+      toast(`Failed to set file locale: ${err}`);
+    }
+  });
 }
 
 function toggleScripturePane(show, initialQuery = '') {
@@ -561,10 +713,14 @@ async function runProofingForTab(tab) {
   }
   const mySeq = ++proofSeq;
   const targetPath = tab.path;
+  const effectiveLang = getEffectiveLocaleForTab(tab);
+  updateFileLocalePill(tab);
+  // Normalize CRLF -> LF to match <textarea>.value 1-to-1 (prevents +1/line offset drift on Windows CRLF files!)
+  const normContent = String(tab.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   try {
     const rep = await api.proofDocument(
-      tab.content,
-      state.proofingLang,
+      normContent,
+      effectiveLang,
       tab.ext || '.xhtml',
       state.proofRed,
       state.proofGreen,
@@ -592,7 +748,39 @@ function applyProofingReplacement(issue, repl) {
   const editor = $('code-input');
   const tab = getActiveTab();
   if (!editor || !tab || !issue) return;
-  replaceTextareaRange(editor, issue.start, issue.end, repl, issue.start, issue.start + repl.length);
+  const val = editor.value || '';
+  let start = Number(issue.start) || 0;
+  let end = Number(issue.end) || 0;
+  const expected = String(issue.text || '');
+  // Defensive verification: ensure we ONLY ever replace the exact target word/span!
+  if (expected && val.slice(start, end) !== expected) {
+    const winStart = Math.max(0, start - 120);
+    const winEnd = Math.min(val.length, end + 120);
+    const windowStr = val.slice(winStart, winEnd);
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    let searchFrom = 0;
+    while (true) {
+      const idx = windowStr.indexOf(expected, searchFrom);
+      if (idx < 0) break;
+      const absIdx = winStart + idx;
+      const dist = Math.abs(absIdx - start);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = absIdx;
+      }
+      searchFrom = idx + 1;
+    }
+    if (bestIdx >= 0) {
+      start = bestIdx;
+      end = bestIdx + expected.length;
+    } else {
+      runProofingForTab(tab);
+      toast(`Text moved since last check — refreshed proofing for “${expected}”`);
+      return;
+    }
+  }
+  replaceTextareaRange(editor, start, end, repl, start, start + repl.length);
   editor.dispatchEvent(new Event('input'));
   scheduleProofingForTab(tab, 120);
   toast(`Replaced “${issue.text}” → “${repl}” (Ctrl+Z to undo)`);
@@ -969,6 +1157,7 @@ async function applyProjectState(projState) {
   state.recentProjects = await api.listProjectsFiltered(state.projectSort, state.projectQuery);
   state.buildHistory = await api.listBuildHistory();
   state.tasks = await api.listTasks(projState.project?.id || 0);
+  state.fileLocales = await api.listProjectFileLocales().catch(() => ({}));
   await reloadCSSSymbols();
 
   updateTitlePill();
@@ -1052,13 +1241,17 @@ async function openFile(relPath, jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
   }
   try {
     const fc = await api.readFile(relPath);
+    const rawText = fc.content || '';
+    const fileEOL = detectLineEnding(rawText);
+    const normText = fc.isBinary ? '' : rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     state.openTabs.push({
       kind: 'file',
       path: fc.path,
       name: fc.name,
       ext: fc.ext,
-      content: fc.content || '',
-      savedContent: fc.content || '',
+      content: normText,
+      savedContent: normText,
+      eol: fileEOL,
       dirty: false,
       isBinary: fc.isBinary,
       mediaKind: fc.mediaKind || '',
@@ -1668,11 +1861,16 @@ function getActiveTab() {
   return state.openTabs.find((t) => t.path === state.activeTabPath) || null;
 }
 
+function serializeTabContentForDisk(tab) {
+  const lf = String(tab?.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  return tab?.eol === 'CRLF' ? lf.replace(/\n/g, '\r\n') : lf;
+}
+
 async function saveActiveTab() {
   const tab = getActiveTab();
   if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
   try {
-    const stats = await api.saveFile(tab.path, tab.content);
+    const stats = await api.saveFile(tab.path, serializeTabContentForDisk(tab));
     tab.savedContent = tab.content;
     tab.dirty = false;
     if (state.project) {
@@ -1716,7 +1914,7 @@ async function saveAllTabs() {
   let savedMetadata = false;
   for (const tab of state.openTabs) {
     if (tab.dirty && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
-      const stats = await api.saveFile(tab.path, tab.content);
+      const stats = await api.saveFile(tab.path, serializeTabContentForDisk(tab));
       tab.savedContent = tab.content;
       tab.dirty = false;
       if (state.project) state.project.stats = stats;
@@ -2206,6 +2404,8 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
         else if (act === 'koine') { openDictionariesTab(); const t = state.openTabs.find((x) => x.kind === 'esperanto'); if (t) { t.dictState = { ...(t.dictState || {}), sub: 'koine', loaded: false }; renderActiveEditor(); } }
         else if (act === 'coptic') { openDictionariesTab(); const t = state.openTabs.find((x) => x.kind === 'esperanto'); if (t) { t.dictState = { ...(t.dictState || {}), sub: 'coptic', loaded: false }; renderActiveEditor(); } }
         else if (act === 'web-bible') openScripturePanel('Judges 5:25');
+        else if (act === 'marc-relators') openMARCRelatorsModal();
+        else if (act === 'onix') openONIXTab();
         else if (act === 'project-dict') { openDictionariesTab(); const t = state.openTabs.find((x) => x.kind === 'esperanto'); if (t) { t.dictState = { ...(t.dictState || {}), sub: 'project', loaded: false }; renderActiveEditor(); } }
         else if (act === 'charmap') openCharMapTab();
         else if (act === 'onix') openONIXTab();
@@ -2362,10 +2562,11 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
 function updateCodeHighlight(tab) {
   const hl = $('code-highlight');
   const gutterNums = $('gutter-nums');
-  const content = tab.content;
+  // Normalize CRLF -> LF so overlay offsets & highlights align 1-to-1 with <textarea>.value
+  const content = String(tab.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   let rendered = highlightCode(content, tab.ext, state.cssSymbols, { inlineStyles: state.editorInlineStyles });
   if ((state.renderWhitespace && state.renderWhitespace !== 'off') || state.showIndentGuides) {
-    rendered = decorateWhitespaceHTML(rendered, state.renderWhitespace, state.indentSize, state.showIndentGuides);
+    rendered = decorateWhitespaceHTML(rendered, state.renderWhitespace, state.indentSize, state.showIndentGuides, state.showWhitespaceInTags);
   }
   const fwOpen = !$('find-widget')?.classList.contains('hidden');
   if (state.proofingEnabled && tab._proofReport?.issues?.length) {
@@ -3480,11 +3681,12 @@ function renderExplorerView(actions, body) {
 
       const expanded = state.expandedDirs.has(n.path);
       const trInfo = n.isDir ? transByPath.get(n.path) : null;
+      const fileLoc = !n.isDir ? (state.fileLocales?.[String(n.path || '').replace(/\\/g, '/').replace(/^\.\//, '')] || '') : '';
       row.innerHTML = `
         <span class="tree-caret">${n.isDir ? (expanded ? '▾' : '▸') : ''}</span>
         ${getFileIconHTML(n.ext, n.isDir, expanded)}
         <span class="tree-name" title="${escapeHTML(n.path)}">${escapeHTML(n.name)}</span>
-        ${trInfo ? `<span class="lib-val-pill clean" style="font-size:10px;padding:0 5px;margin-left:auto" title="Marked translation: ${escapeHTML(trInfo.label)} (${trInfo.totalWords.toLocaleString()} words, ~${trInfo.estimatedPages} pages) — Right-click folder to edit or unmark">🌐 ${(trInfo.languageCode || trInfo.label).toUpperCase()} · ${trInfo.totalWords.toLocaleString()}w · ~${trInfo.estimatedPages}p</span>` : (n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : '')}
+        ${trInfo ? `<span class="lib-val-pill clean" style="font-size:10px;padding:0 5px;margin-left:auto" title="Marked translation: ${escapeHTML(trInfo.label)} (${trInfo.totalWords.toLocaleString()} words, ~${trInfo.estimatedPages} pages) — Right-click folder to edit or unmark">🌐 ${(trInfo.languageCode || trInfo.label).toUpperCase()} · ${trInfo.totalWords.toLocaleString()}w · ~${trInfo.estimatedPages}p</span>` : `${fileLoc ? `<span class="lib-val-pill muted" style="font-size:9.5px;padding:0 4px;margin-left:auto" title="Per-file localisation: ${escapeHTML(fileLoc)} (right-click to change)">${escapeHTML(fileLoc)}</span>` : ''}${n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : ''}`}
         <span class="tree-row-actions">
           <button type="button" class="tree-act-btn" data-tree-rename="${escapeHTML(n.path)}" title="Rename">✎</button>
           <button type="button" class="tree-act-btn" data-tree-copy="${escapeHTML(n.path)}" title="Duplicate / Copy">⧉</button>
@@ -3562,6 +3764,10 @@ function renderExplorerView(actions, body) {
         } else {
           menuItems.push({ header: `📄 ${n.name}` });
           menuItems.push({ label: 'Open File', bold: true, act: () => openFile(n.path) });
+          menuItems.push({
+            label: fileLoc ? `🌐 Change File Locale (${fileLoc})…` : '🌐 Set File Locale (en-GB / en-US / eo)…',
+            act: () => showFileLocaleModal(n.path),
+          });
           menuItems.push({ sep: true });
         }
         menuItems.push({ label: '✎ Rename…', act: () => showRenamePathModal(n.path, n.isDir) });
@@ -4029,6 +4235,79 @@ function renderSearchResults() {
   }
 }
 
+async function openMARCRelatorsModal(onSelect = null, initialQuery = '') {
+  let all = [];
+  try {
+    all = (await api.searchMARCRelators('')) || [];
+  } catch (_) {}
+  openModal(`
+    <h3>🏷 Library of Congress MARC Code List for Relators (${all.length || 302} Codes)</h3>
+    <p class="mini-card-sub" style="margin-bottom:8px">Normative EPUB controlled vocabulary for <code>opf:role</code> (EPUB 2.0.1) &amp; <code>scheme="marc:relators"</code> (EPUB 3.0–3.3). Book-publishing roles are starred at the top.</p>
+    <div style="display:flex;gap:6px;margin-bottom:8px">
+      <input type="text" id="marc-modal-q" value="${escapeHTML(initialQuery)}" placeholder="Search by code (aut, trl, bkd), term (editor, typesetter), or definition…" style="flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:6px 9px;font-size:12.5px"/>
+      <button type="button" class="small-btn" id="marc-modal-common">★ Book Roles Only</button>
+    </div>
+    <div id="marc-modal-list" style="max-height:54vh;overflow:auto;display:flex;flex-direction:column;gap:5px"></div>
+    <div class="modal-actions" style="margin-top:10px">
+      <button type="button" class="btn" id="m-cancel">Close</button>
+    </div>
+  `);
+  $('modal-card')?.classList.add('modal-card-wide');
+  let onlyCommon = false;
+  const renderList = async () => {
+    const q = $('marc-modal-q')?.value.trim() || '';
+    let rows = q ? ((await api.searchMARCRelators(q).catch(() => [])) || []) : all;
+    if (onlyCommon) rows = rows.filter((r) => r.bookCommon);
+    const list = $('marc-modal-list');
+    if (!list) return;
+    list.innerHTML = rows.slice(0, 120).map((r) => `
+      <div style="padding:7px 9px;border:1px solid var(--border);border-radius:5px;background:var(--bg-elev);display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <code style="font-weight:700;color:var(--accent);font-size:12.5px">${escapeHTML(r.code)}</code>
+            <strong>${escapeHTML(r.term)}</strong>
+            ${r.bookCommon ? '<span class="lib-val-pill clean">★ Book / EPUB</span>' : ''}
+            ${r.usedFor ? `<span class="mini-card-sub">UF: ${escapeHTML(r.usedFor)}</span>` : ''}
+          </div>
+          <div class="mini-card-sub" style="margin-top:3px;line-height:1.45">${escapeHTML(r.definition)}</div>
+        </div>
+        <div style="display:flex;gap:4px;flex-shrink:0">
+          ${onSelect
+            ? `<button type="button" class="small-btn" data-marc-pick="${escapeHTML(r.code)}">Use ${escapeHTML(r.code)}</button>`
+            : `<button type="button" class="small-btn" data-marc-copy="${escapeHTML(r.code)}">Copy</button>`}
+        </div>
+      </div>
+    `).join('') || '<div class="mini-card-sub">No matching MARC Relator codes found.</div>';
+
+    list.querySelectorAll('[data-marc-pick]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const code = b.dataset.marcPick;
+        $('modal-card')?.classList.remove('modal-card-wide');
+        closeModal();
+        onSelect?.(code);
+      });
+    });
+    list.querySelectorAll('[data-marc-copy]').forEach((b) => {
+      b.addEventListener('click', () => {
+        navigator.clipboard?.writeText(b.dataset.marcCopy || '').catch(() => {});
+        toast(`Copied MARC code "${b.dataset.marcCopy}"`);
+      });
+    });
+  };
+  $('marc-modal-q')?.addEventListener('input', renderList);
+  $('marc-modal-common')?.addEventListener('click', () => {
+    onlyCommon = !onlyCommon;
+    $('marc-modal-common')?.classList.toggle('active-btn', onlyCommon);
+    renderList();
+  });
+  $('m-cancel')?.addEventListener('click', () => {
+    $('modal-card')?.classList.remove('modal-card-wide');
+    closeModal();
+  });
+  renderList();
+  $('marc-modal-q')?.focus();
+}
+
 function renderMetadataView(body) {
   if (!state.project) {
     body.innerHTML = '<div class="side-section"><p class="mini-card-sub">Open a project folder to edit native <code>metadata.json</code> and print specifications.</p></div>';
@@ -4069,23 +4348,52 @@ function renderMetadataView(body) {
       <div style="display:flex;gap:6px;margin-top:6px">
         <button type="button" class="small-btn" style="flex:1" id="btn-open-raw-meta">Open Raw JSON</button>
         <button type="button" class="small-btn" style="flex:1" id="btn-open-onix-meta">Open ONIX 3.0</button>
+        <button type="button" class="small-btn" id="btn-browse-marc" title="Browse all 302 official Library of Congress MARC Relators">🏷 MARC</button>
       </div>
     </div>
+    <datalist id="marc-role-datalist">
+      <option value="aut">author</option>
+      <option value="edt">editor</option>
+      <option value="trl">translator</option>
+      <option value="ill">illustrator</option>
+      <option value="bkd">book designer / e-book designer</option>
+      <option value="cov">cover designer</option>
+      <option value="bkp">book producer</option>
+      <option value="pfr">proofreader</option>
+      <option value="cmt">compositor / typesetter</option>
+      <option value="mrk">markup editor</option>
+      <option value="cwt">commentator for written text</option>
+      <option value="ann">annotator</option>
+      <option value="wfw">writer of foreword</option>
+      <option value="win">writer of introduction</option>
+      <option value="wpr">writer of preface</option>
+      <option value="wac">writer of added commentary</option>
+      <option value="blw">blurb writer</option>
+      <option value="com">compiler</option>
+      <option value="edc">editor of compilation</option>
+      <option value="ctb">contributor</option>
+      <option value="cph">copyright holder</option>
+      <option value="pbl">publisher</option>
+      <option value="tyd">type designer</option>
+      <option value="nrt">narrator</option>
+      <option value="adp">adapter</option>
+      <option value="abr">abridger</option>
+    </datalist>
     <form id="meta-form" class="side-section">
       <h4>Dublin Core &amp; Identifiers</h4>
       <div class="field"><label>Title</label><input type="text" name="title" value="${escapeHTML(m.title || '')}"/></div>
       <div class="field"><label>Short Title</label><input type="text" name="titleShort" value="${escapeHTML(m.titleShort || '')}"/></div>
       <div class="field-row">
         <div class="field"><label>Primary Author</label><input type="text" name="author" value="${escapeHTML(m.creator1 || m.creator || '')}"/></div>
-        <div class="field"><label>Role</label><input type="text" name="creator1Role" value="${escapeHTML(m.creator1Role || 'aut')}" placeholder="aut"/></div>
+        <div class="field"><label>MARC Role <button type="button" class="icon-mini" data-pick-marc="creator1Role" title="Pick from all 302 MARC Relators">🏷</button></label><input type="text" name="creator1Role" list="marc-role-datalist" value="${escapeHTML(m.creator1Role || 'aut')}" placeholder="aut"/></div>
       </div>
       <div class="field-row">
         <div class="field"><label>Second Creator (Optional)</label><input type="text" name="creator2" value="${escapeHTML(m.creator2 || '')}"/></div>
-        <div class="field"><label>Role</label><input type="text" name="creator2Role" value="${escapeHTML(m.creator2Role || '')}" placeholder="trl / edt"/></div>
+        <div class="field"><label>MARC Role <button type="button" class="icon-mini" data-pick-marc="creator2Role" title="Pick from all 302 MARC Relators">🏷</button></label><input type="text" name="creator2Role" list="marc-role-datalist" value="${escapeHTML(m.creator2Role || '')}" placeholder="trl / edt"/></div>
       </div>
       <div class="field-row">
         <div class="field"><label>Contributor (Editor / Translator)</label><input type="text" name="contributor1" value="${escapeHTML(m.contributor1 || '')}"/></div>
-        <div class="field"><label>Role</label><input type="text" name="contributor1Role" value="${escapeHTML(m.contributor1Role || '')}" placeholder="edt / trl"/></div>
+        <div class="field"><label>MARC Role <button type="button" class="icon-mini" data-pick-marc="contributor1Role" title="Pick from all 302 MARC Relators">🏷</button></label><input type="text" name="contributor1Role" list="marc-role-datalist" value="${escapeHTML(m.contributor1Role || '')}" placeholder="edt / trl / cwt"/></div>
       </div>
       <div class="field-row">
         <div class="field"><label>Publisher</label><input type="text" name="publisher" value="${escapeHTML(m.publisher || '')}"/></div>
@@ -4171,6 +4479,20 @@ function renderMetadataView(body) {
 
   $('btn-open-raw-meta')?.addEventListener('click', () => openFile('metadata.json'));
   $('btn-open-onix-meta')?.addEventListener('click', () => openONIXTab());
+  $('btn-browse-marc')?.addEventListener('click', () => openMARCRelatorsModal());
+  body.querySelectorAll('[data-pick-marc]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const fieldName = btn.dataset.pickMarc;
+      const inp = body.querySelector(`input[name="${fieldName}"]`);
+      openMARCRelatorsModal((code) => {
+        if (inp) {
+          inp.value = code;
+          inp.focus();
+        }
+      }, inp?.value || '');
+    });
+  });
 
   $('meta-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -4753,6 +5075,7 @@ function renderSettingsView(body) {
         </select>
       </div>
       <label class="check-row"><input type="checkbox" id="set-indent-guides" ${state.showIndentGuides ? 'checked' : ''}/> Show Vertical Indent Guides</label>
+      <label class="check-row"><input type="checkbox" id="set-ws-in-tags" ${state.showWhitespaceInTags ? 'checked' : ''}/> Show Whitespace Dots/Arrows Inside HTML/XML Tags</label>
       <label class="check-row"><input type="checkbox" id="set-inline-styles" ${state.editorInlineStyles ? 'checked' : ''}/> Render &lt;b&gt;/&lt;strong&gt;/&lt;i&gt;/&lt;em&gt; as Bold &amp; Italic in Editor</label>
       <label class="check-row"><input type="checkbox" id="set-editor-dict" ${state.editorDictOverlay ? 'checked' : ''}/> Show Dictionary Overlay on Word Selection in Editor (Webster 1913 / EO / Koine)</label>
       <label class="check-row"><input type="checkbox" id="set-sticky-scroll" ${state.stickyScroll ? 'checked' : ''}/> Show Sticky Scroll Scope Header (XHTML / CSS / MD)</label>
@@ -4858,7 +5181,8 @@ function renderSettingsView(body) {
   $('set-indent-style')?.addEventListener('change', (e) => applyIndentSettings(e.target.value, state.indentSize, state.renderWhitespace, true));
   $('set-indent-size')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, Number(e.target.value), state.renderWhitespace, true));
   $('set-render-ws')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, e.target.value, true));
-  $('set-indent-guides')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, e.target.checked));
+  $('set-indent-guides')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, e.target.checked, state.showWhitespaceInTags));
+  $('set-ws-in-tags')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, state.showIndentGuides, e.target.checked));
   $('set-inline-styles')?.addEventListener('change', (e) => applyInlineStyleSetting(e.target.checked, true));
   $('set-editor-dict')?.addEventListener('change', (e) => applyEditorDictOverlaySetting(e.target.checked, true));
   $('set-sticky-scroll')?.addEventListener('change', (e) => applyStickyScrollSetting(e.target.checked, true));
@@ -5296,7 +5620,7 @@ function updateStatusBar() {
   }
   const eolEl = $('status-eol');
   if (eolEl) {
-    eolEl.textContent = (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) ? detectLineEnding(tab.content) : 'LF';
+    eolEl.textContent = (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) ? (tab.eol || detectLineEnding(tab.content)) : 'LF';
   }
   if (state.project?.stats) {
     const s = state.project.stats;
@@ -5314,6 +5638,7 @@ function updateStatusBar() {
     $('status-book-stats').textContent = 'No project open';
   }
   $('status-ai-mode').textContent = state.settings.aiMode === 'agentic' ? 'AI: Agentic' : 'AI: Off';
+  updateFileLocalePill(tab);
 }
 
 // --- Command Handlers ---
@@ -6133,8 +6458,9 @@ async function runInFileFind(jumpDir = 0) {
   }
 
   const prep = prepareFindArgs(opts.rawPattern, '', opts.mode);
+  const normText = String(tab.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   try {
-    const res = await api.regexEvaluate(tab.content, prep.pattern, '', opts.caseSens, true, opts.dotAll, opts.wholeWord, prep.literal);
+    const res = await api.regexEvaluate(normText, prep.pattern, '', opts.caseSens, true, opts.dotAll, opts.wholeWord, prep.literal);
     if (!res.valid) {
       state.findMatches = [];
       state.findIndex = -1;
@@ -6515,6 +6841,22 @@ function buildChromeContext() {
     isXHTMLActive: () => ['.xhtml', '.html', '.htm'].includes((getActiveTab()?.ext || '').toLowerCase()),
     isSidebarVisible: () => !$('sidebar').classList.contains('hidden'),
     isPreviewVisible: () => state.previewVisible,
+    isScriptureVisible: () => state.scriptureVisible,
+    toggleScripture: () => toggleScripturePane(!state.scriptureVisible),
+    isStatusBarVisible: () => state.statusBarVisible,
+    toggleStatusBar: () => {
+      applyStatusBarSetting(!state.statusBarVisible, true);
+      toast(`Status Bar ${state.statusBarVisible ? 'shown' : 'hidden'}`);
+    },
+    isEditorDictOverlayEnabled: () => state.editorDictOverlay,
+    toggleEditorDictOverlay: () => {
+      applyEditorDictOverlaySetting(!state.editorDictOverlay, true);
+      toast(`Editor Dictionary Overlay ${state.editorDictOverlay ? 'enabled' : 'disabled'}`);
+    },
+    pickActiveFileLocale: () => {
+      const t = getActiveTab();
+      showFileLocaleModal(t && (!t.kind || t.kind === 'file') ? t.path : '');
+    },
     isPanelVisible: () => state.panelVisible,
     isWordWrapEnabled: () => state.wordWrap,
     isInlineStylesEnabled: () => state.editorInlineStyles,
@@ -6551,8 +6893,13 @@ function buildChromeContext() {
     },
     isIndentGuidesEnabled: () => state.showIndentGuides,
     toggleIndentGuides: () => {
-      applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, !state.showIndentGuides);
+      applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, !state.showIndentGuides, state.showWhitespaceInTags);
       toast(`Vertical Indent Guides ${state.showIndentGuides ? 'enabled' : 'hidden'}`);
+    },
+    isWhitespaceInTagsEnabled: () => state.showWhitespaceInTags,
+    toggleWhitespaceInTags: () => {
+      applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, state.showIndentGuides, !state.showWhitespaceInTags);
+      toast(`Whitespace inside HTML/XML tags ${state.showWhitespaceInTags ? 'shown' : 'hidden'}`);
     },
     isRenderWhitespace: () => state.renderWhitespace !== 'off',
     openCommandPalette: (prefix) => openCommandPalette(prefix || ''),
@@ -6753,8 +7100,14 @@ function bindTopBar() {
     toast(`Editor Dictionary Overlay ${state.editorDictOverlay ? 'enabled' : 'disabled'}`);
   });
 
+  $('status-file-locale')?.addEventListener('click', () => {
+    const t = getActiveTab();
+    showFileLocaleModal(t && (!t.kind || t.kind === 'file') ? t.path : '');
+  });
+
   initEditorContextAndDictOverlay($('code-input'), {
     getActiveTab,
+    getFileLocale: () => getEffectiveLocaleForTab(getActiveTab()),
     isEditorDictOverlayEnabled: () => state.editorDictOverlay,
     onProofReplace: applyProofingReplacement,
     onAddProjectWord: addProofWordToProjectDict,
@@ -6787,10 +7140,13 @@ function bindTopBar() {
   $('status-eol')?.addEventListener('click', () => {
     const tab = getActiveTab();
     if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
-    const cur = detectLineEnding(tab.content);
+    const cur = tab.eol || detectLineEnding(tab.content);
     const next = cur === 'CRLF' ? 'LF' : 'CRLF';
-    convertLineEndings($('code-input'), next);
-    toast(`Converted line endings to ${next} (Ctrl+S to save)`);
+    tab.eol = next;
+    tab.dirty = true;
+    renderTabs();
+    updateStatusBar();
+    toast(`Line endings set to ${next} (Ctrl+S to save)`);
   });
 
   $('status-wrap')?.addEventListener('click', () => {

@@ -309,6 +309,30 @@ func preflightMetadataStruct(relPath string, meta *Metadata, cfg PreflightRuleCo
 		addPreflightDiagPos(diags, cfg, "PRE-META-002", relPath, "", 1, 1, "No epubCover declared in metadata.json.")
 	}
 
+	// Validate MARC Relator codes (EPUB 2.0.1 opf:role & EPUB 3+ scheme="marc:relators")
+	for _, rf := range []struct {
+		field string
+		val   string
+	}{
+		{"creator1Role", meta.Creator1Role},
+		{"creator2Role", meta.Creator2Role},
+		{"contributor1Role", meta.Contributor1Role},
+	} {
+		v := strings.TrimSpace(rf.val)
+		if v == "" {
+			continue
+		}
+		if !IsValidMARCRelator(v) {
+			if norm, ok := NormalizeMARCRelator(v); ok {
+				addPreflightDiagPos(diags, cfg, "PRE-META-003", relPath, "", 1, 1,
+					fmt.Sprintf("%s=%q should use the canonical 3-letter MARC Relator code %q (EPUB OPF-052).", rf.field, v, norm))
+			} else {
+				addPreflightDiagPos(diags, cfg, "PRE-META-003", relPath, "", 1, 1,
+					fmt.Sprintf("%s=%q is not a recognised Library of Congress MARC Relator code (e.g. aut, edt, trl, ill, bkd, cov, cwt).", rf.field, v))
+			}
+		}
+	}
+
 	// Optional cataloguing metadata (info)
 	var missingOpt []string
 	if strings.TrimSpace(meta.ISBN) == "" {

@@ -156,13 +156,18 @@ type proseSpan struct {
 }
 
 var (
-	reXMLLangAttr = regexp.MustCompile(`(?i)\b(?:xml:lang|lang)\s*=\s*["']([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,4})?)["']`)
+	reXMLLangAttr = regexp.MustCompile(`(?i)\b(?:xml:lang|lang)\s*=\s*["']([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)["']`)
 	reTagToken    = regexp.MustCompile(`(?s)<!--.*?-->|<\?.*?\?>|<!DOCTYPE[^>]*>|<[^>]+>`)
 	reHTMLEntity  = regexp.MustCompile(`&(?:#[0-9]+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);`)
 	reCodeFence   = regexp.MustCompile("(?ms)^```.*?^```\\s*$|^~~~.*?^~~~\\s*$")
 	reInlineCode  = regexp.MustCompile("`[^`\n]+`")
 	reURL         = regexp.MustCompile(`https?://[^\s<>"'()\[\]]+`)
 	reWordToken   = regexp.MustCompile(`[\p{L}]+(?:['’\-][\p{L}]+)*`)
+	htmlVoidTags  = map[string]bool{
+		"area": true, "base": true, "br": true, "col": true, "embed": true,
+		"hr": true, "img": true, "input": true, "link": true, "meta": true,
+		"param": true, "source": true, "track": true, "wbr": true,
+	}
 )
 
 func isMarkupExt(ext string) bool {
@@ -204,6 +209,8 @@ func normalizeLangCode(code string) string {
 		return "eo"
 	case strings.HasPrefix(c, "grc") || strings.HasPrefix(c, "el"):
 		return "grc"
+	case strings.HasPrefix(c, "cop"):
+		return "cop"
 	default:
 		return c
 	}
@@ -226,10 +233,14 @@ func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 			tag  string
 			lang string
 		}
-		langStack := []langFrame{}
+		// Full element stack so nested same-name tags (e.g. <span xml:lang="eo">...<span>x</span>...</span>)
+		// inherit parent language and never pop the outer xml:lang prematurely!
+		openStack := []langFrame{}
 		curLang := func() string {
-			if len(langStack) > 0 {
-				return langStack[len(langStack)-1].lang
+			for i := len(openStack) - 1; i >= 0; i-- {
+				if openStack[i].lang != "" {
+					return openStack[i].lang
+				}
 			}
 			return docLang
 		}
@@ -268,9 +279,9 @@ func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 				if skipTag == tagName {
 					skipTag = ""
 				}
-				for i := len(langStack) - 1; i >= 0; i-- {
-					if langStack[i].tag == tagName {
-						langStack = langStack[:i]
+				for i := len(openStack) - 1; i >= 0; i-- {
+					if openStack[i].tag == tagName {
+						openStack = openStack[:i]
 						break
 					}
 				}
@@ -283,13 +294,19 @@ func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 				}
 			}
 
+			tagLang := ""
 			if lm := reXMLLangAttr.FindStringSubmatch(tok); len(lm) == 2 {
 				norm := normalizeLangCode(lm[1])
-				if tagName == "html" && defaultLang == "auto" {
-					docLang = norm
-				} else if !isSelf {
-					langStack = append(langStack, langFrame{tag: tagName, lang: norm})
+				if tagName == "html" {
+					if defaultLang == "auto" {
+						docLang = norm
+					}
+				} else {
+					tagLang = norm
 				}
+			}
+			if !isSelf && !htmlVoidTags[tagName] && tagName != "html" {
+				openStack = append(openStack, langFrame{tag: tagName, lang: tagLang})
 			}
 		}
 		emit(pos, len(content))
@@ -616,7 +633,7 @@ func runScriptureRules(
 
 func isSupportedProofLang(lang string) bool {
 	b := baseLangOf(lang)
-	return b == "en" || b == "fr" || b == "es" || b == "it" || b == "de" || b == "eo" || b == "grc" || b == "el"
+	return b == "en" || b == "fr" || b == "es" || b == "it" || b == "de" || b == "eo" || b == "grc" || b == "el" || b == "cop"
 }
 
 func isGreekRune(r rune) bool {
@@ -626,6 +643,19 @@ func isGreekRune(r rune) bool {
 func containsGreekScript(s string) bool {
 	for _, r := range s {
 		if isGreekRune(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func isCopticRune(r rune) bool {
+	return (r >= 0x2C80 && r <= 0x2CFF) || (r >= 0x03E2 && r <= 0x03EF)
+}
+
+func containsCopticScript(s string) bool {
+	for _, r := range s {
+		if isCopticRune(r) {
 			return true
 		}
 	}
@@ -701,10 +731,13 @@ func runSpellingRules(
 			continue
 		}
 
-		// Auto-route inline Greek-script tokens to Koine/Polytonic Greek spellcheck even inside English/Latin prose!
+		// Auto-route inline Greek-script or Coptic-script tokens to their lexicons even inside Latin prose!
 		wordBase := base
 		wordLang := lang
-		if containsGreekScript(raw) {
+		if containsCopticScript(raw) {
+			wordBase = "cop"
+			wordLang = "cop"
+		} else if containsGreekScript(raw) {
 			wordBase = "grc"
 			wordLang = "grc"
 		}
@@ -729,11 +762,10 @@ func runSpellingRules(
 			continue
 		}
 
-		// Skip words that appear in Studio's built-in publishing glossary, Koine/Coptic, or project dictionary
-		if store != nil {
-			if _, ok := dictionary.LookupForProject(store, "", raw); ok {
-				continue
-			}
+		// Skip words that appear in Studio's built-in / SQLite dictionary for THIS span's language
+		// (strict language check so e.g. English words inside <span xml:lang="eo"> are not falsely excused)
+		if dictionary.IsKnownInLanguage(store, raw, wordLang) {
+			continue
 		}
 
 		sugg := suggestWords(raw, wordBase, d)
@@ -751,6 +783,14 @@ func runSpellingRules(
 }
 
 func isWordValid(lw, base string, d *langDict, store *db.Store) bool {
+	if base == "cop" {
+		if store != nil {
+			if _, ok := store.LookupCopticWord(lw); ok {
+				return true
+			}
+		}
+		return false
+	}
 	if base == "grc" || base == "el" {
 		plain := db.StripGreekDiacritics(lw)
 		plainNorm := strings.ReplaceAll(plain, "ς", "σ")

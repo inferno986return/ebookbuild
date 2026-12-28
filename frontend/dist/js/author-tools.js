@@ -90,6 +90,7 @@ const CURATED_QUICK_SETS = [
 
 const CHARMAP_FONTS = [
   { id: 'literata', label: 'Literata (Default Book Serif)', css: '"Literata", Georgia, serif' },
+  { id: 'charis', label: 'Charis SIL — Charter (Bundled Serif · SIL OFL)', css: '"Charis SIL", "Charter", Georgia, serif' },
   { id: 'vollkorn', label: 'Vollkorn (Bundled Serif)', css: '"Vollkorn", Georgia, serif' },
   { id: 'merriweather', label: 'Merriweather (Bundled Serif)', css: '"Merriweather", Georgia, serif' },
   { id: 'goudy', label: 'Sorts Mill Goudy (Bundled Serif)', css: '"Sorts Mill Goudy", Georgia, serif' },
@@ -842,6 +843,7 @@ export function showCSSHoverOverlay({ kind, name, defs = [], cssFiles = [], anch
 
   const prefix = kind === 'id' ? '#' : '.';
   const defined = defs && defs.length > 0;
+  const isAnchorOnlyID = kind === 'id' && !defined;
   const pop = document.createElement('div');
   pop.id = 'studio-css-hover-overlay';
   pop.dataset.cssKey = key;
@@ -851,10 +853,10 @@ export function showCSSHoverOverlay({ kind, name, defs = [], cssFiles = [], anch
     <div class="pop-header">
       <span style="display:flex;align-items:center;gap:6px;min-width:0">
         <code style="font-size:13px;font-weight:700;color:var(--fg-strong)">${escapeHTML(prefix + name)}</code>
-        <span class="lib-val-pill ${defined ? 'clean' : 'err'}">${defined ? `${defs.length} CSS rule${defs.length === 1 ? '' : 's'}` : 'Undefined in CSS'}</span>
+        <span class="lib-val-pill ${defined ? 'clean' : (isAnchorOnlyID ? 'muted' : 'err')}">${defined ? `${defs.length} CSS rule${defs.length === 1 ? '' : 's'}` : (isAnchorOnlyID ? 'Anchor / Element ID' : 'Undefined in CSS')}</span>
       </span>
       <span style="display:flex;align-items:center;gap:4px">
-        <span class="mini-card-sub" style="font-size:10px">Ctrl+Click to jump</span>
+        <span class="mini-card-sub" style="font-size:10px">${defined ? 'Ctrl+Click to jump' : (isAnchorOnlyID ? 'No CSS required' : 'Missing class')}</span>
         <button type="button" class="pop-close" title="Close">×</button>
       </span>
     </div>
@@ -873,7 +875,9 @@ export function showCSSHoverOverlay({ kind, name, defs = [], cssFiles = [], anch
       `).join('') : `
         <div class="css-hover-rule-card">
           <p class="mini-card-sub" style="margin:0 0 8px;line-height:1.45">
-            No matching <code>${escapeHTML(prefix + name)}</code> selector was found in ${cssFiles.length ? `<code>${escapeHTML(cssFiles.join(', '))}</code>` : 'any project stylesheet'}.
+            ${isAnchorOnlyID
+              ? `Element anchor <code>id="${escapeHTML(name)}"</code> — used to target links (<code>href="#${escapeHTML(name)}"</code>), TOC entries, footnotes, and ARIA references. A CSS <code>#${escapeHTML(name)}</code> rule is completely optional.`
+              : `No matching <code>${escapeHTML(prefix + name)}</code> selector was found in ${cssFiles.length ? `<code>${escapeHTML(cssFiles.join(', '))}</code>` : 'any project stylesheet'}.`}
           </p>
           ${onCreateStub ? `<button type="button" class="btn btn-primary" style="padding:3px 10px;font-size:11.5px" id="css-hover-create">+ Create ${escapeHTML(prefix + name)} { } in Stylesheet</button>` : ''}
         </div>

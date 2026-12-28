@@ -195,6 +195,15 @@ var defaultPreflightRules = []PreflightRule{
 		Description:     "Warns when Author, Publisher, Description, or Cover Image is left empty in metadata.json.",
 		Hint:            "Fill in Author, Publisher, Description, and Cover Image in the Metadata sidebar for store readiness.",
 	},
+	{
+		ID:              "PRE-META-003",
+		EpubcheckEquiv:  "OPF-052",
+		Category:        "Metadata & OPF",
+		DefaultSeverity: "error",
+		Title:           "Valid Library of Congress MARC Relator code (opf:role / marc:relators)",
+		Description:     "Validates creator1Role, creator2Role, and contributor1Role against the official 302-code Library of Congress MARC Code List for Relators mandated by EPUB 2.0.1 and EPUB 3+.",
+		Hint:            "Use an official 3-letter MARC Relator code such as aut (author), edt (editor), trl (translator), ill (illustrator), bkd (book designer), cov (cover designer), or cwt (commentator).",
+	},
 
 	// --- Accessibility (A11y) ---
 	{

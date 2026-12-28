@@ -105,6 +105,8 @@ type DictionaryEntry struct {
 	Word              string `json:"word"`
 	PartOfSpeech      string `json:"partOfSpeech"`
 	Definition        string `json:"definition"`
+	Synonyms          string `json:"synonyms,omitempty"`
+	Antonyms          string `json:"antonyms,omitempty"`
 	Source            string `json:"source"` // built-in or custom
 	UnuaLibro         bool   `json:"unuaLibro"`
 	UniversalaVortaro bool   `json:"universalaVortaro"`
@@ -367,6 +369,8 @@ CREATE TABLE IF NOT EXISTS custom_dictionary (
 	word TEXT PRIMARY KEY,
 	part_of_speech TEXT NOT NULL DEFAULT 'noun',
 	definition TEXT NOT NULL,
+	synonyms TEXT NOT NULL DEFAULT '',
+	antonyms TEXT NOT NULL DEFAULT '',
 	updated_at TEXT NOT NULL
 );
 
@@ -575,7 +579,8 @@ CREATE TABLE IF NOT EXISTS crm_compliance (
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM font_licenses`).Scan(&fontCount); err == nil && fontCount == 0 {
 		seedFonts := []FontLicense{
 			{Family: "Garamontio", Weights: "400, 700", Styles: "Regular, Italic, Bold, Bold Italic", LicenseType: "SIL OFL 1.1", EbookAllowed: true, PrintAllowed: true, WebAllowed: true, LicensedUsers: 0, Notes: "Default book serif preview preset"},
-			{Family: "Literata", Weights: "200–900 (Variable)", Styles: "Roman, Italic", LicenseType: "SIL OFL 1.1", EbookAllowed: true, PrintAllowed: true, WebAllowed: true, LicensedUsers: 0, Notes: "Designed for long-form digital reading"},
+			{Family: "Literata", Weights: "200–900 (Variable)", Styles: "Roman, Italic", LicenseType: "SIL OFL 1.1", EbookAllowed: true, PrintAllowed: true, WebAllowed: true, LicensedUsers: 0, Notes: "Designed for long-form digital reading (Google Play Books)"},
+			{Family: "Charis SIL", Weights: "400, 700", Styles: "Regular, Italic, Bold, Bold Italic", LicenseType: "SIL OFL 1.1", EbookAllowed: true, PrintAllowed: true, WebAllowed: true, LicensedUsers: 0, Notes: "SIL International's Unicode expansion of Matthew Carter's Bitstream Charter — bundled in Studio (v7.0)"},
 			{Family: "Source Serif 4", Weights: "200–900", Styles: "Roman, Italic", LicenseType: "SIL OFL 1.1", EbookAllowed: true, PrintAllowed: true, WebAllowed: true, LicensedUsers: 0, Notes: "Adobe open-source book serif"},
 		}
 		for _, f := range seedFonts {

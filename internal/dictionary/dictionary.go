@@ -105,12 +105,314 @@ var builtIn = map[string]entry{
 // Lookup searches SQLite custom dictionary, Koine/Coptic SQLite lexicons, built-in offline dictionaries,
 // inflection stems, and the predictive Esperanto Vortaro.
 func Lookup(store *db.Store, rawWord string) (db.DictionaryEntry, bool) {
-	return LookupForProject(store, "", rawWord)
+	return LookupForProjectInLang(store, "", rawWord, "")
 }
 
 // LookupForProject behaves like Lookup but also checks the active EPUB project's scoped
 // project_dictionary SQLite table first so book-specific proper nouns and terms resolve cleanly.
 func LookupForProject(store *db.Store, projectPath, rawWord string) (db.DictionaryEntry, bool) {
+	return LookupForProjectInLang(store, projectPath, rawWord, "")
+}
+
+// normalizeDictLang normalizes a BCP-47 / xml:lang attribute (e.g. "eo", "en-GB", "grc-Grek", "cop")
+// into the canonical dictionary routing key.
+func normalizeDictLang(lang string) string {
+	c := strings.ToLower(strings.TrimSpace(lang))
+	c = strings.ReplaceAll(c, "_", "-")
+	switch {
+	case c == "" || c == "auto":
+		return ""
+	case strings.HasPrefix(c, "en-gb"):
+		return "en-gb"
+	case strings.HasPrefix(c, "en-us"):
+		return "en-us"
+	case strings.HasPrefix(c, "en"):
+		return "en"
+	case strings.HasPrefix(c, "eo"):
+		return "eo"
+	case strings.HasPrefix(c, "grc"):
+		return "grc"
+	case strings.HasPrefix(c, "el"):
+		return "el"
+	case strings.HasPrefix(c, "cop"):
+		return "cop"
+	case strings.HasPrefix(c, "fr"):
+		return "fr"
+	case strings.HasPrefix(c, "de"):
+		return "de"
+	case strings.HasPrefix(c, "es"):
+		return "es"
+	case strings.HasPrefix(c, "it"):
+		return "it"
+	default:
+		if idx := strings.IndexByte(c, '-'); idx > 0 {
+			return c[:idx]
+		}
+		return c
+	}
+}
+
+func formatMultiLangEntry(e MultiLangEntry) db.DictionaryEntry {
+	def := e.Definition
+	if e.Variant != "" {
+		def += " [" + e.Variant + "]"
+	}
+	ul := e.UnuaLibro
+	if !ul && e.Language == "eo" {
+		ul = IsUnuaLibroWord(e.Word) || AnalyzeEsperantoWord(e.Word).UnuaLibro
+	}
+	return db.DictionaryEntry{
+		Word:         e.Word,
+		PartOfSpeech: e.PartOfSpeech,
+		Definition:   def,
+		Source:       "built-in (" + e.Language + ")",
+		UnuaLibro:    ul,
+	}
+}
+
+func lookupEsperanto(store *db.Store, rawWord, cleaned string, minConf float64) (db.DictionaryEntry, bool) {
+	if m := multiLangByLangWord["eo"]; m != nil {
+		if e, ok := m[cleaned]; ok {
+			return formatMultiLangEntry(e), true
+		}
+	}
+	if eo := AnalyzeEsperantoWord(rawWord); eo.Recognized && eo.Confidence >= minConf {
+		def := eo.Predicted
+		if eo.Breakdown != "" && eo.Breakdown != eo.Normalized {
+			def += " [" + eo.Breakdown + "]"
+		}
+		src := "built-in (eo)"
+		if eo.Mode == "agglutinated" || eo.Mode == "affixed" {
+			src = "built-in (eo predictive)"
+		} else if eo.Category == "phrase" || eo.Category == "modern" {
+			src = "built-in (eo modern)"
+		}
+		return db.DictionaryEntry{
+			Word:              eo.Normalized,
+			PartOfSpeech:      eo.PartOfSpeech,
+			Definition:        def,
+			Source:            src,
+			UnuaLibro:         eo.UnuaLibro,
+			UniversalaVortaro: eo.UniversalaVortaro,
+			Category:          eo.Category,
+		}, true
+	}
+	if store != nil {
+		if ev, ok := store.LookupEsperantoVortaro(NormalizeEsperanto(rawWord)); ok {
+			return db.DictionaryEntry{
+				Word:              ev.Headword,
+				PartOfSpeech:      ev.PartOfSpeech,
+				Definition:        ev.Definition,
+				Source:            "esperanto_vortaro (sqlite)",
+				UnuaLibro:         ev.UnuaLibro,
+				UniversalaVortaro: ev.UniversalaVortaro,
+				Category:          ev.Category,
+			}, true
+		}
+	}
+	for _, c := range esperantoStemCandidates(cleaned) {
+		if m := multiLangByLangWord["eo"]; m != nil {
+			if e, ok := m[c]; ok {
+				return formatMultiLangEntry(e), true
+			}
+		}
+		if store != nil {
+			if ev, ok := store.LookupEsperantoVortaro(NormalizeEsperanto(c)); ok {
+				return db.DictionaryEntry{
+					Word:              ev.Headword,
+					PartOfSpeech:      ev.PartOfSpeech,
+					Definition:        ev.Definition,
+					Source:            "esperanto_vortaro (sqlite)",
+					UnuaLibro:         ev.UnuaLibro,
+					UniversalaVortaro: ev.UniversalaVortaro,
+					Category:          ev.Category,
+				}, true
+			}
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+func lookupKoine(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store != nil {
+		if ke, ok := store.LookupKoineWord(strings.TrimSpace(rawWord)); ok {
+			return db.DictionaryEntry{
+				Word:         ke.Greek + " (" + ke.Transliteration + ")",
+				PartOfSpeech: ke.PartOfSpeech,
+				Definition:   fmtKoineLookupDef(ke),
+				Source:       "koine (sqlite)",
+			}, true
+		}
+		if ke, ok := store.LookupKoineWord(cleaned); ok {
+			return db.DictionaryEntry{
+				Word:         ke.Greek + " (" + ke.Transliteration + ")",
+				PartOfSpeech: ke.PartOfSpeech,
+				Definition:   fmtKoineLookupDef(ke),
+				Source:       "koine (sqlite)",
+			}, true
+		}
+	}
+	for _, k := range []string{"grc", "el"} {
+		if m := multiLangByLangWord[k]; m != nil {
+			if e, ok := m[cleaned]; ok {
+				return formatMultiLangEntry(e), true
+			}
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+func lookupCoptic(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store != nil {
+		if ce, ok := store.LookupCopticWord(strings.TrimSpace(rawWord)); ok {
+			return db.DictionaryEntry{
+				Word:         ce.Coptic + " (" + ce.Transliteration + ")",
+				PartOfSpeech: ce.PartOfSpeech,
+				Definition:   fmtCopticLookupDef(ce),
+				Source:       "coptic (sqlite)",
+			}, true
+		}
+		if ce, ok := store.LookupCopticWord(cleaned); ok {
+			return db.DictionaryEntry{
+				Word:         ce.Coptic + " (" + ce.Transliteration + ")",
+				PartOfSpeech: ce.PartOfSpeech,
+				Definition:   fmtCopticLookupDef(ce),
+				Source:       "coptic (sqlite)",
+			}, true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+func lookupMultiLang(langNorm, cleaned string) (db.DictionaryEntry, bool) {
+	m := multiLangByLangWord[langNorm]
+	if m == nil {
+		return db.DictionaryEntry{}, false
+	}
+	if e, ok := m[cleaned]; ok {
+		return formatMultiLangEntry(e), true
+	}
+	for _, c := range stemCandidates(cleaned) {
+		if e, ok := m[c]; ok {
+			return formatMultiLangEntry(e), true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntry, bool) {
+	if langNorm == "en-gb" || langNorm == "en-us" {
+		if m := multiLangByLangWord[langNorm]; m != nil {
+			if e, ok := m[cleaned]; ok {
+				return formatMultiLangEntry(e), true
+			}
+		}
+	}
+	if e, ok := builtIn[cleaned]; ok {
+		return db.DictionaryEntry{
+			Word:         cleaned,
+			PartOfSpeech: e.pos,
+			Definition:   e.def,
+			Source:       "built-in (en)",
+		}, true
+	}
+	if m := multiLangByLangWord["en"]; m != nil {
+		if e, ok := m[cleaned]; ok {
+			return formatMultiLangEntry(e), true
+		}
+	}
+	if store != nil {
+		if we, ok := store.LookupWebsterWord(cleaned); ok {
+			pos := we.Pos
+			if pos == "" {
+				pos = "en"
+			}
+			src := we.Source
+			if src == "" {
+				src = "OEWN 2026"
+			}
+			return db.DictionaryEntry{
+				Word:         we.Display,
+				PartOfSpeech: pos,
+				Definition:   we.Definition,
+				Synonyms:     we.Synonyms,
+				Antonyms:     we.Antonyms,
+				Source:       src,
+			}, true
+		}
+	}
+	for _, c := range stemCandidates(cleaned) {
+		if e, ok := builtIn[c]; ok {
+			return db.DictionaryEntry{
+				Word:         c,
+				PartOfSpeech: e.pos,
+				Definition:   e.def,
+				Source:       "built-in (en)",
+			}, true
+		}
+		if m := multiLangByLangWord["en"]; m != nil {
+			if e, ok := m[c]; ok {
+				return formatMultiLangEntry(e), true
+			}
+		}
+		if store != nil {
+			if we, ok := store.LookupWebsterWord(c); ok {
+				pos := we.Pos
+				if pos == "" {
+					pos = "en"
+				}
+				src := we.Source
+				if src == "" {
+					src = "OEWN 2026"
+				}
+				return db.DictionaryEntry{
+					Word:         we.Display,
+					PartOfSpeech: pos,
+					Definition:   we.Definition,
+					Synonyms:     we.Synonyms,
+					Antonyms:     we.Antonyms,
+					Source:       src,
+				}, true
+			}
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+// IsKnownInLanguage strictly checks whether rawWord exists in the specified language's
+// built-in/SQLite dictionary without cross-language English fallback (used by Proofing so
+// e.g. English words inside <span xml:lang="eo"> are not silently excused).
+func IsKnownInLanguage(store *db.Store, rawWord, langHint string) bool {
+	cleaned := cleanWord(rawWord)
+	if cleaned == "" {
+		return false
+	}
+	switch normalizeDictLang(langHint) {
+	case "eo":
+		_, ok := lookupEsperanto(store, rawWord, cleaned, 0.7)
+		return ok
+	case "grc", "el":
+		_, ok := lookupKoine(store, rawWord, cleaned)
+		return ok
+	case "cop":
+		_, ok := lookupCoptic(store, rawWord, cleaned)
+		return ok
+	case "fr", "de", "es", "it":
+		_, ok := lookupMultiLang(normalizeDictLang(langHint), cleaned)
+		return ok
+	case "en", "en-gb", "en-us":
+		_, ok := lookupEnglish(store, normalizeDictLang(langHint), cleaned)
+		return ok
+	default:
+		return false
+	}
+}
+
+// LookupForProjectInLang resolves rawWord while prioritizing the dictionary/vortaro matching
+// langHint (inherited from an enclosing xml:lang / lang tag or per-file locale).
+// Homographs like Esperanto "fine" (finally), "do" (therefore), or "sin" (oneself) resolve
+// to Esperanto when inside <span xml:lang="eo"> and to English when inside English prose.
+func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint string) (db.DictionaryEntry, bool) {
 	cleaned := cleanWord(rawWord)
 	if cleaned == "" {
 		return db.DictionaryEntry{}, false
@@ -130,45 +432,37 @@ func LookupForProject(store *db.Store, projectPath, rawWord string) (db.Dictiona
 		}
 	}
 
-	// 1b. Dedicated Koine Greek SQLite lexicon (Greek script, accent-stripped Greek, transliteration like "pneuma", Strong's)
-	if store != nil {
-		if ke, ok := store.LookupKoineWord(strings.TrimSpace(rawWord)); ok {
-			def := fmtKoineLookupDef(ke)
-			return db.DictionaryEntry{
-				Word:         ke.Greek + " (" + ke.Transliteration + ")",
-				PartOfSpeech: ke.PartOfSpeech,
-				Definition:   def,
-				Source:       "koine (sqlite)",
-			}, true
+	// 1a. Language-prioritized lookup when an inline xml:lang / lang tag or file locale is active
+	langNorm := normalizeDictLang(langHint)
+	switch langNorm {
+	case "eo":
+		if e, ok := lookupEsperanto(store, rawWord, cleaned, 0.65); ok {
+			return e, true
 		}
-		if ke, ok := store.LookupKoineWord(cleaned); ok {
-			def := fmtKoineLookupDef(ke)
-			return db.DictionaryEntry{
-				Word:         ke.Greek + " (" + ke.Transliteration + ")",
-				PartOfSpeech: ke.PartOfSpeech,
-				Definition:   def,
-				Source:       "koine (sqlite)",
-			}, true
+	case "grc", "el":
+		if e, ok := lookupKoine(store, rawWord, cleaned); ok {
+			return e, true
 		}
-		// 1c. Dedicated Coptic Greek SQLite lexicon (Coptic Unicode or transliteration like "noute", "shaje")
-		if ce, ok := store.LookupCopticWord(strings.TrimSpace(rawWord)); ok {
-			def := fmtCopticLookupDef(ce)
-			return db.DictionaryEntry{
-				Word:         ce.Coptic + " (" + ce.Transliteration + ")",
-				PartOfSpeech: ce.PartOfSpeech,
-				Definition:   def,
-				Source:       "coptic (sqlite)",
-			}, true
+	case "cop":
+		if e, ok := lookupCoptic(store, rawWord, cleaned); ok {
+			return e, true
 		}
-		if ce, ok := store.LookupCopticWord(cleaned); ok {
-			def := fmtCopticLookupDef(ce)
-			return db.DictionaryEntry{
-				Word:         ce.Coptic + " (" + ce.Transliteration + ")",
-				PartOfSpeech: ce.PartOfSpeech,
-				Definition:   def,
-				Source:       "coptic (sqlite)",
-			}, true
+	case "fr", "de", "es", "it":
+		if e, ok := lookupMultiLang(langNorm, cleaned); ok {
+			return e, true
 		}
+	case "en", "en-gb", "en-us":
+		if e, ok := lookupEnglish(store, langNorm, cleaned); ok {
+			return e, true
+		}
+	}
+
+	// 1b. Dedicated Koine Greek & Coptic SQLite lexicons (fallback or auto mode)
+	if e, ok := lookupKoine(store, rawWord, cleaned); ok {
+		return e, true
+	}
+	if e, ok := lookupCoptic(store, rawWord, cleaned); ok {
+		return e, true
 	}
 
 	// 2. Built-in English publishing exact match
@@ -183,31 +477,27 @@ func LookupForProject(store *db.Store, projectPath, rawWord string) (db.Dictiona
 
 	// 2b. Built-in multi-language exact match (US/UK, Esperanto, FR, DE, ES, IT, Greek/Koine)
 	if e, ok := multiLangByWord[cleaned]; ok {
-		def := e.Definition
-		if e.Variant != "" {
-			def += " [" + e.Variant + "]"
-		}
-		ul := e.UnuaLibro
-		if !ul && e.Language == "eo" {
-			ul = IsUnuaLibroWord(e.Word) || AnalyzeEsperantoWord(e.Word).UnuaLibro
-		}
-		return db.DictionaryEntry{
-			Word:         e.Word,
-			PartOfSpeech: e.PartOfSpeech,
-			Definition:   def,
-			Source:       "built-in (" + e.Language + ")",
-			UnuaLibro:    ul,
-		}, true
+		return formatMultiLangEntry(e), true
 	}
 
-	// 2c. Full Public Domain Webster's Unabridged Dictionary (1913) in SQLite (102,217 entries)
+	// 2c. Modern English Dictionary (Open English WordNet 2026 + Concise Webster 1913) in SQLite
 	if store != nil {
 		if we, ok := store.LookupWebsterWord(cleaned); ok {
+			pos := we.Pos
+			if pos == "" {
+				pos = "en"
+			}
+			src := we.Source
+			if src == "" {
+				src = "OEWN 2026"
+			}
 			return db.DictionaryEntry{
 				Word:         we.Display,
-				PartOfSpeech: "en (Webster 1913)",
+				PartOfSpeech: pos,
 				Definition:   we.Definition,
-				Source:       "Webster 1913 (PD · SQLite)",
+				Synonyms:     we.Synonyms,
+				Antonyms:     we.Antonyms,
+				Source:       src,
 			}, true
 		}
 	}
@@ -229,70 +519,33 @@ func LookupForProject(store *db.Store, projectPath, rawWord string) (db.Dictiona
 			}, true
 		}
 		if e, ok := multiLangByWord[c]; ok {
-			def := e.Definition
-			if e.Variant != "" {
-				def += " [" + e.Variant + "]"
-			}
-			ul := e.UnuaLibro
-			if !ul && e.Language == "eo" {
-				ul = IsUnuaLibroWord(e.Word) || AnalyzeEsperantoWord(e.Word).UnuaLibro
-			}
-			return db.DictionaryEntry{
-				Word:         e.Word,
-				PartOfSpeech: e.PartOfSpeech,
-				Definition:   def,
-				Source:       "built-in (" + e.Language + ")",
-				UnuaLibro:    ul,
-			}, true
+			return formatMultiLangEntry(e), true
 		}
 		if store != nil {
 			if we, ok := store.LookupWebsterWord(c); ok {
+				pos := we.Pos
+				if pos == "" {
+					pos = "en"
+				}
+				src := we.Source
+				if src == "" {
+					src = "OEWN 2026"
+				}
 				return db.DictionaryEntry{
 					Word:         we.Display,
-					PartOfSpeech: "en (Webster 1913)",
+					PartOfSpeech: pos,
 					Definition:   we.Definition,
-					Source:       "Webster 1913 (PD · SQLite)",
+					Synonyms:     we.Synonyms,
+					Antonyms:     we.Antonyms,
+					Source:       src,
 				}, true
 			}
 		}
 	}
 
 	// 4. Predictive Esperanto Vortaro & Agglutinative/Affix Morphological Analyzer (1887 Unua Libro + 1905 Universala Vortaro + Modern Phrases)
-	if eo := AnalyzeEsperantoWord(rawWord); eo.Recognized && eo.Confidence >= 0.7 {
-		def := eo.Predicted
-		if eo.Breakdown != "" && eo.Breakdown != eo.Normalized {
-			def += " [" + eo.Breakdown + "]"
-		}
-		src := "built-in (eo)"
-		if eo.Mode == "agglutinated" || eo.Mode == "affixed" {
-			src = "built-in (eo predictive)"
-		} else if eo.Category == "phrase" || eo.Category == "modern" {
-			src = "built-in (eo modern)"
-		}
-		return db.DictionaryEntry{
-			Word:              eo.Normalized,
-			PartOfSpeech:      eo.PartOfSpeech,
-			Definition:        def,
-			Source:            src,
-			UnuaLibro:         eo.UnuaLibro,
-			UniversalaVortaro: eo.UniversalaVortaro,
-			Category:          eo.Category,
-		}, true
-	}
-
-	// 4b. Direct SQLite esperanto_vortaro fallback (1887 Unua Libro + 1905 Universala Vortaro + Modern)
-	if store != nil {
-		if ev, ok := store.LookupEsperantoVortaro(NormalizeEsperanto(rawWord)); ok {
-			return db.DictionaryEntry{
-				Word:              ev.Headword,
-				PartOfSpeech:      ev.PartOfSpeech,
-				Definition:        ev.Definition,
-				Source:            "esperanto_vortaro (sqlite)",
-				UnuaLibro:         ev.UnuaLibro,
-				UniversalaVortaro: ev.UniversalaVortaro,
-				Category:          ev.Category,
-			}, true
-		}
+	if e, ok := lookupEsperanto(store, rawWord, cleaned, 0.7); ok {
+		return e, true
 	}
 
 	return db.DictionaryEntry{Word: cleaned}, false

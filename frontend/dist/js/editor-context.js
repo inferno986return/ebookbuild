@@ -41,6 +41,77 @@ function extractWordAtOffset(text, offset) {
   return { word: raw, start, end };
 }
 
+const HTML_VOID_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+  'link', 'meta', 'param', 'source', 'track', 'wbr',
+]);
+
+// Scan markup up to offset with an element stack to inherit the innermost enclosing
+// xml:lang or lang attribute (e.g. <span xml:lang="eo">…</span>, <i lang="fr">…</i>).
+export function detectEnclosingLangTag(text, offset) {
+  if (!text || offset <= 0) return { inlineLang: '', htmlLang: '' };
+  const slice = text.slice(0, offset);
+  if (!slice.includes('<')) return { inlineLang: '', htmlLang: '' };
+
+  const tagRe = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>|<(\/?)([a-zA-Z][\w:-]*)(\s[^<>]*?)?(\/?)>/g;
+  const xmlLangRe = /\bxml:lang\s*=\s*["']([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)["']/i;
+  const plainLangRe = /(?:^|[\s])lang\s*=\s*["']([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)["']/i;
+
+  const stack = [];
+  let htmlLang = '';
+  let m;
+  while ((m = tagRe.exec(slice)) !== null) {
+    const raw = m[0];
+    if (raw.startsWith('<!--') || raw.startsWith('<?') || raw.startsWith('<!')) continue;
+    const isClose = m[1] === '/';
+    const tag = (m[2] || '').toLowerCase();
+    const attrs = m[3] || '';
+    const isSelf = m[4] === '/';
+
+    if (isClose) {
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].tag === tag) {
+          stack.length = i;
+          break;
+        }
+      }
+      continue;
+    }
+
+    let tagLang = '';
+    if (attrs) {
+      const xm = xmlLangRe.exec(attrs);
+      const pm = xm ? null : plainLangRe.exec(attrs);
+      tagLang = (xm?.[1] || pm?.[1] || '').trim();
+    }
+
+    if (tag === 'html') {
+      if (tagLang) htmlLang = tagLang;
+      continue;
+    }
+    if (!isSelf && !HTML_VOID_TAGS.has(tag)) {
+      stack.push({ tag, lang: tagLang });
+    }
+  }
+
+  let inlineLang = '';
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (stack[i].lang) {
+      inlineLang = stack[i].lang;
+      break;
+    }
+  }
+  return { inlineLang, htmlLang };
+}
+
+function resolveLangAtOffset(text, offset, hooks) {
+  const { inlineLang, htmlLang } = detectEnclosingLangTag(text, offset);
+  if (inlineLang) return inlineLang;
+  const fileLoc = String(hooks.getFileLocale?.() || '').trim();
+  if (fileLoc && fileLoc.toLowerCase() !== 'auto') return fileLoc;
+  return htmlLang || '';
+}
+
 function findProofIssueAtOffset(tab, offset) {
   const issues = tab?._proofReport?.issues;
   if (!issues || !issues.length) return null;
@@ -50,29 +121,66 @@ function findProofIssueAtOffset(tab, offset) {
 export function initEditorContextAndDictOverlay(editor, hooks) {
   if (!editor) return;
 
-  // 1. Optional Editor Dictionary Overlay on word selection / double-click
+  // 1. Optional Editor Dictionary Overlay on word selection / double-click (instant & deduplicated)
   let selTimer = null;
+  let lastSelKey = '';
+  const isOffsetInsideHTMLTag = (text, pos) => {
+    // Allow dictionary lookup anywhere inside HTML/XHTML comments (<!-- ... -->), even long multi-paragraph comments
+    const cBefore = text.slice(Math.max(0, pos - 16000), pos);
+    const lastCommOpen = cBefore.lastIndexOf('<!--');
+    const lastCommClose = cBefore.lastIndexOf('-->');
+    if (lastCommOpen > lastCommClose) return false;
+
+    const before = text.slice(Math.max(0, pos - 400), pos);
+    const lastLt = before.lastIndexOf('<');
+    const lastGt = before.lastIndexOf('>');
+    return lastLt > lastGt;
+  };
   const triggerEditorDictOverlay = (e) => {
     if (!hooks.isEditorDictOverlayEnabled?.()) return;
     clearTimeout(selTimer);
     selTimer = setTimeout(() => {
       const s = editor.selectionStart;
       const en = editor.selectionEnd;
-      if (en <= s || en - s > 48) return;
-      const sel = editor.value.slice(s, en).trim();
-      if (!sel || /\s/.test(sel) || /[<>{}=/\\]/.test(sel)) return;
-      // Ignore pure numbers
-      if (/^\d+$/.test(sel)) return;
+      if (en <= s || en - s > 48) {
+        lastSelKey = '';
+        return;
+      }
+      const key = `${s}:${en}`;
+      if (key === lastSelKey) return;
+      const text = editor.value || '';
+      const sel = text.slice(s, en).trim();
+      if (!sel || /\s/.test(sel) || /[<>{}=/\\]/.test(sel) || /^\d+$/.test(sel)) return;
+      // Don't pop dictionary on HTML/XHTML tag names or attribute names when double-clicking markup
+      if (isOffsetInsideHTMLTag(text, s)) return;
+      lastSelKey = key;
+      const inheritedLang = resolveLangAtOffset(text, s, hooks);
       showDictionaryPopup({
         word: sel,
+        lang: inheritedLang,
         clientX: e.clientX || (window.innerWidth / 2),
         clientY: e.clientY || (window.innerHeight / 2),
         toast: hooks.toast,
         onAddProjectWord: hooks.onAddProjectWord,
       });
-    }, 180);
+    }, 55);
   };
 
+  editor.addEventListener('mousedown', () => {
+    clearTimeout(selTimer);
+    lastSelKey = '';
+    closeReaderPopovers();
+  });
+  editor.addEventListener('keydown', () => {
+    clearTimeout(selTimer);
+    lastSelKey = '';
+    closeReaderPopovers();
+  });
+  editor.addEventListener('scroll', () => {
+    clearTimeout(selTimer);
+    lastSelKey = '';
+    closeReaderPopovers();
+  });
   editor.addEventListener('mouseup', (e) => {
     if (e.button === 0) triggerEditorDictOverlay(e);
   });
@@ -133,10 +241,13 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
 
     // Section B: Dictionary Overlay & Scripture Lookup
     if (targetWord) {
+      const inheritedLang = resolveLangAtOffset(text, selStart, hooks);
+      const langSuffix = inheritedLang ? ` (${inheritedLang})` : '';
       items.push({
-        label: `📖 Look up “${shortWord}” in Dictionary`,
+        label: `📖 Look up “${shortWord}” in Dictionary${langSuffix}`,
         act: () => showDictionaryPopup({
           word: targetWord,
+          lang: inheritedLang,
           clientX: e.clientX,
           clientY: e.clientY,
           toast: hooks.toast,

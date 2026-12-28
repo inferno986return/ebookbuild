@@ -3,7 +3,39 @@
    Default Accent: #D31F26 (Motley Press Crimson)
    ========================================================================== */
 
-/* Bundled SIL OFL Studio Fonts (Literata, Sorts Mill Goudy, Vollkorn, Merriweather, Cascadia Mono) */
+/* Bundled SIL OFL Studio Fonts (Literata, Charis SIL / Charter, Sorts Mill Goudy, Vollkorn, Merriweather, Roboto, Cascadia Mono) */
+@font-face {
+  font-family: "Charis SIL";
+  src: url("../fonts/Charis-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Charis SIL";
+  src: url("../fonts/Charis-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Charis SIL";
+  src: url("../fonts/Charis-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Charis SIL";
+  src: url("../fonts/Charis-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 @font-face {
   font-family: "Literata";
   src: url("../fonts/Literata-Roman.ttf") format("truetype");
@@ -377,8 +409,9 @@ html, body {
 .studio-shell {
   display: flex;
   flex-direction: column;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 /* --- Traditional Application Menu Bar (directly beneath native OS titlebar) --- */
@@ -1466,7 +1499,7 @@ html, body {
 .syn-link    { color: var(--syn-key); text-decoration: underline; }
 .syn-css-ok  { text-decoration: underline dotted rgba(115, 201, 145, 0.55); text-underline-offset: 2px; }
 .syn-css-undef { text-decoration: underline wavy #F44747; text-underline-offset: 2px; background: rgba(244, 71, 71, 0.12); border-radius: 2px; }
-.syn-css-id-undef { text-decoration: underline wavy rgba(244, 71, 71, 0.65); text-underline-offset: 2px; }
+.syn-css-id-undef { text-decoration: none; }
 .syn-nfo-box { color: var(--accent); }
 
 /* Light-activity-bar icon contrast for Alucard & Solarized Light */
@@ -2345,15 +2378,22 @@ html, body {
 /* Status Bar — Crisp Monochrome Black & White VS Code Chrome */
 .statusbar {
   height: 24px;
+  min-height: 24px;
+  max-height: 24px;
   background: #0E0E0E;
   color: #FFFFFF;
   border-top: 1px solid #2A2A2A;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 10px;
   font-size: 11.5px;
   flex-shrink: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  position: relative;
+  z-index: 40;
 }
 
 .statusbar.project-open {
@@ -2365,7 +2405,16 @@ html, body {
 .status-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.status-right {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.status-right::-webkit-scrollbar {
+  display: none;
 }
 
 .status-strong {

@@ -91,3 +91,51 @@ func TestSixLanguageSpellingGrammarStyleAndSmart(t *testing.T) {
 		}
 	}
 }
+
+func TestInlineLangTagInheritanceAndNesting(t *testing.T) {
+	store, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer store.Close()
+
+	// Nested same-name <span> inside <span xml:lang="eo"> must keep Esperanto active after inner </span>,
+	// and an English word inside <span xml:lang="eo"> must NOT be falsely excused by English Webster!
+	// Also test <span lang="en-US">color</span> inside en-GB (no ST-UKUS warning) vs outer "color" (ST-UKUS warning).
+	doc := `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en-US">
+<body>
+<p>The colour of the garden: <span xml:lang="eo">Jen <span class="emph">pomarbaro</span> kaj <i>bela</i> libro sed xyzblorg.</span></p>
+<p>American quote: <span lang="en-US">color</span>, British prose: color.</p>
+</body>
+</html>`
+
+	// Explicit per-file locale en-GB must override <html xml:lang="en-US">, while inline tags override en-GB!
+	rep := CheckDocument(doc, Options{
+		Language:    "en-GB",
+		Ext:         ".xhtml",
+		EnableRed:   true,
+		EnableGreen: false,
+		EnableBlue:  true,
+	}, store)
+
+	foundEOError := false
+	ukusCount := 0
+	for _, it := range rep.Issues {
+		if it.Text == "pomarbaro" || it.Text == "bela" || it.Text == "libro" || it.Text == "kaj" {
+			t.Errorf("valid Esperanto word inside nested <span xml:lang=\"eo\"> should not be flagged: %+v", it)
+		}
+		if it.Text == "xyzblorg" && it.Language == "eo" && it.Category == CatSpelling {
+			foundEOError = true
+		}
+		if it.Code == "ST-UKUS" && it.Text == "color" {
+			ukusCount++
+		}
+	}
+	if !foundEOError {
+		t.Errorf("expected Esperanto spelling error for 'xyzblorg' after inner </span> closed, got %+v", rep.Issues)
+	}
+	if ukusCount != 1 {
+		t.Errorf("expected exactly 1 ST-UKUS warning for outer 'color' (not inside <span lang=\"en-US\">), got %d: %+v", ukusCount, rep.Issues)
+	}
+}

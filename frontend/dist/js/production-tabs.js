@@ -247,7 +247,7 @@ export async function renderDictionariesTab(container, tab, hooks) {
         <span class="reader-book-title">Dictionaries · Koine &amp; Coptic SQLite · Project Vocab</span>
         <div class="seg-group">
           <button class="seg-btn ${st.sub === 'lexicon' ? 'active' : ''}" data-ds="lexicon">Dictionaries (${st.items.length})</button>
-          <button class="seg-btn ${st.sub === 'webster' ? 'active' : ''}" data-ds="webster">📚 Webster 1913 (102k PD)</button>
+          <button class="seg-btn ${st.sub === 'webster' ? 'active' : ''}" data-ds="webster">📚 English Dict (129k)</button>
           <button class="seg-btn ${st.sub === 'project' ? 'active' : ''}" data-ds="project">📖 Project Dict (${st.projItems.length})</button>
           <button class="seg-btn ${st.sub === 'koine' ? 'active' : ''}" data-ds="koine">☧ Koine Greek (${st.koineItems.length})</button>
           <button class="seg-btn ${st.sub === 'coptic' ? 'active' : ''}" data-ds="coptic">Ⲁ Coptic (${st.copticItems.length})</button>
@@ -511,16 +511,16 @@ export async function renderDictionariesTab(container, tab, hooks) {
       <div class="lib-grid-scroll">
         <div class="mini-card" style="margin-bottom:14px">
           <div class="mini-card-head" style="flex-wrap:wrap;gap:6px">
-            <span><strong>Webster’s Revised Unabridged Dictionary (1913 · Public Domain)</strong> — Offline SQLite</span>
-            <span class="lib-val-pill clean">${(st.websterTotal || 102217).toLocaleString()} Headwords · 100% Offline</span>
+            <span><strong>Modern English Dictionary (OEWN 2026 + Concise Webster 1913)</strong> — Offline SQLite</span>
+            <span class="lib-val-pill clean">${(st.websterTotal || 129398).toLocaleString()} Headwords · Kindle/Wiktionary Style</span>
           </div>
-          <p class="mini-card-sub" style="margin:4px 0 8px">Every English word you select in the Code Editor, Previewer, EPUB Reader, or PDF Reader automatically checks this complete 1913 Public Domain unabridged dictionary alongside Studio’s ~200,000-word UK/US/Commonwealth spellchecker.</p>
+          <p class="mini-card-sub" style="margin:4px 0 8px">Crisp, debulked modern English definitions with UK/US IPA pronunciations (Open English WordNet 2026) plus concise literary/historical fallbacks (simplified Webster 1913) — backing every hover overlay in the Editor, Previewer, EPUB Reader &amp; PDF Reader.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <input type="text" id="wb-search" value="${escapeHTML(st.websterQuery || '')}" placeholder="Search any English word (e.g. solace, pathos, patronymic, antipodean, edify, colophon)…" style="flex:1;min-width:240px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:6px 10px;font-size:13px"/>
+            <input type="text" id="wb-search" value="${escapeHTML(st.websterQuery || '')}" placeholder="Search any English word (e.g. solace, pathos, patronymic, antipodean, abrogate, synagogue, software)…" style="flex:1;min-width:240px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:6px 10px;font-size:13px"/>
             <button type="button" class="small-btn" id="wb-clear">Clear</button>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">
-            ${['solace', 'pathos', 'patronymic', 'antipodean', 'edify', 'pseudonym', 'reincarnation', 'colophon', 'typographical', 'availeth'].map((w) =>
+            ${['solace', 'pathos', 'patronymic', 'antipodean', 'abrogate', 'synagogue', 'colophon', 'software', 'grace', 'jackal'].map((w) =>
               `<button type="button" class="small-btn" data-wb-quick="${escapeHTML(w)}">${escapeHTML(w)}</button>`
             ).join('')}
           </div>
@@ -529,17 +529,20 @@ export async function renderDictionariesTab(container, tab, hooks) {
           ${(st.websterItems || []).map((it) => `
             <div class="mini-card css-ref-card">
               <div>
-                <div class="mini-card-head">
-                  <strong style="font-size:14.5px;text-transform:capitalize">${escapeHTML(it.display || it.word)}</strong>
-                  <span class="lib-val-pill muted">Webster 1913 (PD)</span>
+                <div class="mini-card-head" style="flex-wrap:wrap;gap:5px">
+                  <strong style="font-size:14.5px">${escapeHTML(it.display || it.word)}</strong>
+                  ${it.pos ? `<span class="mini-card-sub" style="font-family:monospace">${escapeHTML(it.pos)}</span>` : ''}
+                  <span class="lib-val-pill ${it.source === 'OEWN 2026' ? 'clean' : 'muted'}">${escapeHTML(it.source || 'OEWN 2026')}</span>
                 </div>
-                <div style="font-size:12.5px;line-height:1.55;margin-top:6px;white-space:pre-wrap">${escapeHTML(it.definition)}</div>
+                <div style="font-size:12.5px;line-height:1.55;margin-top:6px">${escapeHTML(it.definition)}</div>
+                ${it.synonyms ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px"><strong style="color:var(--accent)">Syn:</strong> ${it.synonyms.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 10).map((sw) => `<button type="button" class="sv-chip" data-wb-quick="${escapeHTML(sw)}">${escapeHTML(sw)}</button>`).join('')}</div>` : ''}
+                ${it.antonyms ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px"><strong style="color:var(--warning,#eab308)">Ant:</strong> ${it.antonyms.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8).map((aw) => `<button type="button" class="sv-chip" data-wb-quick="${escapeHTML(aw)}">${escapeHTML(aw)}</button>`).join('')}</div>` : ''}
               </div>
               <div style="margin-top:8px;display:flex;justify-content:flex-end">
-                <button type="button" class="small-btn" data-wb-copy="${escapeHTML((it.display || it.word) + ': ' + it.definition)}">📋 Copy Definition</button>
+                <button type="button" class="small-btn" data-wb-copy="${escapeHTML((it.display || it.word) + ': ' + it.definition)}">📋 Copy</button>
               </div>
             </div>
-          `).join('') || '<div class="mini-card-sub">No matching Webster 1913 headwords found.</div>'}
+          `).join('') || '<div class="mini-card-sub">No matching English headwords found.</div>'}
         </div>
       </div>
     ` : st.sub === 'eo101' ? `
@@ -1798,7 +1801,7 @@ export async function renderONIXTab(container, tab, hooks) {
       prices: [{ priceType: '01', amount: 9.99, currency: 'GBP', territory: 'GB' }],
       senderName: 'Motley Press', senderEmail: 'metadata@motleypress.example',
     }));
-    tab.onixState = { products: [initial], activeIdx: 0, sub: 'identity', sourceFile: '', res: null };
+    tab.onixState = { products: [initial], activeIdx: 0, sub: 'identity', sourceFile: '', res: null, clNum: 0, clQuery: '', clLists: null, revisions: null, diffRev: null, revTag: '', revMsg: '' };
   }
   const st = tab.onixState;
   if (!st.products.length) {
@@ -1810,6 +1813,12 @@ export async function renderONIXTab(container, tab, hooks) {
   if (!Array.isArray(p.prices) || !p.prices.length) p.prices = [{ priceType: '01', amount: 9.99, currency: 'GBP', territory: 'GB' }];
 
   st.res = await api.generateONIXProducts(st.products);
+  if (st.sub === 'codelists' && !st.clLists) {
+    st.clLists = (await api.searchONIXCodeLists(st.clNum || 0, st.clQuery || '').catch(() => [])) || [];
+  }
+  if (st.sub === 'revisions' && !st.revisions) {
+    st.revisions = (await api.listONIXRevisions().catch(() => [])) || [];
+  }
   const errCnt = (st.res?.errors || []).length;
   const warnCnt = (st.res?.warnings || []).length;
 
@@ -1856,6 +1865,8 @@ export async function renderONIXTab(container, tab, hooks) {
             ['subjects', '3. Subjects & Blurb'],
             ['markets', `4. Rights & Prices (${p.prices.length})`],
             ['xml', `5. ONIX 3.0 XML & QA (${errCnt + warnCnt})`],
+            ['codelists', '6. Code Lists (EDItEUR 3.0/3.1)'],
+            ['revisions', `7. Version Control & Export${st.revisions ? ` (${st.revisions.length})` : ''}`],
           ].map(([k, lbl]) => `<button type="button" class="pill-tab ${st.sub === k ? 'active' : ''}" data-ox-sub="${k}">${lbl}</button>`).join('')}
         </div>
 
@@ -1878,20 +1889,25 @@ export async function renderONIXTab(container, tab, hooks) {
               <div class="field"><label>Series Number</label><input type="text" data-ox-f="seriesNumber" value="${escapeHTML(p.seriesNumber || '')}"/></div>
             </div>
             <div class="field-row">
-              <div class="field"><label>Product Form</label>
+              <div class="field"><label>Product Form (List 150)</label>
                 <select data-ox-f="productForm">
-                  <option value="EA" ${p.productForm === 'EA' ? 'selected' : ''}>EA — Digital EPUB</option>
+                  <option value="EA" ${p.productForm === 'EA' ? 'selected' : ''}>EA — Digital EPUB (Delivered Electronically)</option>
+                  <option value="EB" ${p.productForm === 'EB' ? 'selected' : ''}>EB — Digital Download &amp; Online</option>
                   <option value="ED" ${p.productForm === 'ED' ? 'selected' : ''}>ED — Digital Download</option>
-                  <option value="BC" ${p.productForm === 'BC' ? 'selected' : ''}>BC — Trade Paperback</option>
+                  <option value="BC" ${p.productForm === 'BC' ? 'selected' : ''}>BC — Trade Paperback / Softback</option>
                   <option value="BB" ${p.productForm === 'BB' ? 'selected' : ''}>BB — Hardback</option>
+                  <option value="BE" ${p.productForm === 'BE' ? 'selected' : ''}>BE — Spiral Bound</option>
+                  <option value="BF" ${p.productForm === 'BF' ? 'selected' : ''}>BF — Pamphlet / Chapbook</option>
                   <option value="AJ" ${p.productForm === 'AJ' ? 'selected' : ''}>AJ — Downloadable Audiobook</option>
                 </select>
               </div>
-              <div class="field"><label>EPUB Technical Protection</label>
+              <div class="field"><label>EPUB Technical Protection (List 144)</label>
                 <select data-ox-f="epubProtection">
-                  <option value="00" ${p.epubProtection === '00' ? 'selected' : ''}>00 — None (DRM-Free)</option>
-                  <option value="02" ${p.epubProtection === '02' ? 'selected' : ''}>02 — Social Watermark</option>
-                  <option value="03" ${p.epubProtection === '03' ? 'selected' : ''}>03 — Readium LCP / Adobe DRM</option>
+                  <option value="00" ${p.epubProtection === '00' ? 'selected' : ''}>00 — None (DRM-Free · Recommended)</option>
+                  <option value="02" ${p.epubProtection === '02' ? 'selected' : ''}>02 — Digital Watermarking (Social DRM)</option>
+                  <option value="03" ${p.epubProtection === '03' ? 'selected' : ''}>03 — Adobe DRM (ADEPT)</option>
+                  <option value="04" ${p.epubProtection === '04' ? 'selected' : ''}>04 — Apple FairPlay DRM</option>
+                  <option value="06" ${p.epubProtection === '06' ? 'selected' : ''}>06 — Readium LCP DRM</option>
                 </select>
               </div>
             </div>
@@ -1967,13 +1983,141 @@ export async function renderONIXTab(container, tab, hooks) {
                 <div class="field" style="margin:0"><label>Amount</label><input type="number" step="0.01" data-ox-pamt="${pi}" value="${pr.amount}"/></div>
                 <div class="field" style="margin:0"><label>Currency</label>
                   <select data-ox-pcurr="${pi}">
-                    ${['GBP', 'USD', 'EUR', 'CAD', 'AUD'].map((c) => `<option value="${c}" ${pr.currency === c ? 'selected' : ''}>${c}</option>`).join('')}
+                    ${['GBP', 'USD', 'EUR', 'JPY', 'KRW', 'CNY', 'AUD', 'CAD', 'CHF', 'HKD', 'SGD', 'SEK', 'NOK', 'NZD', 'INR', 'MXN', 'TWD', 'ZAR', 'BRL', 'DKK', 'PLN', 'THB', 'ILS', 'TRY', 'AED', 'SAR', 'CZK', 'HUF', 'RON', 'ISK', 'MYR', 'IDR', 'PHP'].map((c) => `<option value="${c}" ${pr.currency === c ? 'selected' : ''}>${c}</option>`).join('')}
                   </select>
                 </div>
                 <div class="field" style="margin:0"><label>Territory</label><input type="text" data-ox-pterr="${pi}" value="${escapeHTML(pr.territory || 'WORLD')}"/></div>
                 ${p.prices.length > 1 ? `<button type="button" class="icon-mini" style="color:var(--error);margin-bottom:5px" data-ox-del-p="${pi}">×</button>` : '<span></span>'}
               </div>
             `).join('')}
+          ` : st.sub === 'codelists' ? `
+            <div class="mini-card" style="margin-bottom:10px">
+              <div class="mini-card-head" style="flex-wrap:wrap;gap:6px">
+                <span><strong>Official EDItEUR ONIX for Books 3.0 / 3.1 Code Lists</strong></span>
+                <span class="lib-val-pill clean">15 Core Trade Lists · EAA 2025 List 196 Included</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                <select id="ox-cl-num" style="background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-size:12px">
+                  <option value="0" ${!st.clNum ? 'selected' : ''}>All 15 Core ONIX Lists</option>
+                  <option value="1" ${st.clNum === 1 ? 'selected' : ''}>List 1 — Notification Type</option>
+                  <option value="5" ${st.clNum === 5 ? 'selected' : ''}>List 5 — Product ID Type</option>
+                  <option value="15" ${st.clNum === 15 ? 'selected' : ''}>List 15 — Title Type</option>
+                  <option value="17" ${st.clNum === 17 ? 'selected' : ''}>List 17 — Contributor Role (MARC Crosswalk)</option>
+                  <option value="27" ${st.clNum === 27 ? 'selected' : ''}>List 27 — Subject Scheme (Thema/BISAC/DDC)</option>
+                  <option value="45" ${st.clNum === 45 ? 'selected' : ''}>List 45 — Publishing Role</option>
+                  <option value="58" ${st.clNum === 58 ? 'selected' : ''}>List 58 — Price Type</option>
+                  <option value="64" ${st.clNum === 64 ? 'selected' : ''}>List 64 — Publishing Status</option>
+                  <option value="74" ${st.clNum === 74 ? 'selected' : ''}>List 74 — Language Code (ISO 639-2/B)</option>
+                  <option value="81" ${st.clNum === 81 ? 'selected' : ''}>List 81 — Product Content Type</option>
+                  <option value="96" ${st.clNum === 96 ? 'selected' : ''}>List 96 — Currency Code</option>
+                  <option value="144" ${st.clNum === 144 ? 'selected' : ''}>List 144 — E-Pub Protection (DRM / LCP)</option>
+                  <option value="150" ${st.clNum === 150 ? 'selected' : ''}>List 150 — Product Form</option>
+                  <option value="175" ${st.clNum === 175 ? 'selected' : ''}>List 175 — Product Form Detail (E101 EPUB)</option>
+                  <option value="196" ${st.clNum === 196 ? 'selected' : ''}>List 196 — E-Pub Accessibility (EAA 2025 / WCAG)</option>
+                </select>
+                <input type="text" id="ox-cl-q" value="${escapeHTML(st.clQuery || '')}" placeholder="Search ONIX codes (e.g. LCP, WCAG, Thema, A01, E101, nno, mlt)…" style="flex:1;min-width:200px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-size:12px"/>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow:auto">
+              ${(st.clLists || []).map((cl) => `
+                <div class="mini-card">
+                  <div class="mini-card-head" style="flex-wrap:wrap;gap:6px">
+                    <span><strong>List ${cl.listNumber} · ${escapeHTML(cl.name)}</strong></span>
+                    <code style="font-size:11px;color:var(--accent)">${escapeHTML(cl.xmlTag)}</code>
+                  </div>
+                  <div class="mini-card-sub" style="margin:3px 0 8px">${escapeHTML(cl.description)}</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px">
+                    ${(cl.entries || []).map((e) => `
+                      <div style="padding:5px 7px;border:1px solid var(--border);border-radius:4px;background:var(--bg-elev);display:flex;align-items:flex-start;justify-content:space-between;gap:6px">
+                        <div style="min-width:0">
+                          <div><code style="font-weight:700;color:var(--accent)">${escapeHTML(e.code)}</code> <strong>${escapeHTML(e.label)}</strong></div>
+                          ${e.description ? `<div class="mini-card-sub" style="font-size:10.5px;margin-top:2px">${escapeHTML(e.description)}</div>` : ''}
+                        </div>
+                        <button type="button" class="icon-mini" data-ox-copy-code="${escapeHTML(e.code)}" title="Copy code ${escapeHTML(e.code)}">📋</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `).join('') || '<div class="mini-card-sub">No matching ONIX 3.0 / 3.1 codes found.</div>'}
+            </div>
+          ` : st.sub === 'revisions' ? `
+            <div class="mini-card" style="margin-bottom:10px">
+              <div class="mini-card-head" style="flex-wrap:wrap;gap:6px">
+                <span><strong>Export Current ONIX Feed (${st.products.length} product(s))</strong></span>
+                <span class="lib-val-pill clean">Pure-Go Multi-Format · 3 Relational Sheets (Products · Contributors · Prices)</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                <button type="button" class="btn btn-primary" style="padding:4px 10px" data-ox-exp="xml">📄 ONIX 3.0 XML (.xml)</button>
+                <button type="button" class="small-btn" data-ox-exp="xlsx">📊 Excel Workbook (.xlsx)</button>
+                <button type="button" class="small-btn" data-ox-exp="xls">📗 Legacy Excel (.xls)</button>
+                <button type="button" class="small-btn" data-ox-exp="ods">📘 LibreOffice / OpenDocument (.ods)</button>
+                <button type="button" class="small-btn" data-ox-exp="numbers" title="Exports a clean 3-sheet .xlsx workbook natively readable by Apple Numbers on macOS/iPadOS">🍎 Apple Numbers (.xlsx)</button>
+                <button type="button" class="small-btn" data-ox-exp="csv">📋 CSV UTF-8 (.csv)</button>
+                <button type="button" class="small-btn" data-ox-exp="tsv">📑 TSV (.tsv)</button>
+              </div>
+              <div class="mini-card-sub" style="margin-top:6px">All spreadsheet workbooks include 3 structured tabs (<strong>Products</strong>, <strong>Contributors</strong> with List 17 role labels, and <strong>Prices &amp; Markets</strong>) with UTF-8 Unicode preservation for Esperanto, Norwegian, Maltese, Greek &amp; Hebrew.</div>
+            </div>
+
+            <div class="mini-card" style="margin-bottom:10px">
+              <div class="mini-card-head">
+                <span><strong>Commit New ONIX Version Snapshot (SQLite Version Control)</strong></span>
+                <span class="lib-val-pill muted">SHA-256 Verified · Portable DB Backup</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                <input type="text" id="ox-rev-tag" value="${escapeHTML(st.revTag || '')}" placeholder="Tag (e.g. v1.0, v1.1-ingram)…" style="width:180px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:5px 8px;font-size:12px"/>
+                <input type="text" id="ox-rev-msg" value="${escapeHTML(st.revMsg || '')}" placeholder="Change notes (e.g. Added 5×8 paperback ISBN, updated GBP/EUR prices &amp; Thema 93)…" style="flex:1;min-width:220px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:5px 8px;font-size:12px"/>
+                <button type="button" class="btn btn-primary" style="padding:4px 12px" id="ox-commit-rev">💾 Commit Revision</button>
+              </div>
+            </div>
+
+            ${st.diffRev ? (() => {
+              const oldLines = (st.diffRev.xmlContent || '').split('\n');
+              const newLines = (st.res?.xml || '').split('\n');
+              const oldSet = new Set(oldLines);
+              const newSet = new Set(newLines);
+              const diffHTML = [];
+              oldLines.forEach((l) => {
+                if (!newSet.has(l) && l.trim()) diffHTML.push(`<div style="color:#f87171;background:rgba(248,113,113,0.10);padding:0 6px">- ${escapeHTML(l)}</div>`);
+              });
+              newLines.forEach((l) => {
+                if (!oldSet.has(l) && l.trim()) diffHTML.push(`<div style="color:#4ade80;background:rgba(74,222,128,0.10);padding:0 6px">+ ${escapeHTML(l)}</div>`);
+              });
+              return `
+                <div class="mini-card" style="margin-bottom:10px;border-left:3px solid var(--accent)">
+                  <div class="mini-card-head">
+                    <span><strong>XML Diff: ${escapeHTML(st.diffRev.versionTag)} → Current Working Draft</strong></span>
+                    <button type="button" class="small-btn" id="ox-close-diff">Close Diff</button>
+                  </div>
+                  <div style="font-family:Consolas,monospace;font-size:11.5px;max-height:210px;overflow:auto;margin-top:6px;line-height:1.45">
+                    ${diffHTML.length ? diffHTML.join('') : '<div class="mini-card-sub">✨ Identical — zero XML differences between this committed version and your current draft!</div>'}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto">
+              ${(st.revisions || []).map((r) => `
+                <div class="mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                  <div style="min-width:0;flex:1">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <code style="font-weight:700;color:var(--accent)">${escapeHTML(r.versionTag)}</code>
+                      <strong>${escapeHTML(r.commitMessage || 'ONIX snapshot')}</strong>
+                      <span class="lib-val-pill muted">${r.productCount} prod · ONIX ${escapeHTML(r.onixRelease)}</span>
+                      <span class="lib-val-pill ${r.errorsCount ? 'err' : r.warningsCount ? 'warn' : 'clean'}">${r.errorsCount ? `${r.errorsCount} err` : r.warningsCount ? `${r.warningsCount} warn` : '✓ Clean'}</span>
+                    </div>
+                    <div class="mini-card-sub" style="margin-top:2px;font-family:monospace">
+                      ${escapeHTML(r.createdAt || '')} · SHA-256: ${escapeHTML((r.sha256 || '').slice(0, 16))}…
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap">
+                    <button type="button" class="small-btn" data-ox-rev-diff="${r.id}">± Diff</button>
+                    <button type="button" class="small-btn" data-ox-rev-restore="${r.id}">↺ Restore</button>
+                    <button type="button" class="small-btn" data-ox-rev-exp-xlsx="${r.id}">📊 .xlsx</button>
+                    <button type="button" class="small-btn" style="color:var(--error)" data-ox-rev-del="${r.id}">✕</button>
+                  </div>
+                </div>
+              `).join('') || '<div class="mini-card-sub">No committed ONIX revisions yet. Click <strong>💾 Commit Revision</strong> above to record your first SHA-256 versioned feed snapshot!</div>'}
+            </div>
           ` : `
             ${(st.res?.errors || []).map((e) => `<div class="mini-card" style="border-left:3px solid var(--error);margin-bottom:6px">✕ ${escapeHTML(e)}</div>`).join('')}
             ${(st.res?.warnings || []).map((w) => `<div class="mini-card" style="border-left:3px solid var(--warning);margin-bottom:6px">⚠ ${escapeHTML(w)}</div>`).join('')}
@@ -1984,7 +2128,98 @@ export async function renderONIXTab(container, tab, hooks) {
     </div>
   `;
 
-  container.querySelectorAll('[data-ox-sub]').forEach((b) => b.addEventListener('click', () => { st.sub = b.dataset.oxSub; renderONIXTab(container, tab, hooks); }));
+  container.querySelectorAll('[data-ox-sub]').forEach((b) => b.addEventListener('click', () => {
+    st.sub = b.dataset.oxSub;
+    if (st.sub === 'codelists') st.clLists = null;
+    if (st.sub === 'revisions') st.revisions = null;
+    renderONIXTab(container, tab, hooks);
+  }));
+  container.querySelectorAll('[data-ox-exp]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const fmt = b.dataset.oxExp;
+      try {
+        const saved = await api.exportONIXFormatDialog(st.products, fmt);
+        if (saved) hooks.toast(`Exported ONIX (${fmt.toUpperCase()}) → ${saved}`);
+      } catch (err) { hooks.toast(`Export failed: ${err}`); }
+    });
+  });
+  container.querySelector('#ox-commit-rev')?.addEventListener('click', async () => {
+    const tag = container.querySelector('#ox-rev-tag')?.value.trim() || '';
+    const msg = container.querySelector('#ox-rev-msg')?.value.trim() || 'ONIX catalog snapshot';
+    try {
+      const rev = await api.commitONIXRevision(st.products, tag, msg, 'catalog');
+      st.revTag = '';
+      st.revMsg = '';
+      st.revisions = null;
+      hooks.toast(`Committed ONIX revision ${rev.versionTag} (SHA-256 ${rev.sha256.slice(0, 12)}…)`);
+      renderONIXTab(container, tab, hooks);
+    } catch (err) { hooks.toast(`Commit failed: ${err}`); }
+  });
+  container.querySelector('#ox-close-diff')?.addEventListener('click', () => {
+    st.diffRev = null;
+    renderONIXTab(container, tab, hooks);
+  });
+  container.querySelectorAll('[data-ox-rev-diff]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      try {
+        st.diffRev = await api.getONIXRevision(Number(b.dataset.oxRevDiff));
+        renderONIXTab(container, tab, hooks);
+      } catch (err) { hooks.toast(`Diff failed: ${err}`); }
+    });
+  });
+  container.querySelectorAll('[data-ox-rev-restore]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      try {
+        const full = await api.getONIXRevision(Number(b.dataset.oxRevRestore));
+        const parsed = JSON.parse(full.productsJson || '[]');
+        if (Array.isArray(parsed) && parsed.length) {
+          st.products = parsed;
+          st.activeIdx = 0;
+          st.diffRev = null;
+          hooks.toast(`Restored ONIX ${full.versionTag} (${parsed.length} product(s)) into working draft!`);
+          renderONIXTab(container, tab, hooks);
+        }
+      } catch (err) { hooks.toast(`Restore failed: ${err}`); }
+    });
+  });
+  container.querySelectorAll('[data-ox-rev-exp-xlsx]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      try {
+        const full = await api.getONIXRevision(Number(b.dataset.oxRevExpXlsx));
+        const parsed = JSON.parse(full.productsJson || '[]');
+        const saved = await api.exportONIXFormatDialog(parsed, 'xlsx');
+        if (saved) hooks.toast(`Exported revision ${full.versionTag} → ${saved}`);
+      } catch (err) { hooks.toast(`Export failed: ${err}`); }
+    });
+  });
+  container.querySelectorAll('[data-ox-rev-del]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!window.confirm('Delete this saved ONIX revision from SQLite history?')) return;
+      await api.deleteONIXRevision(Number(b.dataset.oxRevDel));
+      st.revisions = null;
+      st.diffRev = null;
+      renderONIXTab(container, tab, hooks);
+    });
+  });
+  container.querySelector('#ox-cl-num')?.addEventListener('change', (e) => {
+    st.clNum = Number(e.target.value) || 0;
+    st.clLists = null;
+    renderONIXTab(container, tab, hooks);
+  });
+  container.querySelector('#ox-cl-q')?.addEventListener('input', (e) => {
+    st.clQuery = e.target.value;
+    st.clLists = null;
+    renderONIXTab(container, tab, hooks).then(() => {
+      const inp = container.querySelector('#ox-cl-q');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+  });
+  container.querySelectorAll('[data-ox-copy-code]').forEach((b) => {
+    b.addEventListener('click', () => {
+      navigator.clipboard?.writeText(b.dataset.oxCopyCode || '').catch(() => {});
+      hooks.toast(`Copied ONIX code "${b.dataset.oxCopyCode}"`);
+    });
+  });
   container.querySelectorAll('[data-ox-prod]').forEach((el) => el.addEventListener('click', (e) => {
     if (e.target.dataset.oxDelProd !== undefined) return;
     st.activeIdx = Number(el.dataset.oxProd);

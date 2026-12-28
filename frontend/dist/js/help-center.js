@@ -25,29 +25,35 @@ export const HELP_SECTIONS = [
   { id: 'archival',            group: 'Editorial Craft & Companion Apps', num: '08', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
   { id: 'images',              group: 'Editorial Craft & Companion Apps', num: '09', readMin: 6, icon: '🖼', title: 'Stock Images & Wikimedia Commons',   sub: 'CC0/PD/CC BY TASL credits, Museums, RGB & Quick Edit' },
   { id: 'external-apps',       group: 'Editorial Craft & Companion Apps', num: '10', readMin: 7, icon: '🧩', title: 'External Apps, Bibis-Go & LaTeX',    sub: 'Bibis-Go (Hal Motley), WordStar, Scrivener, Snowflake, Word, Overleaf & Affinity' },
+  { id: 'arts-and-crafts',     group: 'Editorial Craft & Companion Apps', num: '11', readMin: 10, icon: '✒', title: 'Arts & Crafts, Fine Press & Typography', sub: 'Kelmscott, Doves, Ashendene, Golden Cockerel, Morris, Gill, Morison & bespoke type' },
   // Group 4: Publishing Niches & Imprint Specialisms (Each Niche Has Its Own Dedicated Deep Page + Publisher List!)
-  { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '11', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 11 dedicated imprint niches & craft moats' },
-  { id: 'esperanto',               group: 'Publishing Niches & Specialisms', num: '12', readMin: 15, icon: '★',  title: 'Niche: Esperanto',                        sub: 'Zamenhof 1908, phonology, affixes, Lilio, Barlaston, Malta & publishers' },
-  { id: 'niche-christianity',      group: 'Publishing Niches & Specialisms', num: '13', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, CFP/Anchor/SLG' },
-  { id: 'niche-judaism',           group: 'Publishing Niches & Specialisms', num: '14', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
-  { id: 'niche-islam',             group: 'Publishing Niches & Specialisms', num: '15', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
-  { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '16', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
-  { id: 'niche-academic',          group: 'Publishing Niches & Specialisms', num: '17', readMin: 6,  icon: '🎓', title: 'Niche: Academic & University Press',      sub: 'Oxford eBooks core, scholarly apparatus, libraries & OUP/CUP/Brill' },
-  { id: 'niche-fiction',           group: 'Publishing Niches & Specialisms', num: '18', readMin: 6,  icon: '🗡', title: 'Niche: Genre Fiction & Designer Trade',   sub: 'BB eBooks core, series read-through, DRM-free & Tor/Baen/Gollancz' },
-  { id: 'niche-technical',         group: 'Publishing Niches & Specialisms', num: '19', readMin: 5,  icon: '💻', title: 'Niche: Technical & Reference Manuals',    sub: 'DRM-free EPUB+PDF bundles, beta books & O’Reilly/No Starch/PragProg' },
-  { id: 'niche-heritage',          group: 'Publishing Niches & Specialisms', num: '20', readMin: 5,  icon: '⚓', title: 'Niche: Regional Heritage & Military',     sub: 'Museums, non-returnable special sales & Osprey/Pen & Sword/Shire' },
-  { id: 'niche-illustrated',       group: 'Publishing Niches & Specialisms', num: '21', readMin: 5,  icon: '🍳', title: 'Niche: Cookbooks & Field Guides',         sub: 'Reflowable kitchen/field EPUB 3, sRGB craft & Phaidon/DK/Cicerone' },
-  { id: 'niche-language-learning', group: 'Publishing Niches & Specialisms', num: '22', readMin: 5,  icon: '🗣', title: 'Niche: Language-Learning & Graded',       sub: 'Popup glosses, CEFR series flywheel & Assimil/Teach Yourself/StoryLearning' },
+  { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '12', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 15 dedicated imprint niches & craft moats' },
+  { id: 'esperanto',               group: 'Publishing Niches & Specialisms', num: '13', readMin: 16, icon: '★',  title: 'Niche: Esperanto',                        sub: 'Zamenhof 1908, phonology, affixes, Lilio, archival threats & publishers' },
+  { id: 'niche-christianity',      group: 'Publishing Niches & Specialisms', num: '14', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, CFP/Anchor/SLG' },
+  { id: 'niche-judaism',           group: 'Publishing Niches & Specialisms', num: '15', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
+  { id: 'niche-islam',             group: 'Publishing Niches & Specialisms', num: '16', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
+  { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '17', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
+  { id: 'niche-academic',          group: 'Publishing Niches & Specialisms', num: '18', readMin: 6,  icon: '🎓', title: 'Niche: Academic & University Press',      sub: 'Oxford eBooks core, scholarly apparatus, libraries & OUP/CUP/Brill' },
+  { id: 'niche-fiction',           group: 'Publishing Niches & Specialisms', num: '19', readMin: 6,  icon: '🗡', title: 'Niche: Genre Fiction & Designer Trade',   sub: 'BB eBooks core, series read-through, DRM-free & Tor/Baen/Gollancz' },
+  { id: 'niche-technical',         group: 'Publishing Niches & Specialisms', num: '20', readMin: 5,  icon: '💻', title: 'Niche: Technical & Reference Manuals',    sub: 'DRM-free EPUB+PDF bundles, beta books & O’Reilly/No Starch/PragProg' },
+  { id: 'niche-heritage',          group: 'Publishing Niches & Specialisms', num: '21', readMin: 5,  icon: '⚓', title: 'Niche: Regional Heritage & Military',     sub: 'Museums, non-returnable special sales & Osprey/Pen & Sword/Shire' },
+  { id: 'niche-illustrated',       group: 'Publishing Niches & Specialisms', num: '22', readMin: 5,  icon: '🍳', title: 'Niche: Cookbooks & Field Guides',         sub: 'Reflowable kitchen/field EPUB 3, sRGB craft & Phaidon/DK/Cicerone' },
+  { id: 'niche-language-learning', group: 'Publishing Niches & Specialisms', num: '23', readMin: 5,  icon: '🗣', title: 'Niche: Language-Learning & Graded',       sub: 'Popup glosses, CEFR series flywheel & Assimil/Teach Yourself/StoryLearning' },
+  { id: 'niche-norwegian',         group: 'Publishing Niches & Specialisms', num: '24', readMin: 9,  icon: '🇳🇴', title: 'Niche: Norwegian (Bokmål & Nynorsk)',     sub: 'PD vs copyright, Nynorsk canon, 1889–2024 Bibles, Innkjøpsordningen & Samlaget' },
+  { id: 'niche-maltese',           group: 'Publishing Niches & Specialisms', num: '25', readMin: 9,  icon: '🇲🇹', title: 'Niche: Maltese (Semitic EU Language)',    sub: 'PD vs copyright, Vassalli/Camilleri/Saydon/1984 Bibles, Caxaro & Merlin' },
+  { id: 'niche-brythonic',         group: 'Publishing Niches & Specialisms', num: '26', readMin: 10, icon: '🐉', title: 'Niche: Brythonic (Welsh, Cornish & Breton)', sub: 'Cymraeg, Kernewek & Brezhoneg: PD/copyright, Bibles, Eisteddfod & Diwan' },
+  { id: 'niche-gaelic',            group: 'Publishing Niches & Specialisms', num: '27', readMin: 10, icon: '☘',  title: 'Niche: Goidelic / Gaelic (Irish, Scots & Manx)', sub: 'Gaeilge, Gàidhlig & Gaelg: PD/copyright, Bibles, Gaeltacht, Acair & Culture Vannin' },
   // Group 5: Business Strategy, Project Management & ITIL
-  { id: 'dib-marketing',       group: 'Business, PM, ITIL & Strategy',  num: '23', readMin: 8,  icon: '📈', title: 'Dib Marketing, Distribution & KDP List', sub: '1-Page Marketing Plan, Lean Marketing, Dec 2026 KDP Languages & ONIX 3.0' },
-  { id: 'project-mgmt',        group: 'Business, PM, ITIL & Strategy',  num: '24', readMin: 10, icon: '📊', title: 'Project Management: Gantt, Agile & PRINCE2', sub: 'Gantt & Critical Path, Theme→Subtask, 7 PRINCE2 Principles, Lean & Shape Up' },
-  { id: 'itil-service-mgmt',   group: 'Business, PM, ITIL & Strategy',  num: '25', readMin: 8,  icon: '⚙', title: 'ITIL 4 / v5: 7 Principles & Core Practices', sub: 'Service Value System, 7 Guiding Principles, Incident/Problem/Change & CSI' },
-  { id: 'publishing-business', group: 'Business, PM, ITIL & Strategy',  num: '26', readMin: 10, icon: '🏛', title: 'Publishing Business: Silos, Agile & Moats', sub: 'Organisational siloing, Dib’s Agile playbook, unit economics & direct sales' },
+  { id: 'onix-guide',          group: 'Business, PM, ITIL & Strategy',  num: '28', readMin: 10, icon: '📦', title: 'ONIX for Books 3.0 / 3.1 Complete Guide', sub: '7 XML blocks, EDItEUR Code Lists, ISO 4217 (33 currencies), EAA List 196 & VCS' },
+  { id: 'dib-marketing',       group: 'Business, PM, ITIL & Strategy',  num: '29', readMin: 8,  icon: '📈', title: 'Dib Marketing, Distribution & KDP List', sub: '1-Page Marketing Plan, Lean Marketing, Dec 2026 KDP Languages & ONIX 3.0' },
+  { id: 'project-mgmt',        group: 'Business, PM, ITIL & Strategy',  num: '30', readMin: 10, icon: '📊', title: 'Project Management: Gantt, Agile & PRINCE2', sub: 'Gantt & Critical Path, Theme→Subtask, 7 PRINCE2 Principles, Lean & Shape Up' },
+  { id: 'itil-service-mgmt',   group: 'Business, PM, ITIL & Strategy',  num: '31', readMin: 8,  icon: '⚙', title: 'ITIL 4 / v5: 7 Principles & Core Practices', sub: 'Service Value System, 7 Guiding Principles, Incident/Problem/Change & CSI' },
+  { id: 'publishing-business', group: 'Business, PM, ITIL & Strategy',  num: '32', readMin: 12, icon: '🏛', title: 'Publishing Business: Dunbar, Silos & SMEs', sub: 'Dunbar’s number (~150), corpo psychology, lean SMEs, Dib Agile & moats' },
   // Group 6: Reading, Source Library & Reference
-  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '27', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
-  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '28', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
-  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '29', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
-  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '30', readMin: 4, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys (incl. JetBrains suite), regex PDF & copyable recipes' },
+  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '33', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
+  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '34', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
+  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '35', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
+  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '36', readMin: 4, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys (incl. JetBrains suite), regex PDF & copyable recipes' },
 ];
 
 function codeBlock(label, lang, code) {
@@ -353,13 +359,40 @@ function renderSectionBody(secId) {
         </div>
 
         <div class="mini-card help-card">
-          <h3>Subtle Legacy Support: Dual EPUB 2.0.1 &amp; EPUB 3.3 Craftsmanship</h3>
-          ${callout('best', 'Graceful Backwards Compatibility for Literary & Academic Houses', 'Many readers, libraries, and specialist houses (like <strong>Oxford eBooks</strong>) still serve older Adobe Digital Editions (RMSDK), Sony Reader, legacy Kobo, and early Kindle hardware alongside modern Apple Books and KDP apps. Studio supports both worlds effortlessly:')}
-          <ul class="help-list">
-            <li><strong>Hybrid EPUB 3.3 + Legacy NCX/Guide</strong>: Keep <code>"enableNcx": true</code> and <code>"enableGuide": true</code> in <code>metadata.json</code> so your EPUB 3.3 package includes both modern <code>toc.xhtml</code> landmarks AND legacy <code>toc.ncx</code> / OPF <code>&lt;guide&gt;</code> navigation.</li>
-            <li><strong>First-Class EPUB 2.0.1 Mode</strong>: Set <code>"epubVersion": "2.0.1"</code> in <code>metadata.json</code> for pure XHTML 1.1 / OPF 2.0.1 backlist editions — Studio’s Pre-Flight engine automatically adapts (accepting XHTML 1.1 DOCTYPEs, skipping EPUB-3-only <code>epub:type</code> notices, and flagging EPUB-2 hazards like WebP images).</li>
-            <li><strong>Legacy-Safe Book CSS (RMSDK &amp; Older Kindle)</strong>: Keep narrative prose CSS grounded in reliable CSS 2.1 properties (<code>margin</code>, <code>text-indent</code>, <code>page-break-after: avoid</code>). Avoid relying on CSS Grid, Flexbox, or CSS variables (<code>var(--...)</code>) for essential book layout.</li>
-          </ul>
+          <h3>EPUB 2.0.1 vs. EPUB 3.0 / 3.2 / 3.3 — Built-In Standards Reference &amp; Best Practices</h3>
+          <p class="help-p">Ebookbuild Studio ships a native pure-Go compiler for <strong>both EPUB 2.0.1 and EPUB 3.3</strong>. Knowing the exact architectural differences ensures your books validate cleanly, look crisp on legacy 2010 e-ink devices AND modern 2026 apps, and sail through every retailer QA gate:</p>
+          ${kvList([
+            { title: 'EPUB 2.0.1 Specification (IDPF 2010 — Legacy Workhorse)', badge: 'OPS 2.0.1 · OPF 2.0.1 · OCF 2.0.1', body: '<strong>Markup:</strong> Strict <code>XHTML 1.1</code> with full W3C DOCTYPE (no HTML5 tags like <code>&lt;section&gt;</code>, <code>&lt;nav&gt;</code>, <code>&lt;figure&gt;</code>, <code>&lt;aside&gt;</code>).<br/><strong>Navigation:</strong> Required <code>toc.ncx</code> (DAISY NCX XML) plus optional OPF <code>&lt;guide&gt;</code> landmarks (cover, toc, text).<br/><strong>Metadata:</strong> OPF 2.0 Dublin Core using inline attributes like <code>&lt;dc:creator opf:role="aut"&gt;</code> and <code>&lt;meta name="cover" content="cover-img"/&gt;</code>.<br/><strong>Styling &amp; Media:</strong> CSS 2.1 subset (no Flexbox/Grid/variables, no WebP, no audio/video, no MathML/JS). Ideal for ultra-lean prose editions targeting older Adobe Digital Editions (RMSDK), Sony Reader, and archival simplicity.' },
+            { title: 'EPUB 3.0 → 3.3 Specification (W3C Current Standard)', badge: 'W3C Recommendation', badgeClass: 'clean', body: '<strong>Markup:</strong> Strict XML-serialized <strong>HTML5 (XHTML5)</strong> with <code>&lt;!DOCTYPE html&gt;</code>, semantic landmarks (<code>&lt;section&gt;</code>, <code>&lt;nav&gt;</code>, <code>&lt;figure&gt;</code>, <code>&lt;aside&gt;</code>), and <code>epub:type</code> / ARIA <code>role</code> attributes.<br/><strong>Navigation:</strong> Required HTML Navigation Document (<code>nav.xhtml</code> / <code>toc.xhtml</code>) containing <code>epub:type="toc"</code>, <code>epub:type="landmarks"</code>, and optional <code>page-list</code> (print page-sync!).<br/><strong>Metadata:</strong> OPF 3.0 with mandatory <code>&lt;meta property="dcterms:modified"&gt;</code> UTC timestamp, refined creator roles via <code>&lt;meta refines="#creator1" property="role" scheme="marc:relators"&gt;aut&lt;/meta&gt;</code>, <code>properties="cover-image"</code>, and <strong>EPUB Accessibility 1.1</strong> (<code>schema:accessMode</code>, <code>schema:accessibilityFeature</code>).<br/><strong>Rich Features:</strong> Native <strong>popup footnotes</strong> (<code>epub:type="noteref"</code> + <code>&lt;aside epub:type="footnote"&gt;</code>), SVG, MathML, vertical CJK/RTL scripts, SMIL Media Overlays, and WebP/WOFF2.' },
+            { title: 'Best-Practice Golden Rules Across BOTH EPUB 2.0.1 &amp; EPUB 3.3', badge: 'Publisher Checklist', badgeClass: 'clean', body: '• <strong>Hybrid Backward Compatibility:</strong> Target <code>"epubVersion": "3.3"</code> while keeping <code>"enableNcx": true</code> and <code>"enableGuide": true</code> so EPUB 2 readers still get a working TOC and Kindle Start Reading landmark.<br/>• <strong>Never Use Named HTML4 Entities:</strong> Only the 5 XML entities (<code>&amp;amp; &amp;lt; &amp;gt; &amp;quot; &amp;apos;</code>) or UTF-8 characters / numeric refs (<code>&amp;#160;</code>) — never <code>&amp;nbsp;</code> or <code>&amp;mdash;</code>!<br/>• <strong>Use <code>em</code> / <code>rem</code> / <code>%</code>, Never Fixed <code>px</code> Body Fonts:</strong> Let readers scale text freely (50%–300%) and never force <code>color: #000</code> or <code>background: #fff</code> on <code>body</code> (it breaks Night Mode!).<br/>• <strong>Per-File Localisation:</strong> Tag mixed-language chapters accurately (<code>xml:lang="en-US"</code> for US stories, <code>xml:lang="en-GB"</code> for UK commentaries, <code>xml:lang="eo"</code> for Esperanto) via Studio’s Status Bar or Explorer right-click!' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">MARC Code List for Relators — Built Into Studio (302 Official Codes)</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="small-btn" data-help-act="marc-relators">🏷 Browse All 302 MARC Relators</button>
+              <button type="button" class="small-btn" data-help-source="e-book/MARC Relator Code and Term List -.pdf">📄 Open Official LoC PDF</button>
+            </div>
+          </div>
+          <p class="help-p">Both <strong>EPUB 2.0.1</strong> (<code>opf:role="…"</code>) and <strong>EPUB 3.0–3.3</strong> (<code>&lt;meta property="role" scheme="marc:relators"&gt;…&lt;/meta&gt;</code>) mandate the <strong>Library of Congress MARC Code List for Relators</strong> (<code>marcrelator</code>) to describe every creator and contributor role cleanly. All <strong>302 official codes, terms, UF aliases, and definitions</strong> are embedded offline inside Ebookbuild Studio — validated automatically by Pre-Flight rule <strong><code>PRE-META-003</code> (→ <code>OPF-052</code>)</strong>, normalized by the EPUB compiler, and selectable via the <code>🏷</code> picker in the Metadata Sidebar!</p>
+          ${kvList([
+            { title: 'Core Authorial &amp; Editorial Roles', badge: 'Most Common', badgeClass: 'clean', body: '<code>aut</code> (author) · <code>edt</code> (editor) · <code>trl</code> (translator) · <code>cwt</code> (commentator for written text) · <code>ann</code> (annotator) · <code>edc</code> (editor of compilation) · <code>com</code> (compiler) · <code>adp</code> (adapter) · <code>abr</code> (abridger) · <code>ctb</code> (contributor)' },
+            { title: 'Front Matter &amp; Commentary Writers', badge: 'Academic &amp; Classics', body: '<code>wfw</code> (writer of foreword) · <code>win</code> (writer of introduction) · <code>wpr</code> (writer of preface) · <code>wac</code> (writer of added commentary) · <code>blw</code> (blurb writer) · <code>wam</code> (writer of accompanying material)' },
+            { title: 'Design, E-Book Production &amp; Typography', badge: 'Studio Craft', badgeClass: 'clean', body: '<code>bkd</code> (book designer · <em>UF: designer of e-book</em>) · <code>cov</code> (cover designer) · <code>bjd</code> (bookjacket designer) · <code>ill</code> (illustrator) · <code>mrk</code> (markup editor · <em>UF: encoder</em>) · <code>cmt</code> (compositor · <em>UF: typesetter</em>) · <code>pfr</code> (proofreader) · <code>tyd</code> (type designer) · <code>bkp</code> (book producer)' },
+            { title: 'Publishing, Rights &amp; Audio', body: '<code>pbl</code> (publisher) · <code>cph</code> (copyright holder) · <code>nrt</code> (narrator — audiobooks / Media Overlays) · <code>cre</code> (creator)' },
+          ], true)}
+          ${codeBlock('EPUB 2.0.1 vs. EPUB 3.3 MARC Relator XML Output (Generated Automatically by Studio)', 'xml', `<!-- EPUB 2.0.1 (OPF 2.0) -->
+<dc:creator opf:role="aut">Edith Alleyne Sinnotte</dc:creator>
+<dc:contributor opf:role="trl">Hal Motley</dc:contributor>
+<dc:contributor opf:role="bkd">Motley Press</dc:contributor>
+
+<!-- EPUB 3.3 (OPF 3.0) -->
+<dc:creator id="creator1">Edith Alleyne Sinnotte</dc:creator>
+<meta refines="#creator1" property="role" scheme="marc:relators">aut</meta>
+<dc:contributor id="contributor1">Hal Motley</dc:contributor>
+<meta refines="#contributor1" property="role" scheme="marc:relators">trl</meta>`)}
         </div>
 
         <div class="mini-card help-card">
@@ -486,13 +519,52 @@ function renderSectionBody(secId) {
         </div>
 
         <div class="mini-card help-card">
-          <h3>E-Reader Fonts (Kindle, Apple Books, Google Play) &amp; Official Download Links</h3>
-          <p class="help-p">Both Studio’s <strong>EPUB Reader</strong> and live <strong>XHTML Previewer</strong> include full font presets for <strong>Google Play Books</strong> (bundled SIL OFL <strong>Literata</strong>), <strong>Amazon Kindle</strong> (<strong>Bookerly</strong>, <strong>PMN Caecilia</strong>, <strong>Amazon Ember</strong>, Baskerville, Palatino, Futura, OpenDyslexic), <strong>Apple Books</strong> (<strong>New York</strong>, <strong>San Francisco / SF Pro</strong>, Iowan Old Style, Athelas, Charter, Seravek, Hoefler Text, Georgia), plus latest <strong>Garamontio</strong> and <strong>Gentium Plus</strong>. Proprietary platform fonts activate automatically the instant you install them on Windows/macOS!</p>
+          <h3>E-Reader Default Fonts Encyclopaedia (December 2026 &amp; Legacy) + Official Download Links</h3>
+          <p class="help-p">Both Studio’s <strong>EPUB Reader</strong> and live <strong>XHTML Previewer</strong> bundle SIL OFL <strong>Literata</strong>, <strong>Charis SIL 7.0</strong> (SIL International’s complete Unicode revival of Matthew Carter’s Bitstream Charter — replacing generic Charter!), <strong>Sorts Mill Goudy</strong>, <strong>Vollkorn</strong>, <strong>Merriweather</strong>, <strong>Roboto</strong>, and <strong>Cascadia Mono</strong>, plus presets for <strong>Amazon Kindle</strong>, <strong>Apple Books</strong>, <strong>Rakuten Kobo</strong>, <strong>Garamontio</strong>, and <strong>Gentium Plus</strong>. Proprietary platform fonts activate automatically the instant you install them locally.</p>
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">1. Amazon Kindle — Current (December 2026) &amp; Legacy Built-In Fonts</h4>
           ${kvList([
-            { title: 'Amazon Kindle &amp; Alexa Developer Fonts (Bookerly &amp; Amazon Ember)', badge: 'Official Amazon Download', badgeClass: 'clean', body: 'Download official <strong>Bookerly</strong> (excellent Polytonic Greek support ✓) and <strong>Amazon Ember</strong> from Amazon’s Alexa Developer Typography Guidelines, install locally, and select them in Studio’s Reader &amp; Previewer. <button type="button" class="small-btn" style="margin-left:6px" data-help-url="https://developer.amazon.com/en-US/alexa/branding/echo-guidelines/identity-guidelines/typography">Download Amazon Fonts ↗</button>' },
-            { title: 'Apple Developer Fonts for UI Testing (New York &amp; San Francisco / SF Pro)', badge: 'Official Apple Download', badgeClass: 'clean', body: 'Download Apple’s <strong>New York</strong> (Apple Books default serif) and <strong>SF Pro / San Francisco</strong> directly from Apple Developer Fonts for realistic Apple Books proofing. <button type="button" class="small-btn" style="margin-left:6px" data-help-url="https://developer.apple.com/fonts/">Download Apple Fonts ↗</button>' },
-            { title: 'Google Play Books — Literata (Already Bundled in Studio!)', badge: 'SIL OFL · Bundled ✓', badgeClass: 'clean', body: 'Studio already bundles variable SIL OFL <strong>Literata</strong> (complete Polytonic Greek &amp; Esperanto coverage ✓) as the default serif fallback — you can also download standalone copies from Google Fonts. <button type="button" class="small-btn" style="margin-left:6px" data-help-url="https://fonts.google.com/specimen/Literata">Google Fonts: Literata ↗</button>' },
-            { title: 'SIL Gentium Plus &amp; Latest Garamontio (EB Garamond Heritage)', badge: 'SIL OFL · Scholarly', badgeClass: 'muted', body: 'Install <strong>Gentium Plus</strong> for gold-standard Polytonic Greek &amp; biblical linguistics, or install the latest <strong>Garamontio</strong> / <strong>EB Garamond</strong> release — Studio’s EPUB Reader &amp; Previewer pick them up automatically. <button type="button" class="small-btn" style="margin-left:6px" data-help-url="https://software.sil.org/gentium/">SIL Gentium Plus ↗</button> <button type="button" class="small-btn" style="margin-left:4px" data-help-url="https://fonts.google.com/specimen/EB+Garamond">EB Garamond ↗</button>' },
+            { title: 'Bookerly', badge: 'Current Default · Proprietary (Dalton Maag, 2015–)', badgeClass: 'clean', body: 'Amazon’s flagship E-Ink book serif, commissioned from Dalton Maag. Warm humanist proportions, crisp screen hinting, and remarkably solid <strong>Polytonic Greek</strong> &amp; Extended Latin support. Free to download for dev/testing via Amazon Alexa Typography Guidelines.' },
+            { title: 'Amazon Ember &amp; Amazon Ember Bold', badge: 'Current Sans · Proprietary (Dalton Maag, 2016–)', badgeClass: 'clean', body: 'Amazon’s custom humanist sans-serif family used for Kindle UI and optional body reading. High x-height and open apertures tuned for low-DPI E-Ink and tablets.' },
+            { title: 'Caecilia (PMN Caecilia) &amp; Caecilia Condensed', badge: 'Current &amp; Historic Classic · Linotype (Peter Matthias Noordzij)', body: 'Sturdy humanist slab serif that served as the original iconic Kindle default from 2007–2015 and remains built-in on modern Kindles. Exceptionally legible on lower-resolution E-Ink panels.' },
+            { title: 'Baskerville &amp; Palatino', badge: 'Current Classical Serifs · Commercial Licensed', body: '<strong>Baskerville</strong> (transitional 18th-century literary serif) and <strong>Palatino</strong> (Hermann Zapf’s Renaissance humanist serif) provide traditional trade-paperback aesthetics.' },
+            { title: 'Futura &amp; Helvetica', badge: 'Current Geometric / Neo-Grotesque Sans', body: '<strong>Futura</strong> (Paul Renner’s 1927 geometric sans) and <strong>Helvetica</strong> (Max Miedinger’s 1957 neo-grotesque) for non-fiction, textbooks, and clean modern layouts.' },
+            { title: 'OpenDyslexic', badge: 'Current Accessibility · Open Licence (Abelardo Gonzalez)', badgeClass: 'clean', body: 'Bottom-weighted letterforms engineered to mitigate letter-flipping and line-tracking fatigue for dyslexic readers.' },
+            { title: 'Legacy &amp; Regional Kindle Fonts (Prior Firmware / Non-Latin)', badge: 'Legacy &amp; Regional', badgeClass: 'muted', body: 'Older Kindle generations (Kindle 1–4 / Touch / early Fire) shipped with <strong>Georgia</strong>, <strong>Trebuchet MS</strong>, <strong>Verdana</strong>, and <strong>Droid Serif</strong>. Regional Kindle builds also bundle <strong>Noto Sans CJK / Songti / Heiti</strong>, <strong>Code2000</strong> (historic fallback), and dedicated <strong>Kindle Arabic, Devanagari, Gujarati, Malayalam &amp; Tamil</strong> families.' },
+          ])}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">2. Apple Books — Current (December 2026) &amp; Legacy Built-In Fonts</h4>
+          ${kvList([
+            { title: 'New York', badge: 'Current Default · Proprietary (Apple, 2019–)', badgeClass: 'clean', body: 'Apple’s custom optical-sized transitional serif (designed as the serif companion to San Francisco). Crisp on Retina displays; officially downloadable from Apple Developer Fonts for UI testing.' },
+            { title: 'San Francisco (SF Pro)', badge: 'Current Sans · Proprietary (Apple, 2015–)', badgeClass: 'clean', body: 'Apple’s system neo-grotesque sans-serif with optical Text/Display variants and tabular figures. Officially downloadable from Apple Developer Fonts.' },
+            { title: 'Charter (Bundled in Studio as Charis SIL 7.0!)', badge: 'Current · Matthew Carter (1987) · SIL OFL Revival Bundled ✓', badgeClass: 'clean', body: 'Matthew Carter’s iconic Bitstream Charter — originally engineered for 300-DPI laser printers with sturdy simplified curves that happen to look extraordinary on modern E-Ink and LCD screens. Studio bundles <strong>Charis SIL 7.0</strong> (SIL International’s official OFL Unicode expansion of Charter covering full Latin, Esperanto, Cyrillic &amp; IPA!).' },
+            { title: 'Athelas &amp; Iowan Old Style', badge: 'Current Literary Serifs · TypeTogether / Bitstream', body: '<strong>Athelas</strong> (Veronika Burian &amp; José Scaglione, TypeTogether — the same foundry behind Literata!) and <strong>Iowan Old Style</strong> (John Downer, sturdy Renaissance serif with generous x-height) are Apple Books reader favourites.' },
+            { title: 'Georgia, Palatino &amp; Seravek', badge: 'Current Platform Classics', body: '<strong>Georgia</strong> (Matthew Carter’s classic screen serif), <strong>Palatino</strong> (Hermann Zapf), and <strong>Seravek</strong> (Eric Olson’s warm humanist sans).' },
+            { title: 'Legacy / macOS &amp; Earlier iBooks Fonts', badge: 'Legacy &amp; macOS', badgeClass: 'muted', body: 'Earlier iBooks / macOS Apple Books versions also exposed <strong>Baskerville</strong>, <strong>Hoefler Text</strong> (Jonathan Hoefler — still available on macOS), <strong>Cochin</strong>, <strong>Times New Roman</strong>, and CJK families <strong>Hiragino Mincho</strong> / <strong>PingFang</strong>.' },
+          ])}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">3. Rakuten Kobo — Current (December 2026) &amp; Legacy Built-In Fonts</h4>
+          ${kvList([
+            { title: 'Rakuten Serif &amp; Rakuten Sans', badge: 'Current Default · Proprietary Non-Public (Dalton Maag, 2022–)', badgeClass: 'warn', body: 'Commissioned exclusively for Rakuten Kobo from Dalton Maag and rolled out in late-2022 firmware (standard on Clara BW/Colour, Libra Colour, Elipsa 2E). <strong>Proprietary and not publicly licensed</strong> for desktop download or EPUB embedding.' },
+            { title: 'Kobo Nickel', badge: 'Current · Proprietary Non-Public House Sans', badgeClass: 'warn', body: 'Kobo’s bespoke, <strong>proprietary non-public</strong> sans-serif typeface engineered specifically for Kobo’s E-Ink UI and clean sans-serif reading. Not legally redistributable outside Kobo firmware.' },
+            { title: 'Georgia, Gill Sans &amp; OpenDyslexic', badge: 'Current Standard &amp; Accessibility', body: '<strong>Georgia</strong> (screen serif), <strong>Gill Sans</strong> (Eric Gill’s British humanist sans), and <strong>OpenDyslexic</strong> remain standard built-ins on current Kobo devices alongside <em>Publisher Default</em>.' },
+            { title: 'Kobo CJK Fonts (Kobo Tsukushi Mincho, Kobo UD Kakugo, AR UDJingxihei)', badge: 'Current CJK', body: 'High-legibility Japanese Mincho/Gothic and Traditional/Simplified Chinese families bundled on Kobo firmware for vertical &amp; horizontal CJK typography.' },
+            { title: 'Legacy Kobo Fonts (Phased Out Post-2022 Due to Licensing)', badge: 'Legacy · Pre-2022 Firmware', badgeClass: 'muted', body: 'Older Kobo generations shipped with beloved commercial serif classics that were later removed from newer models as foundry licences expired: <strong>Malabar</strong> (Linotype / Dan Reynolds — widely considered one of the finest E-Ink serifs ever made), <strong>Amasis</strong> (Monotype / Cliff Segrove — robust slab serif), <strong>Caecilia / ITC Caecilia</strong>, <strong>Avenir Next</strong>, <strong>Delima</strong>, <strong>Felbridge</strong>, <strong>Gothic MB101</strong>, and <strong>Ryumin</strong>. Kobo still lets readers sideload any <code>.ttf</code>/<code>.otf</code> into a root <code>/fonts</code> folder!' },
+          ])}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">4. Google Play Books, Barnes &amp; Noble Nook, PocketBook &amp; Tolino</h4>
+          ${kvList([
+            { title: 'Google Play Books — Current (December 2026) &amp; Legacy', badge: 'Mostly SIL OFL · Bundled in Studio ✓', badgeClass: 'clean', body: '<strong>Current:</strong> <strong>Literata</strong> (TypeTogether, flagship default since 2015 — bundled in Studio!), <strong>Merriweather</strong> (bundled!), <strong>Vollkorn</strong> (bundled!), <strong>Sorts Mill Goudy</strong> (bundled!), <strong>Roboto</strong> (bundled!), <strong>Noto Serif / Noto Sans</strong>, <strong>Open Sans</strong>, <strong>Source Serif</strong>, and <strong>Arbutus Slab</strong>. <strong>Legacy:</strong> <strong>Droid Serif</strong> (pre-2015 default) and <strong>Caecilia</strong>.' },
+            { title: 'Barnes &amp; Noble Nook (Current &amp; Legacy)', badge: 'Commercial Licensed', body: 'Historically built around <strong>Malabar</strong>, <strong>Amasis</strong>, <strong>Caecilia</strong>, <strong>Century Schoolbook</strong>, <strong>Georgia</strong>, <strong>Ascender Sans</strong>, <strong>Gill Sans</strong>, and <strong>Trebuchet MS</strong>.' },
+            { title: 'PocketBook, Tolino &amp; Onyx Boox (European Open Ecosystem)', badge: 'SIL OFL / Open Fonts', body: 'Heavy adopters of open-source book typography: <strong>Literata</strong>, <strong>Charis SIL</strong>, <strong>Vollkorn</strong>, <strong>Bitter</strong>, <strong>PT Serif / PT Sans</strong>, <strong>Liberation Serif / Sans</strong>, <strong>DejaVu</strong>, and <strong>OpenDyslexic</strong> — plus unrestricted user font sideloading.' },
+          ])}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Official Font Download Links for Local Proofing</h4>
+          ${kvList([
+            { title: 'Amazon Kindle &amp; Alexa Developer Fonts (Bookerly &amp; Amazon Ember)', badge: 'Official Amazon Download', badgeClass: 'clean', body: 'Download official <strong>Bookerly</strong> (Polytonic Greek ✓) and <strong>Amazon Ember</strong> from Amazon’s Alexa Developer Typography Guidelines. <button type="button" class="small-btn" style="margin-left:6px" data-help-url="https://developer.amazon.com/en-US/alexa/branding/echo-guidelines/identity-guidelines/typography">Download Amazon Fonts ↗</button>' },
+            { title: 'Apple Developer Fonts for UI Testing (New York &amp; SF Pro)', badge: 'Official Apple Download', badgeClass: 'clean', body: 'Download Apple’s <strong>New York</strong> and <strong>SF Pro / San Francisco</strong> directly from Apple Developer Fonts. <button type="button" class="small-btn" style="margin-left:6px" data-help-url="https://developer.apple.com/fonts/">Download Apple Fonts ↗</button>' },
+            { title: 'SIL Charis 7.0 (Proper Charter) &amp; Google Literata (Already Bundled!)', badge: 'SIL OFL 1.1 · Bundled ✓', badgeClass: 'clean', body: 'Studio already bundles both <strong>Literata</strong> and <strong>Charis SIL 7.0</strong> (Regular, Italic, Bold, Bold Italic). <button type="button" class="small-btn" style="margin-left:6px" data-help-url="https://software.sil.org/charis/">SIL Charis ↗</button> <button type="button" class="small-btn" style="margin-left:4px" data-help-url="https://fonts.google.com/specimen/Literata">Google Literata ↗</button>' },
+            { title: 'SIL Gentium Plus &amp; Latest Garamontio (EB Garamond Heritage)', badge: 'SIL OFL · Scholarly', badgeClass: 'muted', body: 'Install <strong>Gentium Plus</strong> for gold-standard Polytonic Greek &amp; biblical linguistics, or install the latest <strong>Garamontio</strong> / <strong>EB Garamond</strong> release. <button type="button" class="small-btn" style="margin-left:6px" data-help-url="https://software.sil.org/gentium/">SIL Gentium Plus ↗</button> <button type="button" class="small-btn" style="margin-left:4px" data-help-url="https://fonts.google.com/specimen/EB+Garamond">EB Garamond ↗</button>' },
           ])}
         </div>
 
@@ -645,6 +717,51 @@ function renderSectionBody(secId) {
         </div>
       `;
 
+    case 'arts-and-crafts':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">11 · Arts &amp; Crafts, Fine Book Printing &amp; Bespoke Typography</h3>
+            <span class="lib-val-pill clean">The Spiritual Heritage of Craft Publishing</span>
+          </div>
+          <p class="help-p">Modern craft micropublishing — whether printed letterpress on cotton rag or handcrafted in valid EPUB 3 inside Ebookbuild Studio — stands directly on the shoulders of the late-19th-century <strong>Arts &amp; Crafts Private Press Movement</strong>. Revolted by grey, flimsy, spindly Victorian industrial books printed on acidic wood-pulp paper, a handful of artists, calligraphers, and punchcutters returned to 15th-century Venetian incunabula and rebuilt the art of the book from first principles.</p>
+          ${callout('best', 'William Morris’s “The Ideal Book” (1893) — Still True for EPUB &amp; Print Today', 'Morris insisted that <strong>the true unit of book design is the two-page opening (spread), never a single isolated page</strong>: margins should progress harmoniously (inner gutter smallest → top → outer thumb-margin → bottom widest), type must carry rich, even typographic colour without loose “rivers” of white space, and ornament must belong organically to the page architecture — never glued on as afterthought.')}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>The Great Private Presses, Key People &amp; Landmark Specific Works</h3>
+          ${kvList([
+            { title: 'William Morris (1834–1896) &amp; Emery Walker (1851–1933) — The Kelmscott Press (1891–1898)', badge: 'Hammersmith, London · The Spark', badgeClass: 'clean', body: 'Fired up by <strong>Emery Walker’s</strong> famous November 1888 magic-lantern lecture projecting magnified 15th-century Venetian types by Nicolas Jenson, Morris founded the <strong>Kelmscott Press</strong> and designed three bespoke typefaces cut by Edward Prince: <strong>Golden Type</strong> (1890, Jenson-inspired roman), <strong>Troy Type</strong> (1891, blackletter), and <strong>Chaucer Type</strong> (smaller Troy).<br/>• <strong>Landmark Works:</strong> <strong><em>The Works of Geoffrey Chaucer</em> (The Kelmscott Chaucer, 1896)</strong> — 87 woodcut illustrations by <strong>Edward Burne-Jones</strong>, lush foliate borders &amp; initials by Morris, bound in blind-tooled white pigskin by T. J. Cobden-Sanderson (widely revered as one of the supreme books ever printed!); <em>The Story of the Glittering Plain</em> (1891); <em>News from Nowhere</em> (1892); John Ruskin’s <em>The Nature of Gothic</em> (1892).' },
+            { title: 'T. J. Cobden-Sanderson (1840–1922) &amp; Emery Walker — The Doves Press (1900–1916)', badge: 'Pure Architectural Typography', badgeClass: 'clean', body: 'Where Kelmscott revelled in medieval woodcut richness, the <strong>Doves Press</strong> banished illustrations altogether in favour of razor-sharp, luminous Venetian minimalism — pure proportion, black ink, red rubrics, and calligraphic initials drawn by <strong>Edward Johnston</strong>.<br/>• <strong>Bespoke Typeface:</strong> <strong>Doves Type</strong> (1900, drawn from Jenson’s 1470 roman — notoriously dumped piece-by-piece into the River Thames off Hammersmith Bridge by Cobden-Sanderson in 1916–1917 during a bitter feud with Walker, then heroically salvaged from the riverbed mud a century later by designer Robert Green!).<br/>• <strong>Landmark Work:</strong> <strong><em>The English Bible</em> (The Doves Bible, 5 vols., 1903–1905)</strong> — immortalised by its towering red calligraphic <em>“IN THE BEGINNING”</em> opening on Genesis 1.' },
+            { title: 'C. H. St John Hornby (1867–1946) — The Ashendene Press (1894–1935)', badge: 'Chelsea · Third Titan of the “Big Three”', badgeClass: 'clean', body: 'A W. H. Smith partner who operated one of the most exacting private presses in history, commissioning two legendary bespoke types: <strong>Subiaco</strong> (1902, modelled on Sweynheym &amp; Pannartz’s 1465 Italian semi-roman) and <strong>Ptolemy</strong> (1927).<br/>• <strong>Landmark Works:</strong> <strong><em>Tutte le Opere di Dante Alighieri</em> (1909)</strong>, Malory’s <strong><em>Le Morte d’Arthur</em> (1913)</strong>, <strong><em>Don Quixote</em> (1927–28)</strong>, and <strong><em>Thucydides</em> (1930)</strong>.' },
+            { title: 'Eric Gill (1882–1940), Robert Gibbings &amp; The Golden Cockerel Press (1920–1961)', badge: 'Wood-Engraving &amp; Bespoke Type', body: 'Sculptor, letter-cutter, and type designer <strong>Eric Gill</strong> collaborated with wood-engraver <strong>Robert Gibbings</strong> to fuse letterform and illustration into a single sculptural rhythm.<br/>• <strong>Landmark Work:</strong> <strong><em>The Four Gospels</em> (1931)</strong> — set in Gill’s bespoke <strong>Golden Cockerel Type</strong> with extraordinary wood-engraved initials interlocking directly into the text lines — alongside Gill’s enduring commercial book &amp; sans families (<strong>Perpetua</strong>, <strong>Joanna</strong>, <strong>Gill Sans</strong>) and <em>The Canterbury Tales</em> (1929–31).' },
+            { title: 'Charles Ricketts (Vale Press), Lucien &amp; Esther Pissarro (Eragny Press) &amp; Elbert Hubbard (Roycroft)', badge: 'Arts &amp; Crafts Contemporaries', body: '<strong>Vale Press</strong> (1896–1904, Ricketts’s bespoke Vale, Avon &amp; King’s types), <strong>Eragny Press</strong> (1894–1914, Brook type &amp; luminous colour wood-engravings), and <strong>Roycroft Press</strong> (East Aurora, New York — brought Arts &amp; Crafts leather bindings and bookmaking to America).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Masters of Bespoke Typography &amp; Translating Fine-Press Craft to Trade Books</h3>
+          ${kvList([
+            { title: 'Edward Johnston (1872–1944) — Father of Modern Calligraphy &amp; Bespoke Sans', badge: 'London Underground 1916', badgeClass: 'clean', body: 'Rediscovered broad-edged pen calligraphy in <strong><em>Writing &amp; Illuminating, &amp; Lettering</em> (1906)</strong>, taught Eric Gill and German calligrapher Anna Simons, and designed <strong>Johnston Sans</strong> (1916) for London Underground — proving bespoke humanist sans-serif typography could possess classical Roman proportion.' },
+            { title: 'Stanley Morison (1889–1967) &amp; Beatrice Warde (1900–1969) — Monotype’s Historic Revivals', badge: 'Fine Press Meets Mass Trade', badgeClass: 'clean', body: 'As typographical adviser to Monotype and Cambridge University Press, <strong>Morison</strong> brought Renaissance private-press beauty to everyday trade books via faithful revivals of <strong>Bembo</strong>, <strong>Garamond</strong>, <strong>Poliphilus</strong>, <strong>Bell</strong>, and commissioning <strong>Times New Roman</strong> (1931). Meanwhile, <strong>Beatrice Warde</strong> penned typography’s most famous manifesto, <strong><em>“The Crystal Goblet”</em> (1930)</strong>: fine book typography should be transparent like a clear crystal glass displaying the wine of the author’s words, never a gaudy gold cup distracting the reader.' },
+            { title: 'Jan Tschichold (1902–1974) — The Penguin Books Redesign (1947–1949)', badge: 'Penguin Composition Rules', badgeClass: 'clean', body: 'Transformed cheap sixpenny paperbacks into timeless objects of beauty by enforcing his 4-page <strong><em>Penguin Composition Rules</em></strong>: tight word spacing, crisp small caps, optical letter-spacing on all-caps titles, true oldstyle figures, and disciplined title pages.' },
+            { title: 'Bruce Rogers (1870–1957) &amp; Frederic W. Goudy (1865–1947) — American Masters', body: '<strong>Bruce Rogers</strong> drew the sublime Venetian revival <strong>Centaur</strong> (1914) and designed the monumental <strong><em>Oxford Lectern Bible</em> (1935)</strong> for Oxford University Press — widely hailed as the finest 20th-century English Bible! <strong>Frederic W. Goudy</strong> founded the Village Press and cut over 100 faces including <strong>Goudy Old Style</strong> (honoured directly in Studio’s bundled <strong>Sorts Mill Goudy</strong>!).' },
+            { title: 'W. A. Dwiggins, Hermann Zapf &amp; Matthew Carter — Living Lineage into Digital E-Books', badge: 'Bundled in Studio ✓', badgeClass: 'clean', body: '<strong>W. A. Dwiggins</strong> (<em>Electra</em>, <em>Caledonia</em> — coined “graphic designer”), <strong>Hermann Zapf</strong> (<em>Palatino</em>, <em>Aldus</em>, <em>Optima</em>), and <strong>Matthew Carter</strong> — creator of <strong>Georgia</strong>, <strong>Galliard</strong>, and <strong>Bitstream Charter</strong> (1987), whose SIL OFL Unicode expansion <strong>Charis SIL 7.0</strong> is bundled natively right inside Ebookbuild Studio!' },
+            { title: 'Contemporary Fine Presses Carrying the Torch Today', badge: 'Living Craft', body: '<strong>Arion Press</strong> (San Francisco — still casts its own hot metal type at M&amp;H Type!), <strong>The Whittington Press</strong> (Gloucestershire — publishers of <em>Matrix</em>), <strong>Barbarian Press</strong> (British Columbia), <strong>Thornwillow Press</strong> (Newburgh, NY), and <strong>The Folio Society</strong> (London — bringing sewn bindings, commissioned illustration, and fine typography to wide readerships).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Applying Arts &amp; Crafts &amp; Fine-Press Discipline Inside Ebookbuild Studio</h3>
+          <ul class="help-list">
+            <li><strong>Honour the Opening Spread &amp; Rhythm:</strong> Proof books in Studio’s <strong>2-Page Spread</strong> view and <strong>5×8″ Print Page</strong> device preset; keep consistent <code>line-height</code> (<code>1.45–1.6</code>) and balanced <code>em</code> margins rather than raw pixel hacks.</li>
+            <li><strong>Enable True OpenType Craft:</strong> Test <strong>Ligatures (<code>Liga</code>)</strong>, <strong>Small Caps (<code>SmCp</code>)</strong>, and <strong>Oldstyle Figures (<code>Oldstyle</code>)</strong> live inside Studio’s EPUB Reader, and pair classic <code>.initial</code> drop caps with <code>.noindent</code> lead paragraphs.</li>
+            <li><strong>Choose Honest, Properly Licensed Typefaces:</strong> Track every typeface in Studio’s <strong>Font Licenses</strong> panel and verify full diacritic/script coverage (Latin, Esperanto, Greek, Cyrillic, Brythonic/Gaelic) in <strong>Character Map → Hyperglot</strong> — using bundled SIL OFL <strong>Literata</strong>, <strong>Charis SIL (Charter)</strong>, <strong>Sorts Mill Goudy</strong>, and <strong>Vollkorn</strong> freely without legal anxiety.</li>
+            <li><strong>Write a Real Colophon:</strong> Follow Kelmscott, Doves, and Ashendene by ending every book with an honest colophon recording the typeface, edition provenance, archive sources, and press imprint!</li>
+          </ul>
+        </div>
+      `;
+
     case 'publishing-niches':
       return `
         <div class="mini-card help-card">
@@ -665,6 +782,10 @@ function renderSectionBody(secId) {
             <button type="button" class="small-btn" data-jump-sec="niche-heritage">⚓ Regional Heritage →</button>
             <button type="button" class="small-btn" data-jump-sec="niche-illustrated">🍳 Cookbooks &amp; Field Guides →</button>
             <button type="button" class="small-btn" data-jump-sec="niche-language-learning">🗣 Language Learning →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-norwegian">🇳🇴 Norwegian (Bokmål &amp; Nynorsk) →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-maltese">🇲🇹 Maltese →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-brythonic">🐉 Brythonic (Welsh, Cornish &amp; Breton) →</button>
+            <button type="button" class="small-btn" data-jump-sec="niche-gaelic">☘ Goidelic / Gaelic (Irish, Scots &amp; Manx) →</button>
           </div>
           ${callout('best', 'Ebookbuild Studio Itself Is a Proud Niche Project', 'Just like the specialist presses it serves, <strong>Ebookbuild Studio</strong> is deliberately a niche project — engineered from the ground up as a complete, 100% offline <strong>IDE + CRM for micropublishers and micropublishing</strong>. Rather than chasing generic “all-in-one” corporate bloat, it puts handcrafted EPUB 2/3 authoring, JetBrains-style editing, early Pre-Flight, native PDFium, ONIX 3.0, ITILv5/Dib CRM, and deep linguistic dictionaries under one single executable built specifically for independent bookmakers.')}
         </div>
@@ -919,6 +1040,17 @@ function renderSectionBody(secId) {
             { title: 'FEL (Flandra Esperanto-Ligo)', badge: 'Regional Powerhouse · ~2–5 Staff', body: '<strong>Premises:</strong> Lange Beeldekensstraat, Antwerp (Belgium) · <strong>Scale:</strong> Small cultural non-profit + vibrant <em>Retbutiko</em> online shop · <strong>Focus:</strong> International news magazine <em>Monato</em>, original fiction (<em>Serio Stafeto</em>), and pioneering Esperanto EPUB/PDF e-books.' },
             { title: 'KAVA-PECH (Petr Chrdle) &amp; Impeto (Moscow)', badge: 'Boutique Literary Presses · 1–4 Staff', body: '<strong>Premises:</strong> Dobřichovice near Prague (KAVA-PECH) &amp; Moscow (Impeto) · <strong>Scale:</strong> Specialist micro-presses · <strong>Focus:</strong> High-craft hardcover translations, historical memoirs, encyclopaedic reference works, and Slavic–Esperanto editions.' },
             { title: 'Esperanto Association of Britain (EAB)', badge: 'UK Charity · 1–3 Staff + Trustees', badgeClass: 'clean', body: '<strong>Premises:</strong> Esperanto House, Station Road, Barlaston, Staffordshire · <strong>Scale:</strong> UK registered charity (~£100k–£250k/yr) · <strong>Focus:</strong> UK <em>Libroservo</em>, learner books, <em>La Brita Esperantisto</em>, and the Montagu Butler Library.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>⚠ Existential Challenges &amp; Archival Urgency in Esperanto Publishing</h3>
+          <p class="help-p">Every small-language niche faces real structural headwinds — and in Esperanto’s case, <strong>the race against physical loss is genuinely urgent</strong>:</p>
+          ${kvList([
+            { title: 'Aging Core Demographic &amp; Shifting Community Habits', badge: 'Demographic Risk', badgeClass: 'warn', body: 'While online learners (Duolingo, Lernu!) continually discover Esperanto, the traditional print-buying, club-attending membership base of national associations and <em>Universala Kongreso</em> bookstall patrons has aged sharply. Without bridging younger digital readers into proper books and EPUBs, demand for serious original literature shrinks.' },
+            { title: 'House Clearances, Floods &amp; Irrevocable Loss of Rare Print Runs', badge: 'Archival Emergency!', badgeClass: 'err', body: 'Historic Esperanto books were frequently printed in tiny runs of <strong>300–1,500 copies</strong> on acidic mid-century paper, held mostly in private enthusiasts’ home shelves rather than national legal-deposit libraries. When an elderly Esperantist passes away, families unfamiliar with Esperanto routinely discard priceless shelves during <strong>house clearances</strong> — and fires, floods, or damp basements wipe out the last surviving copies forever.' },
+            { title: 'Ghost Books That Are Already Nearly Impossible to Find', badge: 'Case Study: 1970s Kuirlibro', badgeClass: 'warn', body: 'Numerous beloved 20th-century Esperanto titles — from regional club anthologies and early translated novels to practical cultural gems like the <strong>1970s Esperanto <em>kuirlibro</em> (cookbook)</strong> — have become practically impossible to locate even through specialist antiquarian networks or <em>Libroservoj</em>. Once a private shelf vanishes into a skip, nobody can ever verify the text again.' },
+            { title: 'Platform Lock-Out (Amazon KDP) &amp; Orphan Works', badge: 'Distribution Friction', body: 'KDP’s rejection of <code>dc:language=eo</code> cuts off the world’s largest e-book storefront, while tracing heirs of mid-20th-century Esperanto authors across dozens of countries creates daunting orphan-works bottlenecks. <strong>The Micropublisher’s Mission:</strong> Scan, proofread, typeset into open DRM-free EPUB 3, deposit metadata in OLE / Vikipedio / Internet Archive, and publish on Google Play Books &amp; Kobo while copies still exist!' },
           ])}
         </div>
       `;
@@ -1206,6 +1338,88 @@ function renderSectionBody(secId) {
         </div>
       `;
 
+    case 'onix-guide':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">25 · ONIX for Books 3.0 / 3.1 — Complete Micropublisher Reference</h3>
+            <button type="button" class="small-btn" data-help-act="onix">📦 Open ONIX 3.0 Studio</button>
+          </div>
+          <p class="help-p"><strong>ONIX for Books</strong> (<em>ONline Information eXchange</em>, governed by <strong>EDItEUR</strong>) is the international XML standard used by publishers, distributors, wholesalers, and bookstores (Ingram, Nielsen BookData, Bowker, Amazon, Apple Books, Kobo, Gardners, Bokbasen) to exchange clean bibliographic, pricing, rights, and accessibility metadata. Just as EPUB 3.3 replaced EPUB 2, <strong>ONIX 3.0 / 3.1</strong> completely supersedes legacy ONIX 2.1 (officially sunset by EDItEUR) — supporting modern digital editions, granular territories, multi-currency pricing, Thema subjects, and mandatory <strong>European Accessibility Act (EAA 2025)</strong> declarations.</p>
+          ${callout('best', 'Built-In ONIXEdit Replacement With Version Control & Multi-Format Export', 'Studio’s built-in <strong>ONIX for Books 3.0 Studio</strong> replaces costly desktop ONIX editors: it auto-populates from your <code>metadata.json</code> (crosswalking <strong>MARC Relators → ONIX List 17</strong> and <strong>BCP-47 → ONIX List 74</strong>), validates all codes against <strong>15 official EDItEUR Code Lists</strong>, tracks <strong>SHA-256 versioned feed revisions with XML diffs in SQLite</strong>, and exports directly to <strong>.xml, .xlsx, .xls, .ods, Apple Numbers (.xlsx), .csv, and .tsv</strong>!')}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Anatomy of an ONIX 3.0 / 3.1 Message — The Header &amp; 6 Product Blocks</h3>
+          <p class="help-p">Unlike flat ONIX 2.1 records, every ONIX 3.0 / 3.1 <code>&lt;Product&gt;</code> is cleanly modularised into 6 numbered blocks so publishers can even transmit targeted partial updates (Notification Type <code>04</code>):</p>
+          ${kvList([
+            { title: 'Message <code>&lt;Header&gt;</code>', badge: 'Envelope', body: 'Identifies the sending publisher/imprint (<code>&lt;SenderName&gt;</code>, <code>&lt;EmailAddress&gt;</code>), UTC timestamp (<code>&lt;SentDateTime&gt;</code> in <code>YYYYMMDDThhmmZ</code>), and default language &amp; currency.' },
+            { title: 'Block 1 · <code>&lt;DescriptiveDetail&gt;</code>', badge: 'Core Identity', badgeClass: 'clean', body: 'Format (List 150 <code>ProductForm</code>: <code>EA</code> EPUB, <code>BC</code> Paperback, <code>BB</code> Hardback), format detail (List 175: <code>E101</code> EPUB, <code>E200</code> Reflowable), DRM protection (List 144: <code>00</code> DRM-Free, <code>06</code> Readium LCP), <strong>Accessibility (List 196)</strong>, physical trim measures, titles (List 15), contributors (List 17), languages (List 74 ISO 639-2/B), page count, and subjects (List 27: <strong>Thema <code>93</code></strong>, BISAC <code>10</code>, Dewey DDC <code>01</code>).' },
+            { title: 'Block 2 · <code>&lt;CollateralDetail&gt;</code>', badge: 'Marketing &amp; Cover', body: 'Marketing blurbs/descriptions (<code>TextType 03</code>), review quotes, author biographies, and cover/sample image URLs (<code>&lt;SupportingResource&gt;</code>).' },
+            { title: 'Block 3 · <code>&lt;ContentDetail&gt;</code>', badge: 'Optional TOC', body: 'Optional chapter-by-chapter or anthology-story table-of-contents metadata for discovery indexing.' },
+            { title: 'Block 4 · <code>&lt;PublishingDetail&gt;</code>', badge: 'Rights &amp; Dates', badgeClass: 'clean', body: 'Imprint, Publisher (List 45), Publishing Status (List 64: <code>02</code> Forthcoming, <code>04</code> Active, <code>07</code> Out of Print), Publication Date (<code>YYYYMMDD</code>), Copyright Year, and <strong>Sales Rights</strong> (<code>WORLD</code> or explicit ISO-3166 country inclusions/exclusions — crucial for KJV UK Crown Copyright or territory licences!).' },
+            { title: 'Block 5 · <code>&lt;RelatedMaterial&gt;</code>', badge: 'Format Linking', body: 'Links your EPUB, 5×8″ Trade Paperback, Hardback, and Audiobook under a shared <code>&lt;WorkIdentifier&gt;</code> so retailers like Amazon &amp; Kobo merge all formats onto one product page!' },
+            { title: 'Block 6 · <code>&lt;ProductSupply&gt;</code>', badge: 'Markets &amp; Prices', badgeClass: 'clean', body: 'Market territories, supplier details, availability status, and multi-currency retail/wholesale prices using List 58 (<code>01</code> RRP excl. tax, <code>02</code> RRP incl. tax, <code>03</code> Fixed retail price) and List 96 (<strong>ISO 4217</strong> currencies).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Top Global ISO 4217 Currencies (ONIX List 96 — 33 Supported in Studio)</h3>
+          <p class="help-p">Global digital &amp; print-on-demand distribution spans North America, Europe, East Asia, and emerging English/multilingual markets. Note that <strong>JPY (Japanese Yen)</strong> and <strong>KRW (South Korean Won)</strong> are <em>zero-decimal currencies</em> (price whole integers like <code>1500 JPY</code> or <code>14000 KRW</code>, never <code>.99</code>!):</p>
+          ${kvList([
+            { title: 'Tier 1 Reserve &amp; Major Western Markets', badge: 'USD · EUR · GBP · CAD · AUD · CHF', badgeClass: 'clean', body: '<code>USD</code> US Dollar ($) · <code>EUR</code> Euro (€ — Eurozone incl. Malta, Ireland, DE, FR, ES, IT) · <code>GBP</code> Pound Sterling (£ — UK &amp; Gibraltar) · <code>CAD</code> Canadian Dollar (C$) · <code>AUD</code> Australian Dollar (A$) · <code>CHF</code> Swiss Franc · <code>NZD</code> New Zealand Dollar (NZ$)' },
+            { title: 'East &amp; South Asia Powerhouses (Incl. JPY &amp; KRW!)', badge: 'JPY · KRW · CNY · TWD · HKD · SGD · INR', badgeClass: 'clean', body: '<code>JPY</code> <strong>Japanese Yen (¥)</strong> — Amazon.co.jp, Rakuten Kobo JP · <code>KRW</code> <strong>South Korean Won (₩)</strong> — Kyobo, Aladin, Ridibooks, Google Play KR · <code>CNY</code> Chinese Yuan Renminbi (¥) · <code>TWD</code> New Taiwan Dollar (NT$ — Readmoo, Kobo TW) · <code>HKD</code> Hong Kong Dollar · <code>SGD</code> Singapore Dollar · <code>INR</code> Indian Rupee (₹) · <code>THB</code> Thai Baht · <code>MYR</code> Malaysian Ringgit · <code>IDR</code> Indonesian Rupiah · <code>PHP</code> Philippine Peso' },
+            { title: 'Nordics, Central Europe, Latin America &amp; MENA', badge: 'NOK · SEK · DKK · PLN · BRL · MXN · TRY', body: '<code>NOK</code> Norwegian Krone (Bokbasen / EBOK.NO) · <code>SEK</code> Swedish Krona · <code>DKK</code> Danish Krone · <code>ISK</code> Icelandic Króna · <code>PLN</code> Polish Zloty · <code>CZK</code> Czech Koruna · <code>HUF</code> Hungarian Forint · <code>RON</code> Romanian Leu · <code>BRL</code> Brazilian Real · <code>MXN</code> Mexican Peso · <code>ZAR</code> South African Rand · <code>TRY</code> Turkish Lira (₺) · <code>ILS</code> Israeli New Shekel (₪) · <code>AED</code> UAE Dirham · <code>SAR</code> Saudi Riyal' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Key Crosswalks, European Accessibility Act (List 196) &amp; Version Control</h3>
+          ${kvList([
+            { title: 'MARC Relators (EPUB) ↔ ONIX List 17 Crosswalk', badge: 'Auto-Mapped in Studio', badgeClass: 'clean', body: '<code>aut → A01</code> (Author) · <code>edt → B01</code> (Editor) · <code>trl → B06</code> (Translator) · <code>ill → A12</code> (Illustrator) · <code>cov / bkd → A36</code> (Cover/Book Designer) · <code>wfw → A23</code> (Foreword) · <code>win → A24</code> (Introduction) · <code>wpr → A15</code> (Preface) · <code>cwt → B08</code> (Commentary) · <code>nrt → E07</code> (Narrator) · <code>com → C01</code> (Compiler).' },
+            { title: 'EPUB BCP-47 ↔ ONIX List 74 (ISO 639-2/B) Gotcha!', badge: 'Bibliographic 3-Letter Codes', badgeClass: 'warn', body: 'EPUB uses 2-letter BCP-47 tags (<code>en, eo, nb, nn, mt, fr, de</code>), whereas ONIX 3.0 mandates 3-letter <strong>ISO 639-2/B</strong> bibliographic codes: <code>en → eng</code>, <code>eo → epo</code>, <code>nb → nob</code>, <code>nn → nno</code>, <code>mt → mlt</code>, <code>fr → fre</code> (not <code>fra</code>!), <code>de → ger</code> (not <code>deu</code>!), <code>el → gre</code>, <code>grc → grc</code>, <code>he → heb</code>, <code>ar → ara</code>. Studio converts these automatically!' },
+            { title: 'List 196 — European Accessibility Act (EAA June 2025+) Compliance', badge: 'Mandatory in EU', badgeClass: 'warn', body: 'To sell e-books across EU storefronts (incl. Malta, Ireland, Germany, France), declare List 196 accessibility codes: <code>04</code> (EPUB Accessibility 1.1), <code>81</code> (WCAG 2.1), <code>85</code> (Level AA), <code>10</code> (No accessibility options disabled), <code>11</code> (TOC navigation), <code>13</code> (Reading order), <code>14</code> (Alt text), <code>22</code> (Language tagging), <code>36</code> (Reflowable text modifiable).' },
+            { title: 'ONIX Feed Version Control &amp; Multi-Format Export in Studio', badge: 'Tab 7 in ONIX Studio', badgeClass: 'clean', body: 'Every time you prepare a trade submission, click <strong>💾 Commit Revision</strong> in ONIX Studio to store a SHA-256-verified snapshot (<code>v1.0</code>, <code>v1.1-ingram</code>…) inside SQLite <code>onix_revisions</code>. Use <strong>± Diff</strong> to inspect exact XML changes before sending, <strong>↺ Restore</strong> to roll back, and export one-click to <strong>.xml</strong>, <strong>.xlsx</strong> (Excel &amp; Apple Numbers), <strong>.xls</strong>, <strong>.ods</strong> (LibreOffice), <strong>.csv</strong>, or <strong>.tsv</strong>!' },
+          ])}
+          ${codeBlock('Minimal Valid ONIX for Books 3.0 Product Snippet (DRM-Free EPUB + Multi-Currency)', 'xml', `<?xml version="1.0" encoding="UTF-8"?>
+<ONIXMessage release="3.0" xmlns="http://ns.editeur.org/onix/3.0/reference">
+  <Header>
+    <Sender><SenderName>Motley Press</SenderName></Sender>
+    <SentDateTime>20261228T2000Z</SentDateTime>
+  </Header>
+  <Product>
+    <RecordReference>motley.ea.9780306406157</RecordReference>
+    <NotificationType>03</NotificationType>
+    <ProductIdentifier><ProductIDType>15</ProductIDType><IDValue>9780306406157</IDValue></ProductIdentifier>
+    <DescriptiveDetail>
+      <ProductComposition>00</ProductComposition>
+      <ProductForm>EA</ProductForm>
+      <ProductFormDetail>E101</ProductFormDetail>
+      <ProductFormDetail>E200</ProductFormDetail>
+      <EpubTechnicalProtection>00</EpubTechnicalProtection>
+      <TitleDetail><TitleType>01</TitleType><TitleElement><TitleElementLevel>01</TitleElementLevel><TitleText>Lilio</TitleText></TitleElement></TitleDetail>
+      <Contributor><SequenceNumber>1</SequenceNumber><ContributorRole>A01</ContributorRole><PersonName>Edith Alleyne Sinnotte</PersonName></Contributor>
+      <Language><LanguageRole>01</LanguageRole><LanguageCode>epo</LanguageCode></Language>
+      <Subject><SubjectSchemeIdentifier>93</SubjectSchemeIdentifier><SubjectCode>FBA</SubjectCode></Subject>
+    </DescriptiveDetail>
+    <PublishingDetail>
+      <Publisher><PublishingRole>01</PublishingRole><PublisherName>Motley Press</PublisherName></Publisher>
+      <PublishingStatus>04</PublishingStatus>
+      <SalesRights><SalesRightsType>01</SalesRightsType><Territory><RegionsIncluded>WORLD</RegionsIncluded></Territory></SalesRights>
+    </PublishingDetail>
+    <ProductSupply>
+      <SupplyDetail>
+        <ProductAvailability>20</ProductAvailability>
+        <Price><PriceType>01</PriceType><PriceAmount>9.99</PriceAmount><CurrencyCode>GBP</CurrencyCode></Price>
+        <Price><PriceType>01</PriceType><PriceAmount>1500</PriceAmount><CurrencyCode>JPY</CurrencyCode></Price>
+        <Price><PriceType>01</PriceType><PriceAmount>14000</PriceAmount><CurrencyCode>KRW</CurrencyCode></Price>
+      </SupplyDetail>
+    </ProductSupply>
+  </Product>
+</ONIXMessage>`)}
+        </div>
+      `;
+
     case 'dib-marketing':
       return `
         <div class="mini-card help-card">
@@ -1413,6 +1627,35 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
             { title: 'Criterion 4 · Direct-Sales &amp; Institutional Viability', badge: '90%+ Margin', body: 'Does the niche support direct website bundles (signed paperback + DRM-free EPUB + PDF) and bulk non-returnable orders from museums, universities, heritage gift shops, churches, or libraries?' },
             { title: 'Criterion 5 · AI-Proof Human Authority', badge: 'Durable Moat', badgeClass: 'clean', body: 'Original scholarship, lived expertise, authentic literary translation, verified <code>archive.org</code> citations, curatorial introductions, and bespoke design cannot be replicated by commodity LLM generators.' },
           ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Dunbar’s Number (~150), Corporate Psychology &amp; Why Lean SMEs Out-Execute Giants</h3>
+          <p class="help-p"><strong>Dunbar’s number (~150 stable social relationships)</strong> is not a rigid biological wall — modern reanalyses debate the exact primate-brain extrapolation — yet as an <strong>organisational design heuristic</strong> it explains precisely why corporate psychology warps as headcount climbs, and why disciplined SMEs and micropublishers consistently beat bloated enterprises on speed and signal-to-noise.</p>
+          ${callout('best', 'The Combinatorics Engine: Pairwise Coordination Channels = n(n − 1) / 2', 'Communication overhead does not grow linearly with staff count — it explodes quadratically. Every extra layer of approvals and handoffs eats creative throughput long before headcount looks huge on paper.')}
+          <h4 style="margin:10px 0 6px;font-size:12.5px;color:var(--accent)">How Coordination &amp; Corporate Psychology Shift by Cohort Size</h4>
+          ${kvList([
+            { title: '5 People → 10 Pairwise Links', badge: 'Direct Trust · Implicit Context', badgeClass: 'clean', body: '<strong>Psychology:</strong> High personal ownership, instant feedback, zero performative politics. Every person sees the whole book from manuscript to customer.' },
+            { title: '15 People → 105 Pairwise Links', badge: 'Lightweight Standups · Shared Norms', badgeClass: 'clean', body: '<strong>Psychology:</strong> First sub-cliques appear; clear domain ownership becomes necessary, yet reputation and craft remain directly visible.' },
+            { title: '50 People → 1,225 Pairwise Links', badge: 'Pods · Written Specs · Defined Leads', body: '<strong>Psychology:</strong> Early silos begin forming; <em>“who actually owns this?”</em> grows hazy unless interfaces and decision rights are explicitly documented.' },
+            { title: '150 People → 11,175 Pairwise Links (Dunbar Threshold)', badge: 'Middle Layers · Ticketing · Policy', badgeClass: 'warn', body: '<strong>Psychology:</strong> Anonymity rises sharply; reputation-based trust thins out and formal policy replaces lived familiarity.' },
+            { title: '300+ People → 44,850+ Pairwise Links', badge: 'Committees · CABs · Compliance Theatre', badgeClass: 'err', body: '<strong>Psychology:</strong> Risk aversion, diffusion of responsibility, endless slide decks, and multi-week change-board queues.' },
+          ])}
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Four Shifts in Corporate Psychology Above the ~150 Threshold</h4>
+          <ol class="help-list">
+            <li><strong>Trust Shifts from Reputational to Procedural:</strong> Below ~150, everyone knows who ships cleanly, who panics, and who cuts corners. Above it, leadership substitutes bureaucracy (RACI matrices, vendor committees, multi-stage sign-offs) for shared context.</li>
+            <li><strong>Incentives Diverge from Outcomes:</strong> In large organisations, internal visibility and <em>not being blamed</em> often beat shipping great books. Defensive CYA documentation, endless status syncs, and SaaS tool sprawl (five overlapping platforms because nobody has authority to retire one) become rational career strategies.</li>
+            <li><strong>Psychological Safety Fractures by Distance:</strong> People speak candidly inside their immediate inner circle; across distant divisions, honest feedback hardens into formal escalations, tickets, or political slide decks.</li>
+            <li><strong>Conway’s Law Hardens:</strong> Org charts dictate architecture and publishing workflows. Fragmented departments build fragmented systems — then hire extra coordinators solely to glue the seams back together.</li>
+          </ol>
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Why Well-Run SMEs &amp; Micropublishers Are Leaner and More Efficient</h4>
+          <ul class="help-list">
+            <li><strong>Shorter Feedback Loops:</strong> An editor, designer, and founder can spot a typesetting flaw, agree on the fix, rebuild the EPUB, and ship an update in an afternoon — zero three-week change-board queue.</li>
+            <li><strong>Higher Blast-Radius Accountability:</strong> In a 5-, 20-, or 80-person firm, nobody can hide behind abstraction layers. Everyone’s work is legible, raising generalist craft and pride.</li>
+            <li><strong>Lower Coordination Tax &amp; Licensing Drag:</strong> Fewer handoffs, no enterprise seat/CAL sprawl, and cohesive single-tool stacks (like Ebookbuild Studio!) instead of bloated corporate theatre.</li>
+            <li><strong>Selective Specialisation:</strong> SMEs rent narrow expertise on demand (a specialist proofreader, legal rights adviser, illustrator, or open-source stack) only where it yields genuine leverage instead of carrying permanent overhead for edge cases.</li>
+          </ul>
+          ${callout('warn', 'The Honest Caveat (Never Romanticise Smallness)', 'SMEs are <strong>not</strong> automatically efficient — smallness merely removes the cushion. A badly run SME suffers from <strong>single-point-of-failure fragility</strong> (one person holding all tribal knowledge and passwords), founder bottlenecks, neglected backups/security, and chaotic scope creep. Famous “stay-small” playbooks — such as <strong>W. L. Gore</strong> splitting plants and business units whenever headcount approaches ~150 — succeed because they pair <strong>small human boundaries with explicit interfaces and clean systems</strong>, not because they reject structure.')}
         </div>
 
         <div class="mini-card help-card">
