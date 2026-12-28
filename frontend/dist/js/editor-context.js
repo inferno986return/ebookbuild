@@ -5,7 +5,7 @@
 
 import { api } from './api.js';
 import { escapeHTML } from './editor.js';
-import { showDictionaryPopup, closeReaderPopovers } from './reader-overlays.js';
+import { showDictionaryPopup, closeReaderPopovers, inspectXMLEntity } from './reader-overlays.js';
 
 let activeCtxMenu = null;
 
@@ -27,6 +27,21 @@ window.addEventListener('keydown', (e) => {
     closeEditorContextMenu();
   }
 });
+
+function extractEntityAtOffset(text, offset) {
+  if (!text) return '';
+  const startScan = Math.max(0, offset - 18);
+  const endScan = Math.min(text.length, offset + 18);
+  const sub = text.slice(startScan, endScan);
+  const re = /&(?:#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});/g;
+  let m;
+  while ((m = re.exec(sub)) !== null) {
+    const absS = startScan + m.index;
+    const absE = absS + m[0].length;
+    if (offset >= absS && offset <= absE) return m[0];
+  }
+  return '';
+}
 
 function extractWordAtOffset(text, offset) {
   if (!text) return { word: '', start: offset, end: offset };
@@ -208,6 +223,19 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       if (key === lastSelKey) return;
       const text = editor.value || '';
       const sel = text.slice(s, en).trim();
+      // If user selected or double-clicked an XML/HTML entity (&amp;, &#160;, &mdash;), show Entity Inspector!
+      const entDirect = inspectXMLEntity(sel) ? sel : extractEntityAtOffset(text, s);
+      if (entDirect && (sel === entDirect || sel === entDirect.replace(/^&|;$/g, ''))) {
+        lastSelKey = key;
+        showDictionaryPopup({
+          word: entDirect,
+          lang: '',
+          clientX: e.clientX || (window.innerWidth / 2),
+          clientY: e.clientY || (window.innerHeight / 2),
+          toast: hooks.toast,
+        });
+        return;
+      }
       const words = sel ? sel.split(/\s+/) : [];
       if (!sel || words.length > 6 || /[<>{}=/\\]/.test(sel) || /^\d+$/.test(sel)) return;
       if (isOffsetInsideHTMLTag(text, s)) return;
@@ -262,11 +290,14 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     const selWords = selectedText ? selectedText.split(/\s+/) : [];
     const isXHTML = /\.(?:xhtml|html|htm|xml)$/i.test(tab.ext || tab.name || '');
 
-    // Determine target word OR multi-word entity phrase (e.g. "American Theater Wing", "HM Treasury")
+    // Determine target entity, word, OR multi-word entity phrase (e.g. "American Theater Wing", "HM Treasury")
+    const caretEntity = extractEntityAtOffset(text, selStart);
+    const selectedEntity = inspectXMLEntity(selectedText) ? selectedText : '';
+    const entityToken = selectedEntity || (!hasSel ? caretEntity : '');
     const caretWordInfo = extractWordAtOffset(text, selStart);
-    const targetTerm = (hasSel && selectedText.length <= 64 && selWords.length <= 6 && !/[<>{}]/.test(selectedText))
+    const targetTerm = entityToken || ((hasSel && selectedText.length <= 64 && selWords.length <= 6 && !/[<>{}]/.test(selectedText))
       ? selectedText
-      : caretWordInfo.word;
+      : caretWordInfo.word);
 
     const { inlineLang, enclosingLangTag } = detectEnclosingLangTag(text, selStart);
     const issue = findProofIssueAtOffset(tab, selStart);
@@ -300,9 +331,16 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
           spelling: '🔴 Spelling',
           grammar: '🟢 Grammar',
           style: '🔵 Style',
-          smart: '🟣 Smart / Lang Hint',
+          smart: issue.code === 'SM-ADDRESS' ? '🟣 Address (Smart Tag)' : '🟣 Smart / Lang Hint',
         };
-        items.push({ header: `${catLabels[issue.category] || '🔵 Proofing'} · ${issue.text.slice(0, 32)}` });
+        items.push({ header: `${catLabels[issue.category] || '🔵 Proofing'} · ${issue.text.slice(0, 34)}` });
+        if (issue.code === 'SM-ADDRESS') {
+          items.push({
+            label: `📍 Locate “${issue.text.slice(0, 32)}${issue.text.length > 32 ? '…' : ''}” in Map Viewer`,
+            bold: true,
+            act: () => hooks.onOpenMap?.(issue.text),
+          });
+        }
         (issue.suggestions || []).slice(0, 5).forEach((s) => {
           const disp = s.length > 44 ? s.slice(0, 42) + '…' : s;
           items.push({ label: `✓ Replace with “${disp}”`, bold: true, act: () => hooks.onProofReplace?.(issue, s) });
@@ -316,8 +354,21 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       }
     }
 
-    // Section B: Dictionary Overlay (Words, Brands, Non-Profits, Gov Depts) & Scripture Lookup
-    if (targetTerm) {
+    // Section B: XML/HTML Entity Inspector OR Dictionary Overlay + Map / Scripture Lookup
+    if (entityToken) {
+      items.push({
+        label: `& Inspect Entity “${entityToken}” (XHTML/HTML Standard)`,
+        bold: true,
+        act: () => showDictionaryPopup({
+          word: entityToken,
+          lang: '',
+          clientX: e.clientX,
+          clientY: e.clientY,
+          toast: hooks.toast,
+        }),
+      });
+      items.push({ sep: true });
+    } else if (targetTerm) {
       const inheritedLang = resolveLangAtOffset(text, selStart, hooks);
       const langSuffix = inheritedLang ? ` (${inheritedLang})` : '';
       items.push({
@@ -331,6 +382,12 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
           onAddProjectWord: hooks.onAddProjectWord,
         }),
       });
+      if (hasSel && selectedText.length >= 4 && selectedText.length <= 120) {
+        items.push({
+          label: `📍 Locate “${shortWord}” in Map Viewer`,
+          act: () => hooks.onOpenMap?.(selectedText),
+        });
+      }
       items.push({
         label: `📜 Search “${shortWord}” in Scripture Viewer`,
         act: () => hooks.onOpenScripture?.(selectedText || targetTerm),
@@ -339,7 +396,11 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
         items.push({ label: `+ Add “${shortWord}” to Project Dictionary`, act: () => hooks.onAddProjectWord?.(targetTerm) });
       }
       items.push({ sep: true });
-    } else if (hasSel && selectedText.length <= 80) {
+    } else if (hasSel && selectedText.length <= 120) {
+      items.push({
+        label: `📍 Locate Selection in Map Viewer`,
+        act: () => hooks.onOpenMap?.(selectedText),
+      });
       items.push({
         label: '📜 Search Selection in Scripture Viewer',
         act: () => hooks.onOpenScripture?.(selectedText),
@@ -410,6 +471,9 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     }
     items.push({ label: '📑 Insert Next Auto-Numbered Citation & Reference', kbd: 'Ctrl+Alt+R', act: () => hooks.onInsertCitation?.() });
     items.push({ label: '🔢 Renumber All Citations & References (1…N)', act: () => hooks.onRenumberReferences?.() });
+    if (isXHTML) {
+      items.push({ label: '✒ Apply Drop Cap (.initial) + 4-Word Small Caps (.sc)', kbd: 'Ctrl+Alt+D', act: () => hooks.onApplyDropCapLeadIn?.() });
+    }
     items.push({ label: '📄 Save Page as Shared Cross-Project Template…', act: () => hooks.onSaveAsTemplate?.() });
     items.push({ sep: true });
 

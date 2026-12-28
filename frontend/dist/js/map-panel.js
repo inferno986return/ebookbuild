@@ -13,7 +13,7 @@ const mapState = {
   markersLayer: null,
   clickMarker: null,
   tileLayers: {},
-  activeLayerKey: 'osm',
+  activeLayerKey: 'carto',
   resizeObserver: null,
   filePins: [],         // [{ lat, lng, w3w, label, line, raw }]
   selectedPin: null,    // { lat, lng, w3w, label, line }
@@ -177,9 +177,9 @@ async function lookupCoordsToW3W(lat, lng) {
 }
 
 async function lookupNominatim(query) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+  const url = `/map-geocode?q=${encodeURIComponent(query)}`;
   const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Geocode HTTP ${res.status}`);
   const arr = await res.json();
   if (!Array.isArray(arr) || !arr.length) return null;
   const first = arr[0];
@@ -226,17 +226,19 @@ function ensureLeafletMap() {
     attributionControl: true,
   });
 
-  const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  // Route tiles through Studio's compliant local Go proxy (/map-tile/...) with honest User-Agent & caching
+  // so WebView2's wails:// origin never triggers OpenStreetMap's Tile Usage Policy block!
+  const cartoLayer = L.tileLayer('/map-tile/carto/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+  });
+  const osmLayer = L.tileLayer('/map-tile/osm/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap contributors',
   });
-  const topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+  const topoLayer = L.tileLayer('/map-tile/topo/{z}/{x}/{y}.png', {
     maxZoom: 17,
     attribution: '&copy; OpenStreetMap, SRTM | OpenTopoMap',
-  });
-  const cartoLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
   });
 
   const onTileError = () => {
@@ -532,9 +534,9 @@ function renderPanelShell() {
         <button type="submit" class="btn btn-sm btn-primary">Go</button>
       </form>
       <div class="mp-layer-row">
+        <button type="button" class="sv-tab-btn ${mapState.activeLayerKey === 'carto' ? 'active' : ''}" data-mp-layer="carto">Voyager</button>
         <button type="button" class="sv-tab-btn ${mapState.activeLayerKey === 'osm' ? 'active' : ''}" data-mp-layer="osm">OSM Street</button>
         <button type="button" class="sv-tab-btn ${mapState.activeLayerKey === 'topo' ? 'active' : ''}" data-mp-layer="topo">OpenTopo</button>
-        <button type="button" class="sv-tab-btn ${mapState.activeLayerKey === 'carto' ? 'active' : ''}" data-mp-layer="carto">Voyager</button>
       </div>
       <div class="mp-w3w-cfg hidden" id="mp-w3w-cfg-box">
         <label style="font-size:10.5px;color:var(--fg-muted)">Optional What3Words v3 API Key (for live ///3wa ↔ lat/lng inside map):</label>

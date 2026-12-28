@@ -133,9 +133,48 @@ func walkDir(rootDir, curDir string) ([]FileNode, error) {
 		if nodes[i].IsDir != nodes[j].IsDir {
 			return nodes[i].IsDir
 		}
-		return strings.ToLower(nodes[i].Name) < strings.ToLower(nodes[j].Name)
+		return NaturalLess(nodes[i].Name, nodes[j].Name)
 	})
 	return nodes, nil
+}
+
+// NaturalLess sorts strings with embedded numbers numerically (e.g. ch1, ch2, ch3, ch10, ch100).
+func NaturalLess(a, b string) bool {
+	al, bl := strings.ToLower(a), strings.ToLower(b)
+	ia, ib := 0, 0
+	for ia < len(al) && ib < len(bl) {
+		ca, cb := al[ia], bl[ib]
+		da := ca >= '0' && ca <= '9'
+		db := cb >= '0' && cb <= '9'
+		if da && db {
+			// Compare numeric runs by value (ignoring leading zeros), then length
+			sa, sb := ia, ib
+			for ia < len(al) && al[ia] >= '0' && al[ia] <= '9' {
+				ia++
+			}
+			for ib < len(bl) && bl[ib] >= '0' && bl[ib] <= '9' {
+				ib++
+			}
+			na := strings.TrimLeft(al[sa:ia], "0")
+			nb := strings.TrimLeft(bl[sb:ib], "0")
+			if len(na) != len(nb) {
+				return len(na) < len(nb)
+			}
+			if na != nb {
+				return na < nb
+			}
+			if (ia - sa) != (ib - sb) {
+				return (ia - sa) < (ib - sb)
+			}
+			continue
+		}
+		if ca != cb {
+			return ca < cb
+		}
+		ia++
+		ib++
+	}
+	return len(al) < len(bl)
 }
 
 // CountWords counts readable words in XHTML/HTML/Markdown/plain text.
@@ -473,6 +512,11 @@ span.initial {
 	vertical-align: baseline;
 	color: #D31F26;
 }
+
+span.sc {
+	font-variant: small-caps;
+	letter-spacing: 0.04em;
+}
 `
 	if err := os.WriteFile(filepath.Join(targetDir, "OEBPS", "styles", "stylesheet.css"), []byte(css), 0o644); err != nil {
 		return err
@@ -514,7 +558,7 @@ span.initial {
 
 	<h2 class="heading">%s</h2>
 
-	<p class="noindent"><span class="initial">I</span>t begins here. Edit this XHTML chapter in Ebookbuild Studio and watch the live EPUB preview update as you craft your edition for %s.</p>
+	<p class="noindent"><span class="initial">I</span><span class="sc">t begins here on</span> this page. Edit this XHTML chapter in Ebookbuild Studio and watch the live EPUB preview update as you craft your edition for %s.</p>
 		<p>Continuation paragraphs are indented with two tabs in the XHTML source and carry a standard first-line indent in print and e-readers.</p>
 		<p>Use the Metadata &amp; Print panel to configure ISBNs, form factor (default 5×8 in), and EPUB 2.0.1 or 3.3 build targets.</p>
 

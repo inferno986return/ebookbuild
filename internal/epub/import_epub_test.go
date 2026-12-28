@@ -128,4 +128,18 @@ func TestAutoDetectSubfolderMetadataAndRootFolder(t *testing.T) {
 	if len(m.Pages) != 1 || len(m.Pages[0].Subheadings) != 1 || len(m.Pages[0].Subheadings[0].Subheadings) != 1 {
 		t.Errorf("nested subheadings not preserved: %+v", m.Pages)
 	}
+
+	// Verify natural numerical sorting (1, 2, 3, 10, 100 — not 1, 10, 100, 2)
+	if !workspace.NaturalLess("ch2.xhtml", "ch10.xhtml") || !workspace.NaturalLess("ch10.xhtml", "ch100.xhtml") || !workspace.NaturalLess("1.png", "2.png") {
+		t.Errorf("workspace.NaturalLess failed numerical sort expectations")
+	}
+
+	// Verify Live EPUB Simulator opens project directly from disk without compiling .epub
+	sim, err := epub.OpenProjectAsLiveBook(repoDir)
+	if err != nil {
+		t.Fatalf("OpenProjectAsLiveBook: %v", err)
+	}
+	if len(sim.Chapters) == 0 || len(sim.TOC) == 0 {
+		t.Errorf("expected live simulator chapters & nested TOC, got %+v", sim)
+	}
 }

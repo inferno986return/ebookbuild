@@ -201,8 +201,11 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         <select id="er-font" class="reader-select" title="Reading Font">
           ${renderReaderFontOptionsHTML(rs.font)}
         </select>
-        <button class="small-btn" id="er-font-dec" title="Smaller Text">A-</button>
-        <button class="small-btn" id="er-font-inc" title="Larger Text">A+</button>
+        <div class="seg-group" title="Reading Font Size">
+          <button class="seg-btn" id="er-font-dec" title="Decrease Font Size">A−</button>
+          <button class="seg-btn" id="er-font-reset" title="Reset Font Size to 16px">${rs.fontSize}px</button>
+          <button class="seg-btn" id="er-font-inc" title="Increase Font Size">A+</button>
+        </div>
         <select id="er-paper" class="reader-select" title="Page Theme">
           <option value="light" ${rs.paper === 'light' ? 'selected' : ''}>Paper</option>
           <option value="paperwhite" ${rs.paper === 'paperwhite' ? 'selected' : ''}>Kindle Paperwhite (E-Ink Mono)</option>
@@ -620,6 +623,9 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         position: relative !important;
         box-sizing: border-box !important;
       }
+      html {
+        font-size: ${rs.fontSize}px !important;
+      }
       #studio-epub-track {
         width: ${viewW}px !important;
         height: ${innerH}px !important;
@@ -633,6 +639,9 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         font-variant-ligatures: ${ot.liga !== false ? 'common-ligatures contextual' : 'none'};
         font-feature-settings: ${otSettings};
         will-change: transform;
+      }
+      #studio-epub-track p, #studio-epub-track li, #studio-epub-track blockquote, #studio-epub-track dd, #studio-epub-track dt {
+        font-size: 1em !important;
       }
       ${fontRule}
       /* Zero-specificity default blue hyperlinks — any book CSS rule like a { color: ... } overrides cleanly */
@@ -977,12 +986,23 @@ export function renderEPUBReaderTab(container, tab, hooks) {
     rs.paper = e.target.value;
     renderEPUBReaderTab(container, tab, hooks);
   });
+  const updateERFontBadge = () => {
+    const b = container.querySelector('#er-font-reset');
+    if (b) b.textContent = `${rs.fontSize}px`;
+  };
   container.querySelector('#er-font-dec').addEventListener('click', () => {
-    rs.fontSize = Math.max(12, rs.fontSize - 1);
+    rs.fontSize = Math.max(10, rs.fontSize - 1);
+    updateERFontBadge();
+    applyPaginationAndStyle();
+  });
+  container.querySelector('#er-font-reset')?.addEventListener('click', () => {
+    rs.fontSize = 16;
+    updateERFontBadge();
     applyPaginationAndStyle();
   });
   container.querySelector('#er-font-inc').addEventListener('click', () => {
-    rs.fontSize = Math.min(28, rs.fontSize + 1);
+    rs.fontSize = Math.min(36, rs.fontSize + 1);
+    updateERFontBadge();
     applyPaginationAndStyle();
   });
   container.querySelector('#er-fs').addEventListener('click', () => {

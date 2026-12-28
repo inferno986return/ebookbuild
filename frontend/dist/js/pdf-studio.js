@@ -83,7 +83,7 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
     const total = pdf.pageCount || (pdf.pages ? pdf.pages.length : 1) || 1;
     tab.pdfState = {
       page: 1,
-      viewMode: 'single',   // 'single' | 'spread' | 'continuous'
+      viewMode: 'continuous', // Default to Scroll mode ('continuous' | 'single' | 'spread')
       spread: 1,
       coverSolo: true,
       zoom: 'fit',          // 'fit' | 'width' | number (%)
@@ -109,6 +109,7 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
       redactDrawMode: false,
       preflight: null,
       nativeBrowser: !pdf.nativePdfium,
+      readingMode: false,   // Distraction-free reading mode (hides selectable text layer & popups when true)
       fullscreen: false,
       reloadNonce: 0,
       textCache: new Map(),
@@ -162,9 +163,12 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
           ${[50, 75, 100, 125, 150, 200, 250, 300].map((z) => `<option value="${z}" ${Number(ps.zoom) === z ? 'selected' : ''}>${z}%</option>`).join('')}
         </select>
         <button class="small-btn" id="pr-reload" title="Reload PDF from disk (zero file lock — SumatraPDF style)">↻</button>
-        <button class="small-btn" id="pr-note-btn" title="Add persistent SQLite page note">+ Note</button>
-        <button class="small-btn ${isDictionaryOverlayEnabled() ? 'active-btn' : ''}" id="pr-dict-toggle" title="Toggle Optional Dictionary Lookup Overlay on Word Selection">📖 Dict</button>
-        <button class="small-btn ${isFootnoteOverlayEnabled() ? 'active-btn' : ''}" id="pr-fn-toggle" title="Toggle Optional Google Play Books / Kindle Footnote Popups">¶ Fn</button>
+        <button class="small-btn ${ps.readingMode ? 'active-btn' : ''}" id="pr-reading-mode" title="Toggle Distraction-Free Reading Mode (hides selectable text layer, dictionary &amp; popups)">${ps.readingMode ? '📖 Reading Mode: On' : '📖 Reading Mode'}</button>
+        ${ps.readingMode ? '' : `
+          <button class="small-btn" id="pr-note-btn" title="Add persistent SQLite page note">+ Note</button>
+          <button class="small-btn ${isDictionaryOverlayEnabled() ? 'active-btn' : ''}" id="pr-dict-toggle" title="Toggle Optional Dictionary Lookup Overlay on Word Selection">📖 Dict</button>
+          <button class="small-btn ${isFootnoteOverlayEnabled() ? 'active-btn' : ''}" id="pr-fn-toggle" title="Toggle Optional Google Play Books / Kindle Footnote Popups">¶ Fn</button>
+        `}
         <button class="small-btn ${ps.ttsSpeaking ? 'active-btn' : ''}" id="pr-tts" title="Read Current Page Aloud (Offline TTS)">${ps.ttsSpeaking ? '⏹ Stop' : '🔊 TTS'}</button>
         <button class="small-btn ${ps.proTool ? 'active-btn' : ''}" id="pr-pro-toggle" title="Open Acrobat / PDFsam / iLovePDF / Paperbat Pro Tools">🛠 Pro Studio</button>
         <button class="small-btn ${ps.fullscreen ? 'active-btn' : ''}" id="pr-fs" title="Full Screen (Esc)">${ps.fullscreen ? '✕ Exit' : '⛶'}</button>
@@ -282,8 +286,14 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
     const renderPx = Math.min(2800, Math.max(600, Math.round(cssW * dpr)));
     const wrap = document.createElement('div');
     wrap.className = 'pdf-page-wrap';
+    const pageDim = (pdf.pages && pdf.pages[pNum - 1]) || { widthPt: 612, heightPt: 792 };
+    const pW = pageDim.widthPt > 0 ? pageDim.widthPt : 612;
+    const pH = pageDim.heightPt > 0 ? pageDim.heightPt : 792;
+    const cssH = cssW * (pH / pW);
+
     wrap.dataset.page = String(pNum);
     wrap.style.width = `${cssW}px`;
+    wrap.style.aspectRatio = `${pW} / ${pH}`;
     wrap.style.position = 'relative';
 
     const img = document.createElement('img');
@@ -293,12 +303,17 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
     img.style.width = '100%';
     img.style.height = 'auto';
     img.style.display = 'block';
+    img.style.userSelect = 'none';
     wrap.appendChild(img);
 
     const textLayer = document.createElement('div');
     textLayer.className = 'pdf-text-layer';
     textLayer.style.position = 'absolute';
     textLayer.style.inset = '0';
+    if (ps.readingMode) {
+      textLayer.style.display = 'none';
+      textLayer.style.pointerEvents = 'none';
+    }
     wrap.appendChild(textLayer);
 
     // Interactive Redaction & Visual Signature overlay layer
@@ -378,34 +393,37 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
     }
     wrap.appendChild(overlay);
 
-    // Load exact PDFium selectable text spans asynchronously
-    (async () => {
-      let pt = ps.textCache.get(pNum);
-      if (!pt) {
-        try {
-          pt = await api.pdfGetPageText(pdf.sessionId, pNum);
-          ps.textCache.set(pNum, pt);
-        } catch (_) {
-          pt = { page: pNum, text: '', spans: [] };
+    // Load exact PDFium selectable text spans asynchronously (skipped when Distraction-Free Reading Mode is active)
+    if (!ps.readingMode) {
+      (async () => {
+        let pt = ps.textCache.get(pNum);
+        if (!pt) {
+          try {
+            pt = await api.pdfGetPageText(pdf.sessionId, pNum);
+            ps.textCache.set(pNum, pt);
+          } catch (_) {
+            pt = { page: pNum, text: '', spans: [] };
+          }
         }
-      }
-      if (!wrap.isConnected) return;
-      textLayer.innerHTML = '';
-      for (const sp of pt.spans || []) {
-        const spanEl = document.createElement('span');
-        spanEl.textContent = sp.text;
-        spanEl.style.cssText = `position:absolute;left:${sp.x * 100}%;top:${sp.y * 100}%;width:${sp.w * 100}%;height:${sp.h * 100}%;font-size:${Math.max(8, sp.h * cssW * 1.2)}px;line-height:1;color:transparent;white-space:pre;overflow:hidden;`;
-        textLayer.appendChild(spanEl);
-      }
-      decoratePage(wrap);
-      bindElementSelectionOverlay(textLayer, {
-        projectPath: projectKey,
-        getFileHref: () => `page:${pNum}`,
-        onSaved: () => refreshAnnotations(),
-        toast: hooks.toast,
-      });
-      bindPDFFootnoteOverlay(textLayer, pt);
-    })();
+        if (!wrap.isConnected || ps.readingMode) return;
+        textLayer.innerHTML = '';
+        for (const sp of pt.spans || []) {
+          const spanEl = document.createElement('span');
+          spanEl.textContent = sp.text + ' ';
+          const fontPx = Math.max(8, sp.h * cssH * 0.92);
+          spanEl.style.cssText = `position:absolute;left:${sp.x * 100}%;top:${sp.y * 100}%;min-width:${sp.w * 100}%;height:${Math.max(sp.h * 100, 1.1)}%;font-size:${fontPx.toFixed(1)}px;line-height:1;color:transparent;white-space:pre;user-select:text;-webkit-user-select:text;`;
+          textLayer.appendChild(spanEl);
+        }
+        decoratePage(wrap);
+        bindElementSelectionOverlay(textLayer, {
+          projectPath: projectKey,
+          getFileHref: () => `page:${pNum}`,
+          onSaved: () => refreshAnnotations(),
+          toast: hooks.toast,
+        });
+        bindPDFFootnoteOverlay(textLayer, pt);
+      })();
+    }
 
     return wrap;
   };
@@ -590,6 +608,17 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
     });
     hooks.toast(`Saved note on page ${shown()[0]}`);
     await refreshAnnotations();
+  });
+  container.querySelector('#pr-reading-mode')?.addEventListener('click', () => {
+    ps.readingMode = !ps.readingMode;
+    if (ps.readingMode) {
+      ps.drawerOpen = false;
+      ps.proTool = '';
+    }
+    rerender();
+    hooks.toast(ps.readingMode
+      ? 'Distraction-Free Reading Mode enabled (text selection & overlays hidden)'
+      : 'Study Mode enabled (highlightable PDF text, Dictionary & Footnote overlays active)');
   });
   container.querySelector('#pr-dict-toggle')?.addEventListener('click', () => {
     const next = !isDictionaryOverlayEnabled();

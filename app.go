@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -758,6 +759,14 @@ func (a *App) projectMediaHandler() http.Handler {
 			http.ServeFile(w, r, full)
 			return
 
+		case strings.HasPrefix(r.URL.Path, "/map-tile/"):
+			a.serveMapTileProxy(w, r)
+			return
+
+		case r.URL.Path == "/map-geocode":
+			a.serveMapGeocodeProxy(w, r)
+			return
+
 		default:
 			http.NotFound(w, r)
 		}
@@ -790,6 +799,55 @@ func (a *App) OpenEPUBReader(relOrAbsPath string) (*epub.ReaderBook, error) {
 	a.mu.Unlock()
 	_ = a.store.TouchLibraryBookRead(full)
 	return book, nil
+}
+
+// OpenLiveEPUBSimulator launches the built-in EPUB Reader directly against the currently open
+// book project on disk — testing pagination, spreads, TOC, landmarks, CSS, and fonts without compiling a .epub!
+func (a *App) OpenLiveEPUBSimulator() (*epub.ReaderBook, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("open a book project first to run the EPUB Simulator")
+	}
+	book, err := epub.OpenProjectAsLiveBook(a.projectDir)
+	if err != nil {
+		return nil, err
+	}
+	sessID := fmt.Sprintf("sim-%d", a.sessionSeq.Add(1))
+	book.SessionID = sessID
+	a.mu.Lock()
+	a.epubSessions[sessID] = book
+	a.mu.Unlock()
+	return book, nil
+}
+
+// ListSiblingImages returns naturally-sorted paths of all images in the same folder as relOrAbsPath
+// so the Image Previewer supports Windows 11 Photos-style Left/Right arrow navigation.
+func (a *App) ListSiblingImages(relOrAbsPath string) ([]string, error) {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Dir(full)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	imgExts := map[string]bool{
+		".png": true, ".apng": true, ".jpg": true, ".jpeg": true,
+		".gif": true, ".webp": true, ".avif": true, ".bmp": true, ".ico": true, ".svg": true,
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if imgExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return workspace.NaturalLess(filepath.Base(out[i]), filepath.Base(out[j]))
+	})
+	return out, nil
 }
 
 // OpenPDFReader loads a .pdf into native in-process PDFium (zero file locking, zero PDF.js).
@@ -1445,9 +1503,34 @@ func (a *App) ReadFile(relOrAbsPath string) (*FileContent, error) {
 		fc.MediaKind = "epub"
 		return fc, nil
 
-	case ".jar", ".zip", ".ttf", ".otf", ".woff", ".woff2":
+	case ".jar", ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz",
+		".ttf", ".otf", ".woff", ".woff2",
+		".afdesign", ".afphoto", ".afpub", ".af",
+		".psd", ".psb", ".ai", ".indd", ".idml", ".qxp", ".xcf", ".kra", ".clip", ".cdr", ".sketch", ".fig", ".blend",
+		".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".numbers", ".pages", ".key",
+		".mobi", ".azw", ".azw3", ".kfx", ".djvu", ".cbz", ".cbr", ".xps", ".oxps",
+		".db", ".sqlite", ".sqlite3", ".db3",
+		".flac", ".m4b", ".mov", ".avi", ".mkv", ".wmv",
+		".exe", ".dll", ".so", ".dylib", ".msi", ".dmg", ".bin", ".dat":
 		fc.IsBinary = true
 		return fc, nil
+	}
+
+	// Guard against accidentally opening huge (>8 MB) or unrecognized binary files into the text editor
+	if info.Size() > 8*1024*1024 {
+		fc.IsBinary = true
+		return fc, nil
+	}
+	if f, ferr := os.Open(full); ferr == nil {
+		probe := make([]byte, 8192)
+		n, _ := f.Read(probe)
+		_ = f.Close()
+		for i := 0; i < n; i++ {
+			if probe[i] == 0 {
+				fc.IsBinary = true
+				return fc, nil
+			}
+		}
 	}
 
 	raw, err := os.ReadFile(full)
@@ -1457,6 +1540,27 @@ func (a *App) ReadFile(relOrAbsPath string) (*FileContent, error) {
 	fc.Content = string(raw)
 	fc.WordCount = workspace.CountWords(fc.Content, ext)
 	return fc, nil
+}
+
+// OpenPathInDefaultApp launches a binary/external project file (e.g. .afdesign in Affinity Designer 2 / Affinity)
+// using the operating system's default registered application.
+func (a *App) OpenPathInDefaultApp(relOrAbsPath string) error {
+	full, err := a.resolveProjectOrAbs(relOrAbsPath)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(full); err != nil {
+		return err
+	}
+	switch runtime.GOOS {
+	case "windows":
+		cmd := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", full)
+		return cmd.Start()
+	case "darwin":
+		return exec.Command("open", full).Start()
+	default:
+		return exec.Command("xdg-open", full).Start()
+	}
 }
 
 func (a *App) SaveFile(relOrAbsPath, content string) (workspace.ProjectStats, error) {

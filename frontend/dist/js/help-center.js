@@ -50,12 +50,13 @@ export const HELP_SECTIONS = [
   { id: 'itil-service-mgmt',   group: 'Business, PM, ITIL & Strategy',  num: '31', readMin: 8,  icon: '⚙', title: 'ITIL 4 / v5: 7 Principles & Core Practices', sub: 'Service Value System, 7 Guiding Principles, Incident/Problem/Change & CSI' },
   { id: 'publishing-business', group: 'Business, PM, ITIL & Strategy',  num: '32', readMin: 14, icon: '🏛', title: 'Publishing Business: Dunbar, BookBub & M365', sub: 'Dunbar (~150), lean SMEs, BookBub marketing & M365 vs Google Workspace' },
   { id: 'grc-gdpr-ip',         group: 'Business, PM, ITIL & Strategy',  num: '33', readMin: 13, icon: '⚖', title: 'GRC 101, GDPR / EU / US Laws & IP',  sub: 'Governance/Risk/Compliance, UK/EU GDPR, EAA/GPSR, CCPA/CAN-SPAM & Copyright/TM' },
+  { id: 'rights-royalties',    group: 'Business, PM, ITIL & Strategy',  num: '34', readMin: 11, icon: '📜', title: 'Rights Holders, Estates, Agents & Costs', sub: 'Tracing copyright/estates, literary agents, royalties, orphan works & cost guestimates' },
   // Group 6: Editorial Craft, Manual of Style & Reference
-  { id: 'manual-of-style',     group: 'Reading, Source Books & Reference', num: '34', readMin: 12, icon: '✒', title: 'Manual of Style (Chicago-Inspired Guide)', sub: 'Citational vs Harvard referencing, abbreviations/initialisms/acronyms, dashes & Spanish' },
-  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '35', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
-  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '36', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
-  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '37', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
-  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '38', readMin: 4, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys (incl. JetBrains suite), regex PDF & copyable recipes' },
+  { id: 'manual-of-style',     group: 'Reading, Source Books & Reference', num: '35', readMin: 12, icon: '✒', title: 'Manual of Style (Chicago-Inspired Guide)', sub: 'Citational vs Harvard referencing, abbreviations/initialisms/acronyms, dashes & Spanish' },
+  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '36', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
+  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '37', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
+  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '38', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
+  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '39', readMin: 4, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys (incl. JetBrains suite), regex PDF & copyable recipes' },
 ];
 
 function codeBlock(label, lang, code) {
@@ -1756,6 +1757,42 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
         </div>
       `;
 
+    case 'rights-royalties':
+      return `
+        <div class="mini-card help-card">
+          <h3>Tracing Rights Holders, Literary Estates &amp; Backlist Clearance</h3>
+          <p class="help-p">Reviving overlooked 20th-century authors and out-of-print editions is one of the highest-craft niches in micropublishing — and it starts with disciplined, documented rights clearance:</p>
+          ${kvList([
+            { title: '1 · WATCH File (Writers, Artists, and Their Copyright Holders)', badge: 'First Stop', badgeClass: 'clean', body: 'Jointly maintained by the University of Reading (UK) and the Harry Ransom Center (University of Texas). Lists known literary estates, executors, and controlling literary agencies for thousands of English-language authors.' },
+            { title: '2 · Probate Records, Wills &amp; Literary Executors', badge: 'Primary Evidence', badgeClass: 'clean', body: 'In England &amp; Wales, search <strong>HMCTS Probate Search</strong> (<code>probatesearch.service.gov.uk</code>) for a deceased author’s will — copyrights pass as personal property either to named <em>literary executors</em> (who may be a family member, literary agent, or joint executors) or under the residuary estate clause.' },
+            { title: '3 · US Copyright Office, Stanford Renewal DB &amp; Publisher M&amp;A Chains', badge: 'US &amp; Backlist', badgeClass: 'muted', body: 'Check the US Copyright Office Public Catalog (post-1978) and Stanford Copyright Renewal Database (1923–1963 renewals — many unrenewed mid-century US works entered the US public domain!). Trace defunct publishers through acquisition chains (e.g. Duckworth → Duckworth Books Group; Chatto &amp; Windus → Penguin Random House) and check whether out-of-print reversion clauses already returned rights to the author/estate.' },
+            { title: '4 · Society of Authors, Authors Guild &amp; Diligent Search (Orphan Works)', badge: 'Orphan Works', badgeClass: 'warn', body: 'Query the <strong>Society of Authors</strong> (UK), <strong>Authors Guild</strong> (US), ALCS/PLR, and newspaper obituary archives. If an exhaustive documented search still finds no rights holder, the work is an <em>Orphan Work</em> — in the UK, the <strong>UK IPO Orphan Works Licensing Scheme</strong> can grant a 7-year non-exclusive licence for UK distribution upon proof of diligent search.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Literary Agents, Contracts &amp; Standard Publishing Royalties</h3>
+          ${kvList([
+            { title: 'Literary Agents &amp; Commission Structure', badge: '15% Domestic · 20% Foreign', badgeClass: 'clean', body: 'A literary agent represents authors/estates in negotiating publishing contracts, subsidiary rights (translation, audiobook, film/TV, anthology/serial), and royalty audits. Standard commissions are <strong>15%</strong> on domestic book deals and <strong>20%</strong> on foreign/translation/dramatic deals (often split with a local co-agent). Keep clean client-book records of publication dates, ISBNs, and reversion triggers.' },
+            { title: 'Publishing Royalty Models (Net Receipts vs RRP)', badge: 'Micropublisher Norms', badgeClass: 'clean', body: '<strong>E-Books:</strong> Typically <strong>25%–50% of net receipts</strong> (the payout received from KDP/Kobo/Apple/Google Play after retailer cut; indie/micropublishers frequently offer 40%–50% net to attract strong estates without huge upfront advances).<br/><strong>Paperback / Hardback Print:</strong> Either <strong>7.5%–10% of RRP/list price</strong> (traditional) or <strong>20%–35% of net profit</strong> after POD printing &amp; distribution fees (common in lean POD micropublishing).<br/><strong>Accounting:</strong> Issue clear biannual (30 June / 31 December) or quarterly royalty statements with unit counts by retailer/territory and transparent deductions.' },
+            { title: 'Key Contract Clauses to Always Include', badge: 'Clean Agreements', badgeClass: 'muted', body: 'Specify exact territory (worldwide vs UK/Commonwealth vs US), languages (English only vs translation rights), formats (e-book, POD paperback, hardback, audiobook), grant term (fixed 5–7 years renewable vs life of copyright with fair out-of-print/low-sales reversion threshold), and clear warranty/indemnity boundaries.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Publishing &amp; Audiobook Cost Guestimates (Worked Example + Live Studio Calculator)</h3>
+          <p class="help-p">Ebookbuild Studio automatically computes live book &amp; chapter cost/duration guestimates in the <strong>Build &amp; Validate</strong> sidebar. Here is the calibrated single-chapter benchmark using Charles Lamb’s essay <em>Christ’s Hospital Five and Thirty Years Ago</em> (from <em>Essays of Elia</em>, 1823):</p>
+          ${kvList([
+            { title: 'Word Count (Benchmark Chapter)', badge: '5,086 words', badgeClass: 'clean', body: 'Exact prose count of <em>Christ’s Hospital Five and Thirty Years Ago</em>.' },
+            { title: '5×8&quot; Print Book Pages (12 pt)', badge: '~18–20 pages', badgeClass: 'clean', body: 'Standard trade 5×8&quot; trim at 12 pt serif (~254–282 words/page including chapter opening drop and paragraph breaks).' },
+            { title: 'Audiobook Finished Duration', badge: '~32–34 minutes', badgeClass: 'clean', body: 'Calibrated at ~150–158 words per minute (~9,300 words per finished hour, or ~0.55 PFH for 5,086 words).' },
+            { title: 'Audiobook Narration Cost', badge: '~$82–$275', badgeClass: 'warn', body: 'Professional human narrator rates of <strong>$150–$500 Per Finished Hour (PFH)</strong> × ~0.55 PFH (ACX / Findaway / SAG-AFTRA scale).' },
+            { title: 'Audiobook Post-Production &amp; Mastering', badge: '~$28–$83', badgeClass: 'muted', body: 'Noise-floor cleaning, breath/click editing, ACX/Audible RMS (-23 to -18 dB) &amp; -3 dB peak mastering at <strong>$50–$150 PFH</strong> × ~0.55 PFH.' },
+            { title: 'Full-Book Scaling Rule of Thumb (e.g. 50,000-word Novel)', badge: '10× Scaling', badgeClass: 'muted', body: '~180–200 pages (5×8&quot; 12 pt) · ~5.4 finished audio hours · ~$810–$2,700 narration · ~$270–$810 post-production · ~$750–$2,000 copy-edit/proofread ($15–$40 per 1,000 words).' },
+          ])}
+        </div>
+      `;
+
     case 'manual-of-style':
       return `
         <div class="mini-card help-card">
@@ -1805,6 +1842,7 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
             { title: 'Hyphens (-), En Dashes (–) &amp; Em Dashes (—)', badge: 'Modular Dash Rule', badgeClass: 'clean', body: '<strong>Hyphen (<code>-</code>):</strong> Compound modifiers (<em>well-known author</em>, <em>mid-century</em>).<br/><strong>En Dash (<code>–</code>, U+2013):</strong> Number/date ranges (<em>1871–1947</em>, <em>pp. 12–18</em>) AND — in British / Motley Press house style (<code>en-GB</code>) — <strong>spaced en dashes (<code> – </code>)</strong> for parenthetical clauses.<br/><strong>Em Dash (<code>—</code>, U+2014):</strong> Closed em dashes (<code>word—word</code>) in American house style (<code>en-US</code>), AND universally used for <strong>quote attributions on their own line</strong> (<code>—Charles Lamb</code>, <code>— G. S.</code>) and vintage newspaper dateline breaks (<code>SMITHETT.—</code>).' },
             { title: 'Honourific Abbreviation Dots (Mr. vs Mr) &amp; Clock Times (6:30 pm vs 6.30pm)', badge: 'Fully Modular', badgeClass: 'muted', body: 'Strict UK style (Oxford/Hart’s) omits the period on contractions ending in the same letter as the full word (<code>Mr</code>, <code>Mrs</code>, <code>Dr</code>, <code>St</code>) and uses a dot for clock times (<code>6.30pm</code>). US / Motley Press modular preference uses periods (<code>Mr.</code>, <code>Dr.</code>, <code>St.</code>) and colons (<code>6:30 pm</code>). Switch each independently in Studio Settings!' },
             { title: 'Castilian Spanish (<code>es-ES</code>) vs Latin American Spanish (<code>es-419</code>)', badge: 'BCP-47 Support', badgeClass: 'muted', body: 'Choose <code>es-ES</code> for Peninsular Spain (<em>ordenador, coche, móvil, zumo, bolígrafo, vosotros</em>) or <code>es-419</code> for Pan-Latin American editions (<em>computadora, carro/auto, celular, jugo, pluma, ustedes</em>). Both are supported in New Book Project, Metadata, Dictionaries, Proofing, and Right-Click Language Replacement.' },
+            { title: 'Chapter-Opening Drop Cap + 4-Word Small-Caps Lead-In (<kbd class="help-kbd">Ctrl+Alt+D</kbd>)', badge: 'Fine Bookcraft', badgeClass: 'clean', body: 'Press <kbd class="help-kbd">Ctrl+Alt+D</kbd> (or right-click inside any <code>&lt;p&gt;</code>) to wrap the opening letter, number, or symbol in <code>&lt;span class="initial"&gt;</code> and small-cap the first 4 words in <code>&lt;span class="sc"&gt;</code> — automatically counting the initial word when multi-letter (<code>&lt;span class="initial"&gt;I&lt;/span&gt;&lt;span class="sc"&gt;t begins here on&lt;/span&gt;…</code>) while skipping single-letter opening words like “A” or “I” (<code>&lt;span class="initial"&gt;A&lt;/span&gt; &lt;span class="sc"&gt;long time ago in&lt;/span&gt;…</code>).' },
           ])}
         </div>
       `;

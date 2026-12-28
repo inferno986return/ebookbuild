@@ -34,9 +34,10 @@ const TOGGLEABLE_FEATURES = ['liga', 'dlig', 'smcp', 'c2sc', 'onum', 'lnum', 'tn
 
 function fontFormatHint(fi) {
   const m = (fi.mimeType || '').toLowerCase();
-  if (m.includes('woff2')) return 'woff2';
-  if (m.includes('woff')) return 'woff';
-  if (m.includes('otf')) return 'opentype';
+  const ext = String(fi.fileName || fi.filePath || '').toLowerCase();
+  if (m.includes('woff2') || ext.endsWith('.woff2')) return 'woff2';
+  if (m.includes('woff') || ext.endsWith('.woff')) return 'woff';
+  if (m.includes('otf') || m.includes('opentype') || ext.endsWith('.otf')) return 'opentype';
   return 'truetype';
 }
 
@@ -45,13 +46,37 @@ function fontFamilyToken(fi) {
   return `StudioPreview-${tail.replace(/[^A-Za-z0-9_-]/g, '')}`;
 }
 
+function resolveFontAssetURL(rawUrl) {
+  if (!rawUrl) return '';
+  if (/^(?:https?:|data:|blob:)/i.test(rawUrl)) return rawUrl;
+  const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : '';
+  return origin ? `${origin}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}` : rawUrl;
+}
+
 function buildFontFaceCSS(fi, forExport = false) {
   const wAxis = (fi.axes || []).find((a) => a.tag === 'wght');
-  const weight = wAxis ? `${Math.round(wAxis.min)} ${Math.round(wAxis.max)}` : String(fi.weightClass || 400);
   const family = forExport ? (fi.family || fi.fileName) : fontFamilyToken(fi);
-  const src = forExport ? `../fonts/${fi.fileName}` : fi.url;
-  return `@font-face {\n  font-family: "${family}";\n  src: url("${src}") format("${fontFormatHint(fi)}");\n  font-weight: ${weight};\n  font-style: ${fi.isItalic ? 'italic' : 'normal'};\n  font-display: swap;\n}`;
+  if (forExport) {
+    const weight = wAxis ? `${Math.round(wAxis.min)} ${Math.round(wAxis.max)}` : String(fi.weightClass || 400);
+    return `@font-face {\n  font-family: "${family}";\n  src: url("../fonts/${fi.fileName}") format("${fontFormatHint(fi)}");\n  font-weight: ${weight};\n  font-style: ${fi.isItalic ? 'italic' : 'normal'};\n  font-display: swap;\n}`;
+  }
+  // For live preview: omit brittle format() & allow full weight range so OTF CFF fonts (like Calluna)
+  // NEVER get rejected or fall back to sans-serif!
+  const src = resolveFontAssetURL(fi.url);
+  return `@font-face {\n  font-family: "${family}";\n  src: url("${src}");\n  font-weight: 100 900;\n  font-style: normal;\n  font-display: swap;\n}`;
 }
+
+const FONT_BOOK_PRESETS = [
+  { id: 'pangram', label: 'Classic Pangrams & Primes (5′7″)', text: FONT_DEFAULT_SAMPLE },
+  { id: 'web-gen1', label: '📜 Genesis 1:1–5 (Offline WEB Bible)', webRef: 'Genesis 1:1-5' },
+  { id: 'web-ps23', label: '📜 Psalm 23 (Offline WEB Bible)', webRef: 'Psalms 23:1-6' },
+  { id: 'web-eccl3', label: '📜 Ecclesiastes 3:1–8 (Offline WEB Bible)', webRef: 'Ecclesiastes 3:1-8' },
+  { id: 'web-john1', label: '📜 John 1:1–5 (Offline WEB Bible)', webRef: 'John 1:1-5' },
+  { id: 'web-1cor13', label: '📜 1 Corinthians 13:1–7 (Offline WEB Bible)', webRef: '1 Corinthians 13:1-7' },
+  { id: 'web-rev21', label: '📜 Revelation 21:1–4 (Offline WEB Bible)', webRef: 'Revelation 21:1-4' },
+  { id: 'eo-unua', label: '★ Esperanto (Ĉapelo & Hoko Test)', text: 'Eĥoŝanĝo ĉiuĵaŭde! La internacia lingvo Esperanto havas ĉapelojn (ĉ, ĝ, ĥ, ĵ, ŝ) kaj hokon (ŭ). “Ĉiurilate bela libro. Stilo vere internacia.”' },
+  { id: 'koine', label: '☧ Koine Greek (John 1:1 Polytonic)', text: 'Ἐν ἀρχῇ ἦν ὁ Λόγος, καὶ ὁ Λόγος ἦν πρὸς τὸν Θεόν, καὶ Θεὸς ἦν ὁ Λόγος.' },
+];
 
 export function renderFontPreviewTab(container, tab, hooks) {
   const fi = tab.fontInfo;
@@ -64,16 +89,18 @@ export function renderFontPreviewTab(container, tab, hooks) {
     const axisVals = {};
     (fi.axes || []).forEach((a) => { axisVals[a.tag] = a.default; });
     tab.fontState = {
-      sub: 'specimen',      // specimen | glyphs | meta
-      theme: 'dark',        // dark | light | sepia
-      size: 44,
+      sub: 'specimen',      // specimen | waterfall | glyphs | meta
+      theme: 'light',       // macOS Font Book crisp Paper default (light | sepia | paperwhite | dark)
+      preset: 'pangram',
+      size: 38,
       weight: wAxis ? Math.round(wAxis.default) : (fi.weightClass || 400),
-      lineHeight: 1.3,
+      lineHeight: 1.4,
       tracking: 0,
       text: FONT_DEFAULT_SAMPLE,
-      features: {},
+      features: { liga: true, kern: true },
       axisVals,
       glyph: 'A',
+      loadStatus: 'loading',
     };
   }
   const fs = tab.fontState;
@@ -81,13 +108,29 @@ export function renderFontPreviewTab(container, tab, hooks) {
   const wAxis = (fi.axes || []).find((a) => a.tag === 'wght');
   const featureTags = (fi.features || []).filter((t) => TOGGLEABLE_FEATURES.includes(t));
 
+  // Explicitly load font binary via Browser FontFace API (guarantees OTF CFF like Calluna loads cleanly!)
+  if (typeof FontFace !== 'undefined' && fi.url && !tab._fontFaceLoadedKey) {
+    tab._fontFaceLoadedKey = fam;
+    const face = new FontFace(fam, `url("${resolveFontAssetURL(fi.url)}")`);
+    face.load().then((loaded) => {
+      document.fonts.add(loaded);
+      fs.loadStatus = 'loaded';
+      const pill = container.querySelector('#fp-load-pill');
+      if (pill) { pill.textContent = '✓ Font Loaded'; pill.className = 'lib-val-pill clean'; }
+    }).catch((err) => {
+      fs.loadStatus = 'error';
+      const pill = container.querySelector('#fp-load-pill');
+      if (pill) { pill.textContent = `⚠ Load Error`; pill.title = String(err); pill.className = 'lib-val-pill err'; }
+    });
+  }
+
   const previewStyle = () => {
     const feats = Object.entries(fs.features).filter(([, on]) => on).map(([t]) => `"${t}" 1`);
     const vars = (fi.axes || []).map((a) => `"${a.tag}" ${fs.axisVals[a.tag] ?? a.default}`);
     return [
-      `font-family:"${fam}", sans-serif`,
-      `font-weight:${wAxis ? fs.weight : (fi.weightClass || 400)}`,
-      `font-style:${fi.isItalic ? 'italic' : 'normal'}`,
+      `font-family:"${fam}", Georgia, serif`,
+      wAxis ? `font-weight:${fs.weight}` : 'font-weight:400',
+      'font-style:normal',
       `letter-spacing:${fs.tracking}em`,
       feats.length ? `font-feature-settings:${feats.join(', ')}` : '',
       vars.length ? `font-variation-settings:${vars.join(', ')}` : '',
@@ -107,10 +150,16 @@ export function renderFontPreviewTab(container, tab, hooks) {
 
   const specimenHTML = () => `
     <div class="font-controls">
-      <label>Size <input type="range" id="fp-size" min="12" max="120" value="${fs.size}"/> <span id="fp-size-v">${fs.size}px</span></label>
+      <label>Specimen
+        <select id="fp-preset" class="reader-select">
+          ${FONT_BOOK_PRESETS.map((p) => `<option value="${p.id}" ${fs.preset === p.id ? 'selected' : ''}>${escapeHTML(p.label)}</option>`).join('')}
+        </select>
+      </label>
+      <button type="button" class="small-btn" id="fp-web-custom" title="Load any offline World English Bible passage as your font sample">📜 Custom WEB Verse…</button>
+      <label>Size <input type="range" id="fp-size" min="10" max="120" value="${fs.size}"/> <span id="fp-size-v">${fs.size}px</span></label>
       ${wAxis
         ? `<label>Weight <input type="range" id="fp-weight" min="${Math.round(wAxis.min)}" max="${Math.round(wAxis.max)}" value="${fs.weight}"/> <span id="fp-weight-v">${fs.weight}</span></label>`
-        : `<span class="mini-card-sub">Weight ${fi.weightClass || 400} (static)</span>`}
+        : `<span class="mini-card-sub">Weight ${fi.weightClass || 400}</span>`}
       <label>Leading <input type="range" id="fp-lh" min="0.9" max="2.2" step="0.05" value="${fs.lineHeight}"/> <span id="fp-lh-v">${fs.lineHeight}</span></label>
       <label>Tracking <input type="range" id="fp-track" min="-0.08" max="0.3" step="0.01" value="${fs.tracking}"/> <span id="fp-track-v">${fs.tracking}em</span></label>
     </div>
@@ -173,17 +222,18 @@ export function renderFontPreviewTab(container, tab, hooks) {
       <div class="reader-tb-group">
         <span class="reader-book-title" title="${escapeHTML(fi.filePath)}">${escapeHTML(fi.family || fi.fileName)}</span>
         <span class="reader-book-sub">${escapeHTML(fi.subfamily || '')} · ${escapeHTML(fi.format)}${fi.glyphCount ? ` · ${fi.glyphCount.toLocaleString()} glyphs` : ''}${fi.isVariable ? ' · Variable' : ''}</span>
+        <span id="fp-load-pill" class="lib-val-pill ${fs.loadStatus === 'loaded' ? 'clean' : fs.loadStatus === 'error' ? 'err' : 'muted'}">${fs.loadStatus === 'loaded' ? '✓ Font Loaded' : fs.loadStatus === 'error' ? '⚠ Load Error' : 'Loading…'}</span>
       </div>
       <div class="reader-tb-group">
-        <div class="seg-group">
-          <button class="seg-btn ${fs.sub === 'specimen' ? 'active' : ''}" data-fsub="specimen">Specimen &amp; Waterfall</button>
-          <button class="seg-btn ${fs.sub === 'glyphs' ? 'active' : ''}" data-fsub="glyphs">Glyph Map</button>
-          <button class="seg-btn ${fs.sub === 'meta' ? 'active' : ''}" data-fsub="meta">Metadata &amp; CSS</button>
+        <div class="seg-group" title="macOS Font Book View Modes">
+          <button class="seg-btn ${fs.sub === 'specimen' ? 'active' : ''}" data-fsub="specimen">Sample &amp; Waterfall</button>
+          <button class="seg-btn ${fs.sub === 'glyphs' ? 'active' : ''}" data-fsub="glyphs">Repertoire</button>
+          <button class="seg-btn ${fs.sub === 'meta' ? 'active' : ''}" data-fsub="meta">Info &amp; CSS</button>
         </div>
         <select id="fp-theme" class="reader-select" title="Specimen Background">
-          <option value="dark" ${fs.theme === 'dark' ? 'selected' : ''}>Dark</option>
-          <option value="light" ${fs.theme === 'light' ? 'selected' : ''}>Light</option>
+          <option value="light" ${fs.theme === 'light' ? 'selected' : ''}>Paper (Font Book)</option>
           <option value="sepia" ${fs.theme === 'sepia' ? 'selected' : ''}>Sepia</option>
+          <option value="dark" ${fs.theme === 'dark' ? 'selected' : ''}>Dark</option>
         </select>
         <button class="small-btn" id="fp-copy-css" title="Copy @font-face CSS">Copy @font-face</button>
         <button class="small-btn" id="fp-add-license" title="Add to the Font Licensing Manager">+ Font License</button>
@@ -243,6 +293,34 @@ export function renderFontPreviewTab(container, tab, hooks) {
         live();
       });
     };
+    const loadWEBPassageSample = async (ref) => {
+      try {
+        const res = await api.lookupWEBPassage(ref);
+        if (res && res.verses && res.verses.length) {
+          fs.text = `${res.reference} (World English Bible)\n` + res.verses.map((v) => `${v.verse} ${v.text}`).join(' ');
+          rerender();
+        } else {
+          hooks.toast?.(`No offline WEB passage found for "${ref}"`);
+        }
+      } catch (err) {
+        hooks.toast?.(`WEB Bible sample failed: ${err}`);
+      }
+    };
+    container.querySelector('#fp-preset')?.addEventListener('change', async (e) => {
+      fs.preset = e.target.value;
+      const chosen = FONT_BOOK_PRESETS.find((p) => p.id === fs.preset);
+      if (!chosen) return;
+      if (chosen.webRef) {
+        await loadWEBPassageSample(chosen.webRef);
+      } else if (chosen.text) {
+        fs.text = chosen.text;
+        rerender();
+      }
+    });
+    container.querySelector('#fp-web-custom')?.addEventListener('click', async () => {
+      const ref = window.prompt('Enter any World English Bible reference (e.g. Isaiah 40:28-31, Romans 8:31-39, Judges 5:25):', 'Psalms 23:1-6');
+      if (ref && ref.trim()) await loadWEBPassageSample(ref.trim());
+    });
     bind('#fp-size', (v) => { fs.size = Number(v); }, (v) => `${v}px`);
     bind('#fp-weight', (v) => { fs.weight = Number(v); }, (v) => v);
     bind('#fp-lh', (v) => { fs.lineHeight = Number(v); }, (v) => v);
@@ -294,11 +372,14 @@ export function renderImagePreviewTab(container, tab, hooks) {
   }
   if (!tab.imageState) {
     tab.imageState = {
-      backdrop: 'checker',
+      // Only show checkerboard by default for images with transparency (PNG/WebP/GIF with alpha); opaque JPGs use clean Dark backdrop!
+      backdrop: ii.hasAlpha ? 'checker' : 'dark',
       zoom: 'fit',
       crisp: false,
       paused: false,
       editOpen: false,
+      siblings: null,
+      siblingIdx: -1,
       cropX: 0,
       cropY: 0,
       cropW: ii.width || 0,
@@ -337,6 +418,11 @@ export function renderImagePreviewTab(container, tab, hooks) {
   container.innerHTML = `
     <div class="reader-toolbar">
       <div class="reader-tb-group">
+        <div class="seg-group" title="Navigate Folder Images (← / → Arrow Keys like Windows 11 Photos)">
+          <button class="seg-btn" id="ip-prev-img" title="Previous Image (←)">◀</button>
+          <span class="seg-btn" id="ip-img-pos" style="cursor:default;opacity:0.85">${st.siblings && st.siblingIdx >= 0 ? `${st.siblingIdx + 1} / ${st.siblings.length}` : '1 / 1'}</span>
+          <button class="seg-btn" id="ip-next-img" title="Next Image (→)">▶</button>
+        </div>
         <span class="reader-book-title" title="${escapeHTML(ii.filePath)}">${escapeHTML(ii.fileName)}</span>
         ${pills.map((p) => `<span class="lib-val-pill muted">${escapeHTML(p)}</span>`).join('')}
       </div>
@@ -354,6 +440,7 @@ export function renderImagePreviewTab(container, tab, hooks) {
         </div>
         <button class="small-btn ${st.crisp ? 'active-btn' : ''}" id="ip-crisp" title="Nearest-neighbour scaling for pixel art">Pixel Crisp</button>
         ${canRasterEdit ? `<button class="small-btn ${st.editOpen ? 'active-btn' : ''}" id="ip-edit-toggle" title="Quick Resize, Crop &amp; Test in XHTML before saving">✂ Resize / Crop</button>` : ''}
+        <button class="small-btn" id="ip-ocr-btn" title="Run Offline OCR (Windows Built-in WinRT / Tesseract) on this image">🔍 OCR</button>
         ${ii.isAnimated ? `<button class="small-btn" id="ip-pause">${st.paused ? '\u25B6 Play' : '\u23F8 Pause'}</button>` : ''}
         <button class="small-btn" id="ip-copy-tag" title="Copy an EPUB-ready <img> tag">Copy &lt;img&gt;</button>
       </div>
@@ -615,6 +702,124 @@ export function renderImagePreviewTab(container, tab, hooks) {
     const tag = `<img src="${srcForTag}" alt="" width="${ii.width}" height="${ii.height}" />`;
     try { await navigator.clipboard.writeText(tag); hooks.toast('Copied <img> tag'); } catch (_) {}
   });
+
+  // One-click OCR directly from the Image Previewer (uses Windows Built-in WinRT OCR / Tesseract offline)
+  container.querySelector('#ip-ocr-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⏳ OCR…';
+    try {
+      const res = await api.runImageOCR(ii.filePath, 'eng');
+      const txt = (res?.text || '').trim();
+      if (!txt) {
+        hooks.toast?.('OCR completed — no readable text detected in this image.');
+      } else {
+        try { await navigator.clipboard.writeText(txt); } catch (_) {}
+        const preview = txt.length > 260 ? txt.slice(0, 260) + '…' : txt;
+        hooks.toast?.(`OCR (${res.engine || 'Offline'}): copied ${txt.length} chars to clipboard!`);
+        // Show quick inspectable OCR overlay strip inside the image viewer
+        let ocrBox = container.querySelector('#ip-ocr-result-box');
+        if (!ocrBox) {
+          ocrBox = document.createElement('div');
+          ocrBox.id = 'ip-ocr-result-box';
+          ocrBox.style.cssText = 'padding:8px 12px;border-top:1px solid var(--border);background:var(--bg-panel);display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto';
+          container.appendChild(ocrBox);
+        }
+        ocrBox.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <strong style="font-size:11.5px">🔍 OCR Result (${escapeHTML(res.engine || 'Offline')} · ${txt.length} chars · copied!)</strong>
+            <div style="display:flex;gap:4px">
+              <button type="button" class="small-btn" id="ip-ocr-copy">Copy</button>
+              <button type="button" class="small-btn btn-primary" id="ip-ocr-save">+ Save as Chapter</button>
+              <button type="button" class="icon-mini" id="ip-ocr-close">✕</button>
+            </div>
+          </div>
+          <textarea id="ip-ocr-ta" rows="4" style="width:100%;font-family:var(--editor-font-family);font-size:11.5px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border);border-radius:4px;padding:6px">${escapeHTML(txt)}</textarea>
+        `;
+        ocrBox.querySelector('#ip-ocr-copy')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(ocrBox.querySelector('#ip-ocr-ta')?.value || txt).catch(() => {});
+          hooks.toast?.('Copied OCR text to clipboard');
+        });
+        ocrBox.querySelector('#ip-ocr-save')?.addEventListener('click', async () => {
+          const bodyText = ocrBox.querySelector('#ip-ocr-ta')?.value || txt;
+          const title = ii.fileName.replace(/\.[^.]+$/, '');
+          try {
+            const rel = await api.saveOCRAsChapter(title, bodyText, '', false);
+            hooks.toast?.(`Saved OCR text → ${rel}`);
+            if (rel && hooks.openFile) hooks.openFile(rel);
+          } catch (err) {
+            hooks.toast?.(`Save chapter failed: ${err}`);
+          }
+        });
+        ocrBox.querySelector('#ip-ocr-close')?.addEventListener('click', () => ocrBox.remove());
+      }
+    } catch (err) {
+      hooks.toast?.(`OCR failed: ${err}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🔍 OCR';
+    }
+  });
+
+  // Windows 11 Photos-Style Sibling Image Navigation (◀ / ▶ buttons + Left / Right Arrow keys!)
+  const updateSiblingPosUI = () => {
+    const posEl = container.querySelector('#ip-img-pos');
+    if (posEl && st.siblings && st.siblings.length) {
+      posEl.textContent = `${Math.max(0, st.siblingIdx) + 1} / ${st.siblings.length}`;
+    }
+  };
+  const navigateSiblingImage = async (delta) => {
+    if (!st.siblings || st.siblings.length <= 1) return;
+    const nextIdx = (st.siblingIdx + delta + st.siblings.length) % st.siblings.length;
+    const targetPath = st.siblings[nextIdx];
+    if (!targetPath) return;
+    try {
+      const nextInfo = await api.inspectImageFile(targetPath);
+      if (!nextInfo) return;
+      tab.imageInfo = nextInfo;
+      tab.name = nextInfo.fileName;
+      tab.srcPath = targetPath;
+      st.siblingIdx = nextIdx;
+      st.backdrop = nextInfo.hasAlpha ? 'checker' : 'dark';
+      st.cropX = 0; st.cropY = 0;
+      st.cropW = nextInfo.width || 0; st.cropH = nextInfo.height || 0;
+      st.resizeW = nextInfo.width || 0; st.resizeH = nextInfo.height || 0;
+      renderImagePreviewTab(container, tab, hooks);
+    } catch (err) {
+      hooks.toast?.(`Cannot load image: ${err}`);
+    }
+  };
+  container.querySelector('#ip-prev-img')?.addEventListener('click', () => navigateSiblingImage(-1));
+  container.querySelector('#ip-next-img')?.addEventListener('click', () => navigateSiblingImage(1));
+
+  if (!st.siblings) {
+    api.listSiblingImages(ii.filePath).then((list) => {
+      if (!Array.isArray(list) || !list.length) return;
+      st.siblings = list;
+      const curLow = String(ii.filePath || '').replace(/\\/g, '/').toLowerCase();
+      st.siblingIdx = list.findIndex((p) => String(p).replace(/\\/g, '/').toLowerCase() === curLow);
+      if (st.siblingIdx < 0) st.siblingIdx = 0;
+      updateSiblingPosUI();
+    }).catch(() => {});
+  } else {
+    updateSiblingPosUI();
+  }
+
+  if (tab._ipKeyHandler) window.removeEventListener('keydown', tab._ipKeyHandler);
+  tab._ipKeyHandler = (ev) => {
+    // Only navigate when this Image Previewer is actively visible and user isn't typing in an input/textarea
+    if (!container.isConnected || container.classList.contains('hidden')) return;
+    const tag = (ev.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      navigateSiblingImage(-1);
+    } else if (ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      navigateSiblingImage(1);
+    }
+  };
+  window.addEventListener('keydown', tab._ipKeyHandler);
 
   // Pause/Play for animated GIF / APNG / WebP: freeze the current frame onto a canvas.
   container.querySelector('#ip-pause')?.addEventListener('click', (e) => {

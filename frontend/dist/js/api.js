@@ -37,6 +37,7 @@ export const api = {
   relinkProjectDialog: (id) => backend().RelinkProjectDialog(Number(id)),
 
   readFile: (relPath) => backend().ReadFile(relPath),
+  openPathInDefaultApp: (relOrAbsPath) => backend().OpenPathInDefaultApp(relOrAbsPath || ''),
   saveFile: (relPath, content) => backend().SaveFile(relPath, content),
   createFile: (relPath, content) => backend().CreateFile(relPath, content),
   createFolder: (relPath) => backend().CreateFolder(relPath),
@@ -54,6 +55,8 @@ export const api = {
   formatJSON: (raw, minify) => backend().FormatJSON(raw, Boolean(minify)),
 
   openEPUBReader: (relOrAbsPath) => backend().OpenEPUBReader(relOrAbsPath),
+  openLiveEPUBSimulator: () => backend().OpenLiveEPUBSimulator(),
+  listSiblingImages: (relOrAbsPath) => backend().ListSiblingImages(relOrAbsPath || ''),
   openPDFReader: (relOrAbsPath) => backend().OpenPDFReader(relOrAbsPath),
   reloadPDFSession: (sessionId) => backend().ReloadPDFSession(sessionId),
   pdfGetPageText: (sessionId, page) => backend().PDFGetPageText(sessionId, Number(page)),

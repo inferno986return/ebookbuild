@@ -326,4 +326,33 @@ func TestEditorialConventionsAndRenumberReferences(t *testing.T) {
 	if !strings.Contains(rM.Content, "Alpha[^1] and Beta[^2].") || !strings.Contains(rM.Content, "[^2]: Second") {
 		t.Errorf("Markdown footnote renumbering failed: %s", rM.Content)
 	}
+
+	// 4. Purple street address Smart Tag (SM-ADDRESS) & Italic Title Case (GR-TITLE-CASE)
+	addrTitleDoc := `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en-GB">
+<body>
+<p>She lived at 21 Wolseley Street and wrote <i>The Mark Of St. crispin</i> and visited Via Giulia 116, Roma.</p>
+</body>
+</html>`
+	atRep := CheckDocument(addrTitleDoc, Options{
+		Language:     "en-GB",
+		Ext:          ".xhtml",
+		EnableGreen:  true,
+		EnablePurple: true,
+	}, store)
+	foundAddr, foundTitleCase := false, false
+	for _, it := range atRep.Issues {
+		if it.Code == "SM-ADDRESS" && strings.Contains(it.Text, "21 Wolseley Street") {
+			foundAddr = true
+		}
+		if it.Code == "GR-TITLE-CASE" && len(it.Suggestions) > 0 && it.Suggestions[0] == "The Mark of St. Crispin" {
+			foundTitleCase = true
+		}
+	}
+	if !foundAddr {
+		t.Errorf("expected SM-ADDRESS purple tag for 21 Wolseley Street, got %+v", atRep.Issues)
+	}
+	if !foundTitleCase {
+		t.Errorf("expected GR-TITLE-CASE suggestion 'The Mark of St. Crispin', got %+v", atRep.Issues)
+	}
 }

@@ -195,6 +195,7 @@ const state = {
   editorDictOverlay: true,
   fileLocales: {},        // relPath -> locale ('en-GB', 'en-US', 'eo', etc.) from SQLite project_file_locales
   previewZoom: 100,       // 50..200 (%)
+  previewFontSize: 16,    // 10..36 (px) for XHTML / HTML / Markdown Live Previewer
   previewLandscape: false,
   previewFullscreen: false,
   panelVisible: true,
@@ -2572,7 +2573,47 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
     } else if (tab.dataUrl) {
       binView.innerHTML = `<img src="${tab.dataUrl}" alt="${escapeHTML(tab.name)}" /><div class="mini-card-sub">${escapeHTML(tab.path)} · ${sizeKB}</div>`;
     } else {
-      binView.innerHTML = `<div class="mini-card"><strong>${escapeHTML(tab.name)}</strong><div class="mini-card-sub">Binary file (${escapeHTML(tab.ext)}) ${sizeKB} — cannot be edited as text.</div></div>`;
+      const extLow = String(tab.ext || '').toLowerCase();
+      const appHints = {
+        '.afdesign': 'Affinity Designer 2 or the new Affinity app',
+        '.afphoto': 'Affinity Photo 2 or the new Affinity app',
+        '.afpub': 'Affinity Publisher 2 or the new Affinity app',
+        '.af': 'the new Affinity app',
+        '.psd': 'Adobe Photoshop, Affinity Photo 2, or the new Affinity app',
+        '.psb': 'Adobe Photoshop, Affinity Photo 2, or the new Affinity app',
+        '.ai': 'Adobe Illustrator, Affinity Designer 2, or the new Affinity app',
+        '.indd': 'Adobe InDesign, Affinity Publisher 2, or the new Affinity app',
+        '.idml': 'Adobe InDesign, Affinity Publisher 2, or the new Affinity app',
+        '.xcf': 'GIMP',
+        '.kra': 'Krita',
+        '.docx': 'Microsoft Word, LibreOffice Writer, or File → Import Manuscript',
+        '.xlsx': 'Microsoft Excel or LibreOffice Calc',
+        '.mobi': 'Calibre or Kindle Previewer',
+        '.azw3': 'Calibre or Kindle Previewer',
+      };
+      const suggested = appHints[extLow];
+      binView.innerHTML = `
+        <div class="mini-card" style="width:480px;max-width:92%;padding:16px">
+          <div class="mini-card-head">
+            <strong style="font-size:14px">📦 ${escapeHTML(tab.name)}</strong>
+            <span class="lib-val-pill muted">${escapeHTML(tab.ext || 'binary')} · ${sizeKB}</span>
+          </div>
+          <p class="mini-card-sub" style="margin:8px 0 12px;line-height:1.5">
+            Binary file — cannot be edited as plain text.${suggested ? `<br/><strong>Suggested application:</strong> Open in <strong>${escapeHTML(suggested)}</strong>.` : ''}
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" id="bin-open-default">Open in Default App ↗</button>
+          </div>
+        </div>
+      `;
+      binView.querySelector('#bin-open-default')?.addEventListener('click', async () => {
+        try {
+          await api.openPathInDefaultApp(tab.path);
+          toast(`Launched ${tab.name} in default OS application`);
+        } catch (err) {
+          toast(`Could not launch external app: ${err}`);
+        }
+      });
     }
     return;
   }
@@ -3133,7 +3174,7 @@ async function renderLivePreview() {
         font: 'sans',
         fontStack: customStack,
         paper,
-        fontSize: 15,
+        fontSize: state.previewFontSize || 16,
         compact: modeWidth !== 'fluid',
       });
       // Resolve local relative images (e.g. ![cover](images/cover.png)) through Go preview asset inliner
@@ -3147,7 +3188,8 @@ async function renderLivePreview() {
       if (html.includes('</head>')) html = html.replace('</head>', fontCSS + '</head>');
     } else {
       html = await api.renderPreview(tab.path, tab.content);
-      if (titleEl) titleEl.textContent = 'XHTML Preview';
+      const isHTML = /\.(?:html|htm)$/i.test(tab.ext || tab.name || '');
+      if (titleEl) titleEl.textContent = isHTML ? 'HTML Preview' : 'XHTML Preview';
 
       const paperMap = {
         light: 'background: #FFFFFF !important; color: #1A1A1A !important;',
@@ -3171,10 +3213,13 @@ async function renderLivePreview() {
         fontOverrideRule = `body, h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, table, th, td, caption, div, span { font-family: ${chosenFont} !important; }`;
       }
 
+      const prevFS = Math.max(10, Math.min(36, Number(state.previewFontSize) || 16));
       const origin = window.location.origin || '';
       const overrideCSS = `<style data-studio-preview>
         ${bundledFontFaceCSS(origin)}
-        html, body { ${paperMap[paper]} padding: 14px 20px; }
+        html { font-size: ${prevFS}px !important; }
+        html, body { ${paperMap[paper]} padding: 14px 20px; font-size: ${prevFS}px !important; }
+        body p, body li, body blockquote, body dd, body dt { font-size: 1em; }
         ${fontOverrideRule}
         img { max-width: 100%; height: auto; }
         a { cursor: pointer; }
@@ -3321,6 +3366,25 @@ function bindPreviewControls() {
   $('btn-zoom-reset')?.addEventListener('click', () => {
     state.previewZoom = 100;
     applyPreviewViewportAndZoom();
+  });
+  const syncPrevFontBadge = () => {
+    const b = $('btn-prev-font-reset');
+    if (b) b.textContent = `${state.previewFontSize}px`;
+  };
+  $('btn-prev-font-dec')?.addEventListener('click', () => {
+    state.previewFontSize = Math.max(10, (state.previewFontSize || 16) - 1);
+    syncPrevFontBadge();
+    renderLivePreview();
+  });
+  $('btn-prev-font-reset')?.addEventListener('click', () => {
+    state.previewFontSize = 16;
+    syncPrevFontBadge();
+    renderLivePreview();
+  });
+  $('btn-prev-font-inc')?.addEventListener('click', () => {
+    state.previewFontSize = Math.min(36, (state.previewFontSize || 16) + 1);
+    syncPrevFontBadge();
+    renderLivePreview();
   });
   $('btn-refresh-preview').addEventListener('click', renderLivePreview);
   $('btn-preview-fs')?.addEventListener('click', () => {
@@ -4939,10 +5003,47 @@ function renderBuildView(body) {
     `).join('')
     : '<div class="mini-card-sub">No builds recorded for this project yet.</div>';
 
+  const buildCostGuestimateHTML = (label, words) => {
+    const w = Math.max(0, Number(words) || 0);
+    if (w === 0) return `<div class="mini-card-sub">No words counted for ${escapeHTML(label)} yet.</div>`;
+    // Calibrated against 5×8" (12 pt) benchmark: 5,086 words ≈ 18–20 pp, 32–34 min (~9,300 w/PFH), $150–$500 narration PFH, $50–$150 post PFH
+    const pagesLo = Math.max(1, Math.round(w / 282));
+    const pagesHi = Math.max(pagesLo + 1, Math.round(w / 254));
+    const hrs = w / 9300;
+    const minLo = Math.max(1, Math.round(hrs * 60 * 0.97));
+    const minHi = Math.max(minLo + 1, Math.round(hrs * 60 * 1.03));
+    const fmtDur = (m) => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`;
+    const narrLo = Math.round(hrs * 150);
+    const narrHi = Math.round(hrs * 500);
+    const postLo = Math.round(hrs * 50);
+    const postHi = Math.round(hrs * 150);
+    const editLo = Math.round((w / 1000) * 15);
+    const editHi = Math.round((w / 1000) * 40);
+    return `
+      <div class="mini-card" style="margin-bottom:6px">
+        <div class="mini-card-head"><strong>${escapeHTML(label)}</strong><span class="lib-val-pill muted">${w.toLocaleString()} words</span></div>
+        <div class="mini-card-sub" style="margin-top:4px;line-height:1.55">
+          • <strong>5×8&quot; Book Pages (12 pt):</strong> ~${pagesLo}–${pagesHi} pages<br/>
+          • <strong>Audiobook Duration:</strong> ~${fmtDur(minLo)}–${fmtDur(minHi)}<br/>
+          • <strong>Narration Cost ($150–$500 PFH):</strong> ~$${narrLo.toLocaleString()}–$${narrHi.toLocaleString()}<br/>
+          • <strong>Post-Production ($50–$150 PFH):</strong> ~$${postLo.toLocaleString()}–$${postHi.toLocaleString()}<br/>
+          • <strong>Copy-Edit / Proofread:</strong> ~$${editLo.toLocaleString()}–$${editHi.toLocaleString()}
+        </div>
+      </div>
+    `;
+  };
+  const projWords = state.project?.stats?.totalWords || 0;
+  const activeTab = getActiveTab();
+  const activeChapterWords = (activeTab && !activeTab.isBinary && (!activeTab.kind || activeTab.kind === 'file'))
+    ? (String(activeTab.content || '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length)
+    : 0;
+
   body.innerHTML = `
     <div class="side-section">
       <h4>Go Native EPUB Pipeline</h4>
       <button class="btn btn-primary btn-block" id="side-build-btn">Build EPUB &amp; Validate</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="side-sim-epub-btn" title="Test your open project live like an EPUB without compiling a .epub archive (Ctrl+Alt+S)">⚡ EPUB Simulator (No Compile)</button>
       ${state.lastBuild?.outputPath ? '<div style="height:6px"></div><button class="btn btn-block" id="side-read-epub-btn">Read Built EPUB (1/2-Page Tab)</button>' : ''}
       <div style="height:6px"></div>
       <button class="btn btn-block" id="side-val-btn">⚡ Early Pre-Flight (Errors / Warn / Info)</button>
@@ -4954,11 +5055,17 @@ function renderBuildView(body) {
       <button class="btn btn-block" id="side-open-reader-btn">Open Any EPUB / PDF to Read…</button>
     </div>
     <div class="side-section">
+      <h4>Publishing &amp; Audiobook Cost Guestimates</h4>
+      ${buildCostGuestimateHTML(state.project ? `Full Book (${state.project.name})` : 'Full Book', projWords)}
+      ${activeChapterWords > 0 ? buildCostGuestimateHTML(`Active File (${activeTab.name})`, activeChapterWords) : ''}
+    </div>
+    <div class="side-section">
       <h4>Build History (SQLite)</h4>
       ${histHTML}
     </div>
   `;
   $('side-build-btn').addEventListener('click', handleBuildEPUB);
+  $('side-sim-epub-btn')?.addEventListener('click', openLiveEPUBSimulatorTab);
   $('side-read-epub-btn')?.addEventListener('click', () => openEPUBInReaderTab(state.lastBuild.outputPath));
   $('side-val-btn').addEventListener('click', handleValidate);
   $('side-rulelist-btn').addEventListener('click', showPreflightRulelistModal);
@@ -5524,6 +5631,18 @@ function renderSettingsView(body) {
           <option value="us" ${state.settings.styleIeEgComma === 'us' ? 'selected' : ''}>US — Trailing Comma (e.g., an apple)</option>
         </select>
       </div>
+      <div class="field">
+        <label>Default Language Wrap Tag (<code>Ctrl+Alt+L</code>)</label>
+        <select id="set-default-wrap-lang">
+          ${[
+            ['eo', 'Esperanto (eo)'], ['it', 'Italian (it)'], ['fr', 'French (fr)'], ['de', 'German (de)'],
+            ['pt-PT', 'Portuguese EU (pt-PT)'], ['pt-BR', 'Portuguese BR (pt-BR)'],
+            ['es-ES', 'Spanish Castilian (es-ES)'], ['es-419', 'Spanish LatAm (es-419)'],
+            ['grc', 'Koine Greek (grc)'], ['la', 'Latin (la)'], ['en-GB', 'English UK (en-GB)'], ['en-US', 'English US (en-US)'],
+          ].map(([v, lbl]) => `<option value="${v}" ${(state.settings.defaultWrapLang || 'eo') === v ? 'selected' : ''}>${lbl}</option>`).join('')}
+        </select>
+      </div>
+      <label class="check-row"><input type="checkbox" id="set-auto-wrap-lang" ${(state.settings.autoDetectWrapLang || 'on') !== 'off' ? 'checked' : ''}/> Auto-detect language on <code>Ctrl+Alt+L</code> wrap</label>
       <label class="check-row"><input type="checkbox" id="set-ellipsis-space" ${state.settings.styleSpaceBeforeEllipsis === 'on' ? 'checked' : ''}/> Require space before ellipsis ( …)</label>
       <div style="display:flex;gap:6px;margin-top:6px">
         <button class="btn" style="flex:1" id="set-run-lint">Lint Active</button>
@@ -5621,6 +5740,15 @@ function renderSettingsView(body) {
   bindModularStyle('set-honorific-dots', 'styleHonorificDots');
   bindModularStyle('set-time-fmt', 'styleTimeFormat');
   bindModularStyle('set-ieeg-comma', 'styleIeEgComma');
+  $('set-default-wrap-lang')?.addEventListener('change', async (e) => {
+    state.settings.defaultWrapLang = e.target.value;
+    await api.setSetting('defaultWrapLang', e.target.value).catch(() => {});
+    toast(`Default Ctrl+Alt+L wrap language set to ${e.target.value}`);
+  });
+  $('set-auto-wrap-lang')?.addEventListener('change', async (e) => {
+    state.settings.autoDetectWrapLang = e.target.checked ? 'on' : 'off';
+    await api.setSetting('autoDetectWrapLang', state.settings.autoDetectWrapLang).catch(() => {});
+  });
   $('set-ellipsis-space')?.addEventListener('change', async (e) => {
     state.settings.styleSpaceBeforeEllipsis = e.target.checked ? 'on' : 'off';
     await api.setSetting('styleSpaceBeforeEllipsis', state.settings.styleSpaceBeforeEllipsis).catch(() => {});
@@ -7550,6 +7678,9 @@ function buildChromeContext() {
     saveActiveAsTemplate: () => saveActiveFileAsTemplate(),
     insertNextCitation: () => insertNextCitationAtCursor(),
     renumberReferences: () => renumberActiveFileReferences(),
+    wrapSelectionLang: () => wrapSelectionWithLanguageHotkey(),
+    autoWrapForeignInFile: () => autoWrapForeignPhrasesInActiveFile(),
+    applyDropCapLeadIn: () => applyDropCapSmallCapsLeadIn(),
     isProofingEnabled: () => state.proofingEnabled,
     toggleProofing: () => {
       applyProofingSettings({ enabled: !state.proofingEnabled }, true);
@@ -7640,6 +7771,7 @@ function buildChromeContext() {
     openImport: () => showImportModal(),
     importEPUBProject: () => handleImportEPUBProject(),
     buildEPUB: () => handleBuildEPUB(),
+    openLiveEPUBSimulator: () => openLiveEPUBSimulatorTab(),
     validate: () => handleValidate(),
     showPreflightRulelist: () => showPreflightRulelistModal(),
     runEPUBCheck: () => handleRunEPUBCheck(),
@@ -7812,12 +7944,14 @@ function bindTopBar() {
     onAddCustomWord: addProofWordToCustomDict,
     onIgnoreWord: ignoreProofWord,
     onOpenScripture: (q) => openScripturePanel(q),
+    onOpenMap: (q) => openMapPanel(q),
     onIntentionActions: () => triggerIntentionActions(),
     onWrap: (before, after, ph) => editorWrapSelection($('code-input'), before, after, ph),
     onInsertText: (txt) => editorInsertSnippet($('code-input'), txt),
     onReplaceRange: replaceEditorRange,
     onInsertCitation: () => insertNextCitationAtCursor(),
     onRenumberReferences: () => renumberActiveFileReferences(),
+    onApplyDropCapLeadIn: () => applyDropCapSmallCapsLeadIn(),
     onSaveAsTemplate: () => saveActiveFileAsTemplate(),
     onFindText: (txt) => {
       openFindWidget(false);
@@ -8407,6 +8541,15 @@ function bindKeyboardShortcuts() {
     } else if (k === 'r' && e.altKey && !e.shiftKey) {
       e.preventDefault();
       insertNextCitationAtCursor();
+    } else if (k === 'l' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      wrapSelectionWithLanguageHotkey();
+    } else if (k === 's' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      openLiveEPUBSimulatorTab();
+    } else if (k === 'd' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      applyDropCapSmallCapsLeadIn();
     } else if (k === 'b' && !e.shiftKey) {
       e.preventDefault();
       $('btn-toggle-sidebar').click();
@@ -8683,6 +8826,207 @@ async function renumberActiveFileReferences() {
   } catch (err) {
     toast(`Renumber references failed: ${err}`);
   }
+}
+
+async function wrapSelectionWithLanguageHotkey() {
+  const ed = $('code-input');
+  const tab = getActiveTab();
+  if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML/HTML file and select text to wrap in xml:lang');
+    return;
+  }
+  const s = ed.selectionStart || 0;
+  const en = ed.selectionEnd || 0;
+  const sel = en > s ? (ed.value || '').slice(s, en).trim() : '';
+  let lang = state.settings?.defaultWrapLang || 'eo';
+  if (sel && (state.settings?.autoDetectWrapLang || 'on') !== 'off') {
+    try {
+      const det = await api.detectSnippetLanguage(sel);
+      if (det && det.code && det.confidence !== 'low') {
+        lang = det.code;
+      }
+    } catch (_) {}
+  }
+  editorWrapSelection(ed, `<span xml:lang="${lang}">`, '</span>', 'text');
+  toast(`Wrapped with <span xml:lang="${lang}"> (Ctrl+Z to undo)`);
+}
+
+async function autoWrapForeignPhrasesInActiveFile() {
+  const ed = $('code-input');
+  const tab = getActiveTab();
+  if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML/HTML chapter first');
+    return;
+  }
+  await runProofingForTab(tab);
+  const issues = (tab._proofReport?.issues || []).filter((it) => it.code === 'SM-LANG-INLINE' && it.suggestions?.length);
+  if (!issues.length) {
+    toast('No untagged foreign phrases detected in this file');
+    return;
+  }
+  // Apply from bottom to top so offsets stay exact
+  let content = ed.value || '';
+  const sorted = [...issues].sort((a, b) => b.start - a.start);
+  let applied = 0;
+  for (const it of sorted) {
+    if (content.slice(it.start, it.end) === it.text) {
+      content = content.slice(0, it.start) + it.suggestions[0] + content.slice(it.end);
+      applied++;
+    }
+  }
+  if (applied > 0) {
+    ed.focus();
+    ed.setSelectionRange(0, ed.value.length);
+    if (!document.execCommand || !document.execCommand('insertText', false, content)) {
+      ed.value = content;
+    }
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+    toast(`Auto-wrapped ${applied} foreign phrase(s) with xml:lang (Ctrl+Z to undo)`);
+  }
+}
+
+async function openLiveEPUBSimulatorTab() {
+  if (!state.project) {
+    toast('Open a book project first to launch the Live EPUB Simulator');
+    return;
+  }
+  try {
+    const book = await api.openLiveEPUBSimulator();
+    if (!book) return;
+    const tabKey = `epub-sim::${state.project.path}`;
+    const existing = state.openTabs.find((t) => t.path === tabKey);
+    if (existing) {
+      existing.epubBook = book;
+      existing.name = `⚡ ${book.title}`;
+      state.activeTabPath = tabKey;
+    } else {
+      state.openTabs.push({
+        path: tabKey,
+        name: `⚡ ${book.title}`,
+        ext: '.epub',
+        kind: 'epub-reader',
+        epubBook: book,
+      });
+      state.activeTabPath = tabKey;
+    }
+    renderTabs();
+    renderActiveEditor();
+    toast(`Opened Live EPUB Simulator (${book.chapters.length} chapters — zero compile!)`);
+  } catch (err) {
+    toast(`EPUB Simulator failed: ${err}`);
+  }
+}
+
+// Apply Motley Press / Fine-Book Drop Cap (<span class="initial">) + 4-Word Small-Caps (<span class="sc">) Lead-In!
+// - First letter, number, or symbol -> <span class="initial">X</span>
+// - Next words small-capped in <span class="sc">...</span>:
+//     * 4 words INCLUDING the initial word (e.g. "It begins here on a day" -> <span class="initial">I</span><span class="sc">t begins here on</span> a day)
+//     * UNLESS the initial word is a single character like "A" or "I" (e.g. "A long time ago in a..." -> <span class="initial">A</span> <span class="sc">long time ago in</span> a...)
+function formatDropCapSmallCapsText(raw) {
+  const mLead = raw.match(/^(\s*)([\s\S]*)$/);
+  const leadWS = mLead ? mLead[1] : '';
+  const body = mLead ? mLead[2] : raw;
+  if (!body || /^<span\b[^>]*class\s*=\s*["'][^"']*\binitial\b/i.test(body)) {
+    return raw;
+  }
+  const chars = Array.from(body);
+  const firstChar = chars[0];
+  const rest = chars.slice(1).join('');
+
+  // Find word boundaries in `rest` (ignoring inline tags if any)
+  const isSingleCharWord = rest.length === 0 || /^\s/.test(rest);
+  const isLeadingSymbolAttached = !isSingleCharWord && !/[\p{L}\p{N}]/u.test(firstChar);
+
+  // Count how many space-delimited tokens in `rest` belong in <span class="sc">:
+  //  - If firstChar is a single-letter word (e.g. "A " or "I ") -> 4 words AFTER the space
+  //  - If firstChar is an attached opening symbol (e.g. “The...) -> 4 full words in rest
+  //  - Otherwise (firstChar starts a multi-char word like "It" or "1893") -> remainder of word 1 + next 3 words = 4 words total!
+  const targetTokens = 4;
+  const trimmedRestLead = rest.match(/^(\s*)/)?.[1] || '';
+  const afterGap = rest.slice(trimmedRestLead.length);
+  if (!afterGap) {
+    return `${leadWS}<span class="initial">${firstChar}</span>${rest}`;
+  }
+
+  // Match up to `targetTokens` whitespace-separated words (preserving original spacing)
+  const tokenRe = /\S+/g;
+  let count = 0;
+  let endIdx = 0;
+  let tm;
+  while ((tm = tokenRe.exec(afterGap)) !== null) {
+    count++;
+    endIdx = tm.index + tm[0].length;
+    if (count >= targetTokens) break;
+  }
+
+  const scPart = afterGap.slice(0, endIdx);
+  const tail = afterGap.slice(endIdx);
+  const sep = isSingleCharWord ? trimmedRestLead : (isLeadingSymbolAttached ? '' : '');
+  return `${leadWS}<span class="initial">${firstChar}</span>${sep}<span class="sc">${scPart}</span>${tail}`;
+}
+
+function applyDropCapSmallCapsLeadIn() {
+  const ed = $('code-input');
+  const tab = getActiveTab();
+  if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML/HTML chapter first');
+    return;
+  }
+  const text = ed.value || '';
+  const s = ed.selectionStart || 0;
+  const en = ed.selectionEnd || 0;
+
+  // Case 1: User selected text directly -> format that selection
+  if (en > s) {
+    const sel = text.slice(s, en);
+    const formatted = formatDropCapSmallCapsText(sel);
+    if (formatted === sel) {
+      toast('Selection already has <span class="initial">');
+      return;
+    }
+    ed.focus();
+    ed.setSelectionRange(s, en);
+    if (!document.execCommand || !document.execCommand('insertText', false, formatted)) {
+      ed.setRangeText(formatted, s, en, 'end');
+    }
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+    toast('Applied Drop Cap <span class="initial"> + 4-word <span class="sc"> (Ctrl+Z to undo)');
+    return;
+  }
+
+  // Case 2: No selection -> automatically locate the current <p ...>...</p> paragraph at cursor!
+  const before = text.slice(0, s);
+  const openIdx = before.lastIndexOf('<p');
+  const closeBeforeIdx = before.lastIndexOf('</p>');
+  if (openIdx < 0 || closeBeforeIdx > openIdx) {
+    toast('Place cursor inside a <p> paragraph or select text first');
+    return;
+  }
+  const openTagEnd = text.indexOf('>', openIdx);
+  const closeIdx = text.indexOf('</p>', openTagEnd);
+  if (openTagEnd < 0 || closeIdx < 0) {
+    toast('Could not find closing </p> tag for current paragraph');
+    return;
+  }
+  let openTag = text.slice(openIdx, openTagEnd + 1);
+  const inner = text.slice(openTagEnd + 1, closeIdx);
+  const formattedInner = formatDropCapSmallCapsText(inner);
+  if (formattedInner === inner) {
+    toast('Paragraph already starts with <span class="initial">');
+    return;
+  }
+  // Ensure opening paragraph has class="noindent" if it's a plain <p>
+  if (/^<p\s*>$/i.test(openTag)) {
+    openTag = '<p class="noindent">';
+  }
+  const replacement = `${openTag}${formattedInner}</p>`;
+  ed.focus();
+  ed.setSelectionRange(openIdx, closeIdx + 4);
+  if (!document.execCommand || !document.execCommand('insertText', false, replacement)) {
+    ed.setRangeText(replacement, openIdx, closeIdx + 4, 'end');
+  }
+  ed.dispatchEvent(new Event('input', { bubbles: true }));
+  toast('Applied Drop Cap <span class="initial"> + 4-word <span class="sc"> to paragraph (Ctrl+Z to undo)');
 }
 
 init();

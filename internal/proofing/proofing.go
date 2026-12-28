@@ -545,6 +545,10 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 	if opts.EnablePurple && isMarkupExt(opts.Ext) {
 		runAutoLangTagRules(content, detected, addIssue)
 	}
+	// 0c. GREEN: Editorial Title Case checking inside English <i>…</i> / <em>…</em> titles!
+	if opts.EnableGreen && isMarkupExt(opts.Ext) && baseLangOf(detected) == "en" {
+		runItalicTitleCaseRule(content, detected, addIssue)
+	}
 
 	for _, sp := range spans {
 		if len(issues) >= opts.MaxIssues {
@@ -2132,6 +2136,21 @@ func runSmartRules(
 			}
 		}
 	}
+
+	// 7. MS Word-style Purple Smart Tag for Street Addresses (opens directly in Right-Panel Map Viewer!)
+	reStreetAddr := regexp.MustCompile(`\b(?:\d{1,5}[A-Za-z]?,?\s+[A-Z][\p{L}'’.-]+(?:\s+[A-Z][\p{L}'’.-]+){0,3}\s+(?:Street|St\.|Road|Rd\.|Avenue|Ave\.|Close|Lane|Ln\.|Drive|Dr\.|Crescent|Place|Pl\.|Square|Sq\.|Boulevard|Blvd\.|Terrace|Way|Court|Ct\.|Gardens|Grove|Walk|Row|Hill|Park|Parade|Mews|Rise|Circus|Highway|Hwy\.|street|road|avenue|close|lane|crescent)|(?:Via|Viale|Piazza|Corso|Rue|Avenue|Boulevard|Calle|Rua|Avenida|Straße|Strasse|Platz)\s+[A-Z][\p{L}'’.-]+(?:\s+[A-Z][\p{L}'’.-]+){0,2}(?:\s+\d{1,5})?)\b(?:,\s*[A-Z][\p{L}'’.-]+(?:\s+[A-Z][\p{L}'’.-]+){0,2}){0,2}`)
+	for _, loc := range reStreetAddr.FindAllStringIndex(sp.text, -1) {
+		if overlapsMasked(loc[0], loc[1]) {
+			continue
+		}
+		addr := strings.TrimSpace(sp.text[loc[0]:loc[1]])
+		if len(addr) < 6 {
+			continue
+		}
+		addIssue(CatSmart, "SM-ADDRESS", lang, sp.byteStart+loc[0], sp.byteStart+loc[1], addr,
+			"Address detected (MS Word Smart Tag) — right-click to locate in Map Viewer",
+			nil)
+	}
 }
 
 // --- Auto-Detection of Missing xml:lang on <html> Root & Foreign Inline <i>/<em> Phrases ---
@@ -2205,7 +2224,8 @@ func runAutoLangTagRules(
 		if preStart < 0 {
 			preStart = 0
 		}
-		if reXMLLangAttr.MatchString(content[preStart:m[0]]) && !strings.Contains(content[preStart:m[0]], "</span>") {
+		preWin := content[preStart:m[0]]
+		if strings.Contains(strings.ToLower(preWin), "<span") && reXMLLangAttr.MatchString(preWin) && !strings.Contains(preWin, "</span>") {
 			continue
 		}
 		inner := content[m[6]:m[7]]
@@ -2244,6 +2264,137 @@ func runAutoLangTagRules(
 			addIssue(CatSmart, "SM-LANG-INLINE", bestLang, m[0], m[1], fullTag,
 				"Auto-detected "+langNames[bestLang]+" phrase — add xml:lang=\""+bestLang+"\" for dictionary, proofing & screen-reader inheritance",
 				[]string{fixed})
+		}
+	}
+}
+
+var titleCaseMinorWords = map[string]bool{
+	"a": true, "an": true, "the": true, "and": true, "but": true, "for": true,
+	"nor": true, "or": true, "so": true, "yet": true, "of": true, "in": true,
+	"on": true, "at": true, "to": true, "by": true, "from": true, "as": true,
+	"into": true, "per": true, "via": true, "with": true, "over": true,
+}
+
+// runItalicTitleCaseRule checks English italicized book/play/newspaper titles (<i>...</i> / <em>...</em>)
+// for editorial Title Case consistency (minor words lowercase mid-title; major words capitalised).
+func runItalicTitleCaseRule(
+	content string,
+	lang string,
+	addIssue func(cat, code, lang string, bStart, bEnd int, text, msg string, sugg []string),
+) {
+	for _, m := range reInlineEmTag.FindAllStringSubmatchIndex(content, -1) {
+		if len(m) < 8 {
+			continue
+		}
+		attrStr := ""
+		if m[4] >= 0 && m[5] >= 0 {
+			attrStr = content[m[4]:m[5]]
+		}
+		// Skip foreign-tagged italic spans
+		if reXMLLangAttr.MatchString(attrStr) {
+			continue
+		}
+		preStart := m[0] - 80
+		if preStart < 0 {
+			preStart = 0
+		}
+		preWin := content[preStart:m[0]]
+		if strings.Contains(strings.ToLower(preWin), "<span") && reXMLLangAttr.MatchString(preWin) && !strings.Contains(preWin, "</span>") {
+			continue
+		}
+
+		inner := content[m[6]:m[7]]
+		trimmed := strings.TrimSpace(inner)
+		// Skip full sentences or quotes ending in sentence punctuation
+		if trimmed == "" || strings.HasSuffix(trimmed, ".") || strings.HasSuffix(trimmed, "!") {
+			continue
+		}
+		wordLocs := reWordToken.FindAllStringIndex(inner, -1)
+		// Only inspect title-length italic spans (2..14 words)
+		if len(wordLocs) < 2 || len(wordLocs) > 14 {
+			continue
+		}
+
+		// Must look like an English title: first word capitalised, >=2 capitalised words (or 2-word title starting with A/An/The), and not foreign
+		firstW := inner[wordLocs[0][0]:wordLocs[0][1]]
+		firstRunes := []rune(firstW)
+		if len(firstRunes) == 0 || !unicode.IsUpper(firstRunes[0]) {
+			continue
+		}
+		capCount := 0
+		foreignCount := 0
+		for _, loc := range wordLocs {
+			w := inner[loc[0]:loc[1]]
+			rs := []rune(w)
+			if len(rs) > 0 && unicode.IsUpper(rs[0]) {
+				capCount++
+			}
+			if fl, ok := foreignHintStop[strings.ToLower(w)]; ok && fl != "en" {
+				foreignCount++
+			}
+		}
+		if foreignCount >= 1 {
+			continue
+		}
+		firstLow := strings.ToLower(firstW)
+		looksLikeTitle := capCount >= 2 || (len(wordLocs) >= 2 && (firstLow == "the" || firstLow == "a" || firstLow == "an"))
+		if !looksLikeTitle {
+			continue
+		}
+
+		// Build expected Title Case version
+		var sb strings.Builder
+		last := 0
+		changed := false
+		for i, loc := range wordLocs {
+			sb.WriteString(inner[last:loc[0]])
+			w := inner[loc[0]:loc[1]]
+			lw := strings.ToLower(w)
+			rs := []rune(w)
+
+			// Check if word immediately follows a colon or semicolon (subtitle start)
+			between := strings.TrimSpace(inner[last:loc[0]])
+			afterSubtitlePunct := strings.HasSuffix(between, ":") || strings.HasSuffix(between, ";") || strings.HasSuffix(between, "—") || strings.HasSuffix(between, "–")
+			isFirstOrLast := i == 0 || i == len(wordLocs)-1
+
+			// Preserve acronyms / Roman numerals / contractions like "St" or "M.D."
+			if isAllUpper(rs) || isRomanNumeral(w) {
+				sb.WriteString(w)
+			} else if isFirstOrLast || afterSubtitlePunct {
+				if !unicode.IsUpper(rs[0]) {
+					rs[0] = unicode.ToUpper(rs[0])
+					sb.WriteString(string(rs))
+					changed = true
+				} else {
+					sb.WriteString(w)
+				}
+			} else if titleCaseMinorWords[lw] {
+				// Minor word mid-title should be lowercase (e.g. "of", "the", "and", "for")
+				if unicode.IsUpper(rs[0]) {
+					sb.WriteString(lw)
+					changed = true
+				} else {
+					sb.WriteString(w)
+				}
+			} else {
+				// Major word mid-title should be capitalised
+				if !unicode.IsUpper(rs[0]) {
+					rs[0] = unicode.ToUpper(rs[0])
+					sb.WriteString(string(rs))
+					changed = true
+				} else {
+					sb.WriteString(w)
+				}
+			}
+			last = loc[1]
+		}
+		sb.WriteString(inner[last:])
+
+		if changed {
+			suggested := sb.String()
+			addIssue(CatGrammar, "GR-TITLE-CASE", lang, m[6], m[7], inner,
+				"Editorial Title Case (italics): prefer “"+suggested+"”",
+				[]string{suggested})
 		}
 	}
 }

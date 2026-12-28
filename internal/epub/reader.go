@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -54,15 +55,28 @@ type ReaderBook struct {
 	TOC       []ReaderTOCItem   `json:"toc"`
 	Landmarks []ReaderLandmark  `json:"landmarks"`
 	Files     map[string][]byte `json:"-"`
+	LiveDir   string            `json:"-"` // Optional live project container dir for zero-compile EPUB Simulator
 }
 
-// LookupFile returns an archive entry by exact path first, then case-insensitive fallback
-// so EPUBs with @font-face or CSS casing differences still load embedded fonts and assets.
+// LookupFile returns an archive entry (reading live from disk first when LiveDir is set in EPUB Simulator mode),
+// with case-insensitive fallback so embedded fonts & CSS always resolve cleanly.
 func (b *ReaderBook) LookupFile(href string) ([]byte, string, bool) {
 	if b == nil {
 		return nil, "", false
 	}
 	clean := path.Clean(strings.TrimPrefix(filepath.ToSlash(href), "/"))
+	if b.LiveDir != "" {
+		rel := clean
+		if b.OPFDir != "" && strings.HasPrefix(strings.ToLower(rel), strings.ToLower(b.OPFDir)+"/") {
+			rel = rel[len(b.OPFDir)+1:]
+		}
+		diskPath := filepath.Join(b.LiveDir, filepath.FromSlash(rel))
+		if strings.HasPrefix(filepath.Clean(diskPath), filepath.Clean(b.LiveDir)) {
+			if raw, err := os.ReadFile(diskPath); err == nil {
+				return raw, clean, true
+			}
+		}
+	}
 	if data, ok := b.Files[clean]; ok {
 		return data, clean, true
 	}

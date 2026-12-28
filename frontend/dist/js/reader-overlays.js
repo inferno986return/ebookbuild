@@ -219,6 +219,111 @@ export function showAnnotationDetailPopup(ann, clientX, clientY, onChanged) {
   positionPopover(pop, clientX, clientY);
 }
 
+// Detect XML/HTML entities (e.g. &amp;, &lt;, &#160;, &#x2014;, &nbsp;, &mdash;) and explain their
+// exact meaning and XHTML / HTML / EPUB 3 standard compliance (bypassing regular dictionary lookup!).
+const ENTITY_META = {
+  amp:    { cp: 0x0026, name: 'Ampersand', status: 'mandatory', note: 'MANDATORY in XHTML/XML text and attributes (XML 1.0 §2.4). A bare "&" breaks XML parsers (EPUBCheck RSC-005).' },
+  lt:     { cp: 0x003C, name: 'Less-Than Sign', status: 'mandatory', note: 'MANDATORY in XHTML/XML text and attributes (XML 1.0 §2.4). A bare "<" starts a tag and breaks XML.' },
+  gt:     { cp: 0x003E, name: 'Greater-Than Sign', status: 'core', note: 'Core XML predefined entity (recommended when escaping "]]>" or literal angle brackets in text).' },
+  quot:   { cp: 0x0022, name: 'Double Quotation Mark', status: 'core', note: 'Core XML predefined entity — MANDATORY inside double-quoted attributes (e.g. alt="…&quot;…").' },
+  apos:   { cp: 0x0027, name: 'Apostrophe / Single Quote', status: 'core', note: 'Core XML 1.0 predefined entity — MANDATORY inside single-quoted XML attributes (note: legacy HTML4 lacked &apos;).' },
+  nbsp:   { cp: 0x00A0, name: 'No-Break Space', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5 without a DTD! Replace with numeric &#160; or UTF-8 U+00A0.' },
+  mdash:  { cp: 0x2014, name: 'Em Dash', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8212; or literal UTF-8 "—".' },
+  ndash:  { cp: 0x2013, name: 'En Dash', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8211; or literal UTF-8 "–".' },
+  hellip: { cp: 0x2026, name: 'Horizontal Ellipsis', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8230; or literal UTF-8 "…".' },
+  ldquo:  { cp: 0x201C, name: 'Left Double Quotation Mark', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8220; or literal UTF-8 "“".' },
+  rdquo:  { cp: 0x201D, name: 'Right Double Quotation Mark', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8221; or literal UTF-8 "”".' },
+  lsquo:  { cp: 0x2018, name: 'Left Single Quotation Mark', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8216; or literal UTF-8 "‘".' },
+  rsquo:  { cp: 0x2019, name: 'Right Single Quotation Mark', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8217; or literal UTF-8 "’".' },
+  copy:   { cp: 0x00A9, name: 'Copyright Sign', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#169; or literal UTF-8 "©".' },
+  reg:    { cp: 0x00AE, name: 'Registered Sign', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#174; or literal UTF-8 "®".' },
+  trade:  { cp: 0x2122, name: 'Trade Mark Sign', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8482; or literal UTF-8 "™".' },
+  pound:  { cp: 0x00A3, name: 'Pound Sterling Sign', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#163; or literal UTF-8 "£".' },
+  euro:   { cp: 0x20AC, name: 'Euro Sign', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8364; or literal UTF-8 "€".' },
+  times:  { cp: 0x00D7, name: 'Multiplication Sign', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#215; or literal UTF-8 "×".' },
+  prime:  { cp: 0x2032, name: 'Single Prime', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8242; or literal UTF-8 "′".' },
+  Prime:  { cp: 0x2033, name: 'Double Prime', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#8243; or literal UTF-8 "″".' },
+  oelig:  { cp: 0x0153, name: 'Latin Small Ligature oe', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#339; or literal UTF-8 "œ".' },
+  aelig:  { cp: 0x00E6, name: 'Latin Small Ligature ae', status: 'html4', note: 'HTML4 named entity — FORBIDDEN in EPUB 3 / strict XHTML5! Use numeric &#230; or literal UTF-8 "æ".' },
+};
+
+export function inspectXMLEntity(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/^&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});$/);
+  if (!m) return null;
+  const body = m[1];
+  if (body.startsWith('#x') || body.startsWith('#X')) {
+    const cp = parseInt(body.slice(2), 16);
+    if (!Number.isFinite(cp) || cp < 0 || cp > 0x10FFFF) return null;
+    const known = Object.values(ENTITY_META).find((x) => x.cp === cp);
+    const glyph = cp === 0x00A0 ? 'NBSP' : String.fromCodePoint(cp);
+    return {
+      raw: s,
+      cp,
+      glyph,
+      name: known ? known.name : `Unicode Character U+${cp.toString(16).toUpperCase().padStart(4, '0')}`,
+      badge: '✓ Valid Hex Numeric Ref',
+      badgeClass: 'clean',
+      dec: `&#${cp};`,
+      hex: `&#x${cp.toString(16).toUpperCase()};`,
+      uCode: `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`,
+      note: 'Hexadecimal numeric character reference — 100% valid in XML 1.0, HTML5, EPUB 2.0.1, and EPUB 3.3 without a DTD.',
+    };
+  }
+  if (body.startsWith('#')) {
+    const cp = parseInt(body.slice(1), 10);
+    if (!Number.isFinite(cp) || cp < 0 || cp > 0x10FFFF) return null;
+    const known = Object.values(ENTITY_META).find((x) => x.cp === cp);
+    const glyph = cp === 0x00A0 ? 'NBSP' : String.fromCodePoint(cp);
+    return {
+      raw: s,
+      cp,
+      glyph,
+      name: known ? known.name : `Unicode Character U+${cp.toString(16).toUpperCase().padStart(4, '0')}`,
+      badge: '✓ Valid Decimal Numeric Ref',
+      badgeClass: 'clean',
+      dec: `&#${cp};`,
+      hex: `&#x${cp.toString(16).toUpperCase()};`,
+      uCode: `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`,
+      note: 'Decimal numeric character reference — universally valid in XML 1.0, HTML5, EPUB 2.0.1, and EPUB 3.3.',
+    };
+  }
+  const info = ENTITY_META[body] || ENTITY_META[body.toLowerCase()];
+  if (info) {
+    const glyph = info.cp === 0x00A0 ? 'NBSP' : String.fromCodePoint(info.cp);
+    const badge = info.status === 'mandatory'
+      ? '★ Mandatory in XHTML/XML'
+      : info.status === 'core'
+        ? '✓ Core XML Predefined'
+        : '⚠ HTML4 Named (Not EPUB 3 Safe)';
+    const badgeClass = info.status === 'html4' ? 'warn' : 'clean';
+    return {
+      raw: s,
+      cp: info.cp,
+      glyph,
+      name: info.name,
+      badge,
+      badgeClass,
+      dec: `&#${info.cp};`,
+      hex: `&#x${info.cp.toString(16).toUpperCase()};`,
+      uCode: `U+${info.cp.toString(16).toUpperCase().padStart(4, '0')}`,
+      note: info.note,
+    };
+  }
+  return {
+    raw: s,
+    cp: 0,
+    glyph: s,
+    name: `Named HTML Entity (${s})`,
+    badge: '⚠ HTML Named Entity',
+    badgeClass: 'warn',
+    dec: '',
+    hex: '',
+    uCode: '',
+    note: 'Not one of the 5 predefined XML 1.0 core entities (&amp;, &lt;, &gt;, &quot;, &apos;). Valid in HTML5/EPUB 2 DTD, but EPUB 3 XHTML requires numeric character references (&#...;) or raw UTF-8.',
+  };
+}
+
 // Show Dictionary Lookup (+ optional 4-Colour Annotation) Popover for selected text
 async function showSelectionPopover({
   selectedText, projectPath, fileHref, clientX, clientY, onSaved, toast,
@@ -229,6 +334,35 @@ async function showSelectionPopover({
   closeReaderPopovers();
   const mySeq = ++popoverSeq;
   const trimmedSel = selectedText.trim();
+
+  // Entity Detection: ignore normal dictionary and display XML/HTML Entity Standard Inspector!
+  const ent = inspectXMLEntity(trimmedSel);
+  if (ent && dictionaryOnly) {
+    document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
+    const pop = document.createElement('div');
+    pop.className = 'studio-popover';
+    pop.innerHTML = `
+      <div class="pop-header">
+        <span class="pop-badge" style="color:var(--syn-entity,#BD93F9)">&amp; XML / HTML Entity</span>
+        <button type="button" class="pop-close" title="Close">×</button>
+      </div>
+      <div class="pop-dict">
+        <div class="pop-dict-head" style="flex-wrap:wrap;gap:6px">
+          <strong style="font-size:15px;color:var(--syn-entity,#BD93F9)">${escapeHTML(ent.raw)}</strong>
+          <span class="lib-val-pill muted" style="font-size:13px">${escapeHTML(ent.glyph)}</span>
+          <span class="lib-val-pill ${ent.badgeClass}">${escapeHTML(ent.badge)}</span>
+        </div>
+        <div style="font-weight:600;margin-top:4px;font-size:12.5px">${escapeHTML(ent.name)}</div>
+        <div class="pop-dict-def" style="margin-top:4px">${escapeHTML(ent.note)}</div>
+        ${ent.dec ? `<div class="mini-card-sub" style="margin-top:6px">Numeric: <code>${escapeHTML(ent.dec)}</code> · Hex: <code>${escapeHTML(ent.hex)}</code> · ${escapeHTML(ent.uCode)}</div>` : ''}
+      </div>
+    `;
+    pop.querySelector('.pop-close').addEventListener('click', closeReaderPopovers);
+    activePopover = pop;
+    positionPopover(pop, clientX, clientY);
+    return;
+  }
+
   const words = trimmedSel ? trimmedSel.split(/\s+/) : [];
   // Support single words AND multi-word entities (e.g. "American Theater Wing", "HM Treasury", "Library of Congress", "et al.")
   const lookupTerm = (words.length >= 1 && words.length <= 6 && trimmedSel.length <= 64) ? trimmedSel : '';
