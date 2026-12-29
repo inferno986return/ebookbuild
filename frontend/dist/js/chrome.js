@@ -47,6 +47,7 @@ export function createMenuModel(ctx) {
         { label: 'Import Manuscript…', action: () => ctx.openImport() },
         { label: 'Import .epub Archive into Project…', action: () => ctx.importEPUBProject() },
         { label: 'Build / Export EPUB', shortcut: 'Ctrl+Shift+B', action: () => ctx.buildEPUB(), enabled: () => Boolean(ctx.getProject()) },
+        { label: 'Print Active Document / Pages…', shortcut: 'Ctrl+Alt+P', action: () => ctx.openPrintDialog(), enabled: () => Boolean(ctx.getActiveTab()) },
         { type: 'sep' },
         { label: 'Close Editor Tab', shortcut: 'Ctrl+W', action: () => ctx.closeActiveTab(), enabled: () => Boolean(ctx.getActiveTab()) },
         { label: 'Exit', shortcut: 'Alt+F4', action: () => ctx.windowClose() },
@@ -394,10 +395,12 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
         <button class="tb-btn" data-act="save" title="Save Active File (Ctrl+S)">Save</button>
         <button class="tb-btn ${dirtyCount > 0 ? 'tb-btn-dirty' : ''}" data-act="save-all" title="Save All Open Modified Files (Ctrl+Shift+S — Notepad++ style)">Save All${dirtyCount > 0 ? ` (${dirtyCount})` : ''}</button>
         <button class="tb-btn" data-act="import" title="Import Manuscript (.docx, .md, .pdf)">Import</button>
+        <button class="tb-btn" data-act="print-doc" title="Universal Print Dialogue — PDF pages, EPUB chapters, Markdown, XHTML &amp; Source Code (Ctrl+Alt+P)">🖨 Print</button>
       </div>
       <div class="tb-sep"></div>
       <div class="tb-group">
-        <button class="tb-btn tb-btn-accent" data-act="build" title="Build EPUB &amp; Validate (Ctrl+Shift+B)">▶ Build EPUB</button>
+        <button class="tb-btn tb-btn-accent" data-act="sim-book" title="Test Book Live (Play Preview Interface — inspect XHTML/CSS &amp; jump straight to source · Ctrl+Alt+S)">▶ Test Book</button>
+        <button class="tb-btn" data-act="build" title="Build EPUB &amp; Validate (Ctrl+Shift+B)">Build EPUB</button>
         <button class="tb-btn" data-act="open-library" title="Open Library (EPUB Library &amp; PDF Collection)">Library</button>
         <button class="tb-btn" data-act="read-book" title="Open EPUB or PDF in 1/2-Page Reader Tab">Read EPUB/PDF</button>
         <button class="tb-btn" data-act="validate" title="Validate Source XHTML">Validate</button>
@@ -416,6 +419,8 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
       </div>
       <div class="tb-sep"></div>
       <div class="tb-group">
+        <button class="tb-btn ${ctx.isEditorDictOverlayEnabled?.() ? 'active-btn' : ''}" data-act="toggle-editor-dict" title="Toggle Dictionary Lookup Overlay in Text Editor">📖 Dict</button>
+        <button class="tb-btn" data-act="add-review-comment" title="Add Google Docs / MS Word-Style Code Review Comment Bubble (Ctrl+Alt+M)">💬 Comment</button>
         <button class="tb-btn" data-act="regex-lab" title="Open Go RE2 Regex Lab &amp; Saved Catalogue">Regex</button>
         <button class="tb-btn" data-act="charmap" title="Unicode Character Map &amp; HTML Entities">Ω CharMap</button>
         <button class="tb-btn" data-act="notes" title="Studio Notes (OneNote-Style)">Notes</button>
@@ -667,11 +672,15 @@ function bindCommandActions(root, ctx) {
     'import': () => ctx.openImport(),
     'build': () => ctx.buildEPUB(),
     'open-library': () => ctx.openLibraryTab(),
+    'sim-book': () => ctx.openLiveEPUBSimulator(),
+    'toggle-editor-dict': () => { ctx.toggleEditorDictOverlay(); },
+    'add-review-comment': () => ctx.addCodeReviewComment?.(),
     'read-book': () => ctx.openBookReaderDialog(),
     'regex-lab': () => ctx.openRegexLabTab(),
     'charmap': () => ctx.openCharMapTab(),
     'notes': () => ctx.openNotesTab(),
     'validate': () => ctx.validate(),
+    'print-doc': () => ctx.openPrintDialog(),
     'h1': () => ctx.formatSmart('h1'),
     'h2': () => ctx.formatSmart('h2'),
     'p': () => ctx.formatSmart('p'),

@@ -70,9 +70,21 @@ func (b *ReaderBook) LookupFile(href string) ([]byte, string, bool) {
 		if b.OPFDir != "" && strings.HasPrefix(strings.ToLower(rel), strings.ToLower(b.OPFDir)+"/") {
 			rel = rel[len(b.OPFDir)+1:]
 		}
-		diskPath := filepath.Join(b.LiveDir, filepath.FromSlash(rel))
-		if strings.HasPrefix(filepath.Clean(diskPath), filepath.Clean(b.LiveDir)) {
-			if raw, err := os.ReadFile(diskPath); err == nil {
+		candidates := []string{
+			filepath.Join(b.LiveDir, filepath.FromSlash(rel)),
+			filepath.Join(b.LiveDir, filepath.FromSlash(clean)),
+		}
+		if b.FilePath != "" {
+			candidates = append(candidates,
+				filepath.Join(b.FilePath, filepath.FromSlash(rel)),
+				filepath.Join(b.FilePath, filepath.FromSlash(clean)),
+				filepath.Join(b.FilePath, "fonts", filepath.Base(clean)),
+				filepath.Join(b.LiveDir, "fonts", filepath.Base(clean)),
+			)
+		}
+		for _, diskPath := range candidates {
+			cleaned := filepath.Clean(diskPath)
+			if raw, err := os.ReadFile(cleaned); err == nil {
 				return raw, clean, true
 			}
 		}
@@ -84,6 +96,15 @@ func (b *ReaderBook) LookupFile(href string) ([]byte, string, bool) {
 	for k, data := range b.Files {
 		if strings.ToLower(k) == lower {
 			return data, k, true
+		}
+	}
+	// Fallback: match by basename for @font-face / stylesheet relative path variations (e.g. ../fonts/Font.ttf vs fonts/Font.ttf)
+	baseLower := strings.ToLower(path.Base(clean))
+	if baseLower != "" && baseLower != "." {
+		for k, data := range b.Files {
+			if strings.ToLower(path.Base(k)) == baseLower {
+				return data, k, true
+			}
 		}
 	}
 	return nil, "", false

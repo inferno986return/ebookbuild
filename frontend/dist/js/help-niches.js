@@ -32,6 +32,159 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
             { title: 'Motley Press (Ebookbuild Studio Home Imprint)', badge: 'Artisan Micropublisher · 1–3 Staff', badgeClass: 'clean', body: '<strong>Premises:</strong> Independent UK studio · <strong>Focus:</strong> Handcrafted archival restorations, Esperanto/English bilingual editions (<em>Lilio</em>), short-story collections (<em>The Mark of St. Crispin</em>), and zero-bloat EPUB 2/3 + 5×8″ print craft.' },
           ])}
         </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">📚 Global &amp; Regional Public Domain Repositories — Where to Source &amp; Verify Classics</h3>
+            <span class="lib-val-pill clean">Archival Sourcing Playbook</span>
+          </div>
+          <p class="help-p">Never trust a single unverified OCR dump when restoring a Public Domain classic! Cross-check primary page scans from national libraries against clean proofread editions, and always verify <strong>territory-specific copyright status</strong> (US pre-1931 vs. UK/EU/AU Life+70 vs. Canada transitional Life+50/70).</p>
+          ${kvList([
+            { title: 'Internet Archive (archive.org) &amp; Open Library', badge: 'Primary Scans + Wayback Machine', badgeClass: 'clean', body: 'The single indispensable archive for micropublishers: millions of high-resolution scanned 19th- and early-20th-century first editions (downloadable JP2/PDF/DJVU for side-by-side proofing), historical periodicals, plus the <strong>Wayback Machine</strong> (<code>web.archive.org</code>) for preserving every cited web reference against link rot.' },
+            { title: 'Project Gutenberg (gutenberg.org) &amp; Distributed Proofreaders (pgdp.net)', badge: 'Est. 1971 · 75,000+ US PD Books', badgeClass: 'clean', body: 'The world’s oldest digital library (founded by Michael Hart in 1971). Focused on <strong>United States Public Domain</strong> works proofread page-by-page by volunteers at Distributed Proofreaders. Best used as a baseline text that you verify against original scans and elevate with clean house typography &amp; notes.' },
+            { title: 'Wikisource (wikisource.org) &amp; Multilingual Sisters (e.g. Vikifontaro)', badge: 'Scan-Backed Page-by-Page Proofing', badgeClass: 'clean', body: 'Wikimedia’s free source-text library where transcribed pages sit <strong>directly beside the original scanned book leaf</strong> (<code>Index:</code> namespaces) — making it easy to verify dubious punctuation, archaic spellings, footnotes, and multi-language editions (including Esperanto <em>Vikifontaro</em>, French, Italian, and Norwegian Wikisource).' },
+            { title: 'Standard Ebooks (standardebooks.org) — The Modern PD Craft Benchmark', badge: 'CC0 · Handcrafted EPUB 3 Gold Standard', badgeClass: 'clean', body: 'Volunteer-run artisanal project producing ultra-clean, typographically immaculate US Public Domain EPUBs with strict semantic HTML5, proper curly quotes, em-dashes, small caps, and high-res classic fine-art covers. Study their Manual of Style &amp; GitHub repos as a masterclass in clean EPUB engineering!' },
+            { title: 'LibriVox (librivox.org) — Free Public Domain Audiobooks (CC0)', badge: '100% Public Domain Audio', badgeClass: 'clean', body: 'Global volunteer community recording free, 100% Public Domain (CC0) unabridged audiobooks of classic literature in dozens of languages — invaluable for studying chapter pacing, historical pronunciation, and benchmarking audiobook duration/cost.' },
+            { title: 'Region-Specific PD Treasure Troves (Canada, Australia, Europe &amp; Nordics)', badge: 'Watch Territory Split!', badgeClass: 'warn', body: '• <strong>Faded Page (<code>fadedpage.com</code> · Distributed Proofreaders Canada):</strong> Premier Canadian PD archive with rich 20th-century British/Commonwealth/Canadian fiction (verify US/UK status before selling globally!).<br/>• <strong>Project Gutenberg Australia (<code>gutenberg.net.au</code>):</strong> Essential Australian/Commonwealth PD repository (George Orwell, classic detective &amp; Australian novels).<br/>• <strong>Trove (<code>trove.nla.gov.au</code> · National Library of Australia):</strong> Digitised historical Australian newspapers &amp; gazettes (crucial for primary archival biography!).<br/>• <strong>HathiTrust (<code>hathitrust.org</code>):</strong> Academic library consortium scanning millions of university-held PD monographs.<br/>• <strong>Gallica (<code>gallica.bnf.fr</code> · BnF France), Europeana, British Newspaper Archive, Projekt Runeberg (<code>runeberg.org</code> · Nordic/Norwegian/Swedish PD), National Library of Norway (<code>nb.no</code>), Delpher (Dutch), &amp; Biblioteca Virtual Miguel de Cervantes (Spanish).</strong>' },
+          ])}
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">
+            <button type="button" class="small-btn btn-primary" data-help-url="https://archive.org/">🏛 Internet Archive ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://www.gutenberg.org/">📖 Project Gutenberg ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://en.wikisource.org/">📜 Wikisource ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://standardebooks.org/">✨ Standard Ebooks ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://librivox.org/">🎧 LibriVox ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://www.fadedpage.com/">🍁 Faded Page (CA) ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://gutenberg.net.au/">🦘 Gutenberg AU ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://trove.nla.gov.au/">🗞 Trove (NLA) ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://gallica.bnf.fr/">🇫🇷 Gallica (BnF) ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://runeberg.org/">🇳🇴 Projekt Runeberg ↗</button>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">🎮 The Complete Nintendo DS <em>100 Classic Book Collection</em> List (2008 / 2010)</h3>
+            <span class="lib-val-pill clean">All 100 PD Canon Titles</span>
+          </div>
+          <p class="help-p">Released by Nintendo / Genius Sonority with HarperCollins as <strong><em>100 Classic Book Collection</em></strong> (UK/EU 2008; North America 2010 as <em>100 Classic Books</em> — holding the dual-screen DS sideways like a pocket paperback!), this curated canon remains one of the best ready-made Public Domain checklists for restoration micropublishers. <em>(All 100 titles below are Worldwide Public Domain in their original 18th/19th/early-20th-century texts — always verify translations for foreign works!)</em></p>
+          <div class="help-grid-3">
+            <div class="help-step-box">
+              <strong>1–34 · Austen, Brontës, Dickens &amp; Core British Novels</strong>
+              <ol class="help-list" start="1">
+                <li><em>Emma</em> — Jane Austen</li>
+                <li><em>Mansfield Park</em> — Jane Austen</li>
+                <li><em>Northanger Abbey</em> — Jane Austen</li>
+                <li><em>Persuasion</em> — Jane Austen</li>
+                <li><em>Pride and Prejudice</em> — Jane Austen</li>
+                <li><em>Sense and Sensibility</em> — Jane Austen</li>
+                <li><em>Jane Eyre</em> — Charlotte Brontë</li>
+                <li><em>The Professor</em> — Charlotte Brontë</li>
+                <li><em>Shirley</em> — Charlotte Brontë</li>
+                <li><em>Villette</em> — Charlotte Brontë</li>
+                <li><em>Wuthering Heights</em> — Emily Brontë</li>
+                <li><em>Agnes Grey</em> — Anne Brontë</li>
+                <li><em>The Tenant of Wildfell Hall</em> — Anne Brontë</li>
+                <li><em>Bleak House</em> — Charles Dickens</li>
+                <li><em>A Christmas Carol</em> — Charles Dickens</li>
+                <li><em>David Copperfield</em> — Charles Dickens</li>
+                <li><em>Great Expectations</em> — Charles Dickens</li>
+                <li><em>Hard Times</em> — Charles Dickens</li>
+                <li><em>Little Dorrit</em> — Charles Dickens</li>
+                <li><em>Martin Chuzzlewit</em> — Charles Dickens</li>
+                <li><em>Nicholas Nickleby</em> — Charles Dickens</li>
+                <li><em>The Old Curiosity Shop</em> — Charles Dickens</li>
+                <li><em>Oliver Twist</em> — Charles Dickens</li>
+                <li><em>Our Mutual Friend</em> — Charles Dickens</li>
+                <li><em>The Pickwick Papers</em> — Charles Dickens</li>
+                <li><em>A Tale of Two Cities</em> — Charles Dickens</li>
+                <li><em>Middlemarch</em> — George Eliot</li>
+                <li><em>The Mill on the Floss</em> — George Eliot</li>
+                <li><em>Silas Marner</em> — George Eliot</li>
+                <li><em>Adam Bede</em> — George Eliot</li>
+                <li><em>Far from the Madding Crowd</em> — Thomas Hardy</li>
+                <li><em>Jude the Obscure</em> — Thomas Hardy</li>
+                <li><em>The Mayor of Casterbridge</em> — Thomas Hardy</li>
+                <li><em>Tess of the d’Urbervilles</em> — Thomas Hardy</li>
+              </ol>
+            </div>
+            <div class="help-step-box">
+              <strong>35–67 · Gothic, Detective, Adventure &amp; American Classics</strong>
+              <ol class="help-list" start="35">
+                <li><em>The Return of the Native</em> — Thomas Hardy</li>
+                <li><em>Under the Greenwood Tree</em> — Thomas Hardy</li>
+                <li><em>The Woodlanders</em> — Thomas Hardy</li>
+                <li><em>The Adventures of Sherlock Holmes</em> — Arthur Conan Doyle</li>
+                <li><em>The Case-Book / Memoirs of Sherlock Holmes</em> — Arthur Conan Doyle</li>
+                <li><em>The Hound of the Baskervilles</em> — Arthur Conan Doyle</li>
+                <li><em>The Sign of the Four</em> — Arthur Conan Doyle</li>
+                <li><em>A Study in Scarlet</em> — Arthur Conan Doyle</li>
+                <li><em>Dracula</em> — Bram Stoker</li>
+                <li><em>Frankenstein</em> — Mary Shelley</li>
+                <li><em>Strange Case of Dr Jekyll and Mr Hyde</em> — R. L. Stevenson</li>
+                <li><em>Kidnapped</em> — R. L. Stevenson</li>
+                <li><em>Treasure Island</em> — R. L. Stevenson</li>
+                <li><em>The Picture of Dorian Gray</em> — Oscar Wilde</li>
+                <li><em>The Importance of Being Earnest</em> — Oscar Wilde</li>
+                <li><em>The Moonstone</em> — Wilkie Collins</li>
+                <li><em>The Woman in White</em> — Wilkie Collins</li>
+                <li><em>The Thirty-Nine Steps</em> — John Buchan</li>
+                <li><em>King Solomon’s Mines</em> — H. Rider Haggard</li>
+                <li><em>The Coral Island</em> — R. M. Ballantyne</li>
+                <li><em>Robinson Crusoe</em> — Daniel Defoe</li>
+                <li><em>Moll Flanders</em> — Daniel Defoe</li>
+                <li><em>Gulliver’s Travels</em> — Jonathan Swift</li>
+                <li><em>Tom Jones</em> — Henry Fielding</li>
+                <li><em>Vanity Fair</em> — William Makepeace Thackeray</li>
+                <li><em>Cranford</em> — Elizabeth Gaskell</li>
+                <li><em>North and South</em> — Elizabeth Gaskell</li>
+                <li><em>Wives and Daughters</em> — Elizabeth Gaskell</li>
+                <li><em>Barchester Towers</em> — Anthony Trollope</li>
+                <li><em>The Warden</em> — Anthony Trollope</li>
+                <li><em>Ivanhoe</em> — Sir Walter Scott</li>
+                <li><em>Rob Roy</em> — Sir Walter Scott</li>
+                <li><em>Waverley</em> — Sir Walter Scott</li>
+              </ol>
+            </div>
+            <div class="help-step-box">
+              <strong>68–100 · World, Sci-Fi, Children’s &amp; Shakespeare</strong>
+              <ol class="help-list" start="68">
+                <li><em>Lorna Doone</em> — R. D. Blackmore</li>
+                <li><em>The Prisoner of Zenda</em> — Anthony Hope</li>
+                <li><em>The Scarlet Pimpernel</em> — Baroness Orczy</li>
+                <li><em>The Diary of a Nobody</em> — George &amp; Weedon Grossmith</li>
+                <li><em>Three Men in a Boat</em> — Jerome K. Jerome</li>
+                <li><em>Alice’s Adventures in Wonderland</em> — Lewis Carroll</li>
+                <li><em>Through the Looking-Glass</em> — Lewis Carroll</li>
+                <li><em>Black Beauty</em> — Anna Sewell</li>
+                <li><em>The Secret Garden</em> — Frances Hodgson Burnett</li>
+                <li><em>A Little Princess</em> — Frances Hodgson Burnett</li>
+                <li><em>The Railway Children</em> — E. Nesbit</li>
+                <li><em>The Water-Babies</em> — Charles Kingsley</li>
+                <li><em>The Wind in the Willows</em> — Kenneth Grahame</li>
+                <li><em>The Jungle Book</em> — Rudyard Kipling</li>
+                <li><em>The Time Machine</em> — H. G. Wells</li>
+                <li><em>The War of the Worlds</em> — H. G. Wells</li>
+                <li><em>The Invisible Man</em> — H. G. Wells</li>
+                <li><em>Around the World in Eighty Days</em> — Jules Verne</li>
+                <li><em>Twenty Thousand Leagues Under the Seas</em> — Jules Verne</li>
+                <li><em>The Count of Monte Cristo</em> — Alexandre Dumas</li>
+                <li><em>The Three Musketeers</em> — Alexandre Dumas</li>
+                <li><em>Les Misérables</em> — Victor Hugo</li>
+                <li><em>The Hunchback of Notre-Dame</em> — Victor Hugo</li>
+                <li><em>The Phantom of the Opera</em> — Gaston Leroux</li>
+                <li><em>Madame Bovary</em> — Gustave Flaubert</li>
+                <li><em>Crime and Punishment</em> — Fyodor Dostoevsky</li>
+                <li><em>Anna Karenina</em> — Leo Tolstoy</li>
+                <li><em>War and Peace</em> — Leo Tolstoy</li>
+                <li><em>Little Women</em> — Louisa May Alcott</li>
+                <li><em>The Adventures of Huckleberry Finn</em> — Mark Twain</li>
+                <li><em>The Adventures of Tom Sawyer</em> — Mark Twain</li>
+                <li><em>Moby-Dick</em> — Herman Melville</li>
+                <li><em>The Scarlet Letter</em> — Nathaniel Hawthorne <em>(plus US/EU regional swaps: Hamlet, Macbeth, Othello, Romeo &amp; Juliet, The Call of the Wild, White Fang, Uncle Tom’s Cabin, The Last of the Mohicans, Tales of Mystery &amp; Imagination by Poe, Aesop’s Fables)</em></li>
+              </ol>
+            </div>
+          </div>
+        </div>
       `;
 
     case 'niche-academic':
@@ -149,6 +302,18 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
             { title: 'The History Press &amp; Amberley Publishing', badge: 'UK Local Heritage Leaders · 30–70 Staff', body: '<strong>Premises:</strong> Cheltenham &amp; Stroud, Gloucestershire · <strong>Focus:</strong> Town-by-town photographic chronicles, <em>Secret [Town]</em> series, and county heritage paperbacks stocked in every UK high-street bookshop.' },
             { title: 'Shire Publications (Bloomsbury)', badge: 'Beloved Pocket Monograph Series', badgeClass: 'clean', body: '<strong>Premises:</strong> Oxford (founded in Tring, 1966) · <strong>Lesson:</strong> Crisp 64-page illustrated pocket introductions to British architecture, canals, inns, fossils, and folklore — the ultimate museum-shop format.' },
             { title: 'Regional Heritage Trusts (e.g. Gibraltar Heritage Trust / County Record Societies)', badge: 'Micro &amp; Charitable Presses · 1–5 Staff', badgeClass: 'clean', body: '<strong>Focus:</strong> Deep primary-source local monographs, walking guides, and annual journals serving devoted local &amp; diaspora readers.' },
+          ])}
+        </div>
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">🎯 Firearms, Calibres &amp; Historical Accuracy Reference (Crime, Thriller &amp; Military Editing)</h3>
+            <span class="lib-val-pill clean">Built-in Dictionary Cards</span>
+          </div>
+          <p class="help-p">Nothing breaks reader immersion in military history, Victorian detective fiction, or modern thrillers faster than an anachronistic gun or mangled terminology. Select any manufacturer, model, or calibre (e.g. <code>Webley Mk VI</code>, <code>.455 Webley</code>, <code>.303 British</code>, <code>Walther PPK</code>, <code>9mm</code>, <code>12-gauge</code>, <code>M1 Garand</code>) anywhere in Ebookbuild Studio to pop up its dedicated <strong>🎯 Firearms &amp; Calibres Reference Card</strong>!</p>
+          ${kvList([
+            { title: 'Magazine vs. Clip vs. Cylinder', badge: '#1 Editorial Pitfall', badgeClass: 'warn', body: 'A <strong>magazine</strong> is a spring-fed container (Glock, Colt 1911, Walther PPK, Lee-Enfield, AK-47). A <strong>clip</strong> is a simple metal strip that loads a magazine (e.g. M1 Garand 8-round en-bloc clip, Lee-Enfield 5-round charger clip). A <strong>revolver</strong> uses a rotating <strong>cylinder</strong> — it never ejects brass cases automatically on firing and cannot take a magazine!' },
+            { title: 'UK vs. US House Terminology (Calibre &amp; Bore)', badge: 'en-GB vs. en-US', body: 'Use <strong>calibre</strong> and <strong>centrefire</strong> in en-GB manuscripts (<strong>caliber</strong> / <strong>centerfire</strong> in en-US). In British sporting/estate prose prefer <strong>12-bore</strong> over <strong>12-gauge</strong> — and never write “.410 gauge” (<code>.410</code> is a decimal-inch bore diameter, roughly 67.5-gauge!).' },
+            { title: 'Historical Era Anachronism Quick-Checks', badge: 'Timeline Guard', badgeClass: 'clean', body: '<strong>Victorian / Sherlock Holmes:</strong> Webley revolvers (<code>.455 Webley</code>), Martini-Henry, Derringer, Purdey 12-bore. <strong>WWI / WWII British:</strong> Lee-Enfield SMLE (<code>.303 British</code>), Webley Mk VI / Enfield No. 2 (<code>.38/200</code>), Bren, Sten. <strong>Cold War / Spy:</strong> Walther PPK (<code>.32 ACP</code>), Browning Hi-Power (British L9A1 until 2013!), Makarov (<code>9×18mm</code> — NOT interchangeable with NATO <code>9×19mm</code>!). <strong>Modern Post-1982:</strong> Glock 17 (no manual thumb safety!), <code>.40 S&amp;W</code> (post-1990), <code>6.5 Creedmoor</code> (post-2007).' },
           ])}
         </div>
       `;
@@ -453,6 +618,21 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
             { title: 'Scottish Gaelic Houses: Acair, CLÀR, Luath Press &amp; Bradán Press', badge: 'Hebrides / Highlands / Nova Scotia', badgeClass: 'clean', body: '<strong>Acair</strong> (Stornoway, Isle of Lewis — premier Gaelic house since 1977), <strong>CLÀR</strong> (Inverness — contemporary Gaelic fiction &amp; <em>Ur-sgeul</em> series), <strong>Luath Press</strong> (Edinburgh), and <strong>Bradán Press</strong> (Halifax, Nova Scotia — Canadian Gaelic!).' },
             { title: 'Manx Houses: Culture Vannin &amp; Yn Cheshaght Ghailckagh', badge: 'Isle of Man · Cultural Trust &amp; Society', body: 'Dedicated micro-publishing powering bilingual children’s books, learner readers, audio resources, and archival restorations for <em>Ellan Vannin</em>.' },
             { title: 'Key Challenges in Goidelic Micropublishing', badge: 'Shared Pressures', badgeClass: 'warn', body: '• <strong>Gaeltacht / Hebridean Housing &amp; Demographic Pressure:</strong> Traditional heartland communities face steep housing costs and outward migration, shrinking the native-speaker readership pool.<br/>• <strong>Acute vs. Grave vs. Cedilla Proofing:</strong> Confusing Irish acute (<code>á</code>) with Scottish grave (<code>à</code>) or corrupting Manx <code>çh</code> instantly signals amateur production — Studio’s Hyperglot &amp; bundled <strong>Charis SIL / Literata</strong> prevent broken glyphs.<br/>• <strong>Small Print-Run Economics:</strong> Grant schemes (Foras na Gaeilge, Gaelic Books Council, Culture Vannin) plus low-overhead DRM-free EPUB 3 &amp; POD distribution keep niche literary catalogues alive.' },
+          ])}
+        </div>
+      `;
+
+    case 'niche-slavic':
+      return `
+        <div class="mini-card help-card">
+          <h3>Slavic Languages &amp; Publishing — Catholicism (Latin) vs. Orthodoxy (Cyrillic) &amp; Interslavic</h3>
+          <p class="help-p">Over <strong>300 million native speakers</strong> across Central, Eastern, and Southeastern Europe speak Slavic languages divided into three branches — <strong>West Slavic</strong> (Polish, Czech, Slovak, Sorbian), <strong>East Slavic</strong> (Russian, Ukrainian, Belarusian), and <strong>South Slavic</strong> (Bulgarian, Macedonian, Serbian, Croatian, Bosnian, Montenegrin, Slovenian). For book publishers and typographers, the single most striking rule of thumb in Slavic Europe is religious history:</p>
+          ${callout('best', 'The Historic Script Divide: Roman Catholicism → Latin Alphabet · Eastern Orthodoxy → Cyrillic Script', 'Whether a Slavic country uses the <strong>Latin alphabet</strong> or the <strong>Cyrillic alphabet</strong> was largely determined a millennium ago by which branch of Christianity it adopted after the 1054 East–West Schism:<br/>• <strong>Historically Catholic (and later Protestant-influenced) Slavic lands → Latin script:</strong> Poland (<code>pl</code>), Czechia (<code>cs</code>), Slovakia (<code>sk</code>), Croatia (<code>hr</code>), Slovenia (<code>sl</code>), and Lusatian Sorbia.<br/>• <strong>Historically Eastern Orthodox Slavic lands → Cyrillic script:</strong> Russia (<code>ru</code>), Ukraine (<code>uk</code>), Belarus (<code>be</code>), Bulgaria (<code>bg</code>), North Macedonia (<code>mk</code>), and Serbia (<code>sr</code>) — descended from the 9th-century mission of Saints Cyril &amp; Methodius (Glagolitic) and the First Bulgarian Empire’s Preslav Literary School (Early Cyrillic).<br/>• <strong>Bridge / Digraphia Zone:</strong> Serbian, Bosnian, and Montenegrin stand across the fault line: Serbian officially uses Cyrillic while everyday publishing and web media freely use both Cyrillic and Gaj’s Latin (<em>latinica</em>); Bosnian and Croatian primarily use Latin.')}
+          ${kvList([
+            { title: 'Polish (język polski · ISO 639-1: pl / 639-2: pol)', badge: '~40M+ Speakers · Latin Script (Catholic Heritage)', badgeClass: 'clean', body: 'Uses Latin script enriched with 9 distinctive diacritics (<code>ą ć ę ł ń ó ś ź ż</code>) and digraphs (<code>cz sz rz dz dż dź ch</code>). Major book market (~£700M+ annual publishing turnover) anchored by <strong>Znak</strong>, <strong>Wydawnictwo Literackie</strong>, <strong>Czarne</strong>, <strong>Rebis</strong>, and <strong>PIW</strong>. Classic PD canon: Adam Mickiewicz (<em>Pan Tadeusz</em>), Bolesław Prus (<em>Lalka</em>), Henryk Sienkiewicz (1905 Nobel, <em>Quo Vadis</em>). Bible landmarks: <strong>Jakub Wujek Bible (1599, Catholic)</strong>, <strong>Gdańsk Bible (1632, Protestant)</strong>, and <strong>Biblia Tysiąclecia (1965 Millennium Bible)</strong>.' },
+            { title: 'Czech (čeština · ISO 639-1: cs / 639-2: ces) &amp; Slovak (slovenčina · sk / slk)', badge: '~16M Combined · Háček &amp; Acute Latin', badgeClass: 'clean', body: 'Jan Hus’s 15th-century orthographic reform pioneered the <em>háček</em> caron (<code>č š ž ř ě ň ď ť</code>) that later spread across Central Europe and Interslavic! Czech uses unique <code>ř</code> and ring-u <code>ů</code>; Slovak uses distinctive <code>ľ ĺ ŕ ô ä</code>. Exceptionally high per-capita book readership (~15,000+ new titles/year in Czechia alone; major presses <strong>Albatros</strong>, <strong>Argo</strong>, <strong>Host</strong>, <strong>Odeon</strong>, <strong>Ikar</strong>, <strong>Slovart</strong>). Bible landmarks: the <strong>Bible of Kralice (1579–1593)</strong> — the Czech counterpart to the KJV — plus modern <em>Český ekumenický překlad</em> (1979). Notable PD authors: Karel Čapek (<em>R.U.R.</em>, coined “robot”, d. 1938), Jaroslav Hašek (<em>The Good Soldier Švejk</em>, d. 1923), Božena Němcová, Pavol Országh Hviezdoslav.' },
+            { title: 'East &amp; South Cyrillic Markets (Bulgarian, Serbian, Ukrainian, Russian)', badge: 'Orthodox Cyrillic Heritage · Font Alert', badgeClass: 'warn', body: 'Crucial typography check for EPUB 3: <strong>Bulgarian and Serbian Cyrillic italics differ dramatically from Russian Cyrillic italics</strong> (e.g. upright vs. italic <code>г д и п т</code>)! Always tag <code>xml:lang="bg"</code> or <code>xml:lang="sr"</code> and use a font with OpenType <code>locl</code> Cyrillic localisation (such as Studio’s bundled <strong>Literata</strong> or <strong>Charis SIL</strong>). Historic scripture milestone: the <strong>Ostrog Bible (1581)</strong> — first complete printed Bible in Church Slavonic.' },
+            { title: 'Interslavic (Medžuslovjansky / Меджусловјанскы · ISO 639-3: isv)', badge: 'Pan-Slavic Zonal Auxiliary · Dual Script', badgeClass: 'clean', body: 'Developed by linguists Jan van Steenbergen and Vojtěch Merunka (merging Slovianski &amp; Novosloviensky), <strong>Interslavic (<code>isv</code>)</strong> is a naturalistic zonal auxiliary language designed so any Slavic speaker (Polish, Czech, Slovak, Ukrainian, Russian, Serbian, Croatian, Bulgarian) can understand it immediately without prior study — famously featured in the film <em>The Painted Bird</em> (2019). Written seamlessly in both <strong>Latin</strong> (<code>ě č š ž</code>) and <strong>Cyrillic</strong> (<code>ѣ ч ш ж ј љ њ</code>), and now built directly into Studio’s proofing engine alongside Polish, Czech, and Slovak!' },
           ])}
         </div>
       `;

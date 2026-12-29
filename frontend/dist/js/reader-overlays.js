@@ -459,22 +459,199 @@ export async function showScriptureCardPopup(refText, clientX, clientY, toast = 
   }
 }
 
-// Parse specialized card metadata ([CHEM|...], [ASTRO|...], or Periodic Table Element)
+// Parse specialized card metadata ([PLACE|...], [ACRO|...], [FIREARM|...], [FICT|...], [CHEM|...], [ASTRO|...], or Periodic Table Element)
 function renderSpecializedCardBlock(entry) {
   const def = String(entry?.definition || '');
 
-  // 1. Chemistry & Pharmacology Card: [CHEM|formula|empirical|elements|class|molarMass]
-  const chemM = def.match(/^\[CHEM\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  // 0. Placename & Geography Card: [PLACE|country|region|lat|lon|kind] definition
+  const placeM = def.match(/^\[PLACE\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (placeM) {
+    const [, country, region, latStr, lonStr, kind, body] = placeM;
+    const lat = parseFloat(latStr);
+    const lon = parseFloat(lonStr);
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+    const fmtLat = hasCoords ? `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}` : '';
+    const fmtLon = hasCoords ? `${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? 'E' : 'W'}` : '';
+    const placeName = String(entry.word || '');
+    const mapQuery = region ? `${placeName}, ${country}` : placeName;
+    const qEnc = encodeURIComponent(placeName);
+    const gMaps = hasCoords ? `https://www.google.com/maps/search/?api=1&query=${lat},${lon}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
+    const bMaps = hasCoords ? `https://www.bing.com/maps?cp=${lat}~${lon}&lvl=13&sp=point.${lat}_${lon}_${qEnc}` : `https://www.bing.com/maps?q=${encodeURIComponent(mapQuery)}`;
+    const aMaps = hasCoords ? `https://maps.apple.com/?ll=${lat},${lon}&q=${qEnc}` : `https://maps.apple.com/?q=${encodeURIComponent(mapQuery)}`;
+    const osmUrl = hasCoords ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=13/${lat}/${lon}` : `https://www.openstreetmap.org/search?query=${encodeURIComponent(mapQuery)}`;
+    const hereUrl = hasCoords ? `https://wego.here.com/?map=${lat},${lon},13` : `https://wego.here.com/search/${encodeURIComponent(mapQuery)}`;
+    const isUK = /united kingdom|uk|england|scotland|wales/i.test(country);
+    const osUrl = hasCoords ? `https://explore.osmaps.com/?lat=${lat}&lon=${lon}&zoom=13` : '';
+    return {
+      headerBadge: `📍 Placename · ${escapeHTML(country || 'Geography')}`,
+      cardClass: 'pop-card-place',
+      bodyHTML: `
+        <div class="pop-place-hero">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(placeName)}</strong>
+            ${kind ? `<span class="lib-val-pill clean" style="font-size:10px">${escapeHTML(kind)}</span>` : ''}
+            ${country ? `<span class="lib-val-pill muted" style="font-size:10px">${escapeHTML(country)}</span>` : ''}
+          </div>
+          ${region ? `<div class="mini-card-sub" style="margin-top:3px"><strong>Region:</strong> ${escapeHTML(region)}</div>` : ''}
+          ${hasCoords ? `
+            <div class="pop-place-coords">
+              <code>${escapeHTML(fmtLat)}, ${escapeHTML(fmtLon)}</code>
+              <span class="mini-card-sub">(${escapeHTML(latStr)}, ${escapeHTML(lonStr)})</span>
+              <button type="button" class="small-btn" data-copy-coords="${escapeHTML(latStr + ', ' + lonStr)}" title="Copy decimal coordinates" style="padding:1px 6px;font-size:10px;margin-left:auto">📋 Copy</button>
+            </div>
+          ` : ''}
+        </div>
+        <div class="pop-place-btns">
+          <button type="button" class="small-btn btn-primary" data-open-map-query="${escapeHTML(mapQuery)}" data-open-map-lat="${escapeHTML(latStr)}" data-open-map-lon="${escapeHTML(lonStr)}" title="Open this location in Ebookbuild Studio's built-in Map Viewer">🗺 Open in Map Viewer</button>
+          <button type="button" class="small-btn" data-dict-ext="${escapeHTML(gMaps)}" title="Open in Google Maps">Google ↗</button>
+          <button type="button" class="small-btn" data-dict-ext="${escapeHTML(bMaps)}" title="Open in Bing Maps">Bing ↗</button>
+          <button type="button" class="small-btn" data-dict-ext="${escapeHTML(aMaps)}" title="Open in Apple Maps">Apple ↗</button>
+          <button type="button" class="small-btn" data-dict-ext="${escapeHTML(osmUrl)}" title="Open in OpenStreetMap">OSM ↗</button>
+          <button type="button" class="small-btn" data-dict-ext="${escapeHTML(hereUrl)}" title="Open in HERE WeGo Maps">HERE ↗</button>
+          ${(isUK && osUrl) ? `<button type="button" class="small-btn" data-dict-ext="${escapeHTML(osUrl)}" title="Open in Ordnance Survey Maps (UK)">OS Maps ↗</button>` : ''}
+        </div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 0a. Acronym & Initialism Card: [ACRO|form|expansion|domain|pronunciation|editorialNote] definition
+  const acroM = def.match(/^\[ACRO\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (acroM) {
+    const [, form, expansion, domain, pron, note, body] = acroM;
+    const formLow = String(form || '').toLowerCase();
+    const formPill = formLow === 'acronym'
+      ? '<span class="lib-val-pill clean" title="Pronounced as a spoken word (e.g. RAM, BIOS, NATO, RAID)">Acronym (spoken word)</span>'
+      : formLow === 'hybrid'
+        ? '<span class="lib-val-pill muted" title="Pronounced either as a word or letter-by-letter">Acronym / Initialism</span>'
+        : formLow === 'abbreviation'
+          ? '<span class="lib-val-pill muted" title="Shortened form or numeronym">Abbreviation</span>'
+          : '<span class="lib-val-pill warn" title="Pronounced letter-by-letter (e.g. DNS, TCP, GDPR, NDA)">Initialism (letter-by-letter)</span>';
+    return {
+      headerBadge: `🔤 ${escapeHTML(formLow === 'acronym' ? 'Acronym' : formLow === 'abbreviation' ? 'Abbreviation' : 'Initialism')} · ${escapeHTML(domain || 'Reference')}`,
+      cardClass: 'pop-card-acro',
+      bodyHTML: `
+        <div class="pop-acro-hero">
+          <div class="pop-acro-badge">${escapeHTML(entry.word)}</div>
+          <div class="pop-chem-meta">
+            <div style="font-size:13.5px;font-weight:700;color:var(--fg-strong);line-height:1.3">${escapeHTML(expansion)}</div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:4px">
+              ${formPill}
+              ${domain ? `<span class="lib-val-pill muted" style="font-size:10px">${escapeHTML(domain)}</span>` : ''}
+            </div>
+            ${pron ? `<div class="mini-card-sub" style="margin-top:3px"><strong>Pronunciation:</strong> <em>/${escapeHTML(pron)}/</em></div>` : ''}
+          </div>
+        </div>
+        ${note ? `<div class="pop-nick-box"><span class="pop-meta-lbl">Editorial &amp; Usage Note:</span> ${escapeHTML(note)}</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 0b. Firearms & Calibres Reference Card: [FIREARM|kind|origin|era|calibreOrRole|specs|editorialNote] definition
+  const fireM = def.match(/^\[FIREARM\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (fireM) {
+    const [, kind, origin, era, role, specs, note, body] = fireM;
+    const kindLabel = kind === 'manufacturer' ? 'Manufacturer ®'
+      : kind === 'calibre' ? 'Calibre / Gauge'
+      : kind === 'historic_model' ? 'Historic Model'
+      : 'Editorial Term';
+    const kindPillCls = kind === 'manufacturer' ? 'warn' : (kind === 'calibre' ? 'clean' : 'muted');
+    return {
+      headerBadge: `🎯 Firearms &amp; Calibres · ${escapeHTML(kindLabel)}`,
+      cardClass: 'pop-card-firearm',
+      bodyHTML: `
+        <div class="pop-firearm-hero">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
+            <span class="lib-val-pill ${kindPillCls}" style="font-size:10px">${escapeHTML(kindLabel)}</span>
+            ${era ? `<span class="lib-val-pill muted" style="font-size:10px">${escapeHTML(era)}</span>` : ''}
+          </div>
+          ${origin ? `<div class="mini-card-sub" style="margin-top:3px"><strong>Origin:</strong> ${escapeHTML(origin)}</div>` : ''}
+          ${role ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Role / Chambering:</strong> ${escapeHTML(role)}</div>` : ''}
+          ${specs ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Specs / Mark:</strong> <code>${escapeHTML(specs)}</code></div>` : ''}
+        </div>
+        ${note ? `<div class="pop-nick-box"><span class="pop-meta-lbl">Editorial &amp; Historical Accuracy:</span> ${escapeHTML(note)}</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 0b2. Job Role & Industry Card: [ROLE|industry|department|aliases] definition
+  const roleM = def.match(/^\[ROLE\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (roleM) {
+    const [, industry, dept, aliases, body] = roleM;
+    return {
+      headerBadge: `💼 Job Role · ${escapeHTML(industry || 'Industry')}`,
+      cardClass: 'pop-card-role',
+      bodyHTML: `
+        <div class="pop-role-hero">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
+            ${industry ? `<span class="lib-val-pill clean" style="font-size:10px">${escapeHTML(industry)}</span>` : ''}
+          </div>
+          ${dept ? `<div class="mini-card-sub" style="margin-top:3px"><strong>Department:</strong> ${escapeHTML(dept)}</div>` : ''}
+          ${aliases ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Aliases / UK–US Equivalents:</strong> ${escapeHTML(aliases)}</div>` : ''}
+        </div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 0c. Fictional Entity Card: [FICT|entityType|franchise|rightsHolder|ipStatus|medium|editorialAdvice] definition
+  const fictM = def.match(/^\[FICT\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (fictM) {
+    const [, eType, franchise, holder, ipStatus, medium, advice, body] = fictM;
+    const statusPill = ipStatus === 'public_domain'
+      ? '<span class="lib-val-pill clean" title="Public Domain literary/classic fictional entity — verify territory notes">✓ Public Domain</span>'
+      : ipStatus === 'trademarked'
+        ? '<span class="lib-val-pill warn" title="Active trademarked &amp; copyrighted fictional brand/organisation">® Trademarked &amp; ©</span>'
+        : '<span class="lib-val-pill muted" title="Copyrighted fictional entity — nominative reference in criticism/commentary is lawful">© Copyrighted</span>';
+    return {
+      headerBadge: `🎭 Fictional ${escapeHTML(String(eType || 'entity').replace(/_/g, ' '))}`,
+      cardClass: 'pop-card-fict',
+      bodyHTML: `
+        <div class="pop-fict-hero">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
+            ${statusPill}
+            ${medium ? `<span class="lib-val-pill muted" style="font-size:10px">${escapeHTML(medium)}</span>` : ''}
+          </div>
+          ${franchise ? `<div class="mini-card-sub" style="margin-top:3px"><strong>Universe / Work:</strong> ${escapeHTML(franchise)}</div>` : ''}
+          ${holder ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Rights Holder:</strong> ${escapeHTML(holder)}</div>` : ''}
+        </div>
+        ${advice ? `<div class="pop-nick-box"><span class="pop-meta-lbl">IP &amp; Editorial Note:</span> ${escapeHTML(advice)}</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 1. Chemistry, WHO Essential Medicines (EML / EMLc) & Narcotics Card:
+  //    [CHEM|formula|empirical|elements|class|molarMass(|nicknames)]
+  const chemM = def.match(/^\[CHEM\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)(?:\|([^\]]*))?\]\s*([\s\S]*)$/);
   if (chemM) {
-    const [, formula, empirical, elemsRaw, chemClass, molarMass, body] = chemM;
+    const [, formula, empirical, elemsRaw, chemClass, molarMass, nicknames = '', body] = chemM;
     const elemChips = elemsRaw.split(',').map((s) => s.trim()).filter(Boolean).map((sym) => {
       const meta = PERIODIC_SYM_META[sym];
       const label = meta ? `${sym} · ${meta[1]} (${meta[0]})` : sym;
       const lookup = meta ? meta[1] : sym;
       return `<button type="button" class="pop-elem-chip" data-pop-thes="${escapeHTML(lookup)}" title="Inspect Periodic Element ${escapeHTML(label)}">${escapeHTML(label)}</button>`;
     }).join('');
+    const isWHO = /WHO\s+EML/i.test(chemClass);
+    const isKids = /EMLc|Children/i.test(chemClass);
+    const isNarc = /controlled|opioid|narcotic|psychedelic|stimulant|dissociative|sedative|barbiturate/i.test(chemClass);
+    const badgeTitle = isKids
+      ? '⚕️ WHO Essential Medicine (Children · EMLc)'
+      : isWHO
+        ? '⚕️ WHO Essential Medicine (EML)'
+        : isNarc
+          ? '⚠ Controlled Substance / Pharmacology'
+          : '⚗️ Chemistry &amp; Pharmacology';
+    const nickHTML = nicknames.trim()
+      ? `<div class="pop-nick-box"><span class="pop-meta-lbl">${isNarc ? 'Nicknames / Street &amp; Literary:' : 'Common Brands / Aliases:'}</span> <strong>${escapeHTML(nicknames.trim())}</strong></div>`
+      : '';
     return {
-      headerBadge: '⚗️ Chemistry &amp; Pharmacology',
+      headerBadge: badgeTitle,
       cardClass: 'pop-card-chem',
       bodyHTML: `
         <div class="pop-chem-hero">
@@ -482,12 +659,13 @@ function renderSpecializedCardBlock(entry) {
           <div class="pop-chem-meta">
             <div><span class="pop-meta-lbl">Empirical / IUPAC:</span> <strong>${escapeHTML(empirical)}</strong></div>
             <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px">
-              ${chemClass ? `<span class="lib-val-pill muted">${escapeHTML(chemClass)}</span>` : ''}
+              ${chemClass ? `<span class="lib-val-pill ${isWHO ? 'clean' : (isNarc ? 'warn' : 'muted')}">${escapeHTML(chemClass)}</span>` : ''}
               ${molarMass ? `<span class="lib-val-pill clean">${escapeHTML(molarMass)}</span>` : ''}
             </div>
           </div>
         </div>
-        ${elemChips ? `<div class="pop-elem-row"><span class="pop-meta-lbl">Elements:</span> ${elemChips}</div>` : ''}
+        ${nickHTML}
+        ${elemChips ? `<div class="pop-elem-row"><span class="pop-meta-lbl">Periodic Elements:</span> ${elemChips}</div>` : ''}
         <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
       `,
     };
@@ -563,29 +741,51 @@ function renderSpecializedCardBlock(entry) {
     };
   }
 
-  // 5. Periodic Table Element Card (matches existing 118 IUPAC elements in webster1913.tsv.gz!)
-  const elM = def.match(/Chemical element\s*\(symbol\s+([A-Z][a-z]?),\s*atomic number\s+(\d+),\s*atomic mass\s+([^)]+)\)/i);
-  if (elM) {
-    const [, sym, zNum, mass] = elM;
-    const shellM = def.match(/Electron shells:\s*([^.;|]+)/i) || def.match(/electrons?\s+arranged[^:]*:\s*([^.;|]+)/i);
-    const posM = def.match(/(Group\s+\d+[^.;|]*|Period\s+\d+[^.;|]*)/i);
+  // 5. Individual Periodic Table Element Card (ALL 118 IUPAC elements — [ELEM|...] or inline IUPAC format!)
+  let elemData = null;
+  const tagEl = def.match(/^\[ELEM\|(\d+)\|([A-Za-z]{1,2})\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (tagEl) {
+    const [, zNum, sym, elName, mass, ptable, cat, shells, cfg, restBody] = tagEl;
+    elemData = { zNum, sym, elName, mass, ptable, cat, shells, cfg, restBody };
+  } else {
+    const inlineEl = def.match(/Chemical element\s*\(([A-Z][a-z]?)\),\s*([^.]+)\.\s*Atomic number\s*\(Z\):\s*(\d+)\s*·\s*Atomic mass:\s*([^·]+?)\s*·\s*Periodic table:\s*([^·]+?)\s*·\s*Electrons:\s*\d+\s*\(shells:\s*([^;]+);\s*configuration:\s*([^)]+)\)\./i);
+    if (inlineEl) {
+      const [, sym, cat, zNum, mass, ptable, shells, cfg] = inlineEl;
+      elemData = { zNum, sym, elName: entry.word, mass: mass.trim(), ptable: ptable.trim(), cat: cat.trim(), shells: shells.trim(), cfg: cfg.trim(), restBody: def };
+    }
+  }
+  if (elemData) {
+    const shellNames = ['K', 'L', 'M', 'N', 'O', 'P', 'Q'];
+    const shellChips = elemData.shells.split(',').map((s, idx) => {
+      const v = s.trim();
+      if (!v) return '';
+      return `<span class="pop-shell-chip">${shellNames[idx] || (idx + 1)}:${escapeHTML(v)}</span>`;
+    }).filter(Boolean).join('');
+    // Show secondary senses cleanly below without repeating the header stats
+    const otherPart = elemData.restBody.includes('| Other senses:')
+      ? elemData.restBody.slice(elemData.restBody.indexOf('| Other senses:') + 2).replace(/\s+\|\s+/g, '\n')
+      : (elemData.restBody.includes('| 2.') ? elemData.restBody.replace(/\s+\|\s+/g, '\n\n') : elemData.restBody.replace(/\s+\|\s+/g, '\n'));
     return {
-      headerBadge: '⚛️ Periodic Table Element',
+      headerBadge: `⚛️ Periodic Table · Element #${escapeHTML(elemData.zNum)}`,
       cardClass: 'pop-card-chem',
       bodyHTML: `
         <div class="pop-elem-tile-row">
           <div class="pop-pt-tile">
-            <span class="pop-pt-z">${escapeHTML(zNum)}</span>
-            <span class="pop-pt-sym">${escapeHTML(sym)}</span>
-            <span class="pop-pt-mass">${escapeHTML(mass.replace(/\s*u$/i, ''))}</span>
+            <span class="pop-pt-z">${escapeHTML(elemData.zNum)}</span>
+            <span class="pop-pt-sym">${escapeHTML(elemData.sym)}</span>
+            <span class="pop-pt-mass">${escapeHTML(elemData.mass.replace(/\s*u$/i, ''))}</span>
           </div>
           <div class="pop-chem-meta">
-            <strong style="font-size:14px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
-            ${posM ? `<div class="mini-card-sub">${escapeHTML(posM[1])}</div>` : ''}
-            ${shellM ? `<div style="margin-top:3px;font-size:11px"><span class="pop-meta-lbl">Shells:</span> <code>${escapeHTML(shellM[1].trim())}</code></div>` : ''}
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(elemData.elName || entry.word)}</strong>
+              <span class="lib-val-pill clean" style="font-size:10px">${escapeHTML(elemData.cat)}</span>
+            </div>
+            <div class="mini-card-sub" style="margin-top:2px">${escapeHTML(elemData.ptable)} · Mass ${escapeHTML(elemData.mass)}</div>
+            <div style="margin-top:4px;font-size:11px"><span class="pop-meta-lbl">Config:</span> <code>${escapeHTML(elemData.cfg)}</code></div>
           </div>
         </div>
-        <div class="pop-dict-def" style="margin-top:6px;max-height:200px;overflow:auto;line-height:1.5">${escapeHTML(def).replace(/\s+\|\s+/g, '\n')}</div>
+        ${shellChips ? `<div class="pop-elem-row"><span class="pop-meta-lbl">Electron Shells (${escapeHTML(elemData.zNum)}e⁻):</span> ${shellChips}</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;max-height:190px;overflow:auto;white-space:pre-wrap;line-height:1.5">${escapeHTML(otherPart)}</div>
       `,
     };
   }
@@ -603,6 +803,30 @@ function bindExternalRefButtons(root) {
         api.openExternalURL(url).catch(() => window.open(url, '_blank', 'noopener'));
       } else if (url) {
         window.open(url, '_blank', 'noopener');
+      }
+    });
+  });
+  root?.querySelectorAll('[data-open-map-query]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const query = btn.dataset.openMapQuery || '';
+      const lat = btn.dataset.openMapLat || '';
+      const lon = btn.dataset.openMapLon || '';
+      closeReaderPopovers();
+      window.dispatchEvent(new CustomEvent('studio:open-map', { detail: { query, lat, lon } }));
+    });
+  });
+  root?.querySelectorAll('[data-copy-coords]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const txt = btn.dataset.copyCoords || '';
+      if (txt) {
+        navigator.clipboard?.writeText(txt).catch(() => {});
+        const orig = btn.textContent;
+        btn.textContent = '✓ Copied';
+        setTimeout(() => { btn.textContent = orig; }, 1200);
       }
     });
   });
@@ -641,7 +865,7 @@ async function showSelectionPopover({
 
   const cleanLookup = trimmedSel.replace(/^[\s"'“”‘’«»„‚‹›()[\]{},;:!?\-—–…]+|[\s"'“”‘’«»„‚‹›()[\]{},;:!?\-—–…]+$/g, '');
   const words = cleanLookup ? cleanLookup.split(/\s+/) : [];
-  // Support single words AND multi-word entities (e.g. "New York", "Ursa Major", "barium sulphate", "American Theater Wing")
+  // Support single words AND multi-word entities (e.g. "New York", "Ursa Major", ".455 Webley", "Smith & Wesson", "Planet Notak")
   const lookupTerm = (words.length >= 1 && words.length <= 6 && cleanLookup.length <= 64) ? cleanLookup : '';
   const singleWord = words.length === 1 ? words[0] : '';
   const langHint = String(lang || '').trim();

@@ -163,6 +163,14 @@ func normalizeDictLang(lang string) string {
 		return "it"
 	case strings.HasPrefix(c, "la"):
 		return "la"
+	case strings.HasPrefix(c, "pl"):
+		return "pl"
+	case strings.HasPrefix(c, "cs"):
+		return "cs"
+	case strings.HasPrefix(c, "sk"):
+		return "sk"
+	case strings.HasPrefix(c, "isv"):
+		return "isv"
 	case strings.HasPrefix(c, "pt"):
 		return "pt"
 	default:
@@ -415,6 +423,139 @@ func lookupOrgOrGovDirect(store *db.Store, rawWord, cleaned string) (db.Dictiona
 	return db.DictionaryEntry{}, false
 }
 
+func lookupFictionalDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store == nil {
+		return db.DictionaryEntry{}, false
+	}
+	for _, probe := range []string{strings.TrimSpace(rawWord), cleaned} {
+		if probe == "" {
+			continue
+		}
+		if fe, ok := store.LookupFictionalEntity(probe); ok {
+			return db.DictionaryEntry{
+				Word:         fe.Display,
+				PartOfSpeech: "fictional " + strings.ReplaceAll(fe.EntityType, "_", " "),
+				Definition:   fe.FormatDictionaryDefinition(),
+				Source:       fe.SourceBadge(),
+			}, true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+func lookupFirearmDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store == nil {
+		return db.DictionaryEntry{}, false
+	}
+	for _, probe := range []string{strings.TrimSpace(rawWord), cleaned} {
+		if probe == "" {
+			continue
+		}
+		if fa, ok := store.LookupFirearm(probe); ok {
+			return db.DictionaryEntry{
+				Word:         fa.Display,
+				PartOfSpeech: strings.ReplaceAll(fa.Kind, "_", " "),
+				Definition:   fa.FormatDictionaryDefinition(),
+				Source:       fa.SourceBadge(),
+			}, true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+// isLikelyAcronymToken returns true when rawTrim looks explicitly like an acronym/initialism
+// (e.g. "DNS", "GDPR", "REST", "RAM", "OAuth", "NVMe", "IPv4", "CI/CD", "M&A", "K8s", "CapEx").
+func isLikelyAcronymToken(rawTrim string) bool {
+	s := strings.Trim(rawTrim, "()[]\"'“”‘’,;:!?")
+	if len(s) < 2 || len(s) > 14 {
+		return false
+	}
+	upperCount := 0
+	letterCount := 0
+	for _, r := range s {
+		if unicode.IsLetter(r) {
+			letterCount++
+			if unicode.IsUpper(r) {
+				upperCount++
+			}
+		}
+	}
+	if letterCount == 0 {
+		return false
+	}
+	// All-caps (RAM, DNS, REST, ACID, RAID, IP, AD) or camel/mixed tech tokens (OAuth, NVMe, PCIe, VoIP, DDoS, CapEx, OpEx, ReFS, iSCSI, SQLi, ToS, PoE)
+	if upperCount == letterCount {
+		return true
+	}
+	if upperCount >= 2 {
+		return true
+	}
+	if strings.ContainsAny(s, "/&0123456789") && upperCount >= 1 {
+		return true
+	}
+	return false
+}
+
+func lookupAcronymDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store == nil {
+		return db.DictionaryEntry{}, false
+	}
+	for _, probe := range []string{strings.TrimSpace(rawWord), cleaned} {
+		if probe == "" {
+			continue
+		}
+		if ac, ok := store.LookupAcronym(probe); ok {
+			return db.DictionaryEntry{
+				Word:         ac.Display,
+				PartOfSpeech: ac.Form,
+				Definition:   ac.FormatDictionaryDefinition(),
+				Source:       ac.SourceBadge(),
+			}, true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+func lookupPlaceDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store == nil {
+		return db.DictionaryEntry{}, false
+	}
+	for _, probe := range []string{strings.TrimSpace(rawWord), cleaned} {
+		if probe == "" {
+			continue
+		}
+		if pl, ok := store.LookupPlace(probe); ok {
+			return db.DictionaryEntry{
+				Word:         pl.Display,
+				PartOfSpeech: "proper noun (" + strings.ToLower(pl.Kind) + ")",
+				Definition:   pl.FormatDictionaryDefinition(),
+				Source:       pl.SourceBadge(),
+			}, true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
+func lookupJobRoleDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store == nil {
+		return db.DictionaryEntry{}, false
+	}
+	for _, probe := range []string{strings.TrimSpace(rawWord), cleaned} {
+		if probe == "" {
+			continue
+		}
+		if jr, ok := store.LookupJobRole(probe); ok {
+			return db.DictionaryEntry{
+				Word:         jr.Display,
+				PartOfSpeech: "noun (profession)",
+				Definition:   jr.FormatDictionaryDefinition(),
+				Source:       jr.SourceBadge(),
+			}, true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
 func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntry, bool) {
 	if langNorm == "en-gb" || langNorm == "en-us" {
 		if m := multiLangByLangWord[langNorm]; m != nil {
@@ -435,6 +576,9 @@ func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntr
 		if e, ok := m[cleaned]; ok {
 			return enrichEntryWithBrand(store, cleaned, formatMultiLangEntry(e)), true
 		}
+	}
+	if pl, ok := lookupPlaceDirect(store, cleaned, cleaned); ok {
+		return pl, true
 	}
 	if store != nil {
 		if we, ok := store.LookupWebsterWord(cleaned); ok {
@@ -461,6 +605,18 @@ func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntr
 	}
 	if oe, ok := lookupOrgOrGovDirect(store, cleaned, cleaned); ok {
 		return oe, true
+	}
+	if fe, ok := lookupFictionalDirect(store, cleaned, cleaned); ok {
+		return fe, true
+	}
+	if fa, ok := lookupFirearmDirect(store, cleaned, cleaned); ok {
+		return fa, true
+	}
+	if jr, ok := lookupJobRoleDirect(store, cleaned, cleaned); ok {
+		return jr, true
+	}
+	if ac, ok := lookupAcronymDirect(store, cleaned, cleaned); ok {
+		return ac, true
 	}
 	for _, c := range stemCandidates(cleaned) {
 		if e, ok := builtIn[c]; ok {
@@ -521,7 +677,7 @@ func IsKnownInLanguage(store *db.Store, rawWord, langHint string) bool {
 	case "cop":
 		_, ok := lookupCoptic(store, rawWord, cleaned)
 		return ok
-	case "fr", "de", "es", "it", "pt", "la":
+	case "fr", "de", "es", "it", "pt", "la", "pl", "cs", "sk", "isv":
 		_, ok := lookupMultiLang(normalizeDictLang(langHint), cleaned)
 		return ok
 	case "en", "en-gb", "en-us":
@@ -560,14 +716,57 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 		}
 	}
 
-	// Multi-word or exact entity lookup across Non-Profits/Charities, Government Departments, and Brands (e.g. "American Theater Wing", "HM Treasury", "BookBub")
+	// Leading-dot calibres (e.g. ".45 ACP", ".303 British", ".455 Webley", ".22 LR", ".410 bore") & dotted Fallout tokens ("V.A.T.S.", "G.E.C.K.", "S.P.E.C.I.A.L.")
+	if store != nil && rawTrim != "" {
+		if strings.HasPrefix(rawLow, ".") || strings.Contains(rawLow, "mm") || strings.Contains(rawLow, "gauge") || strings.Contains(rawLow, "bore") {
+			if fa, ok := lookupFirearmDirect(store, rawTrim, rawLow); ok {
+				return fa, true
+			}
+		}
+		if strings.Contains(rawLow, ".") {
+			if fe, ok := lookupFictionalDirect(store, rawTrim, rawLow); ok {
+				return fe, true
+			}
+		}
+	}
+
+	// Explicit uppercase/mixed-case IT & Legal Acronyms/Initialisms (e.g. "DNS", "GDPR", "REST", "RAM", "NDA", "DMCA", "OAuth", "NVMe", "CI/CD", "M&A")
+	if store != nil && isLikelyAcronymToken(rawTrim) {
+		if ac, ok := lookupAcronymDirect(store, rawTrim, rawLow); ok {
+			return ac, true
+		}
+	}
+
+	// Multi-word or exact entity lookup across Non-Profits/Charities, Government Departments, Places, Brands, Fictional Entities, Firearms & Historical Places
 	if store != nil && rawTrim != "" {
 		if strings.Contains(rawTrim, " ") {
 			if oe, ok := lookupOrgOrGovDirect(store, rawTrim, rawLow); ok {
 				return oe, true
 			}
+			if fa, ok := lookupFirearmDirect(store, rawTrim, rawLow); ok {
+				return fa, true
+			}
+			if jr, ok := lookupJobRoleDirect(store, rawTrim, rawLow); ok {
+				return jr, true
+			}
+			if pl, ok := lookupPlaceDirect(store, rawTrim, rawLow); ok {
+				return pl, true
+			}
 			if be, ok := lookupBrandDirect(store, rawTrim, rawLow); ok {
 				return be, true
+			}
+			if fe, ok := lookupFictionalDirect(store, rawTrim, rawLow); ok {
+				return fe, true
+			}
+			if we, ok := store.LookupWebsterWord(rawLow); ok {
+				return db.DictionaryEntry{
+					Word:         we.Display,
+					PartOfSpeech: we.Pos,
+					Definition:   we.Definition,
+					Synonyms:     we.Synonyms,
+					Antonyms:     we.Antonyms,
+					Source:       we.Source,
+				}, true
 			}
 		}
 	}
@@ -580,6 +779,11 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 	// Exact non-profit / charity / government dept acronym or single-word name (e.g. "USO", "HMRC", "NASA", "RNLI", "Oxfam")
 	if oe, ok := lookupOrgOrGovDirect(store, rawTrim, cleaned); ok {
 		return oe, true
+	}
+
+	// Single-word real-world geo-coded Placenames (e.g. "Monteriggioni", "Masyaf", "London", "Oxford", "Rome", "Tokyo")
+	if pl, ok := lookupPlaceDirect(store, rawTrim, cleaned); ok {
+		return pl, true
 	}
 
 	// 0. Project-scoped dictionary in SQLite (book-specific character names, places, dialect)
@@ -615,7 +819,7 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 		if e, ok := lookupCoptic(store, rawWord, cleaned); ok {
 			return e, true
 		}
-	case "fr", "de", "es", "it", "pt", "la":
+	case "fr", "de", "es", "it", "pt", "la", "pl", "cs", "sk", "isv":
 		if e, ok := lookupMultiLang(langNorm, cleaned); ok {
 			return e, true
 		}
@@ -649,6 +853,9 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 	}
 
 	// 2c. Modern English Dictionary (Open English WordNet 2026 + Concise Webster 1913) in SQLite
+	if pl, ok := lookupPlaceDirect(store, cleaned, cleaned); ok {
+		return pl, true
+	}
 	if store != nil {
 		if we, ok := store.LookupWebsterWord(cleaned); ok {
 			pos := we.Pos
@@ -673,6 +880,26 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 	// 2d. Dedicated Brands, Trademarks & Service Marks SQLite table (IT, FIRE/Finance, Pharma, Food, FTSE/Fortune 500, In-App)
 	if be, ok := lookupBrandDirect(store, rawWord, cleaned); ok {
 		return be, true
+	}
+
+	// 2e. Dedicated Fictional Entities SQLite table (Fictional Companies, Agencies, Organisations, Places & Names with IP Status)
+	if fe, ok := lookupFictionalDirect(store, rawWord, cleaned); ok {
+		return fe, true
+	}
+
+	// 2f. Dedicated Firearms & Calibres Reference SQLite table (Manufacturers, Calibres/Gauges, Historic Models & Editorial Accuracy)
+	if fa, ok := lookupFirearmDirect(store, rawWord, cleaned); ok {
+		return fa, true
+	}
+
+	// 2g. Dedicated Job Roles & Professions SQLite table (Film/TV, IT, FIRE, Oil & Gas, Logistics, Gambling, Publishing)
+	if jr, ok := lookupJobRoleDirect(store, rawWord, cleaned); ok {
+		return jr, true
+	}
+
+	// 2h. Dedicated IT & Legal Acronyms/Initialisms SQLite table (lowercase fallback for unambiguous acronyms like "gdpr", "vlan", "uefi", "sccm")
+	if ac, ok := lookupAcronymDirect(store, rawWord, cleaned); ok {
+		return ac, true
 	}
 
 	// 3. Inflection fallback (English plurals/-ed/-ing + Esperanto -j/-n/-as/-is/-os/-us/-u)

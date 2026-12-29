@@ -176,6 +176,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
     : '';
 
   const hasNestedTOC = tocRoots.some((it) => it.children && it.children.length);
+  const isLiveSim = Boolean(book.liveDir || String(tab.path || '').startsWith('epub-sim::'));
 
   container.className = `special-tab-view reader-shell ${rs.fullscreen ? 'reader-fullscreen' : ''}`;
   container.innerHTML = `
@@ -185,6 +186,14 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         <span class="reader-book-title" title="${escapeHTML(book.filePath)}">${escapeHTML(book.title)}</span>
         ${book.author ? `<span class="reader-book-sub">by ${escapeHTML(book.author)}</span>` : ''}
       </div>
+      ${isLiveSim ? `
+      <div class="reader-tb-group" title="Live Book Testing &amp; Source Debugging">
+        <button class="small-btn btn-primary" id="er-edit-xhtml" title="Open the currently previewed chapter’s XHTML directly in the Project Code Editor">&lt;/&gt; Edit Chapter XHTML</button>
+        <button class="small-btn" id="er-edit-css" title="Open project CSS stylesheet in the Code Editor">🎨 Edit CSS</button>
+        <button class="small-btn ${rs.inspectMode ? 'active-btn' : ''}" id="er-inspect-btn" title="Click any element in the previewed book to inspect its XHTML tag, CSS classes, computed styles &amp; jump to source">🔍 Inspect XHTML/CSS</button>
+        <button class="small-btn" id="er-reload-live" title="Reload live project chapters &amp; CSS from disk">↻ Reload</button>
+      </div>
+      ` : ''}
       <div class="reader-tb-group">
         <button class="small-btn" id="er-prev-ch" title="Previous Chapter">⏮</button>
         <button class="small-btn" id="er-prev-pg" title="Previous Page (←)">◀</button>
@@ -243,6 +252,9 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         <button type="button" class="small-btn ${isFootnoteOverlayEnabled() ? 'active-btn' : ''}" id="er-fn-toggle" title="Toggle Optional Google Play Books / Kindle Footnote Popups">¶ Fn</button>
       </div>
       <span class="reader-device-readout" id="er-device-readout">Fluid Viewport</span>
+    </div>
+    <div id="er-inspector-bar" class="er-inspector-bar ${rs.inspectMode ? '' : 'hidden'}">
+      <span class="mini-card-sub">🔍 <strong>XHTML &amp; CSS Inspector active</strong> — click any paragraph, heading, or element on the book page to inspect its tag, classes, computed styles &amp; open the source line.</span>
     </div>
 
     <div class="reader-body">
@@ -764,6 +776,54 @@ export function renderEPUBReaderTab(container, tab, hooks) {
 
   function bindIframeLinks(doc) {
     doc.addEventListener('click', async (e) => {
+      // Live XHTML/CSS Element Inspector mode (under Play / Test Book interface!)
+      if (rs.inspectMode) {
+        e.preventDefault();
+        e.stopPropagation();
+        const el = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+        if (!el || el.id === 'studio-epub-viewport' || el.id === 'studio-epub-track') return;
+        doc.querySelectorAll('[data-studio-inspected]').forEach((n) => {
+          n.style.outline = '';
+          n.removeAttribute('data-studio-inspected');
+        });
+        el.setAttribute('data-studio-inspected', '1');
+        el.style.outline = '2px solid #f59e0b';
+
+        const tag = el.tagName.toLowerCase();
+        const cls = (el.getAttribute('class') || '').trim();
+        const idAttr = (el.getAttribute('id') || '').trim();
+        const cs = doc.defaultView ? doc.defaultView.getComputedStyle(el) : null;
+        const snippet = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 64);
+        const selDesc = `<${tag}${idAttr ? ` id="${idAttr}"` : ''}${cls ? ` class="${cls}"` : ''}>`;
+        const cssSummary = cs
+          ? `font: ${cs.fontFamily.split(',')[0]} ${cs.fontSize}/${cs.lineHeight} · color: ${cs.color} · margin: ${cs.marginTop} ${cs.marginBottom} · indent: ${cs.textIndent}`
+          : '';
+        const bar = container.querySelector('#er-inspector-bar');
+        if (bar) {
+          bar.classList.remove('hidden');
+          bar.innerHTML = `
+            <code style="color:var(--syn-tag);font-weight:700">${escapeHTML(selDesc)}</code>
+            <span class="mini-card-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(cssSummary)}</span>
+            <button type="button" class="small-btn btn-primary" id="er-insp-open-xhtml" style="margin-left:auto">&lt;/&gt; Jump to XHTML Source</button>
+            ${cls ? `<button type="button" class="small-btn" id="er-insp-open-css">🎨 Inspect .${escapeHTML(cls.split(/\s+/)[0])}</button>` : ''}
+            <button type="button" class="small-btn" id="er-insp-off">✕</button>
+          `;
+          bar.querySelector('#er-insp-open-xhtml')?.addEventListener('click', () => {
+            hooks.onOpenLiveChapterSource?.(ch?.href || '', snippet || idAttr || cls);
+          });
+          bar.querySelector('#er-insp-open-css')?.addEventListener('click', () => {
+            hooks.onOpenLiveCSS?.(cls.split(/\s+/)[0]);
+          });
+          bar.querySelector('#er-insp-off')?.addEventListener('click', () => {
+            rs.inspectMode = false;
+            el.style.outline = '';
+            bar.classList.add('hidden');
+            container.querySelector('#er-inspect-btn')?.classList.remove('active-btn');
+          });
+        }
+        return;
+      }
+
       const anchor = e.target?.closest ? e.target.closest('a[href]') : null;
       if (!anchor) return;
       const rawHref = (anchor.getAttribute('href') || '').trim();
@@ -877,6 +937,23 @@ export function renderEPUBReaderTab(container, tab, hooks) {
   }
 
   applyDeviceViewport();
+
+  container.querySelector('#er-edit-xhtml')?.addEventListener('click', () => {
+    hooks.onOpenLiveChapterSource?.(ch?.href || '', '');
+  });
+  container.querySelector('#er-edit-css')?.addEventListener('click', () => {
+    hooks.onOpenLiveCSS?.('');
+  });
+  container.querySelector('#er-inspect-btn')?.addEventListener('click', () => {
+    rs.inspectMode = !rs.inspectMode;
+    container.querySelector('#er-inspect-btn')?.classList.toggle('active-btn', rs.inspectMode);
+    const bar = container.querySelector('#er-inspector-bar');
+    if (bar) bar.classList.toggle('hidden', !rs.inspectMode);
+    hooks.toast?.(rs.inspectMode ? 'XHTML/CSS Inspector ON — click any element on the book page' : 'XHTML/CSS Inspector OFF');
+  });
+  container.querySelector('#er-reload-live')?.addEventListener('click', () => {
+    hooks.onReloadLiveSimulator?.(rs.chapterIdx);
+  });
 
   container.querySelector('#er-toc-btn').addEventListener('click', () => {
     rs.tocOpen = !rs.tocOpen;

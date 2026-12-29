@@ -18,6 +18,9 @@ export const OCR_LANGUAGE_OPTIONS = [
   ['ell', 'Greek — Monotonic (el / ell)'],
   ['grc', 'Koine / Polytonic Greek (grc)'],
   ['lat', 'Latin (la / lat)'],
+  ['pol', 'Polish (pl / pol)'],
+  ['ces', 'Czech (cs / ces)'],
+  ['slk', 'Slovak (sk / slk)'],
   ['nor', 'Norwegian (nb/nn / nor)'],
   ['mlt', 'Maltese (mt / mlt)'],
   ['cym', 'Welsh (cy / cym)'],
@@ -28,6 +31,7 @@ export function ocrLangToProofLocale(ocrLang) {
   const m = {
     eng: 'en-GB', por: 'pt', spa: 'es', fra: 'fr', deu: 'de',
     ita: 'it', epo: 'eo', ell: 'el', grc: 'grc', lat: 'la',
+    pol: 'pl', ces: 'cs', slk: 'sk',
   };
   return m[String(ocrLang || 'eng').toLowerCase()] || 'en-GB';
 }

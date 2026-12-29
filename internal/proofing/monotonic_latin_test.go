@@ -76,4 +76,18 @@ func TestMonotonicGreekLatinAndSpellingLangSuggestions(t *testing.T) {
 	if !foundVerwandlungWithDE {
 		t.Errorf("expected untagged German word 'Verwandlung' in English prose to suggest language 'de' in spelling card")
 	}
+
+	// 4. Slavic language detection & proofing (Polish, Czech, Slovak, Interslavic)
+	if pl := DetectSnippetLanguage("książka wydawnictwo dziękuję"); pl.Code != "pl" {
+		t.Errorf("expected Polish 'pl', got %+v", pl)
+	}
+	if cs := DetectSnippetLanguage("překlad řada kniha"); cs.Code != "cs" {
+		t.Errorf("expected Czech 'cs', got %+v", cs)
+	}
+	if sk := DetectSnippetLanguage("ďakujem ľuďom kniha"); sk.Code != "sk" {
+		t.Errorf("expected Slovak 'sk', got %+v", sk)
+	}
+	if isv := DetectSnippetLanguage("medžuslovjansky slovnik kniga"); isv.Code != "isv" {
+		t.Errorf("expected Interslavic 'isv', got %+v", isv)
+	}
 }

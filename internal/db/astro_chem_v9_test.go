@@ -72,10 +72,40 @@ func TestV9ConstellationsChemCitiesAndBig5(t *testing.T) {
 		}
 	}
 
-	// 4. Deloitte & Big 4 / Historic Big 5 + Chapter Brands
-	for _, b := range []string{"Deloitte", "PwC", "PricewaterhouseCoopers", "EY", "Ernst & Young", "KPMG", "Arthur Andersen", "Leica", "Wetherspoons", "CeX", "AbeBooks", "Stellarium"} {
+	// 4. Deloitte & Big 4 / Historic Big 5 + Chapter & Pharmacy Brands
+	for _, b := range []string{"Deloitte", "PwC", "PricewaterhouseCoopers", "EY", "Ernst & Young", "KPMG", "Arthur Andersen", "Leica", "Wetherspoons", "CeX", "AbeBooks", "Stellarium", "Calpol", "Nurofen", "Ventolin", "Ozempic", "EpiPen", "Gaviscon"} {
 		if _, ok := store.LookupBrand(b); !ok {
 			t.Errorf("expected brand entry for %q", b)
+		}
+	}
+
+	// 5. Individual Periodic Table Element Cards (incl. Barium & Mercury Hg/Planet)
+	for _, tc := range []struct{ key, expect string }{
+		{"barium", "[ELEM|56|Ba|"},
+		{"gold", "[ELEM|79|Au|"},
+		{"carbon", "[ELEM|6|C|"},
+		{"mercury", "[ELEM|80|Hg|Mercury|"},
+	} {
+		e, ok := store.LookupWebsterWord(tc.key)
+		if !ok || !strings.Contains(e.Definition, tc.expect) {
+			t.Errorf("expected Periodic Element card for %q containing %q, got ok=%v def=%q", tc.key, tc.expect, ok, e.Definition)
+		}
+	}
+
+	// 6. WHO Essential Medicines (EML + Children EMLc) & Narcotics with Nickname Context
+	for _, tc := range []struct{ key, expect string }{
+		{"amoxicillin", "WHO EML & EMLc"},
+		{"salbutamol", "Ventolin"},
+		{"caffeine citrate", "WHO EMLc"},
+		{"oral rehydration salts", "Dioralyte"},
+		{"heroin", "Smack"},
+		{"laudanum", "Tincture of opium"},
+		{"cocaine", "Coke"},
+		{"mdma", "Ecstasy"},
+	} {
+		e, ok := store.LookupWebsterWord(tc.key)
+		if !ok || !strings.Contains(e.Definition, tc.expect) {
+			t.Errorf("expected WHO/narcotic entry for %q containing %q, got ok=%v def=%q", tc.key, tc.expect, ok, e.Definition)
 		}
 	}
 }

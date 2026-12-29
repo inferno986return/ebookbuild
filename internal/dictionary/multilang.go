@@ -559,6 +559,28 @@ var multiLangLexicon = []MultiLangEntry{
 	{Word: "ex libris", Language: "la", PartOfSpeech: "phrase", Definition: "Latin (la/lat): from the books / library of (used on bookplates)."},
 	{Word: "finem", Language: "la", PartOfSpeech: "noun (m acc)", Definition: "Latin (la/lat): end, boundary ('ad finem')."},
 	{Word: "finis", Language: "la", PartOfSpeech: "noun (m)", Definition: "Latin (la/lat): the end, conclusion (traditionally printed at the end of a book)."},
+
+	// --- West Slavic & Interslavic (Polish pl/pol · Czech cs/ces · Slovak sk/slk · Interslavic isv) ---
+	{Word: "książka", Language: "pl", PartOfSpeech: "noun (f)", Definition: "Polish (pl/pol): book (Latin alphabet — Catholic West Slavic heritage)."},
+	{Word: "słowo", Language: "pl", PartOfSpeech: "noun (n)", Definition: "Polish (pl/pol): word."},
+	{Word: "słownik", Language: "pl", PartOfSpeech: "noun (m)", Definition: "Polish (pl/pol): dictionary."},
+	{Word: "wydawnictwo", Language: "pl", PartOfSpeech: "noun (n)", Definition: "Polish (pl/pol): publishing house, publisher."},
+	{Word: "dziękuję", Language: "pl", PartOfSpeech: "verb", Definition: "Polish (pl/pol): thank you."},
+	{Word: "proszę", Language: "pl", PartOfSpeech: "verb", Definition: "Polish (pl/pol): please / you're welcome."},
+	{Word: "kniha", Language: "cs", PartOfSpeech: "noun (f)", Definition: "Czech / Slovak (cs/ces · sk/slk): book."},
+	{Word: "slovník", Language: "cs", PartOfSpeech: "noun (m)", Definition: "Czech / Slovak (cs/ces · sk/slk): dictionary."},
+	{Word: "děkuji", Language: "cs", PartOfSpeech: "verb", Definition: "Czech (cs/ces): thank you."},
+	{Word: "překlad", Language: "cs", PartOfSpeech: "noun (m)", Definition: "Czech (cs/ces): translation."},
+	{Word: "vydavatelství", Language: "cs", PartOfSpeech: "noun (n)", Definition: "Czech (cs/ces): publishing house."},
+	{Word: "ďakujem", Language: "sk", PartOfSpeech: "verb", Definition: "Slovak (sk/slk): thank you."},
+	{Word: "preklad", Language: "sk", PartOfSpeech: "noun (m)", Definition: "Slovak (sk/slk): translation."},
+	{Word: "vydavateľstvo", Language: "sk", PartOfSpeech: "noun (n)", Definition: "Slovak (sk/slk): publishing house."},
+	{Word: "kniga", Language: "isv", PartOfSpeech: "noun (f)", Definition: "Interslavic / Medžuslovjansky (isv): book (Cyrillic: книга) — pan-Slavic naturalistic auxiliary language mutually intelligible across East, West, and South Slavic speakers."},
+	{Word: "medžuslovjansky", Language: "isv", PartOfSpeech: "adj/noun", Definition: "Interslavic (isv, Cyrillic: меджусловјанскы): the Interslavic zonal auxiliary language designed by Jan van Steenbergen & Vojtěch Merunka."},
+	{Word: "slovo", Language: "isv", PartOfSpeech: "noun (n)", Definition: "Interslavic (isv, Cyrillic: слово): word."},
+	{Word: "slovnik", Language: "isv", PartOfSpeech: "noun (m)", Definition: "Interslavic (isv, Cyrillic: словник): dictionary."},
+	{Word: "pravda", Language: "isv", PartOfSpeech: "noun (f)", Definition: "Interslavic / Pan-Slavic (isv, Cyrillic: правда): truth, justice."},
+	{Word: "hvala", Language: "isv", PartOfSpeech: "noun/interj", Definition: "Interslavic / South Slavic (isv, Cyrillic: хвала): thank you, praise."},
 }
 
 var (

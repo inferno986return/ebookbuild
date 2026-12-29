@@ -547,9 +547,18 @@ func (a *App) projectMediaHandler() http.Handler {
 			if th == "" {
 				th = "motley-dark"
 			}
+			var settingsJSON []byte
+			if a.store != nil {
+				if sm, serr := a.store.GetSettings(); serr == nil {
+					settingsJSON, _ = json.Marshal(sm)
+				}
+			}
+			if len(settingsJSON) == 0 {
+				settingsJSON = []byte("{}")
+			}
 			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = fmt.Fprintf(w, "document.documentElement.setAttribute('data-theme',%q);try{localStorage.setItem('ebs.theme',%q);}catch(_){}\n", th, th)
+			_, _ = fmt.Fprintf(w, "document.documentElement.setAttribute('data-theme',%q);window.__STUDIO_BOOT__={theme:%q,settings:%s};try{localStorage.setItem('ebs.theme',%q);}catch(_){}\n", th, th, string(settingsJSON), th)
 			return
 
 		case strings.HasPrefix(r.URL.Path, "/epub-reader/"):
@@ -2039,13 +2048,23 @@ func (a *App) inlineCSSAssetURLs(cssText, cssRelPath string) string {
 			return match
 		}
 		cleanRef := strings.SplitN(strings.SplitN(rawRef, "#", 2)[0], "?", 2)[0]
-		targetRel := path.Clean(path.Join(cssDir, cleanRef))
-		full, err := workspace.SafeJoin(a.projectDir, targetRel)
-		if err != nil {
-			return match
+		if dec, derr := url.PathUnescape(cleanRef); derr == nil {
+			cleanRef = dec
 		}
-		assetBytes, err := os.ReadFile(full)
-		if err != nil {
+		targetRel := path.Clean(path.Join(cssDir, cleanRef))
+		tryPaths := []string{targetRel, path.Clean(cleanRef), path.Join("fonts", path.Base(cleanRef)), path.Join("OEBPS", "fonts", path.Base(cleanRef)), path.Join("e-book", "fonts", path.Base(cleanRef))}
+		var full string
+		var assetBytes []byte
+		for _, cand := range tryPaths {
+			if f, ferr := workspace.SafeJoin(a.projectDir, cand); ferr == nil {
+				if b, rerr := os.ReadFile(f); rerr == nil {
+					full = f
+					assetBytes = b
+					break
+				}
+			}
+		}
+		if len(assetBytes) == 0 {
 			return match
 		}
 		mt := epubMediaMime(strings.ToLower(filepath.Ext(full)))

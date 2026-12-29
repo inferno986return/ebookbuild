@@ -697,6 +697,21 @@ func preflightCSSBuffer(
 			}
 			targetAbs := filepath.Clean(filepath.Join(cssDir, filepath.FromSlash(cleanRef)))
 			okExact, caseHint := fileExistsExactCase(targetAbs)
+			if !okExact && caseHint == "" && projectDir != "" {
+				// Also check common EPUB font/asset roots (e.g. project root fonts/ or sibling OEBPS/fonts/) before flagging missing @font-face
+				altCandidates := []string{
+					filepath.Clean(filepath.Join(projectDir, filepath.FromSlash(cleanRef))),
+					filepath.Clean(filepath.Join(projectDir, "fonts", filepath.Base(cleanRef))),
+					filepath.Clean(filepath.Join(filepath.Dir(cssDir), "fonts", filepath.Base(cleanRef))),
+				}
+				for _, alt := range altCandidates {
+					if ok2, _ := fileExistsExactCase(alt); ok2 {
+						okExact = true
+						targetAbs = alt
+						break
+					}
+				}
+			}
 			if !okExact {
 				if caseHint != "" {
 					addPreflightDiagSpan(diags, cfg, "PRE-CSS-001", relPath, content, m[0], m[1],

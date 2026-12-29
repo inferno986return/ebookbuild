@@ -1399,15 +1399,15 @@ body.resizing-tab-width * {
   overflow: hidden !important;
 }
 
-/* Keep .code-highlight glyph advance widths 100% identical to <textarea> (zero wrap drift on scroll!) */
+/* Preserve exact monospace advance widths in .code-highlight while rendering crisp true italics in normal text colour */
 .code-highlight .syn-comment,
-.code-highlight .syn-italic,
-.code-highlight .syn-quote,
-.code-highlight .syn-inline-italic {
-  font-style: normal;
+.code-highlight .syn-quote {
+  font-style: italic;
 }
+.code-highlight .syn-italic,
 .code-highlight .syn-inline-italic {
-  color: var(--syn-attr);
+  font-style: italic;
+  color: var(--fg);
 }
 
 .code-editor-wrap.word-wrap .code-highlight,
@@ -1579,7 +1579,7 @@ body.resizing-tab-width * {
 .syn-entity  { color: var(--syn-entity, #BD93F9); text-shadow: 0.35px 0 0 currentColor; }
 .syn-heading { color: var(--accent); text-shadow: 0.45px 0 0 currentColor; }
 .syn-bold    { color: var(--fg-strong); text-shadow: 0.45px 0 0 currentColor; }
-.syn-italic  { color: var(--syn-attr); font-style: italic; }
+.syn-italic  { color: var(--fg); font-style: italic; }
 .syn-code    { color: var(--syn-string); }
 .syn-quote   { color: var(--syn-comment); font-style: italic; }
 .syn-link    { color: var(--syn-key); text-decoration: underline; }
@@ -6720,6 +6720,152 @@ mark.find-hit-cur {
 .cmp-empty { background: rgba(128, 128, 128, 0.06); }
 .cmp-char-del { background: rgba(239, 68, 68, 0.42); color: inherit; border-radius: 2px; padding: 0 1px; }
 .cmp-char-add { background: rgba(34, 197, 94, 0.42); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+/* Periodic Element Shells & Narcotics/Brand Nicknames Box */
+.pop-shell-chip {
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  color: #93c5fd;
+}
+.pop-nick-box {
+  margin-top: 5px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.pop-fict-hero {
+  padding: 7px 9px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(236, 72, 153, 0.1));
+  border: 1px solid rgba(192, 132, 252, 0.4);
+}
+
+/* Google Docs / MS Word-Style Code Review Comment Bubbles */
+.code-comment-rail {
+  position: absolute;
+  top: 0;
+  right: 18px;
+  bottom: 0;
+  width: 52px;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+}
+.cc-bubble {
+  position: absolute;
+  right: 2px;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(234, 179, 8, 0.75);
+  background: rgba(234, 179, 8, 0.24);
+  color: var(--fg-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+.cc-bubble:hover, .cc-bubble.active {
+  transform: scale(1.06);
+  background: rgba(234, 179, 8, 0.42);
+}
+.cc-col-red { border-color: rgba(239, 68, 68, 0.8); background: rgba(239, 68, 68, 0.25); }
+.cc-col-blue { border-color: rgba(59, 130, 246, 0.8); background: rgba(59, 130, 246, 0.25); }
+.cc-col-green { border-color: rgba(34, 197, 94, 0.8); background: rgba(34, 197, 94, 0.25); }
+.cc-bubble.cc-resolved { opacity: 0.45; }
+
+.cc-thread-card {
+  position: fixed;
+  z-index: 165;
+  width: min(370px, 92vw);
+  max-height: 74vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-strong);
+  border-top: 3px solid #eab308;
+  border-radius: 8px;
+  padding: 9px 11px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
+  font-size: 12px;
+}
+.cc-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--fg-strong);
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.cc-card-list { overflow-y: auto; max-height: 60vh; }
+.cc-item-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.cc-quote {
+  font-family: var(--editor-font-family);
+  font-size: 11px;
+  color: var(--fg-muted);
+  background: var(--bg-workbench);
+  border-left: 2px solid var(--accent);
+  padding: 3px 7px;
+  border-radius: 3px;
+  margin: 4px 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cc-body { color: var(--fg-strong); line-height: 1.48; white-space: pre-wrap; margin-bottom: 6px; }
+.cc-replies {
+  border-left: 2px solid var(--border-strong);
+  padding-left: 8px;
+  margin: 5px 0 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cc-reply-author { font-weight: 700; font-size: 11px; color: var(--accent); margin-right: 5px; }
+.cc-reply-time { font-size: 10px; color: var(--fg-muted); }
+.cc-reply-text { font-size: 11.5px; color: var(--fg); line-height: 1.4; }
+.cc-reply-form { display: flex; gap: 5px; margin: 5px 0; }
+.cc-reply-input, .cc-new-ta {
+  flex: 1;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-input);
+  color: var(--fg-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 4px 7px;
+  font-size: 11.5px;
+  font-family: inherit;
+}
+.cc-item-actions { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
+.status-btn.has-comments { color: #fde047; font-weight: 700; }
+
+/* Live Book Tester (Play Interface) XHTML & CSS Inspector Strip */
+.er-inspector-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: rgba(245, 158, 11, 0.12);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.42);
+  font-size: 11.5px;
+}
+.er-inspector-bar.hidden { display: none; }
   border-radius: 3px;
   color: var(--fg-strong);
   font-size: 12px;
@@ -7358,4 +7504,75 @@ mark.find-hit-cur {
 .slash-active {
   background: var(--bg-selection, rgba(211, 31, 38, 0.2)) !important;
   color: var(--fg-strong) !important;
+}
+
+/* --- Specialized Dictionary Cards: Acronym/Initialism, Firearms & Calibres, Placename & Map --- */
+.pop-acro-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(139, 233, 253, 0.08);
+  border: 1px solid rgba(139, 233, 253, 0.28);
+  margin-bottom: 6px;
+}
+.pop-acro-badge {
+  min-width: 56px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-elev);
+  border: 1.5px solid var(--accent);
+  color: var(--fg-strong);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+.pop-firearm-hero {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(255, 184, 108, 0.09);
+  border: 1px solid rgba(255, 184, 108, 0.32);
+  margin-bottom: 6px;
+}
+.pop-place-hero {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(80, 250, 123, 0.08);
+  border: 1px solid rgba(80, 250, 123, 0.30);
+  margin-bottom: 6px;
+}
+.pop-place-coords {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+  font-size: 11px;
+}
+.pop-place-coords code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--fg-strong);
+}
+.pop-place-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+.pop-place-btns .small-btn {
+  padding: 3px 7px;
+  font-size: 10.8px;
+}
+.pop-role-hero {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(189, 147, 249, 0.09);
+  border: 1px solid rgba(189, 147, 249, 0.30);
+  margin-bottom: 6px;
 }

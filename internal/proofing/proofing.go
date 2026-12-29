@@ -151,7 +151,7 @@ func loadDict(baseLang string) *langDict {
 // DictStats reports loaded/available dictionary word counts per language.
 func DictStats() map[string]int {
 	out := map[string]int{}
-	for _, l := range []string{"en", "fr", "es", "it", "de", "pt", "la"} {
+	for _, l := range []string{"en", "fr", "es", "it", "de", "pt", "la", "pl", "cs", "sk", "isv"} {
 		out[l] = len(loadDict(l).words)
 	}
 	out["eo"] = dictionary.GetEsperantoAffixCatalog().RootCount
@@ -240,6 +240,14 @@ func normalizeLangCode(code string) string {
 		return "grc"
 	case strings.HasPrefix(c, "la"):
 		return "la"
+	case strings.HasPrefix(c, "pl"):
+		return "pl"
+	case strings.HasPrefix(c, "cs"):
+		return "cs"
+	case strings.HasPrefix(c, "sk"):
+		return "sk"
+	case strings.HasPrefix(c, "isv"):
+		return "isv"
 	case strings.HasPrefix(c, "cop"):
 		return "cop"
 	default:
@@ -707,7 +715,7 @@ func runScriptureRules(
 
 func isSupportedProofLang(lang string) bool {
 	b := baseLangOf(lang)
-	return b == "en" || b == "fr" || b == "es" || b == "it" || b == "de" || b == "pt" || b == "eo" || b == "grc" || b == "el" || b == "la" || b == "cop"
+	return b == "en" || b == "fr" || b == "es" || b == "it" || b == "de" || b == "pt" || b == "eo" || b == "grc" || b == "el" || b == "la" || b == "pl" || b == "cs" || b == "sk" || b == "isv" || b == "cop"
 }
 
 func isGreekRune(r rune) bool {
@@ -2584,6 +2592,19 @@ func DetectSnippetLanguage(snippet string) SnippetLangResult {
 		if strings.ContainsRune("ñÑ¿¡", r) {
 			return SnippetLangResult{Code: "es-ES", Name: "Spanish (Castilian / es-ES)", Confidence: "high"}
 		}
+		if strings.ContainsRune("łŁąĄęĘśŚćĆńŃźŹżŻ", r) {
+			return SnippetLangResult{Code: "pl", Name: "Polish (pl / pol)", Confidence: "high"}
+		}
+		if strings.ContainsRune("řŘůŮ", r) {
+			return SnippetLangResult{Code: "cs", Name: "Czech (cs / ces)", Confidence: "high"}
+		}
+		if strings.ContainsRune("ľĽĺĹŕŔôÔ", r) {
+			return SnippetLangResult{Code: "sk", Name: "Slovak (sk / slk)", Confidence: "high"}
+		}
+		if strings.ContainsRune("ěĚ", r) {
+			// ě is shared by Czech and Interslavic; score both below rather than returning immediately
+			continue
+		}
 	}
 	if hasGreek {
 		if hasPolytonic {
@@ -2682,6 +2703,18 @@ func DetectSnippetLanguage(snippet string) SnippetLangResult {
 			if d := loadDict("la"); d != nil && d.words[lw] > 0 {
 				add("la", 2)
 			}
+			if d := loadDict("pl"); d != nil && d.words[lw] > 0 {
+				add("pl", 2)
+			}
+			if d := loadDict("cs"); d != nil && d.words[lw] > 0 {
+				add("cs", 2)
+			}
+			if d := loadDict("sk"); d != nil && d.words[lw] > 0 {
+				add("sk", 2)
+			}
+			if d := loadDict("isv"); d != nil && d.words[lw] > 0 {
+				add("isv", 2)
+			}
 			if d := loadDict("en"); d != nil && d.words[lw] > 0 {
 				add("en-GB", 1)
 			}
@@ -2708,7 +2741,8 @@ func DetectSnippetLanguage(snippet string) SnippetLangResult {
 		"es-ES": "Spanish (Castilian)", "es-419": "Spanish (Latin America)", "es": "Spanish",
 		"fr": "French", "it": "Italian", "de": "German",
 		"eo": "Esperanto", "el": "Monotonic Greek", "grc": "Koine Greek", "cop": "Coptic",
-		"la": "Latin", "mt": "Maltese", "nb": "Norwegian Bokmål", "nn": "Norwegian Nynorsk",
+		"la": "Latin", "pl": "Polish", "cs": "Czech", "sk": "Slovak", "isv": "Interslavic",
+		"mt": "Maltese", "nb": "Norwegian Bokmål", "nn": "Norwegian Nynorsk",
 		"cy": "Welsh", "ga": "Irish", "gd": "Scottish Gaelic",
 	}
 	conf := "low"
@@ -2739,6 +2773,10 @@ func enrichSpellingLangSuggestions(issues []Issue, store *db.Store) {
 		{"el", "el", "Monotonic Greek"},
 		{"grc", "grc", "Koine Greek"},
 		{"la", "la", "Latin"},
+		{"pl", "pl", "Polish"},
+		{"cs", "cs", "Czech"},
+		{"sk", "sk", "Slovak"},
+		{"isv", "isv", "Interslavic"},
 		{"cop", "cop", "Coptic"},
 		{"en", "en-GB", "English"},
 	}

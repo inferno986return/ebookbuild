@@ -227,6 +227,10 @@ const QUICK_LANG_CHOICES = [
   ['el', 'Monotonic Greek (el / ell)'],
   ['grc', 'Koine / Polytonic Greek (grc)'],
   ['la', 'Latin (la / lat)'],
+  ['pl', 'Polish (pl / pol)'],
+  ['cs', 'Czech (cs / ces)'],
+  ['sk', 'Slovak (sk / slk)'],
+  ['isv', 'Interslavic (isv)'],
   ['mt', 'Maltese (mt / mlt)'],
   ['nb', 'Norwegian Bokmål (nb / nob)'],
   ['nn', 'Norwegian Nynorsk (nn / nno)'],
@@ -526,6 +530,7 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     }
 
     // Section D: IDE, Formatting, References & Templates
+    items.push({ label: '💬 Add Code Review Comment Bubble…', kbd: 'Ctrl+Alt+M', bold: true, act: () => hooks.onAddReviewComment?.() });
     items.push({ label: '💡 Intention Actions / Quick Fixes', kbd: 'Alt+Enter', act: () => hooks.onIntentionActions?.() });
     if (hasSel) {
       if (isXHTML) {

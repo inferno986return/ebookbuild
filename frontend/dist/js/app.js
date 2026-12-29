@@ -79,6 +79,8 @@ import { initMapPanel, refreshMapPanelFromEditor, openMapPanelQuery } from './ma
 import { applyFocusModeHTML, applyTypewriterScroll, initMarkdownPowerFeatures } from './markdown-power.js';
 import { initEditorContextAndDictOverlay, closeEditorContextMenu, trimSelectionRangeForLangTag } from './editor-context.js';
 import { openTabContextMenu, renderCompareSplitTab } from './tab-compare.js';
+import { createCodeCommentsController } from './code-comments.js';
+import { openUniversalPrintDialog } from './universal-print.js';
 import {
   renderDictionariesTab,
   renderPDFToolkitTab,
@@ -243,15 +245,33 @@ async function init() {
   bindResizers();
   bindKeyboardShortcuts();
 
-  // Apply cached colour scheme immediately on frame 0 before Go IPC returns
+  // Apply cached colour scheme + last workspace layout immediately on frame 0 BEFORE Go IPC returns!
+  let cachedLayoutSnap = null;
   try {
-    const cachedTheme = localStorage.getItem('ebs.theme') || 'motley-dark';
+    const cachedTheme = (window.__STUDIO_BOOT__?.theme) || localStorage.getItem('ebs.theme') || 'motley-dark';
     document.documentElement.setAttribute('data-theme', cachedTheme);
     api.setNativeWindowTheme(DARK_THEMES.has(cachedTheme)).catch(() => {});
+    cachedLayoutSnap = restoreCachedLayoutFrame0();
+    initMenuBar($('menubar'), createMenuModel(buildChromeContext()));
+    refreshCommandBar();
   } catch (_) {}
 
+  codeCommentsCtrl = createCodeCommentsController({
+    surfaceEl: document.querySelector('.code-surface'),
+    editorEl: $('code-input'),
+    getActiveTab,
+    getProjectPath: () => state.project?.path || '',
+    getEditorMetrics,
+    jumpToEditorLine,
+    toast,
+  });
+
   try {
-    const [appInfo, settings] = await Promise.all([api.getAppInfo(), api.getSettings()]);
+    // Use pre-injected /studio-boot.js settings when available to eliminate a startup IPC round-trip!
+    const bootSettings = window.__STUDIO_BOOT__?.settings;
+    const [appInfo, settings] = bootSettings
+      ? [await api.getAppInfo(), bootSettings]
+      : await Promise.all([api.getAppInfo(), api.getSettings()]);
     state.appInfo = appInfo;
     state.settings = settings;
     syncOverlayPrefsFromSettings(state.settings);
@@ -297,12 +317,18 @@ async function init() {
     if (state.settings.projectSort) {
       state.projectSort = state.settings.projectSort;
     }
-    state.recentProjects = await api.listProjectsFiltered(state.projectSort, state.projectQuery);
-    state.fonts = await api.listFontLicenses();
-    state.tasks = await api.listTasks(0);
     appendLog(`Ebookbuild Studio ${state.appInfo.version} ready (${state.appInfo.goVersion}, SQLite: ${state.appInfo.dbPath})`, 'ok');
 
-    // Auto-restore last opened project folder if saved & still exists on disk
+    // Hydrate non-blocking sidebar/CRM lists in background so the workspace & last active file open immediately!
+    Promise.all([
+      api.listProjectsFiltered(state.projectSort, state.projectQuery).then((p) => { state.recentProjects = p || []; }).catch(() => {}),
+      api.listFontLicenses().then((f) => { state.fonts = f || []; }).catch(() => {}),
+      api.listTasks(0).then((t) => { state.tasks = t || []; }).catch(() => {}),
+    ]).then(() => {
+      if (!state.project) renderWelcome();
+    });
+
+    // Auto-restore last opened project folder + last active file immediately
     if (state.settings.lastOpenedProject) {
       try {
         const restored = await api.openProject(state.settings.lastOpenedProject);
@@ -310,6 +336,10 @@ async function init() {
           initMenuBar($('menubar'), createMenuModel(buildChromeContext()));
           refreshCommandBar();
           await applyProjectState(restored);
+          const lastFile = cachedLayoutSnap?.activeTabPath || state.settings.lastActiveFile;
+          if (lastFile && !state.openTabs.some((t) => t.path === lastFile)) {
+            openFile(lastFile).catch(() => {});
+          }
           return;
         }
       } catch (_) {}
@@ -469,6 +499,9 @@ function applyEditorDictOverlaySetting(enabled, persist = true) {
     pill.textContent = `📖 Dict: ${state.editorDictOverlay ? 'On' : 'Off'}`;
     pill.classList.toggle('status-pill-off', !state.editorDictOverlay);
   }
+  document.querySelectorAll('[data-act="toggle-editor-dict"]').forEach((b) => {
+    b.classList.toggle('active-btn', state.editorDictOverlay);
+  });
   if (persist) {
     api.setSetting('editorDictOverlay', state.editorDictOverlay ? 'on' : 'off').catch(() => {});
   }
@@ -548,6 +581,10 @@ function showFileLocaleModal(relPath) {
     ['el', 'Greek — Monotonic (el / ell)'],
     ['grc', 'Koine / Polytonic Greek (grc)'],
     ['la', 'Latin — Lingua Latina (la / lat)'],
+    ['pl', 'Polish — Polski (pl / pol)'],
+    ['cs', 'Czech — Čeština (cs / ces)'],
+    ['sk', 'Slovak — Slovenčina (sk / slk)'],
+    ['isv', 'Interslavic — Medžuslovjansky (isv)'],
   ];
   openModal(`
     <h3>🌐 Per-File Localisation</h3>
@@ -2778,6 +2815,87 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
           toast(`Could not open ${relPath}: ${err}`);
         }
       },
+      onOpenLiveChapterSource: async (href, findSnippet = '') => {
+        if (!state.project || !href) return;
+        const cleanHref = String(href).replace(/^\/+/, '');
+        const cands = [cleanHref];
+        const opf = tab.epubBook?.opfDir || '';
+        if (opf && cleanHref.toLowerCase().startsWith(opf.toLowerCase() + '/')) {
+          cands.push(cleanHref.slice(opf.length + 1));
+        }
+        const rootFolder = state.project.metadata?.rootFolder || '';
+        if (rootFolder) {
+          cands.push(`${rootFolder}/${cleanHref}`);
+          if (opf && cleanHref.toLowerCase().startsWith(opf.toLowerCase() + '/')) {
+            cands.push(`${rootFolder}/${cleanHref.slice(opf.length + 1)}`);
+          }
+        }
+        // Also search project tree by basename fallback
+        const baseName = cleanHref.split('/').pop()?.toLowerCase() || '';
+        const findInTree = (nodes) => {
+          for (const n of nodes || []) {
+            if (!n.isDir && n.name.toLowerCase() === baseName) return n.path;
+            if (n.children) { const r = findInTree(n.children); if (r) return r; }
+          }
+          return '';
+        };
+        const treeMatch = findInTree(state.project.tree);
+        if (treeMatch) cands.push(treeMatch);
+        let openedPath = '';
+        for (const c of Array.from(new Set(cands))) {
+          try {
+            await openFile(c);
+            openedPath = c;
+            break;
+          } catch (_) {}
+        }
+        if (!openedPath) {
+          toast(`Could not locate chapter XHTML "${cleanHref}" in project`);
+          return;
+        }
+        if (findSnippet) {
+          const active = getActiveTab();
+          const probe = findSnippet.slice(0, 32).trim();
+          if (active && active.content && probe) {
+            const idx = active.content.indexOf(probe);
+            if (idx >= 0) {
+              const ln = active.content.slice(0, idx).split('\n').length;
+              jumpToEditorLine(ln);
+            }
+          }
+        }
+        toast(`Opened ${openedPath} in Code Editor`);
+      },
+      onOpenLiveCSS: async (className = '') => {
+        if (!state.project) return;
+        const cssFile = (state.cssSymbols?.files && state.cssSymbols.files[0]) || findFirstCSSPath(state.project.tree);
+        if (!cssFile) {
+          toast('No .css stylesheet found in this project');
+          return;
+        }
+        await openFile(cssFile);
+        if (className) {
+          const active = getActiveTab();
+          const m = active?.content ? active.content.match(new RegExp(`\\.${className.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`)) : null;
+          if (m && m.index >= 0) {
+            jumpToEditorLine(active.content.slice(0, m.index).split('\n').length);
+          }
+        }
+      },
+      onReloadLiveSimulator: async (keepChapterIdx = 0) => {
+        try {
+          const fresh = await api.openLiveEPUBSimulator();
+          if (!fresh) return;
+          tab.epubBook = fresh;
+          if (tab.readerState) {
+            tab.readerState.chapterIdx = Math.min(keepChapterIdx, Math.max(0, fresh.chapters.length - 1));
+          }
+          renderActiveEditor();
+          toast('Reloaded live project chapters & CSS from disk');
+        } catch (err) {
+          toast(`Reload failed: ${err}`);
+        }
+      },
     };
 
     if (tab.kind === 'epub-reader') renderEPUBReaderTab(specialView, tab, hooks);
@@ -2935,6 +3053,8 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
   const input = $('code-input');
   input.value = tab.content;
   updateCodeHighlight(tab);
+  codeCommentsCtrl?.loadCommentsForTab(tab);
+  saveCachedLayoutSnapshot();
 
   const isPreviewable = isPreviewableTab(tab);
   togglePreviewPane(state.previewVisible && isPreviewable);
@@ -3091,6 +3211,7 @@ function syncEditorScroll() {
   updateActiveLineAndGutter();
   updateStickyScopeBar();
   scheduleLightbulbRefresh();
+  codeCommentsCtrl?.renderBubbles();
 }
 
 function bindEditorEvents() {
@@ -6127,6 +6248,10 @@ function renderSettingsView(body) {
           <option value="el" ${state.proofingLang === 'el' ? 'selected' : ''}>Greek — Monotonic (el / ell)</option>
           <option value="grc" ${state.proofingLang === 'grc' ? 'selected' : ''}>Koine / Polytonic Greek (grc)</option>
           <option value="la" ${state.proofingLang === 'la' ? 'selected' : ''}>Latin — Lingua Latina (la / lat)</option>
+          <option value="pl" ${state.proofingLang === 'pl' ? 'selected' : ''}>Polish — Polski (pl / pol)</option>
+          <option value="cs" ${state.proofingLang === 'cs' ? 'selected' : ''}>Czech — Čeština (cs / ces)</option>
+          <option value="sk" ${state.proofingLang === 'sk' ? 'selected' : ''}>Slovak — Slovenčina (sk / slk)</option>
+          <option value="isv" ${state.proofingLang === 'isv' ? 'selected' : ''}>Interslavic — Medžuslovjansky (isv)</option>
         </select>
       </div>
       <label class="check-row"><input type="checkbox" id="set-proof-red" ${state.proofRed ? 'checked' : ''}/> 🔴 Red Wavy — Spelling</label>
@@ -7476,6 +7601,64 @@ function showAboutModal() {
 }
 
 let findReplaceCtrl = null;
+let codeCommentsCtrl = null;
+
+// --- Fast Startup: Cached Last Layout Snapshot (Instant Frame-0 Restore) ---
+const LAYOUT_CACHE_KEY = 'ebs.lastLayout.v1';
+
+function saveCachedLayoutSnapshot() {
+  try {
+    const sb = $('sidebar');
+    const prev = $('preview-pane');
+    const panel = $('bottom-panel');
+    const snap = {
+      sidebarHidden: sb ? sb.classList.contains('hidden') : false,
+      sidebarWidth: sb && sb.style.width ? sb.style.width : '',
+      activeView: state.activeView || 'explorer',
+      previewVisible: Boolean(state.previewVisible),
+      previewWidth: prev && prev.style.width ? prev.style.width : '',
+      panelHidden: panel ? panel.classList.contains('hidden') : true,
+      panelHeight: panel && panel.style.height ? panel.style.height : '',
+      toolbarMode: state.toolbarMode || 'toolbar',
+      statusBarVisible: state.statusBarVisible !== false,
+      activeTabPath: (state.activeTabPath && !state.activeTabPath.includes('::')) ? state.activeTabPath : '',
+    };
+    localStorage.setItem(LAYOUT_CACHE_KEY, JSON.stringify(snap));
+  } catch (_) {}
+}
+
+function restoreCachedLayoutFrame0() {
+  try {
+    const raw = localStorage.getItem(LAYOUT_CACHE_KEY);
+    if (!raw) return null;
+    const snap = JSON.parse(raw);
+    if (!snap || typeof snap !== 'object') return null;
+    if (snap.toolbarMode && ['toolbar', 'ribbon', 'none'].includes(snap.toolbarMode)) {
+      state.toolbarMode = snap.toolbarMode;
+    }
+    if (snap.activeView) state.activeView = snap.activeView;
+    const sb = $('sidebar');
+    const sbr = $('sidebar-resizer');
+    if (sb) {
+      sb.classList.toggle('hidden', Boolean(snap.sidebarHidden));
+      if (snap.sidebarWidth) sb.style.width = snap.sidebarWidth;
+    }
+    if (sbr) sbr.classList.toggle('hidden', Boolean(snap.sidebarHidden));
+    const panel = $('bottom-panel');
+    const pr = $('panel-resizer');
+    if (panel) {
+      panel.classList.toggle('hidden', snap.panelHidden !== false);
+      if (snap.panelHeight) panel.style.height = snap.panelHeight;
+    }
+    if (pr) pr.classList.toggle('hidden', snap.panelHidden !== false);
+    if (snap.previewWidth && $('preview-pane')) $('preview-pane').style.width = snap.previewWidth;
+    if (typeof snap.previewVisible === 'boolean') state.previewVisible = snap.previewVisible;
+    if (snap.statusBarVisible === false) $('statusbar')?.classList.add('hidden');
+    return snap;
+  } catch (_) {
+    return null;
+  }
+}
 
 function closeFindWidget() {
   findReplaceCtrl?.close();
@@ -7704,6 +7887,7 @@ function buildChromeContext() {
     openAnyFileDialog: () => handleOpenAnyFileDialog(),
     openProjectDialog: () => handleOpenProjectDialog(),
     openBookReaderDialog: () => openBookReaderDialog(),
+    openPrintDialog: () => openUniversalPrintDialog({ tab: getActiveTab(), openModal, closeModal, toast }),
     openCBZFileDialog: () => openCBZFileDialog(),
     openXPSFileDialog: () => openXPSFileDialog(),
     backupStudioDB: async () => {
@@ -7855,6 +8039,7 @@ function buildChromeContext() {
       renderActiveEditor();
     },
     openHelpCenterTab: (sec) => openHelpCenterTab(sec || 'overview'),
+    addCodeReviewComment: () => codeCommentsCtrl?.promptAddCommentAtSelection(),
     showShortcuts: () => openHelpCenterTab('shortcuts'),
     showAbout: () => showAboutModal(),
   };
@@ -7897,6 +8082,12 @@ function bindTopBar() {
     toast(`Editor Dictionary Overlay ${state.editorDictOverlay ? 'enabled' : 'disabled'}`);
   });
 
+  $('status-comments')?.addEventListener('click', () => {
+    codeCommentsCtrl?.openCommentsOverviewPopup();
+  });
+
+  window.addEventListener('beforeunload', () => saveCachedLayoutSnapshot());
+
   $('status-file-locale')?.addEventListener('click', () => {
     const t = getActiveTab();
     showFileLocaleModal(t && (!t.kind || t.kind === 'file') ? t.path : '');
@@ -7936,6 +8127,7 @@ function bindTopBar() {
     onFindText: (txt) => {
       openFindWidget(false, txt);
     },
+    onAddReviewComment: () => codeCommentsCtrl?.promptAddCommentAtSelection(),
     toast,
   });
 
@@ -7960,6 +8152,15 @@ function bindTopBar() {
   window.addEventListener('studio:open-scripture', (ev) => {
     const ref = ev?.detail?.ref || '';
     if (ref) openScripturePanel(ref);
+  });
+
+  // Allow Placename Cards across Editor, Previewers & Readers to open the built-in Map Viewer directly
+  window.addEventListener('studio:open-map', (ev) => {
+    const lat = ev?.detail?.lat || '';
+    const lon = ev?.detail?.lon || '';
+    const query = ev?.detail?.query || '';
+    const target = (lat && lon) ? `${lat}, ${lon}` : query;
+    if (target) openMapPanel(target);
   });
 
   // Update Focus Mode & Typewriter Scroll on cursor movement
@@ -8511,12 +8712,21 @@ function bindKeyboardShortcuts() {
       return;
     }
     const k = e.key.toLowerCase();
-    if (k === 'p' && e.shiftKey) {
+    if (k === 'p' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      openUniversalPrintDialog({ tab: getActiveTab(), openModal, closeModal, toast });
+    } else if (k === 'p' && e.shiftKey) {
       e.preventDefault();
       openCommandPalette('>');
     } else if (k === 'p' && !e.shiftKey) {
       e.preventDefault();
-      openCommandPalette('');
+      const activeT = getActiveTab();
+      // In reader/preview/media/help tabs, Ctrl+P opens the Universal Print Dialogue directly (just like Acrobat/Chrome)!
+      if (activeT && activeT.kind && activeT.kind !== 'file') {
+        openUniversalPrintDialog({ tab: activeT, openModal, closeModal, toast });
+      } else {
+        openCommandPalette('');
+      }
     } else if (k === 'g' && !e.shiftKey) {
       e.preventDefault();
       openCommandPalette(':');
@@ -8591,6 +8801,9 @@ function bindKeyboardShortcuts() {
       e.preventDefault();
       switchSidebarView('search');
       setTimeout(() => $('search-input')?.focus(), 0);
+    } else if (e.altKey && k === 'm') {
+      e.preventDefault();
+      codeCommentsCtrl?.promptAddCommentAtSelection();
     } else if (k === 'd' && !e.shiftKey) {
       e.preventDefault();
       duplicateEditorLine();
