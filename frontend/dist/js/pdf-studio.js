@@ -2,7 +2,7 @@
 // Powered by in-process Windows PDFium (Apache-2.0) + pure-Go pdfcpu + pure-Go CBZ/XPS parsers.
 
 import { api } from './api.js';
-import { escapeHTML } from './editor.js';
+import { escapeHTML, bindInlineNumericBadge } from './editor.js';
 import {
   bindElementSelectionOverlay,
   bindPDFFootnoteOverlay,
@@ -86,7 +86,7 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
       viewMode: 'continuous', // Default to Scroll mode ('continuous' | 'single' | 'spread')
       spread: 1,
       coverSolo: true,
-      zoom: 'fit',          // 'fit' | 'width' | number (%)
+      zoom: 100,            // Default 100% zoom for wide PDF tabs ('fit' | 'width' | number %)
       drawerOpen: false,
       drawerTab: 'toc',     // 'toc' | 'thumbs' | 'search' | 'notes'
       tocFilter: '',
@@ -157,11 +157,13 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
           <button class="seg-btn ${ps.viewMode === 'continuous' ? 'active' : ''}" data-pdf-mode="continuous">Scroll</button>
         </div>
         ${ps.viewMode === 'spread' ? `<button class="small-btn ${ps.coverSolo ? 'active-btn' : ''}" id="pr-cover-solo" title="Show cover page 1 alone">Cover Solo</button>` : ''}
-        <select id="pr-zoom" class="reader-select" title="Zoom">
+        <select id="pr-zoom" class="reader-select" title="Zoom Mode">
           <option value="fit" ${ps.zoom === 'fit' ? 'selected' : ''}>Fit Page</option>
           <option value="width" ${ps.zoom === 'width' ? 'selected' : ''}>Fit Width</option>
-          ${[50, 75, 100, 125, 150, 200, 250, 300].map((z) => `<option value="${z}" ${Number(ps.zoom) === z ? 'selected' : ''}>${z}%</option>`).join('')}
+          ${Array.from(new Set([50, 75, 100, 125, 150, 200, 250, 300, ...(typeof ps.zoom === 'number' ? [ps.zoom] : [])])).sort((a, b) => a - b).map((z) => `<option value="${z}" ${Number(ps.zoom) === z ? 'selected' : ''}>${z}%</option>`).join('')}
         </select>
+        <button class="small-btn" id="pr-zoom-badge" title="Click to type exact zoom %">${typeof ps.zoom === 'number' ? `${ps.zoom}%` : (ps.zoom === 'width' ? 'Width' : 'Fit')}</button>
+        <button class="small-btn" id="pr-zoom-reset100" title="Reset Zoom to 100% (Ctrl+0 / Cmd+0)">↺ 100%</button>
         <button class="small-btn" id="pr-reload" title="Reload PDF from disk (zero file lock — SumatraPDF style)">↻</button>
         <button class="small-btn ${ps.readingMode ? 'active-btn' : ''}" id="pr-reading-mode" title="Toggle Distraction-Free Reading Mode (hides selectable text layer, dictionary &amp; popups)">${ps.readingMode ? '📖 Reading Mode: On' : '📖 Reading Mode'}</button>
         ${ps.readingMode ? '' : `
@@ -556,11 +558,33 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
     b.addEventListener('click', () => { ps.viewMode = b.dataset.pdfMode; rerender(); });
   });
   container.querySelector('#pr-cover-solo')?.addEventListener('click', () => { ps.coverSolo = !ps.coverSolo; rerender(); });
-  container.querySelector('#pr-zoom').addEventListener('change', (e) => {
+  container.querySelector('#pr-zoom')?.addEventListener('change', (e) => {
     const v = e.target.value;
     ps.zoom = v === 'fit' || v === 'width' ? v : Number(v);
     rerender();
   });
+  bindInlineNumericBadge(container.querySelector('#pr-zoom-badge'), {
+    getValue: () => (typeof ps.zoom === 'number' ? ps.zoom : 100),
+    min: 25,
+    max: 400,
+    step: 5,
+    suffix: '%',
+    defaultValue: 100,
+    onApply: (val) => {
+      ps.zoom = val;
+      rerender();
+    },
+  });
+  container.querySelector('#pr-zoom-reset100')?.addEventListener('click', () => {
+    ps.zoom = 100;
+    rerender();
+  });
+  tab._resetZoom = () => { ps.zoom = 100; rerender(); };
+  tab._stepZoom = (dir) => {
+    const base = typeof ps.zoom === 'number' ? ps.zoom : 100;
+    ps.zoom = Math.min(400, Math.max(25, base + (dir > 0 ? 15 : -15)));
+    rerender();
+  };
   container.querySelector('#pr-fs').addEventListener('click', () => { ps.fullscreen = !ps.fullscreen; rerender(); });
   container.querySelector('#pr-browser-fallback').addEventListener('click', () => { ps.nativeBrowser = !ps.nativeBrowser; rerender(); });
   container.querySelector('#pr-pro-toggle').addEventListener('click', () => {
@@ -595,7 +619,7 @@ export function renderNativePDFStudioTab(container, tab, hooks) {
       hooks.toast(`Add failed: ${err}`);
     }
   });
-  container.querySelector('#pr-note-btn').addEventListener('click', async () => {
+  container.querySelector('#pr-note-btn')?.addEventListener('click', async () => {
     const text = window.prompt(`Note for page ${shown()[0]}:`, '');
     if (!text || !text.trim()) return;
     await api.addAnnotation({

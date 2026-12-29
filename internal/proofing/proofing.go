@@ -587,9 +587,10 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 			runSmartRules(content, sp, lang, opts, overlapsMasked, urlRanges, addIssue)
 		}
 
-		// 2. GREEN (Grammar & Agreement Rules)
+		// 2. GREEN (Grammar & Agreement Rules + SI Metric Units & Prefixes)
 		if opts.EnableGreen {
 			runGrammarRules(sp, lang, opts, overlapsMasked, addIssue)
+			runSIUnitRules(sp, lang, overlapsMasked, addIssue)
 		}
 
 		// 3. BLUE (Style, Clarity & UK/US/Regional Consistency)

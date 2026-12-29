@@ -3,6 +3,7 @@ package mediaview
 import (
 	"bytes"
 	"compress/zlib"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -29,6 +30,7 @@ type FontInfo struct {
 	MimeType       string     `json:"mimeType"`
 	SizeBytes      int64      `json:"sizeBytes"`
 	URL            string     `json:"url"`
+	DataURL        string     `json:"dataUrl,omitempty"`
 	Family         string     `json:"family"`
 	Subfamily      string     `json:"subfamily"`
 	FullName       string     `json:"fullName"`
@@ -46,9 +48,10 @@ type FontInfo struct {
 	IsItalic       bool       `json:"isItalic"`
 	IsMonospace    bool       `json:"isMonospace"`
 	IsVariable     bool       `json:"isVariable"`
-	TableCount     int        `json:"tableCount"`
-	Axes           []FontAxis `json:"axes"`
-	Features       []string   `json:"features"`
+	TableCount     int                 `json:"tableCount"`
+	Axes           []FontAxis          `json:"axes"`
+	Features       []string            `json:"features"`
+	Coverage       *FontCoverageReport `json:"coverage,omitempty"`
 }
 
 // InspectFont parses binary TrueType, OpenType, WOFF 1.0, or WOFF 2.0 metadata in pure Go.
@@ -70,10 +73,27 @@ func InspectFont(fontPath string) (*FontInfo, error) {
 	}
 
 	ext := strings.ToLower(filepath.Ext(absPath))
+	sig := string(raw[:4])
+	mime := fontMimeForExt(ext)
+	switch {
+	case sig == "OTTO":
+		mime = "font/otf"
+	case sig == "wOFF":
+		mime = "font/woff"
+	case sig == "wOF2":
+		mime = "font/woff2"
+	case (raw[0] == 0x00 && raw[1] == 0x01 && raw[2] == 0x00 && raw[3] == 0x00) || sig == "true" || sig == "ttcf":
+		mime = "font/ttf"
+	}
+	dataURL := ""
+	if len(raw) <= 12*1024*1024 {
+		dataURL = "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw)
+	}
 	info := &FontInfo{
 		FilePath:    absPath,
 		FileName:    filepath.Base(absPath),
-		MimeType:    fontMimeForExt(ext),
+		MimeType:    mime,
+		DataURL:     dataURL,
 		SizeBytes:   stat.Size(),
 		Family:      strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath)),
 		WeightClass: 400,
@@ -81,7 +101,6 @@ func InspectFont(fontPath string) (*FontInfo, error) {
 		Features:    []string{},
 	}
 
-	sig := string(raw[:4])
 	var tables map[string][]byte
 
 	switch {
@@ -106,6 +125,17 @@ func InspectFont(fontPath string) (*FontInfo, error) {
 		tables, err = parseSFNTTables(raw, info)
 		if err != nil {
 			return nil, err
+		}
+	case sig == "ttcf":
+		info.Format = "TrueType Collection"
+		if len(raw) >= 16 {
+			firstOff := int(binary.BigEndian.Uint32(raw[12:16]))
+			if firstOff > 0 && firstOff+12 <= len(raw) {
+				tables, err = parseSFNTTablesAt(raw, firstOff, info)
+				if err != nil {
+					return nil, err
+				}
+			}
 		}
 	default:
 		return nil, fmt.Errorf("unrecognized font header %q", sig)
@@ -160,6 +190,12 @@ func InspectFont(fontPath string) (*FontInfo, error) {
 		}
 	}
 
+	// Attach Hyperglot-style language & Unicode cmap coverage automatically (fast pure-Go pass)
+	if cov, cerr := AnalyzeFontCoverageBytes(info.Family, raw); cerr == nil && cov != nil {
+		cov.FilePath = absPath
+		info.Coverage = cov
+	}
+
 	return info, nil
 }
 
@@ -179,17 +215,21 @@ func fontMimeForExt(ext string) string {
 }
 
 func parseSFNTTables(raw []byte, info *FontInfo) (map[string][]byte, error) {
-	if len(raw) < 12 {
+	return parseSFNTTablesAt(raw, 0, info)
+}
+
+func parseSFNTTablesAt(raw []byte, base int, info *FontInfo) (map[string][]byte, error) {
+	if base < 0 || len(raw) < base+12 {
 		return nil, fmt.Errorf("truncated SFNT header")
 	}
-	numTables := int(binary.BigEndian.Uint16(raw[4:6]))
+	numTables := int(binary.BigEndian.Uint16(raw[base+4 : base+6]))
 	info.TableCount = numTables
-	if len(raw) < 12+numTables*16 {
+	if len(raw) < base+12+numTables*16 {
 		return nil, fmt.Errorf("truncated SFNT table directory")
 	}
 	tables := make(map[string][]byte, numTables)
 	for i := 0; i < numTables; i++ {
-		off := 12 + i*16
+		off := base + 12 + i*16
 		tag := string(raw[off : off+4])
 		tblOff := int(binary.BigEndian.Uint32(raw[off+8 : off+12]))
 		tblLen := int(binary.BigEndian.Uint32(raw[off+12 : off+16]))
@@ -217,7 +257,7 @@ func parseWOFF1Tables(raw []byte, info *FontInfo) (map[string][]byte, error) {
 	}
 	want := map[string]bool{
 		"name": true, "head": true, "maxp": true, "OS/2": true,
-		"post": true, "fvar": true, "GSUB": true, "GPOS": true,
+		"post": true, "fvar": true, "GSUB": true, "GPOS": true, "cmap": true,
 	}
 	tables := make(map[string][]byte, len(want))
 	for i := 0; i < numTables; i++ {

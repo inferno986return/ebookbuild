@@ -3,10 +3,11 @@
 //   2. Image Previewer (.png .apng .jpg .gif .webp .avif .bmp .ico) — transparency, animation, zoom, metadata & EXIF
 
 import { api } from './api.js';
-import { escapeHTML } from './editor.js';
+import { escapeHTML, bindInlineNumericBadge } from './editor.js';
+import { renderOCRLangOptionsHTML, renderOCREditorBarHTML, wireOCREditorArea } from './ocr-editor-bar.js';
 
 // =============================================================================
-// 1. FONT PREVIEWER
+// 1. FONT PREVIEWER (Instant Persistent FontFace Cache + Book Page + Hyperglot)
 // =============================================================================
 const FONT_DEFAULT_SAMPLE =
   'The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs.\n' +
@@ -19,18 +20,66 @@ const GLYPH_GROUPS = [
   ['Punctuation', '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~'],
   ['Quotes, Dashes & Primes', '\u2018\u2019\u201C\u201D\u2032\u2033\u2013\u2014\u2026\u00AB\u00BB\u2039\u203A\u00B7\u2022'],
   ['Latin-1 Accents', '\u00C0\u00C1\u00C2\u00C3\u00C4\u00C5\u00C6\u00C7\u00C8\u00C9\u00CA\u00CB\u00CC\u00CD\u00CE\u00CF\u00D1\u00D2\u00D3\u00D4\u00D5\u00D6\u00D8\u00D9\u00DA\u00DB\u00DC\u00DD\u00DF\u00E0\u00E1\u00E2\u00E3\u00E4\u00E5\u00E6\u00E7\u00E8\u00E9\u00EA\u00EB\u00EC\u00ED\u00EE\u00EF\u00F1\u00F2\u00F3\u00F4\u00F5\u00F6\u00F8\u00F9\u00FA\u00FB\u00FC\u00FD\u00FF'],
-  ['Esperanto & Extended Latin', '\u0108\u0109\u011C\u011D\u0124\u0125\u0134\u0135\u015C\u015D\u016C\u016D\u0141\u0142\u0152\u0153\u0160\u0161\u017D\u017E'],
+  ['Esperanto, Maltese & Extended Latin', '\u0108\u0109\u011C\u011D\u0124\u0125\u0134\u0135\u015C\u015D\u016C\u016D\u010A\u010B\u0120\u0121\u0126\u0127\u017B\u017C\u0141\u0142\u0152\u0153\u0160\u0161\u017D\u017E'],
   ['Symbols & Currency', '\u00A9\u00AE\u2122\u00A7\u00B6\u2020\u2021\u00B0\u00B1\u00D7\u00F7\u20AC\u00A3\u00A5\u00A2\u2116\u2190\u2192\u2191\u2193'],
   ['Ligatures', '\uFB00\uFB01\uFB02\uFB03\uFB04'],
 ];
 
-const OT_FEATURE_LABELS = {
-  liga: 'Ligatures', dlig: 'Discretionary Lig.', smcp: 'Small Caps', c2sc: 'Caps to Small Caps',
-  onum: 'Oldstyle Figures', lnum: 'Lining Figures', tnum: 'Tabular Figures', pnum: 'Proportional Figures',
-  frac: 'Fractions', sups: 'Superscript', subs: 'Subscript', swsh: 'Swashes', salt: 'Stylistic Alts',
-  kern: 'Kerning', zero: 'Slashed Zero', case: 'Case-Sensitive Forms', calt: 'Contextual Alts',
+const OT_FEATURE_META = {
+  liga: { name: 'Standard Ligatures', sample: 'fi fl ffi ffl \u2014 Difficult waffle flight' },
+  dlig: { name: 'Discretionary Ligatures', sample: 'ct st sp \u2014 Act first, inspect history' },
+  smcp: { name: 'Small Caps', sample: 'The Quick Brown Fox \u2014 Motley Press' },
+  c2sc: { name: 'Caps to Small Caps', sample: 'ISBN 978-1-917951 \u2014 EPUB 3.3' },
+  onum: { name: 'Oldstyle Figures', sample: '1871\u20131947 \u00B7 0123456789 \u00B7 \u00A32 6s. 8d.' },
+  lnum: { name: 'Lining Figures', sample: '1871\u20131947 \u00B7 0123456789 \u00B7 \u00A32 6s. 8d.' },
+  tnum: { name: 'Tabular Figures', sample: '111.11 / 888.88 / 0123456789' },
+  pnum: { name: 'Proportional Figures', sample: '111.11 / 888.88 / 0123456789' },
+  frac: { name: 'Fractions', sample: '1/2  1/4  3/4  2/3  5/8  7/8' },
+  sups: { name: 'Superscript', sample: '14th  16th  x2 + y3  Footnote 123' },
+  subs: { name: 'Subscript', sample: 'H2O  CO2  Index 0123' },
+  zero: { name: 'Slashed Zero', sample: '0O 0123456789 \u2014 0x00FF' },
+  kern: { name: 'Kerning', sample: 'AV AW Ta Te To Tr Ty Va Vo Wa We Yo' },
+  case: { name: 'Case-Sensitive Forms', sample: '(BOOK) [EPUB] \u00ABTITLE\u00BB \u2014 A\u2013Z' },
+  calt: { name: 'Contextual Alternates', sample: '-> => != === Calligraphic & Script' },
+  salt: { name: 'Stylistic Alternates', sample: 'Aa Gg Qq Rr & 1234567890' },
+  swsh: { name: 'Swashes', sample: 'Q R K A M \u2014 Romance & History' },
+  ordn: { name: 'Ordinals', sample: '1a 2o No. 1st 2nd 3rd' },
+  titl: { name: 'Titling Alternates', sample: 'CHAPTER ONE \u2014 THE ART OF PRINTING' },
+  ss01: { name: 'Stylistic Set 01', sample: 'Aa Bb Gg Ii Jj Qq Rr 0123456789' },
+  ss02: { name: 'Stylistic Set 02', sample: 'Aa Bb Gg Ii Jj Qq Rr 0123456789' },
+  ss03: { name: 'Stylistic Set 03', sample: 'Aa Bb Gg Ii Jj Qq Rr 0123456789' },
+  ss04: { name: 'Stylistic Set 04', sample: 'Aa Bb Gg Ii Jj Qq Rr 0123456789' },
 };
-const TOGGLEABLE_FEATURES = ['liga', 'dlig', 'smcp', 'c2sc', 'onum', 'lnum', 'tnum', 'pnum', 'frac', 'sups', 'subs', 'swsh', 'salt', 'zero', 'case', 'calt'];
+const TOGGLEABLE_FEATURES = ['liga', 'dlig', 'smcp', 'c2sc', 'onum', 'lnum', 'tnum', 'pnum', 'frac', 'sups', 'subs', 'swsh', 'salt', 'zero', 'case', 'calt', 'kern'];
+
+const FONT_BOOK_PRESETS = [
+  { id: 'pangram', label: 'English Pangram & Primes (5\u20327\u2033)', text: FONT_DEFAULT_SAMPLE },
+  { id: 'eo-zamenhof', label: '\u2605 Esperanto Pangram (Zamenhof spicoj / man\u011Da\u0135o)', text: 'La\u016D Ludoviko Zamenhof bongustas fre\u015Da \u0109e\u0125a man\u011Da\u0135o kun spicoj.\nE\u0125o\u015Dan\u011Do \u0109iu\u0135a\u016Dde! \u201C\u0108iurilate bela libro. Stilo vere internacia.\u201D' },
+  { id: 'gill-essay', label: 'An Essay on Typography (Eric Gill, 1931)', text: '\u201CLetters are things, not pictures of things.\u201D\n\u201CLegibility, in practice, amounts simply to what one is accustomed to.\u201D \u2014 Eric Gill, An Essay on Typography (1931)' },
+  { id: 'nb-pangram', label: 'Norwegian Bokm\u00E5l Pangram', text: 'V\u00E5r s\u00E6re Zulu fra bade\u00F8ya spilte jo whist og quickstep i min taxi.' },
+  { id: 'mt-pangram', label: 'Maltese Pangram (\u010B \u0121 \u0127 \u017C)', text: 'Kien hemm g\u0127asfur \u017Cg\u0127ir \u0121o \u010Birku \u0127dejn il-ba\u0127ar \u2014 x\u2019\u0127olma sabi\u0127a!' },
+  { id: 'cy-pangram', label: 'Welsh Pangram (Cymraeg)', text: 'Parciais fy jac codi baw hud llawn d\u0175r ger t\u0177 Mabon.' },
+  { id: 'fr-pangram', label: 'French Pangram (Fran\u00E7ais)', text: 'Voix ambigu\u00EB d\u2019un c\u0153ur qui, au z\u00E9phyr, pr\u00E9f\u00E8re les jattes de kiwis.' },
+  { id: 'de-pangram', label: 'German Pangram (Deutsch)', text: 'Victor jagt zw\u00F6lf Boxk\u00E4mpfer quer \u00FCber den gro\u00DFen Sylter Deich.' },
+  { id: 'web-gen1', label: '\uD83D\uDCDC Genesis 1:1\u20135 (Offline WEB Bible)', webRef: 'Genesis 1:1-5' },
+  { id: 'web-ps23', label: '\uD83D\uDCDC Psalm 23 (Offline WEB Bible)', webRef: 'Psalms 23:1-6' },
+  { id: 'web-eccl3', label: '\uD83D\uDCDC Ecclesiastes 3:1\u20138 (Offline WEB Bible)', webRef: 'Ecclesiastes 3:1-8' },
+  { id: 'web-john1', label: '\uD83D\uDCDC John 1:1\u20135 (Offline WEB Bible)', webRef: 'John 1:1-5' },
+  { id: 'koine', label: '\u2627 Koine Greek (John 1:1 Polytonic)', text: '\u1F18\u03BD \u1F00\u03C1\u03C7\u1FC7 \u1F26\u03BD \u1F41 \u039B\u03CC\u03B3\u03BF\u03C2, \u03BA\u03B1\u1F76 \u1F41 \u039B\u03CC\u03B3\u03BF\u03C2 \u1F26\u03BD \u03C0\u03C1\u1F78\u03C2 \u03C4\u1F78\u03BD \u0398\u03B5\u03CC\u03BD, \u03BA\u03B1\u1F76 \u0398\u03B5\u1F78\u03C2 \u1F26\u03BD \u1F41 \u039B\u03CC\u03B3\u03BF\u03C2.' },
+];
+
+// Persistent per-filePath FontFace registry so loaded fonts render INSTANTLY (0ms) across tab switches!
+const FONT_FACE_REGISTRY = new Map();
+
+function hashFontKey(str) {
+  let h = 2166136261 >>> 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return `StudioFont_${h.toString(36)}`;
+}
 
 function fontFormatHint(fi) {
   const m = (fi.mimeType || '').toLowerCase();
@@ -42,8 +91,7 @@ function fontFormatHint(fi) {
 }
 
 function fontFamilyToken(fi) {
-  const tail = String(fi.url || fi.fileName).split('/').pop();
-  return `StudioPreview-${tail.replace(/[^A-Za-z0-9_-]/g, '')}`;
+  return hashFontKey(fi.filePath || fi.url || fi.fileName);
 }
 
 function resolveFontAssetURL(rawUrl) {
@@ -53,30 +101,96 @@ function resolveFontAssetURL(rawUrl) {
   return origin ? `${origin}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}` : rawUrl;
 }
 
+function decodeBase64ToBytes(dataUrl) {
+  const idx = String(dataUrl || '').indexOf('base64,');
+  if (idx < 0) return null;
+  const bin = atob(dataUrl.slice(idx + 7));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function ensurePersistentHeadFontStyle(fam, srcUrl) {
+  if (typeof document === 'undefined' || !srcUrl) return;
+  const id = `studio-font-css-${fam}`;
+  if (document.getElementById(id)) return;
+  const st = document.createElement('style');
+  st.id = id;
+  st.textContent = `@font-face {\n  font-family: "${fam}";\n  src: url("${srcUrl}");\n  font-display: block;\n}`;
+  document.head.appendChild(st);
+}
+
+function ensureFontLoaded(fi, onReady) {
+  const key = fi.filePath || fi.url || fi.fileName;
+  const fam = fontFamilyToken(fi);
+  let entry = FONT_FACE_REGISTRY.get(key);
+  if (entry) {
+    if (entry.status === 'loaded' || entry.status === 'error') {
+      return entry;
+    }
+    entry.listeners.push(onReady);
+    return entry;
+  }
+
+  entry = { fam, status: 'loading', error: '', blobUrl: '', listeners: [onReady] };
+  FONT_FACE_REGISTRY.set(key, entry);
+
+  const notify = () => {
+    const cbs = entry.listeners.splice(0, entry.listeners.length);
+    cbs.forEach((fn) => { try { fn(entry); } catch (_) {} });
+  };
+
+  const rawBytes = fi.dataUrl ? decodeBase64ToBytes(fi.dataUrl) : null;
+  if (rawBytes && typeof URL !== 'undefined' && URL.createObjectURL) {
+    try {
+      entry.blobUrl = URL.createObjectURL(new Blob([rawBytes], { type: fi.mimeType || 'font/ttf' }));
+    } catch (_) {}
+  }
+
+  if (typeof FontFace === 'undefined') {
+    ensurePersistentHeadFontStyle(fam, entry.blobUrl || fi.dataUrl || resolveFontAssetURL(fi.url));
+    entry.status = 'loaded';
+    notify();
+    return entry;
+  }
+
+  const descriptors = fi.isVariable ? { weight: '100 900', style: 'normal' } : {};
+  const tryLoadChain = async () => {
+    const attempts = [];
+    if (rawBytes) attempts.push(() => new FontFace(fam, rawBytes.buffer.slice(0), descriptors).load());
+    if (entry.blobUrl) attempts.push(() => new FontFace(fam, `url("${entry.blobUrl}")`, descriptors).load());
+    if (fi.url) attempts.push(() => new FontFace(fam, `url("${resolveFontAssetURL(fi.url)}")`, descriptors).load());
+
+    let lastErr = null;
+    for (const attempt of attempts) {
+      try {
+        const loaded = await attempt();
+        document.fonts.add(loaded);
+        entry.status = 'loaded';
+        entry.error = '';
+        notify();
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    // Last-resort persistent <head> @font-face rule in case WebView2 prefers CSS loader
+    ensurePersistentHeadFontStyle(fam, entry.blobUrl || resolveFontAssetURL(fi.url));
+    entry.status = 'error';
+    entry.error = String(lastErr?.message || lastErr || 'Font rejected by browser OpenType Sanitizer');
+    notify();
+  };
+
+  tryLoadChain();
+  return entry;
+}
+
 function buildFontFaceCSS(fi, forExport = false) {
   const wAxis = (fi.axes || []).find((a) => a.tag === 'wght');
   const family = forExport ? (fi.family || fi.fileName) : fontFamilyToken(fi);
-  if (forExport) {
-    const weight = wAxis ? `${Math.round(wAxis.min)} ${Math.round(wAxis.max)}` : String(fi.weightClass || 400);
-    return `@font-face {\n  font-family: "${family}";\n  src: url("../fonts/${fi.fileName}") format("${fontFormatHint(fi)}");\n  font-weight: ${weight};\n  font-style: ${fi.isItalic ? 'italic' : 'normal'};\n  font-display: swap;\n}`;
-  }
-  // For live preview: omit brittle format() & allow full weight range so OTF CFF fonts (like Calluna)
-  // NEVER get rejected or fall back to sans-serif!
-  const src = resolveFontAssetURL(fi.url);
-  return `@font-face {\n  font-family: "${family}";\n  src: url("${src}");\n  font-weight: 100 900;\n  font-style: normal;\n  font-display: swap;\n}`;
+  const weight = wAxis ? `${Math.round(wAxis.min)} ${Math.round(wAxis.max)}` : String(fi.weightClass || 400);
+  return `@font-face {\n  font-family: "${family}";\n  src: url("../fonts/${fi.fileName}") format("${fontFormatHint(fi)}");\n  font-weight: ${weight};\n  font-style: ${fi.isItalic ? 'italic' : 'normal'};\n  font-display: swap;\n}`;
 }
-
-const FONT_BOOK_PRESETS = [
-  { id: 'pangram', label: 'Classic Pangrams & Primes (5′7″)', text: FONT_DEFAULT_SAMPLE },
-  { id: 'web-gen1', label: '📜 Genesis 1:1–5 (Offline WEB Bible)', webRef: 'Genesis 1:1-5' },
-  { id: 'web-ps23', label: '📜 Psalm 23 (Offline WEB Bible)', webRef: 'Psalms 23:1-6' },
-  { id: 'web-eccl3', label: '📜 Ecclesiastes 3:1–8 (Offline WEB Bible)', webRef: 'Ecclesiastes 3:1-8' },
-  { id: 'web-john1', label: '📜 John 1:1–5 (Offline WEB Bible)', webRef: 'John 1:1-5' },
-  { id: 'web-1cor13', label: '📜 1 Corinthians 13:1–7 (Offline WEB Bible)', webRef: '1 Corinthians 13:1-7' },
-  { id: 'web-rev21', label: '📜 Revelation 21:1–4 (Offline WEB Bible)', webRef: 'Revelation 21:1-4' },
-  { id: 'eo-unua', label: '★ Esperanto (Ĉapelo & Hoko Test)', text: 'Eĥoŝanĝo ĉiuĵaŭde! La internacia lingvo Esperanto havas ĉapelojn (ĉ, ĝ, ĥ, ĵ, ŝ) kaj hokon (ŭ). “Ĉiurilate bela libro. Stilo vere internacia.”' },
-  { id: 'koine', label: '☧ Koine Greek (John 1:1 Polytonic)', text: 'Ἐν ἀρχῇ ἦν ὁ Λόγος, καὶ ὁ Λόγος ἦν πρὸς τὸν Θεόν, καὶ Θεὸς ἦν ὁ Λόγος.' },
-];
 
 export function renderFontPreviewTab(container, tab, hooks) {
   const fi = tab.fontInfo;
@@ -89,18 +203,22 @@ export function renderFontPreviewTab(container, tab, hooks) {
     const axisVals = {};
     (fi.axes || []).forEach((a) => { axisVals[a.tag] = a.default; });
     tab.fontState = {
-      sub: 'specimen',      // specimen | waterfall | glyphs | meta
-      theme: 'light',       // macOS Font Book crisp Paper default (light | sepia | paperwhite | dark)
+      sub: 'book',          // book | opentype | languages | repertoire
+      theme: 'light',       // macOS Font Book Paper default (light | sepia | dark)
       preset: 'pangram',
-      size: 38,
+      size: 17,             // Book body size (px)
+      specimenSize: 34,     // Custom specimen size (px)
       weight: wAxis ? Math.round(wAxis.default) : (fi.weightClass || 400),
-      lineHeight: 1.4,
+      lineHeight: 1.55,
       tracking: 0,
       text: FONT_DEFAULT_SAMPLE,
+      otCustomText: '',
+      langStatusFilter: 'all', // all | supported | partial | unsupported
+      langScriptFilter: 'all',
+      langQuery: '',
       features: { liga: true, kern: true },
       axisVals,
       glyph: 'A',
-      loadStatus: 'loading',
     };
   }
   const fs = tab.fontState;
@@ -108,98 +226,230 @@ export function renderFontPreviewTab(container, tab, hooks) {
   const wAxis = (fi.axes || []).find((a) => a.tag === 'wght');
   const featureTags = (fi.features || []).filter((t) => TOGGLEABLE_FEATURES.includes(t));
 
-  // Explicitly load font binary via Browser FontFace API (guarantees OTF CFF like Calluna loads cleanly!)
-  if (typeof FontFace !== 'undefined' && fi.url && !tab._fontFaceLoadedKey) {
-    tab._fontFaceLoadedKey = fam;
-    const face = new FontFace(fam, `url("${resolveFontAssetURL(fi.url)}")`);
-    face.load().then((loaded) => {
-      document.fonts.add(loaded);
-      fs.loadStatus = 'loaded';
-      const pill = container.querySelector('#fp-load-pill');
-      if (pill) { pill.textContent = '✓ Font Loaded'; pill.className = 'lib-val-pill clean'; }
-    }).catch((err) => {
-      fs.loadStatus = 'error';
-      const pill = container.querySelector('#fp-load-pill');
-      if (pill) { pill.textContent = `⚠ Load Error`; pill.title = String(err); pill.className = 'lib-val-pill err'; }
+  // Instant cache check + single async load if first time seeing this font file
+  const fontEntry = ensureFontLoaded(fi, (doneEntry) => {
+    const pill = container.querySelector('#fp-load-pill');
+    if (pill) {
+      if (doneEntry.status === 'loaded') {
+        pill.textContent = '\u2713 Loaded';
+        pill.title = `${fi.format} (${fi.mimeType}) \u2014 cached across tabs`;
+        pill.className = 'lib-val-pill clean';
+      } else {
+        pill.textContent = `\u26A0 ${doneEntry.error.slice(0, 40)}`;
+        pill.title = doneEntry.error;
+        pill.className = 'lib-val-pill err';
+      }
+    }
+    // Nudge repaint on live specimen blocks so WebView2 immediately swaps from fallback on frame 1
+    container.querySelectorAll('[data-fp-live]').forEach((el) => {
+      el.style.fontFamily = `"${fam}", Georgia, serif`;
+      void el.offsetHeight;
     });
-  }
+  });
 
-  const previewStyle = () => {
-    const feats = Object.entries(fs.features).filter(([, on]) => on).map(([t]) => `"${t}" 1`);
+  const previewStyle = (extraFeats = null) => {
+    const activeFeats = extraFeats !== null
+      ? extraFeats
+      : Object.entries(fs.features).filter(([, on]) => on).map(([t]) => `"${t}" 1`);
     const vars = (fi.axes || []).map((a) => `"${a.tag}" ${fs.axisVals[a.tag] ?? a.default}`);
     return [
       `font-family:"${fam}", Georgia, serif`,
       wAxis ? `font-weight:${fs.weight}` : 'font-weight:400',
       'font-style:normal',
       `letter-spacing:${fs.tracking}em`,
-      feats.length ? `font-feature-settings:${feats.join(', ')}` : '',
+      activeFeats.length ? `font-feature-settings:${activeFeats.join(', ')}` : '',
       vars.length ? `font-variation-settings:${vars.join(', ')}` : '',
     ].filter(Boolean).join(';');
   };
 
-  const metaRows = [
-    ['Family', fi.family], ['Style', fi.subfamily], ['Full Name', fi.fullName], ['PostScript Name', fi.postScriptName],
-    ['Format', fi.format], ['Version', fi.version], ['Designer', fi.designer], ['Manufacturer', fi.manufacturer],
-    ['Copyright', fi.copyright], ['License', fi.license], ['License URL', fi.licenseUrl],
-    ['Glyph Count', fi.glyphCount ? fi.glyphCount.toLocaleString() : ''], ['Units per Em', fi.unitsPerEm],
-    ['Weight Class', fi.weightClass], ['Italic', fi.isItalic ? 'Yes' : 'No'], ['Monospaced', fi.isMonospace ? 'Yes' : 'No'],
-    ['Variable Font', fi.isVariable ? `Yes (${fi.axes.length} axes)` : 'No'], ['SFNT Tables', fi.tableCount || ''],
-    ['File Size', fmtBytes(fi.sizeBytes)],
-    ['File', fi.filePath],
-  ].filter(([, v]) => v !== '' && v !== undefined && v !== null);
-
-  const specimenHTML = () => `
+  const bookAndSpecimenHTML = () => `
     <div class="font-controls">
-      <label>Specimen
-        <select id="fp-preset" class="reader-select">
-          ${FONT_BOOK_PRESETS.map((p) => `<option value="${p.id}" ${fs.preset === p.id ? 'selected' : ''}>${escapeHTML(p.label)}</option>`).join('')}
-        </select>
-      </label>
-      <button type="button" class="small-btn" id="fp-web-custom" title="Load any offline World English Bible passage as your font sample">📜 Custom WEB Verse…</button>
-      <label>Size <input type="range" id="fp-size" min="10" max="120" value="${fs.size}"/> <span id="fp-size-v">${fs.size}px</span></label>
+      <label>Body <input type="range" id="fp-size" min="11" max="32" value="${fs.size}"/> <span id="fp-size-v">${fs.size}px</span></label>
+      <label>Leading <input type="range" id="fp-lh" min="1.1" max="2.2" step="0.05" value="${fs.lineHeight}"/> <span id="fp-lh-v">${fs.lineHeight}</span></label>
+      <label>Tracking <input type="range" id="fp-track" min="-0.06" max="0.2" step="0.01" value="${fs.tracking}"/> <span id="fp-track-v">${fs.tracking}em</span></label>
       ${wAxis
         ? `<label>Weight <input type="range" id="fp-weight" min="${Math.round(wAxis.min)}" max="${Math.round(wAxis.max)}" value="${fs.weight}"/> <span id="fp-weight-v">${fs.weight}</span></label>`
-        : `<span class="mini-card-sub">Weight ${fi.weightClass || 400}</span>`}
-      <label>Leading <input type="range" id="fp-lh" min="0.9" max="2.2" step="0.05" value="${fs.lineHeight}"/> <span id="fp-lh-v">${fs.lineHeight}</span></label>
-      <label>Tracking <input type="range" id="fp-track" min="-0.08" max="0.3" step="0.01" value="${fs.tracking}"/> <span id="fp-track-v">${fs.tracking}em</span></label>
+        : `<span class="mini-card-sub">Weight ${fi.weightClass || 400}${fi.isItalic ? ' \u00B7 Italic' : ''}</span>`}
+      ${featureTags.length ? `<span style="opacity:0.3">|</span>${featureTags.slice(0, 10).map((t) => `<button type="button" class="small-btn ${fs.features[t] ? 'active-btn' : ''}" data-feature="${t}" title="${escapeHTML(OT_FEATURE_META[t]?.name || t)}">${t}</button>`).join('')}` : ''}
     </div>
+
     ${(fi.axes || []).filter((a) => a.tag !== 'wght').length ? `
       <div class="font-controls">
         ${(fi.axes || []).filter((a) => a.tag !== 'wght').map((a) => `
           <label>${escapeHTML(a.tag)} <input type="range" data-axis="${escapeHTML(a.tag)}" min="${a.min}" max="${a.max}" step="${(a.max - a.min) / 100 || 1}" value="${fs.axisVals[a.tag] ?? a.default}"/></label>
         `).join('')}
       </div>` : ''}
-    ${featureTags.length ? `
-      <div class="font-controls font-feature-pills">
-        <span class="mini-card-sub">OpenType:</span>
-        ${featureTags.map((t) => `<button type="button" class="small-btn ${fs.features[t] ? 'active-btn' : ''}" data-feature="${t}" title="${escapeHTML(OT_FEATURE_LABELS[t] || t)}">${t}</button>`).join('')}
-      </div>` : ''}
-    <textarea id="fp-text" class="font-sample-input" rows="3" spellcheck="false">${escapeHTML(fs.text)}</textarea>
-    <div class="font-specimen" id="fp-main" style="${previewStyle()};font-size:${fs.size}px;line-height:${fs.lineHeight}">${escapeHTML(fs.text).replace(/\n/g, '<br>')}</div>
+
+    <article class="fp-book-page" id="fp-book-page" data-fp-live="1" style="${previewStyle()};font-size:${fs.size}px;line-height:${fs.lineHeight}">
+      <div class="fp-book-running">
+        <span>${escapeHTML(fi.family || fi.fileName)}</span>
+        <span>Chapter IV \u00B7 Book Specimen</span>
+      </div>
+      <div class="fp-book-chapnum">Chapter IV</div>
+      <h1 class="fp-book-heading">The Craft of Quiet Typography</h1>
+      <div class="fp-book-subhead">On Proportions, Ligatures, and the Rhythm of a Printed Page</div>
+      <p class="fp-book-p fp-book-first"><span class="fp-dropcap">A</span><span class="fp-sc">well-made book typeface</span> never shouts across the room; it invites the reader to stay for an evening. Notice how the counters breathe at ${fs.size}px, how ascenders and descenders clear one another across lines, and how fi, fl, ffi, and em-dashes\u2014set without awkward gaps\u2014hold an even grey colour across the measure.</p>
+      <p class="fp-book-p">As Eric Gill observed in <i>An Essay on Typography</i> (1931), \u201CLetters are things, not pictures of things.\u201D Even spacing, honest proportions, and unforced serifs matter far more in sustained reading than novelty. Whether setting dialogue (\u201CJosh\u2019s height was 5\u20327\u2033,\u201D she noted), dates such as 14th June 1931, or fractions like 7 1/2 points, a dependable book face serves the text quietly.</p>
+      <blockquote class="fp-book-quote">\u201CLegibility, in practice, amounts simply to what one is accustomed to. Even spacing is of more importance typographically than equal length of lines.\u201D</blockquote>
+      <div class="fp-book-attrib">\u2014 Eric Gill, <i>An Essay on Typography</i> (1931)</div>
+      <p class="fp-book-p">Compare numerals 0123456789, currency \u00A314.99 / \u20AC18.50 / $19.95, and Esperanto\u2019s classic pangram: \u201CLa\u016D Ludoviko Zamenhof bongustas fre\u015Da \u0109e\u0125a man\u011Da\u0135o kun spicoj.\u201D Switch to <b>OpenType</b>, <b>Languages</b>, or <b>Repertoire &amp; Info</b> above for full Hyperglot inspection.</p>
+      <div class="fp-book-fn">1. Specimen rendered directly from <code>${escapeHTML(fi.fileName)}</code> (${escapeHTML(fi.format)}${fi.glyphCount ? `, ${fi.glyphCount.toLocaleString()} glyphs` : ''}, ${fi.unitsPerEm || 1000} UPM).</div>
+    </article>
+
+    <div class="font-controls" style="margin-top:6px">
+      <label>Live Sample
+        <select id="fp-preset" class="reader-select">
+          ${FONT_BOOK_PRESETS.map((p) => `<option value="${p.id}" ${fs.preset === p.id ? 'selected' : ''}>${escapeHTML(p.label)}</option>`).join('')}
+        </select>
+      </label>
+      <button type="button" class="small-btn" id="fp-web-custom" title="Load any offline World English Bible passage">\uD83D\uDCDC Custom WEB Verse\u2026</button>
+      <label>Specimen Size <input type="range" id="fp-spec-size" min="14" max="96" value="${fs.specimenSize}"/> <span id="fp-spec-size-v">${fs.specimenSize}px</span></label>
+    </div>
+    <textarea id="fp-text" class="font-sample-input" rows="2" spellcheck="false">${escapeHTML(fs.text)}</textarea>
+    <div class="font-specimen" id="fp-main" data-fp-live="1" style="${previewStyle()};font-size:${fs.specimenSize}px;line-height:1.35">${escapeHTML(fs.text).replace(/\n/g, '<br>')}</div>
     <div class="reader-toc-head">Type Waterfall</div>
     <div class="font-waterfall">
-      ${[12, 14, 16, 18, 24, 32, 48, 64].map((px) => `
-        <div class="font-wf-row"><span class="font-wf-size">${px}px</span><span class="font-wf-line" style="${previewStyle()};font-size:${px}px;line-height:${fs.lineHeight}">${escapeHTML(fs.text.split('\n')[0].slice(0, 64))}</span></div>
+      ${[12, 14, 16, 18, 22, 28, 36, 48, 64].map((px) => `
+        <div class="font-wf-row"><span class="font-wf-size">${px}px</span><span class="font-wf-line" data-fp-live="1" style="${previewStyle()};font-size:${px}px;line-height:1.3">${escapeHTML(fs.text.split('\n')[0].slice(0, 72))}</span></div>
       `).join('')}
     </div>
-    <div class="reader-toc-head">Book Paragraph (16px / 1.6)</div>
-    <p class="font-book-para" style="${previewStyle()}">${escapeHTML(fs.text.replace(/\n/g, ' '))} ${escapeHTML(FONT_DEFAULT_SAMPLE.split('\n')[0])} ${escapeHTML(FONT_DEFAULT_SAMPLE.split('\n')[0])}</p>
   `;
 
-  const glyphsHTML = () => `
+  const opentypeHTML = () => {
+    const detected = fi.features || [];
+    const featuredTags = Array.from(new Set([
+      ...detected.filter((t) => OT_FEATURE_META[t]),
+      ...['liga', 'dlig', 'smcp', 'c2sc', 'onum', 'lnum', 'tnum', 'pnum', 'frac', 'sups', 'subs', 'zero', 'kern', 'case'],
+    ]));
+    const otherTags = detected.filter((t) => !OT_FEATURE_META[t]);
+
+    return `
+      <div class="font-controls">
+        <strong style="font-size:12.5px">Hyperglot-Style OpenType Feature Showcase</strong>
+        <span class="lib-val-pill clean">${detected.length} GSUB/GPOS table tag(s) detected</span>
+        <input type="text" id="fp-ot-custom" value="${escapeHTML(fs.otCustomText)}" placeholder="Optional custom test text across all features\u2026" style="flex:1;min-width:220px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 8px;font-size:12px"/>
+      </div>
+      <div class="fp-ot-grid">
+        ${featuredTags.map((tag) => {
+          const meta = OT_FEATURE_META[tag] || { name: tag, sample: 'Aa Bb Cc fi fl 0123456789' };
+          const present = detected.includes(tag);
+          const sample = fs.otCustomText.trim() || meta.sample;
+          return `
+            <div class="fp-ot-card" style="${present ? '' : 'opacity:0.65'}">
+              <div class="fp-ot-head">
+                <span><span class="fp-ot-tag">${escapeHTML(tag)}</span> <strong>${escapeHTML(meta.name)}</strong></span>
+                <span class="lib-val-pill ${present ? 'clean' : 'muted'}" style="font-size:10px">${present ? 'In Font' : 'Not Declared'}</span>
+              </div>
+              <div class="fp-ot-compare">
+                <div class="fp-ot-col">
+                  <div class="fp-ot-lbl">Off (&quot;${escapeHTML(tag)}&quot; 0)</div>
+                  <div class="fp-ot-sample" data-fp-live="1" style="${previewStyle([`"${tag}" 0`])}">${escapeHTML(sample)}</div>
+                </div>
+                <div class="fp-ot-col fp-ot-col-on">
+                  <div class="fp-ot-lbl">On (&quot;${escapeHTML(tag)}&quot; 1)</div>
+                  <div class="fp-ot-sample" data-fp-live="1" style="${previewStyle([`"${tag}" 1`])}">${escapeHTML(sample)}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      ${otherTags.length ? `
+        <div class="reader-toc-head" style="margin-top:16px">Additional Declared OpenType Tags (${otherTags.length})</div>
+        <div class="font-feature-list" style="margin-top:6px">${otherTags.map((t) => `<span class="lib-val-pill muted">${escapeHTML(t)}</span>`).join(' ')}</div>
+      ` : ''}
+    `;
+  };
+
+  const languagesHTML = () => {
+    const cov = fi.coverage;
+    if (!cov || !cov.languages) {
+      return `
+        <div class="mini-card" style="max-width:560px;margin:20px auto;padding:18px">
+          <strong>Language Coverage Analysis Unavailable</strong>
+          <p class="mini-card-sub" style="margin-top:6px">SFNT <code>cmap</code> coverage inspection supports <code>.ttf</code>, <code>.otf</code>, and <code>.woff</code> fonts (WOFF2 uses Brotli-compressed glyph tables). Open the source <code>.ttf</code> or <code>.otf</code> for full Hyperglot language analysis.</p>
+        </div>
+      `;
+    }
+    const scripts = Array.from(new Set(cov.languages.map((l) => l.script)));
+    const q = (fs.langQuery || '').trim().toLowerCase();
+    const filtered = cov.languages.filter((l) => {
+      if (fs.langStatusFilter !== 'all' && l.status !== fs.langStatusFilter) return false;
+      if (fs.langScriptFilter !== 'all' && l.script !== fs.langScriptFilter) return false;
+      if (q && !`${l.name} ${l.nativeName} ${l.code} ${l.script}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const unsupportedCount = cov.totalLanguages - cov.supportedCount - cov.partialCount;
+
+    return `
+      <div class="fp-lang-summary">
+        <span class="lib-val-pill clean">\u2713 ${cov.supportedCount} Supported</span>
+        <span class="lib-val-pill warn">\u25D0 ${cov.partialCount} Partial</span>
+        <span class="lib-val-pill muted">${unsupportedCount} Unsupported</span>
+        <span class="mini-card-sub">${cov.totalMapped.toLocaleString()} mapped Unicode codepoints \u00B7 ${cov.totalGlyphs.toLocaleString()} glyphs</span>
+      </div>
+      <div class="font-controls">
+        <div class="seg-group">
+          ${[['all', 'All'], ['supported', 'Supported'], ['partial', 'Partial'], ['unsupported', 'Unsupported']].map(([k, lbl]) => `
+            <button type="button" class="seg-btn ${fs.langStatusFilter === k ? 'active' : ''}" data-lang-status="${k}">${lbl}</button>
+          `).join('')}
+        </div>
+        <select id="fp-lang-script" class="reader-select">
+          <option value="all" ${fs.langScriptFilter === 'all' ? 'selected' : ''}>All Scripts</option>
+          ${scripts.map((s) => `<option value="${escapeHTML(s)}" ${fs.langScriptFilter === s ? 'selected' : ''}>${escapeHTML(s)}</option>`).join('')}
+        </select>
+        <input type="text" id="fp-lang-search" value="${escapeHTML(fs.langQuery)}" placeholder="Filter language (Welsh, Maltese, Norwegian, Koine\u2026)" style="flex:1;min-width:200px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 8px;font-size:12px"/>
+      </div>
+      <div class="fp-lang-grid">
+        ${filtered.map((l) => {
+          const cls = l.status === 'supported' ? 'is-supported' : l.status === 'partial' ? 'is-partial' : 'is-missing';
+          const pillCls = l.status === 'supported' ? 'clean' : l.status === 'partial' ? 'warn' : 'muted';
+          const pangram = l.pangram || l.sample || '';
+          return `
+            <div class="fp-lang-card ${cls}">
+              <div class="fp-ot-head">
+                <span><strong>${escapeHTML(l.name)}</strong> <span class="mini-card-sub">(${escapeHTML(l.nativeName)} \u00B7 ${escapeHTML(l.code)})</span></span>
+                <span class="lib-val-pill ${pillCls}" style="font-size:10px">${l.coveragePct}%</span>
+              </div>
+              <div class="fp-lang-bar"><i style="width:${l.coveragePct}%"></i></div>
+              <div class="fp-lang-sample" data-fp-live="1" style="${previewStyle()}">${escapeHTML(pangram)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <span class="mini-card-sub">${escapeHTML(l.script)} \u00B7 ${l.coveredCount}/${l.totalBase} base chars</span>
+                <button type="button" class="small-btn" data-use-pangram="${escapeHTML(pangram)}" style="font-size:10px;padding:1px 6px" title="Send this language pangram to Specimen &amp; Waterfall">Test in Specimen</button>
+              </div>
+              ${l.missingChars ? `<div class="fp-lang-missing">Missing: ${escapeHTML(l.missingChars)}</div>` : ''}
+            </div>
+          `;
+        }).join('') || '<div class="mini-card-sub" style="padding:12px">No languages match the current filter.</div>'}
+      </div>
+    `;
+  };
+
+  const metaRows = [
+    ['Family', fi.family], ['Style', fi.subfamily], ['Full Name', fi.fullName], ['PostScript Name', fi.postScriptName],
+    ['Format', fi.format], ['MIME Type', fi.mimeType], ['Version', fi.version], ['Designer', fi.designer],
+    ['Manufacturer', fi.manufacturer], ['Copyright', fi.copyright], ['License', fi.license], ['License URL', fi.licenseUrl],
+    ['Glyph Count', fi.glyphCount ? fi.glyphCount.toLocaleString() : ''], ['Units per Em', fi.unitsPerEm],
+    ['Weight Class', fi.weightClass], ['Italic', fi.isItalic ? 'Yes' : 'No'], ['Monospaced', fi.isMonospace ? 'Yes' : 'No'],
+    ['Variable Font', fi.isVariable ? `Yes (${fi.axes.length} axes)` : 'No'], ['SFNT Tables', fi.tableCount || ''],
+    ['File Size', fmtBytes(fi.sizeBytes)], ['File Path', fi.filePath],
+  ].filter(([, v]) => v !== '' && v !== undefined && v !== null);
+
+  const repertoireAndInfoHTML = () => `
     <div class="font-glyph-detail">
-      <div class="font-glyph-big" style="${previewStyle()}">${escapeHTML(fs.glyph)}</div>
-      <div class="mini-card-sub">U+${(fs.glyph.codePointAt(0) || 0).toString(16).toUpperCase().padStart(4, '0')} · click any glyph to copy it</div>
+      <div class="font-glyph-big" data-fp-live="1" style="${previewStyle()}">${escapeHTML(fs.glyph)}</div>
+      <div>
+        <div style="font-size:14px;font-weight:600">U+${(fs.glyph.codePointAt(0) || 0).toString(16).toUpperCase().padStart(4, '0')} \u00B7 ${escapeHTML(fs.glyph)}</div>
+        <div class="mini-card-sub">Click any glyph below to inspect and copy it to your clipboard</div>
+      </div>
     </div>
     ${GLYPH_GROUPS.map(([label, chars]) => `
       <div class="reader-toc-head">${escapeHTML(label)}</div>
       <div class="font-glyph-grid">
-        ${Array.from(chars).map((ch) => `<button type="button" class="font-glyph-cell ${ch === fs.glyph ? 'active' : ''}" data-glyph="${escapeHTML(ch)}" style="${previewStyle()}">${escapeHTML(ch)}</button>`).join('')}
+        ${Array.from(chars).map((ch) => `<button type="button" class="font-glyph-cell ${ch === fs.glyph ? 'active' : ''}" data-glyph="${escapeHTML(ch)}" data-fp-live="1" style="${previewStyle()}">${escapeHTML(ch)}</button>`).join('')}
       </div>
     `).join('')}
-  `;
-
-  const metaHTML = () => `
+    <div class="reader-toc-head" style="margin-top:18px">Font Metadata &amp; Tables</div>
     <table class="lib-meta-table font-meta-table">
       ${metaRows.map(([k, v]) => `<tr><td>${escapeHTML(k)}</td><td>${escapeHTML(String(v))}</td></tr>`).join('')}
     </table>
@@ -208,39 +458,44 @@ export function renderFontPreviewTab(container, tab, hooks) {
       <table class="lib-meta-table">
         ${fi.axes.map((a) => `<tr><td>${escapeHTML(a.tag)}</td><td>${a.min} \u2013 ${a.max} (default ${a.default})</td></tr>`).join('')}
       </table>` : ''}
-    ${(fi.features || []).length ? `
-      <div class="reader-toc-head">OpenType Features (${fi.features.length})</div>
-      <div class="font-feature-list">${fi.features.map((t) => `<span class="lib-val-pill muted" title="${escapeHTML(OT_FEATURE_LABELS[t] || '')}">${escapeHTML(t)}</span>`).join(' ')}</div>` : ''}
-    <div class="reader-toc-head">@font-face CSS</div>
+    <div class="reader-toc-head">Exportable @font-face CSS</div>
     <pre class="font-css-block" id="fp-css">${escapeHTML(buildFontFaceCSS(fi, true))}</pre>
   `;
 
+  const covPill = fi.coverage ? `<span class="lib-val-pill muted" title="Hyperglot language coverage">${fi.coverage.supportedCount}/${fi.coverage.totalLanguages} langs</span>` : '';
+  const loadPillClass = fontEntry.status === 'loaded' ? 'clean' : fontEntry.status === 'error' ? 'err' : 'muted';
+  const loadPillText = fontEntry.status === 'loaded' ? '\u2713 Loaded' : fontEntry.status === 'error' ? `\u26A0 ${fontEntry.error.slice(0, 36)}` : 'Loading\u2026';
+
   container.className = 'special-tab-view reader-shell';
   container.innerHTML = `
-    <style>${buildFontFaceCSS(fi)}</style>
     <div class="reader-toolbar">
       <div class="reader-tb-group">
         <span class="reader-book-title" title="${escapeHTML(fi.filePath)}">${escapeHTML(fi.family || fi.fileName)}</span>
-        <span class="reader-book-sub">${escapeHTML(fi.subfamily || '')} · ${escapeHTML(fi.format)}${fi.glyphCount ? ` · ${fi.glyphCount.toLocaleString()} glyphs` : ''}${fi.isVariable ? ' · Variable' : ''}</span>
-        <span id="fp-load-pill" class="lib-val-pill ${fs.loadStatus === 'loaded' ? 'clean' : fs.loadStatus === 'error' ? 'err' : 'muted'}">${fs.loadStatus === 'loaded' ? '✓ Font Loaded' : fs.loadStatus === 'error' ? '⚠ Load Error' : 'Loading…'}</span>
+        <span class="reader-book-sub">${escapeHTML(fi.subfamily || '')} \u00B7 ${escapeHTML(fi.format)}${fi.glyphCount ? ` \u00B7 ${fi.glyphCount.toLocaleString()} glyphs` : ''}${fi.isVariable ? ' \u00B7 Variable' : ''}</span>
+        <span id="fp-load-pill" class="lib-val-pill ${loadPillClass}" title="${escapeHTML(fontEntry.error || `${fi.format} (${fi.mimeType})`)}">${escapeHTML(loadPillText)}</span>
+        ${covPill}
       </div>
       <div class="reader-tb-group">
-        <div class="seg-group" title="macOS Font Book View Modes">
-          <button class="seg-btn ${fs.sub === 'specimen' ? 'active' : ''}" data-fsub="specimen">Sample &amp; Waterfall</button>
-          <button class="seg-btn ${fs.sub === 'glyphs' ? 'active' : ''}" data-fsub="glyphs">Repertoire</button>
-          <button class="seg-btn ${fs.sub === 'meta' ? 'active' : ''}" data-fsub="meta">Info &amp; CSS</button>
+        <div class="seg-group" title="Font Previewer Modes">
+          <button class="seg-btn ${fs.sub === 'book' ? 'active' : ''}" data-fsub="book">Book &amp; Specimen</button>
+          <button class="seg-btn ${fs.sub === 'opentype' ? 'active' : ''}" data-fsub="opentype">OpenType (${(fi.features || []).length})</button>
+          <button class="seg-btn ${fs.sub === 'languages' ? 'active' : ''}" data-fsub="languages">Languages${fi.coverage ? ` (${fi.coverage.supportedCount})` : ''}</button>
+          <button class="seg-btn ${fs.sub === 'repertoire' ? 'active' : ''}" data-fsub="repertoire">Repertoire &amp; Info</button>
         </div>
         <select id="fp-theme" class="reader-select" title="Specimen Background">
-          <option value="light" ${fs.theme === 'light' ? 'selected' : ''}>Paper (Font Book)</option>
+          <option value="light" ${fs.theme === 'light' ? 'selected' : ''}>Paper</option>
           <option value="sepia" ${fs.theme === 'sepia' ? 'selected' : ''}>Sepia</option>
           <option value="dark" ${fs.theme === 'dark' ? 'selected' : ''}>Dark</option>
         </select>
         <button class="small-btn" id="fp-copy-css" title="Copy @font-face CSS">Copy @font-face</button>
-        <button class="small-btn" id="fp-add-license" title="Add to the Font Licensing Manager">+ Font License</button>
+        <button class="small-btn" id="fp-add-license" title="Add to the Font Licensing Manager">+ Licence</button>
       </div>
     </div>
     <div class="font-stage font-theme-${fs.theme}">
-      ${fs.sub === 'specimen' ? specimenHTML() : fs.sub === 'glyphs' ? glyphsHTML() : metaHTML()}
+      ${fs.sub === 'book' ? bookAndSpecimenHTML()
+        : fs.sub === 'opentype' ? opentypeHTML()
+        : fs.sub === 'languages' ? languagesHTML()
+        : repertoireAndInfoHTML()}
     </div>
   `;
 
@@ -270,18 +525,16 @@ export function renderFontPreviewTab(container, tab, hooks) {
     }
   });
 
-  if (fs.sub === 'specimen') {
+  if (fs.sub === 'book') {
     const live = () => {
+      const bp = container.querySelector('#fp-book-page');
+      if (bp) bp.setAttribute('style', `${previewStyle()};font-size:${fs.size}px;line-height:${fs.lineHeight}`);
       const main = container.querySelector('#fp-main');
-      if (main) {
-        main.setAttribute('style', `${previewStyle()};font-size:${fs.size}px;line-height:${fs.lineHeight}`);
-      }
+      if (main) main.setAttribute('style', `${previewStyle()};font-size:${fs.specimenSize}px;line-height:1.35`);
       container.querySelectorAll('.font-wf-line').forEach((el) => {
         const px = el.parentElement.querySelector('.font-wf-size').textContent;
-        el.setAttribute('style', `${previewStyle()};font-size:${parseInt(px, 10)}px;line-height:${fs.lineHeight}`);
+        el.setAttribute('style', `${previewStyle()};font-size:${parseInt(px, 10)}px;line-height:1.3`);
       });
-      const para = container.querySelector('.font-book-para');
-      if (para) para.setAttribute('style', previewStyle());
     };
     const bind = (id, apply, label) => {
       const el = container.querySelector(id);
@@ -310,18 +563,15 @@ export function renderFontPreviewTab(container, tab, hooks) {
       fs.preset = e.target.value;
       const chosen = FONT_BOOK_PRESETS.find((p) => p.id === fs.preset);
       if (!chosen) return;
-      if (chosen.webRef) {
-        await loadWEBPassageSample(chosen.webRef);
-      } else if (chosen.text) {
-        fs.text = chosen.text;
-        rerender();
-      }
+      if (chosen.webRef) await loadWEBPassageSample(chosen.webRef);
+      else if (chosen.text) { fs.text = chosen.text; rerender(); }
     });
     container.querySelector('#fp-web-custom')?.addEventListener('click', async () => {
       const ref = window.prompt('Enter any World English Bible reference (e.g. Isaiah 40:28-31, Romans 8:31-39, Judges 5:25):', 'Psalms 23:1-6');
       if (ref && ref.trim()) await loadWEBPassageSample(ref.trim());
     });
     bind('#fp-size', (v) => { fs.size = Number(v); }, (v) => `${v}px`);
+    bind('#fp-spec-size', (v) => { fs.specimenSize = Number(v); }, (v) => `${v}px`);
     bind('#fp-weight', (v) => { fs.weight = Number(v); }, (v) => v);
     bind('#fp-lh', (v) => { fs.lineHeight = Number(v); }, (v) => v);
     bind('#fp-track', (v) => { fs.tracking = Number(v); }, (v) => `${v}em`);
@@ -335,18 +585,51 @@ export function renderFontPreviewTab(container, tab, hooks) {
         live();
       });
     });
-    container.querySelector('#fp-text').addEventListener('input', (e) => {
+    container.querySelector('#fp-text')?.addEventListener('input', (e) => {
       fs.text = e.target.value;
       const main = container.querySelector('#fp-main');
       if (main) main.innerHTML = escapeHTML(fs.text).replace(/\n/g, '<br>');
-      const first = fs.text.split('\n')[0].slice(0, 64);
+      const first = fs.text.split('\n')[0].slice(0, 72);
       container.querySelectorAll('.font-wf-line').forEach((el) => { el.textContent = first; });
     });
-  } else if (fs.sub === 'glyphs') {
+  } else if (fs.sub === 'opentype') {
+    container.querySelector('#fp-ot-custom')?.addEventListener('input', (e) => {
+      fs.otCustomText = e.target.value;
+      const val = fs.otCustomText.trim();
+      container.querySelectorAll('.fp-ot-card').forEach((card) => {
+        const tag = card.querySelector('.fp-ot-tag')?.textContent || '';
+        const fallback = OT_FEATURE_META[tag]?.sample || 'Aa Bb Cc fi fl 0123456789';
+        card.querySelectorAll('.fp-ot-sample').forEach((s) => { s.textContent = val || fallback; });
+      });
+    });
+  } else if (fs.sub === 'languages') {
+    container.querySelectorAll('[data-lang-status]').forEach((b) => {
+      b.addEventListener('click', () => { fs.langStatusFilter = b.dataset.langStatus; rerender(); });
+    });
+    container.querySelector('#fp-lang-script')?.addEventListener('change', (e) => {
+      fs.langScriptFilter = e.target.value;
+      rerender();
+    });
+    container.querySelector('#fp-lang-search')?.addEventListener('input', (e) => {
+      fs.langQuery = e.target.value;
+      const pos = e.target.selectionStart || 0;
+      rerender();
+      const inp = container.querySelector('#fp-lang-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+    });
+    container.querySelectorAll('[data-use-pangram]').forEach((b) => {
+      b.addEventListener('click', () => {
+        fs.text = b.dataset.usePangram || fs.text;
+        fs.sub = 'book';
+        rerender();
+      });
+    });
+  } else if (fs.sub === 'repertoire') {
     container.querySelectorAll('[data-glyph]').forEach((b) => {
       b.addEventListener('click', async () => {
         fs.glyph = b.dataset.glyph;
         try { await navigator.clipboard.writeText(fs.glyph); } catch (_) {}
+        hooks.toast?.(`Copied glyph "${fs.glyph}"`);
         rerender();
       });
     });
@@ -433,13 +716,15 @@ export function renderImagePreviewTab(container, tab, hooks) {
           <option value="light" ${st.backdrop === 'light' ? 'selected' : ''}>Light</option>
           <option value="white" ${st.backdrop === 'white' ? 'selected' : ''}>White</option>
         </select>
-        <div class="seg-group" title="Zoom">
+        <div class="seg-group" title="Zoom (click value to type exact % · Ctrl+0 / Cmd+0 resets)">
           <button class="seg-btn" id="ip-zoom-out">\u2212</button>
-          <button class="seg-btn ${st.zoom === 'fit' ? 'active' : ''}" id="ip-zoom-fit" title="Click to toggle Fit / 100%"><span id="ip-zoom-label">${st.zoom === 'fit' ? 'Fit' : `${st.zoom}%`}</span></button>
+          <button class="seg-btn ${st.zoom === 'fit' ? 'active' : ''}" id="ip-zoom-fit" title="Click to type exact zoom %"><span id="ip-zoom-label">${st.zoom === 'fit' ? 'Fit' : `${st.zoom}%`}</span></button>
           <button class="seg-btn" id="ip-zoom-in">+</button>
+          <button class="seg-btn" id="ip-zoom-reset100" title="Reset Zoom to 100% (Ctrl+0 / Cmd+0)">↺</button>
         </div>
         <button class="small-btn ${st.crisp ? 'active-btn' : ''}" id="ip-crisp" title="Nearest-neighbour scaling for pixel art">Pixel Crisp</button>
         ${canRasterEdit ? `<button class="small-btn ${st.editOpen ? 'active-btn' : ''}" id="ip-edit-toggle" title="Quick Resize, Crop &amp; Test in XHTML before saving">✂ Resize / Crop</button>` : ''}
+        <select id="ip-ocr-lang" class="reader-select" title="OCR Language" style="max-width:128px">${renderOCRLangOptionsHTML(st.ocrLang || 'eng')}</select>
         <button class="small-btn" id="ip-ocr-btn" title="Run Offline OCR (Windows Built-in WinRT / Tesseract) on this image">🔍 OCR</button>
         ${ii.isAnimated ? `<button class="small-btn" id="ip-pause">${st.paused ? '\u25B6 Play' : '\u23F8 Pause'}</button>` : ''}
         <button class="small-btn" id="ip-copy-tag" title="Copy an EPUB-ready <img> tag">Copy &lt;img&gt;</button>
@@ -667,11 +952,30 @@ export function renderImagePreviewTab(container, tab, hooks) {
     });
   }
 
-  const setZoom = (z) => { st.zoom = z; container.querySelector('#ip-zoom-fit').classList.toggle('active', z === 'fit'); applyZoom(); };
+  const setZoom = (z) => {
+    st.zoom = z;
+    const fitBtn = container.querySelector('#ip-zoom-fit');
+    if (fitBtn) {
+      fitBtn.classList.toggle('active', z === 'fit');
+      if (!fitBtn.querySelector('#ip-zoom-label')) fitBtn.innerHTML = `<span id="ip-zoom-label">${z === 'fit' ? 'Fit' : `${z}%`}</span>`;
+    }
+    applyZoom();
+  };
   const curPct = () => (st.zoom === 'fit' ? Math.round(parseFloat(target().style.width) / (ii.width || 1) * 100) || 100 : Number(st.zoom));
   container.querySelector('#ip-zoom-in').addEventListener('click', () => setZoom(Math.min(1600, Math.round(curPct() * 1.25))));
   container.querySelector('#ip-zoom-out').addEventListener('click', () => setZoom(Math.max(5, Math.round(curPct() / 1.25))));
-  container.querySelector('#ip-zoom-fit').addEventListener('click', () => setZoom(st.zoom === 'fit' ? 100 : 'fit'));
+  container.querySelector('#ip-zoom-reset100')?.addEventListener('click', () => setZoom(100));
+  tab._resetZoom = () => setZoom(100);
+  tab._stepZoom = (dir) => setZoom(dir > 0 ? Math.min(1600, Math.round(curPct() * 1.25)) : Math.max(5, Math.round(curPct() / 1.25)));
+  bindInlineNumericBadge(container.querySelector('#ip-zoom-fit'), {
+    getValue: () => curPct(),
+    min: 5,
+    max: 1600,
+    step: 5,
+    suffix: '%',
+    defaultValue: 100,
+    onApply: (val) => setZoom(val),
+  });
   stage.addEventListener('wheel', (e) => {
     if (!e.ctrlKey) return;
     e.preventDefault();
@@ -703,45 +1007,54 @@ export function renderImagePreviewTab(container, tab, hooks) {
     try { await navigator.clipboard.writeText(tag); hooks.toast('Copied <img> tag'); } catch (_) {}
   });
 
-  // One-click OCR directly from the Image Previewer (uses Windows Built-in WinRT OCR / Tesseract offline)
+  container.querySelector('#ip-ocr-lang')?.addEventListener('change', (e) => {
+    st.ocrLang = e.target.value;
+  });
+
+  // One-click OCR directly from the Image Previewer (with Language, Dictionary, Proofing, Line Ops & SQLite OCR Messup Index!)
   container.querySelector('#ip-ocr-btn')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
+    const ocrLang = st.ocrLang || container.querySelector('#ip-ocr-lang')?.value || 'eng';
     btn.disabled = true;
     btn.textContent = '⏳ OCR…';
     try {
-      const res = await api.runImageOCR(ii.filePath, 'eng');
+      const res = await api.runImageOCR(ii.filePath, ocrLang);
       const txt = (res?.text || '').trim();
       if (!txt) {
-        hooks.toast?.('OCR completed — no readable text detected in this image.');
+        hooks.toast?.(`OCR (${ocrLang}) completed — no readable text detected in this image.`);
       } else {
         try { await navigator.clipboard.writeText(txt); } catch (_) {}
-        const preview = txt.length > 260 ? txt.slice(0, 260) + '…' : txt;
-        hooks.toast?.(`OCR (${res.engine || 'Offline'}): copied ${txt.length} chars to clipboard!`);
-        // Show quick inspectable OCR overlay strip inside the image viewer
+        hooks.toast?.(`OCR (${res.engine || 'Offline'} · ${ocrLang}): copied ${txt.length} chars!`);
         let ocrBox = container.querySelector('#ip-ocr-result-box');
         if (!ocrBox) {
           ocrBox = document.createElement('div');
           ocrBox.id = 'ip-ocr-result-box';
-          ocrBox.style.cssText = 'padding:8px 12px;border-top:1px solid var(--border);background:var(--bg-panel);display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto';
+          ocrBox.style.cssText = 'padding:8px 12px;border-top:2px solid var(--syn-entity,#BD93F9);background:var(--bg-panel);display:flex;flex-direction:column;gap:6px;max-height:310px;overflow:auto';
           container.appendChild(ocrBox);
         }
         ocrBox.innerHTML = `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-            <strong style="font-size:11.5px">🔍 OCR Result (${escapeHTML(res.engine || 'Offline')} · ${txt.length} chars · copied!)</strong>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:11.5px">🔍 OCR Result · <span class="lib-val-pill clean">${escapeHTML(res.engine || 'Offline')}</span> <span class="lib-val-pill muted">${escapeHTML(ocrLang)}</span> · ${txt.length} chars</strong>
             <div style="display:flex;gap:4px">
               <button type="button" class="small-btn" id="ip-ocr-copy">Copy</button>
               <button type="button" class="small-btn btn-primary" id="ip-ocr-save">+ Save as Chapter</button>
               <button type="button" class="icon-mini" id="ip-ocr-close">✕</button>
             </div>
           </div>
-          <textarea id="ip-ocr-ta" rows="4" style="width:100%;font-family:var(--editor-font-family);font-size:11.5px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border);border-radius:4px;padding:6px">${escapeHTML(txt)}</textarea>
+          ${renderOCREditorBarHTML('ipocr')}
+          <textarea id="ip-ocr-ta" rows="6" style="width:100%;font-family:var(--editor-font-family);font-size:12px;line-height:1.55;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border);border-radius:4px;padding:7px">${escapeHTML(txt)}</textarea>
         `;
+        const ta = ocrBox.querySelector('#ip-ocr-ta');
+        wireOCREditorArea(ocrBox, 'ipocr', ta, {
+          getLang: () => st.ocrLang || ocrLang,
+          toast: hooks.toast,
+        });
         ocrBox.querySelector('#ip-ocr-copy')?.addEventListener('click', () => {
-          navigator.clipboard?.writeText(ocrBox.querySelector('#ip-ocr-ta')?.value || txt).catch(() => {});
+          navigator.clipboard?.writeText(ta?.value || txt).catch(() => {});
           hooks.toast?.('Copied OCR text to clipboard');
         });
         ocrBox.querySelector('#ip-ocr-save')?.addEventListener('click', async () => {
-          const bodyText = ocrBox.querySelector('#ip-ocr-ta')?.value || txt;
+          const bodyText = ta?.value || txt;
           const title = ii.fileName.replace(/\.[^.]+$/, '');
           try {
             const rel = await api.saveOCRAsChapter(title, bodyText, '', false);

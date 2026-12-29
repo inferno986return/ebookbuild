@@ -4,7 +4,7 @@
 // 3. Go RE2 Regex Lab & Reference Tab (Live Go regexp tester + Original E-Book Regex Reference)
 
 import { api } from './api.js';
-import { escapeHTML, renderMarkdownToHTML } from './editor.js';
+import { escapeHTML, bindInlineNumericBadge, renderMarkdownToHTML } from './editor.js';
 import { attachPreviewFindController } from './find-replace.js';
 import {
   bundledFontFaceCSS,
@@ -995,10 +995,18 @@ export function renderEPUBReaderTab(container, tab, hooks) {
     updateERFontBadge();
     applyPaginationAndStyle();
   });
-  container.querySelector('#er-font-reset')?.addEventListener('click', () => {
-    rs.fontSize = 16;
-    updateERFontBadge();
-    applyPaginationAndStyle();
+  bindInlineNumericBadge(container.querySelector('#er-font-reset'), {
+    getValue: () => rs.fontSize,
+    min: 9,
+    max: 48,
+    step: 1,
+    suffix: 'px',
+    defaultValue: 16,
+    onApply: (val) => {
+      rs.fontSize = val;
+      updateERFontBadge();
+      applyPaginationAndStyle();
+    },
   });
   container.querySelector('#er-font-inc').addEventListener('click', () => {
     rs.fontSize = Math.min(36, rs.fontSize + 1);
@@ -1597,7 +1605,8 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
     tab.mdReaderState = {
       font: 'sans',     // Clean minimal sans-serif by default
       paper: 'light',   // light | dark
-      fontSize: 15.5,
+      fontSize: 16,
+      zoom: 100,
       fullscreen: false,
     };
   }
@@ -1612,6 +1621,17 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
       </div>
       <div class="reader-tb-group">
         <button class="small-btn" id="mr-find-toggle" title="Find in Markdown Reader (Ctrl+F / Cmd+F)">🔍 Find</button>
+        <div class="seg-group" title="Markdown Font Size (click value to type exact size)">
+          <button class="seg-btn" id="mr-font-dec" title="Decrease Font Size">A−</button>
+          <button class="seg-btn" id="mr-font-size" title="Font Size">${ms.fontSize}px</button>
+          <button class="seg-btn" id="mr-font-inc" title="Increase Font Size">A+</button>
+        </div>
+        <div class="seg-group" title="Markdown Zoom (click value to type exact % · Ctrl+0 / Cmd+0 resets)">
+          <button class="seg-btn" id="mr-zoom-out" title="Zoom Out">−</button>
+          <button class="seg-btn" id="mr-zoom-val" title="Zoom">${ms.zoom || 100}%</button>
+          <button class="seg-btn" id="mr-zoom-in" title="Zoom In">+</button>
+          <button class="seg-btn" id="mr-zoom-reset100" title="Reset Zoom to 100% (Ctrl+0 / Cmd+0)">↺</button>
+        </div>
         <button class="small-btn" id="mr-font-toggle" title="Toggle Sans-Serif / Serif">${ms.font === 'sans' ? 'Sans' : 'Serif'}</button>
         <button class="small-btn" id="mr-theme-toggle" title="Toggle Light / Dark">${ms.paper === 'dark' ? 'Dark' : 'Light'}</button>
         <button class="small-btn ${isDictionaryOverlayEnabled() ? 'active-btn' : ''}" id="mr-dict-toggle" title="Toggle Optional Dictionary Lookup Overlay">📖 Dict</button>
@@ -1671,8 +1691,58 @@ export function renderMarkdownReaderTab(container, tab, hooks) {
       }
     }, true);
   };
-  frame.srcdoc = renderMarkdownToHTML(content, { font: ms.font, paper: ms.paper, fontSize: ms.fontSize });
+  const effectiveMDSize = Math.round((ms.fontSize || 16) * ((ms.zoom || 100) / 100) * 10) / 10;
+  frame.srcdoc = renderMarkdownToHTML(content, { font: ms.font, paper: ms.paper, fontSize: effectiveMDSize });
 
+  container.querySelector('#mr-font-dec')?.addEventListener('click', () => {
+    ms.fontSize = Math.max(10, Math.round((ms.fontSize || 16) - 1));
+    renderMarkdownReaderTab(container, tab, hooks);
+  });
+  container.querySelector('#mr-font-inc')?.addEventListener('click', () => {
+    ms.fontSize = Math.min(48, Math.round((ms.fontSize || 16) + 1));
+    renderMarkdownReaderTab(container, tab, hooks);
+  });
+  bindInlineNumericBadge(container.querySelector('#mr-font-size'), {
+    getValue: () => ms.fontSize || 16,
+    min: 9,
+    max: 48,
+    step: 1,
+    suffix: 'px',
+    defaultValue: 16,
+    onApply: (val) => {
+      ms.fontSize = val;
+      renderMarkdownReaderTab(container, tab, hooks);
+    },
+  });
+  container.querySelector('#mr-zoom-out')?.addEventListener('click', () => {
+    ms.zoom = Math.max(50, (ms.zoom || 100) - 10);
+    renderMarkdownReaderTab(container, tab, hooks);
+  });
+  container.querySelector('#mr-zoom-in')?.addEventListener('click', () => {
+    ms.zoom = Math.min(250, (ms.zoom || 100) + 10);
+    renderMarkdownReaderTab(container, tab, hooks);
+  });
+  bindInlineNumericBadge(container.querySelector('#mr-zoom-val'), {
+    getValue: () => ms.zoom || 100,
+    min: 50,
+    max: 250,
+    step: 5,
+    suffix: '%',
+    defaultValue: 100,
+    onApply: (val) => {
+      ms.zoom = val;
+      renderMarkdownReaderTab(container, tab, hooks);
+    },
+  });
+  container.querySelector('#mr-zoom-reset100')?.addEventListener('click', () => {
+    ms.zoom = 100;
+    renderMarkdownReaderTab(container, tab, hooks);
+  });
+  tab._resetZoom = () => { ms.zoom = 100; renderMarkdownReaderTab(container, tab, hooks); };
+  tab._stepZoom = (dir) => {
+    ms.zoom = Math.min(250, Math.max(50, (ms.zoom || 100) + (dir > 0 ? 10 : -10)));
+    renderMarkdownReaderTab(container, tab, hooks);
+  };
   container.querySelector('#mr-font-toggle').addEventListener('click', () => {
     ms.font = ms.font === 'sans' ? 'serif' : 'sans';
     renderMarkdownReaderTab(container, tab, hooks);

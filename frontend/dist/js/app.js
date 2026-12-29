@@ -1,5 +1,8 @@
 import { api } from './api.js';
-import { escapeHTML, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, renderNFOToHTML, detectLanguageLabel, lintBookTypography, fixBookTypography } from './editor.js';
+import { escapeHTML, bindInlineNumericBadge, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, renderNFOToHTML, detectLanguageLabel, lintBookTypography, fixBookTypography } from './editor.js';
+import { initSourcesPanel, refreshSourcesPanel } from './sources-panel.js';
+import { createFindReplaceController } from './find-replace-ui.js';
+import { renderOCREditorBarHTML, wireOCREditorArea } from './ocr-editor-bar.js';
 import {
   getIndentUnit as computeIndentUnit,
   replaceTextareaRange,
@@ -173,7 +176,7 @@ const state = {
   searchResults: [],
   searchCollapsedFiles: new Set(),
   searchDismissed: new Set(),
-  findMode: 'regex',       // 'normal' | 'extended' | 'regex'
+  findMode: 'normal',      // 'normal' | 'extended' | 'regex' (Plain Text default — zero regex surprises!)
   findMatches: [],
   findIndex: -1,
   findSelRange: null,
@@ -208,6 +211,8 @@ const state = {
   showWhitespaceInTags: false, // Hide grey space dots & tab arrows inside <...> HTML/XML tags by default (VS Code style)
   editorInlineStyles: true, // Render <b>/<strong>/<i>/<em> as bold & italic inside editor
   stickyScroll: true,       // JetBrains / VS Code Sticky Scroll Scope Header
+  truncateTabs: true,       // Truncate long tab filenames with ellipsis by default (configurable in Settings)
+  tabMaxWidth: 168,         // Max pixel width of each editor tab when truncation is enabled (96–320px)
   focusMode: false,         // iA Writer-style paragraph focus dimming
   typewriterMode: false,    // iA Writer-style vertical cursor centering
   proofingEnabled: true,    // MS Word-style 4-colour wavy spelling & grammar proofing
@@ -237,14 +242,23 @@ async function init() {
   bindResizers();
   bindKeyboardShortcuts();
 
+  // Apply cached colour scheme immediately on frame 0 before Go IPC returns
   try {
-    state.appInfo = await api.getAppInfo();
-    state.settings = await api.getSettings();
+    const cachedTheme = localStorage.getItem('ebs.theme') || 'motley-dark';
+    document.documentElement.setAttribute('data-theme', cachedTheme);
+    api.setNativeWindowTheme(DARK_THEMES.has(cachedTheme)).catch(() => {});
+  } catch (_) {}
+
+  try {
+    const [appInfo, settings] = await Promise.all([api.getAppInfo(), api.getSettings()]);
+    state.appInfo = appInfo;
+    state.settings = settings;
     syncOverlayPrefsFromSettings(state.settings);
     $('btn-preview-dict')?.classList.toggle('active-btn', isDictionaryOverlayEnabled());
     $('btn-preview-fn')?.classList.toggle('active-btn', isFootnoteOverlayEnabled());
     const initialTheme = state.settings.theme || 'motley-dark';
     document.documentElement.setAttribute('data-theme', initialTheme);
+    try { localStorage.setItem('ebs.theme', initialTheme); } catch (_) {}
     api.setNativeWindowTheme(DARK_THEMES.has(initialTheme)).catch(() => {});
     applyEditorTypographyFromSettings();
     applyWordWrap(state.settings.editorWordWrap === 'on', false);
@@ -252,6 +266,11 @@ async function init() {
     applyInlineStyleSetting((state.settings.editorInlineStyles || 'on') !== 'off', false);
     applyEditorDictOverlaySetting((state.settings.editorDictOverlay || 'on') !== 'off', false);
     applyStickyScrollSetting((state.settings.editorStickyScroll || 'on') !== 'off', false);
+    applyTabTruncationSettings(
+      (state.settings.editorTruncateTabs || 'on') !== 'off',
+      parseInt(state.settings.editorTabMaxWidth || '168', 10) || 168,
+      false,
+    );
     applyProofingSettings({
       enabled: (state.settings.editorProofing || 'on') !== 'off',
       lang: state.settings.editorProofingLang || 'auto',
@@ -339,9 +358,10 @@ async function refreshWorkspaceInBackground() {
       if (!tab.dirty && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
         try {
           const fc = await api.readFile(tab.path);
-          if (fc && fc.content !== tab.savedContent) {
-            tab.content = fc.content || '';
-            tab.savedContent = tab.content;
+          const normDisk = normalizeLF(fc?.content || '');
+          if (fc && normDisk !== tab.savedContent) {
+            tab.content = normDisk;
+            tab.savedContent = normDisk;
             tab.wordCount = fc.wordCount || 0;
             if (tab.path === state.activeTabPath) activeChanged = true;
           }
@@ -677,12 +697,63 @@ function openMapPanel(query = '') {
   toggleMapPane(true, query);
 }
 
+function toggleSourcesPane(show) {
+  state.sourcesVisible = Boolean(show);
+  const pane = $('sources-pane');
+  const resizer = $('sources-resizer');
+  const btn = $('btn-toggle-sources');
+  pane?.classList.toggle('hidden', !state.sourcesVisible);
+  resizer?.classList.toggle('hidden', !state.sourcesVisible);
+  btn?.classList.toggle('active', state.sourcesVisible);
+  if (state.sourcesVisible && pane) {
+    initSourcesPanel(pane, {
+      onClose: () => toggleSourcesPane(false),
+      getActiveFileName: () => {
+        const tab = getActiveTab();
+        return tab && !tab.isBinary && (!tab.kind || tab.kind === 'file') ? tab.name : '';
+      },
+      getNextCitationNumber: () => {
+        const tab = getActiveTab();
+        const txt = tab?.content || '';
+        const nums = Array.from(txt.matchAll(/id=["']cit-(\d+)["']/g)).map((m) => parseInt(m[1], 10) || 0);
+        return (nums.length ? Math.max(...nums) : 0) + 1;
+      },
+      onInsertText: (txt) => {
+        const ed = $('code-input');
+        const tab = getActiveTab();
+        if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+          navigator.clipboard?.writeText(txt).catch(() => {});
+          toast('Copied citation to clipboard (open a chapter to insert directly)');
+          return;
+        }
+        editorInsertSnippet(ed, txt);
+        toast('Inserted citation at cursor (Ctrl+Z to undo)');
+      },
+      onOpenFile: (relPath) => openFile(relPath),
+      onRefreshTree: () => refreshProjectFromDisk(),
+      toast,
+    });
+  }
+}
+
 function applyStickyScrollSetting(enabled, persist = true) {
   state.stickyScroll = Boolean(enabled);
   state.settings.editorStickyScroll = state.stickyScroll ? 'on' : 'off';
   updateStickyScopeBar();
   if (persist) {
     api.setSetting('editorStickyScroll', state.stickyScroll ? 'on' : 'off').catch(() => {});
+  }
+}
+
+function applyTabTruncationSettings(truncate, maxWidth = state.tabMaxWidth, persist = true) {
+  state.truncateTabs = Boolean(truncate);
+  state.tabMaxWidth = Math.max(96, Math.min(320, parseInt(maxWidth, 10) || 168));
+  state.settings.editorTruncateTabs = state.truncateTabs ? 'on' : 'off';
+  state.settings.editorTabMaxWidth = String(state.tabMaxWidth);
+  renderTabs();
+  if (persist) {
+    api.setSetting('editorTruncateTabs', state.settings.editorTruncateTabs).catch(() => {});
+    api.setSetting('editorTabMaxWidth', state.settings.editorTabMaxWidth).catch(() => {});
   }
 }
 
@@ -1191,7 +1262,10 @@ async function switchToProjectPath(dirPath) {
   }
   try {
     const ps = await api.openProject(dirPath);
-    if (ps) await applyProjectState(ps);
+    if (ps) {
+      await applyProjectState(ps);
+      if (state.sourcesVisible) refreshSourcesPanel();
+    }
   } catch (err) {
     toast(`Could not open project: ${err}`);
   }
@@ -1224,30 +1298,41 @@ async function applyProjectState(projState) {
   renderTabs();
   updateStatusBar();
 
-  // Auto-open the first chapter or metadata.json for immediate editing
+  // Always clear stale editor & preview buffers before opening the new project's first file
+  const codeInp = $('code-input');
+  const codeHl = $('code-highlight');
+  const prevFr = $('preview-frame');
+  if (codeInp) codeInp.value = '';
+  if (codeHl) codeHl.innerHTML = '';
+  if (prevFr) prevFr.srcdoc = '';
+
+  // Auto-open the first editable chapter / draft / metadata.json for immediate editing
   const firstChapter = findFirstEditableFile(projState.tree);
   if (firstChapter) {
     await openFile(firstChapter);
   } else {
-    renderWelcome();
+    renderActiveEditor();
   }
+  toast(`Opened project: ${projState.name}`);
 }
 
 function findFirstEditableFile(nodes) {
   if (!nodes) return null;
-  for (const n of nodes) {
-    if (!n.isDir && (n.ext === '.xhtml' || n.ext === '.html')) return n.path;
-  }
-  for (const n of nodes) {
-    if (n.isDir && n.children) {
-      const hit = findFirstEditableFile(n.children);
-      if (hit) return hit;
+  const pickByExts = (list, exts) => {
+    for (const n of list) {
+      if (!n.isDir && exts.includes((n.ext || '').toLowerCase())) return n.path;
     }
-  }
-  for (const n of nodes) {
-    if (!n.isDir && n.name === 'metadata.json') return n.path;
-  }
-  return null;
+    for (const n of list) {
+      if (n.isDir && n.children) {
+        const hit = pickByExts(n.children, exts);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
+  return pickByExts(nodes, ['.xhtml', '.html', '.htm'])
+    || pickByExts(nodes, ['.md', '.markdown', '.txt'])
+    || pickByExts(nodes, ['.json', '.css', '.xml']);
 }
 
 async function openFile(relPath, jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
@@ -1526,11 +1611,27 @@ function openMarkdownReaderTab(sourceTab = getActiveTab()) {
 }
 
 function openFontPreviewTab(pathOrRel, existingInfo = null) {
+  // If already open by relative/abs path suffix match, switch instantly with zero re-inspection flicker!
+  if (!existingInfo && pathOrRel) {
+    const normReq = String(pathOrRel).replace(/\\/g, '/').toLowerCase();
+    const already = state.openTabs.find((t) => {
+      if (t.kind !== 'font-preview' || !t.fontInfo?.filePath) return false;
+      const fp = t.fontInfo.filePath.replace(/\\/g, '/').toLowerCase();
+      return fp === normReq || fp.endsWith('/' + normReq);
+    });
+    if (already) {
+      state.activeTabPath = already.path;
+      renderTabs();
+      renderActiveEditor();
+      updateStatusBar();
+      return Promise.resolve();
+    }
+  }
   const openWithInfo = (info) => {
     const tabKey = `font::${info.filePath}`;
     const existing = state.openTabs.find((t) => t.path === tabKey);
     if (existing) {
-      existing.fontInfo = info;
+      if (!existing.fontInfo) existing.fontInfo = info;
     } else {
       const ext = info.fileName.includes('.') ? '.' + info.fileName.split('.').pop().toLowerCase() : '.ttf';
       state.openTabs.push({
@@ -2310,17 +2411,72 @@ function clearFileBookmarks() {
 // --- Editor Rendering & Sync ---
 function renderTabs() {
   const bar = $('tabs-bar');
+  bar.classList.toggle('tabs-truncated', state.truncateTabs !== false);
+  bar.style.setProperty('--tab-max-width', `${state.tabMaxWidth || 168}px`);
   bar.innerHTML = '';
   for (const tab of state.openTabs) {
     const el = document.createElement('div');
-    el.className = `tab-item ${tab.path === state.activeTabPath ? 'active' : ''}`;
+    el.className = `tab-item ${tab.path === state.activeTabPath ? 'active' : ''}${tab.customWidth ? ' tab-custom-width' : ''}`;
+    if (tab.customWidth) {
+      el.style.width = `${tab.customWidth}px`;
+      el.style.maxWidth = `${tab.customWidth}px`;
+    }
+    el.title = tab.path && !tab.path.includes('::') ? tab.path : tab.name;
     el.innerHTML = `
       ${getFileIconHTML(tab.ext, false, false, tab.kind || '')}
-      <span>${escapeHTML(tab.name)}</span>
+      <span class="tab-label">${escapeHTML(tab.name)}</span>
       ${tab.dirty ? '<span class="tab-dirty" title="Unsaved changes"></span>' : ''}
       <button class="tab-close" title="Close">×</button>
+      <div class="tab-resize-handle" title="Drag right edge to resize tab width (Shift+Drag resizes all tabs · Double-click to reset)"></div>
     `;
+
+    // Interactive right-edge drag resize handle (↔ ew-resize cursor)
+    const handle = el.querySelector('.tab-resize-handle');
+    handle?.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      delete tab.customWidth;
+      renderTabs();
+    });
+    handle?.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startW = el.getBoundingClientRect().width;
+      const resizeAll = e.shiftKey;
+      el.classList.add('tab-resizing');
+      document.body.classList.add('resizing-tab-width');
+
+      const onMove = (ev) => {
+        const nextW = Math.max(72, Math.min(420, Math.round(startW + (ev.clientX - startX))));
+        if (resizeAll) {
+          state.tabMaxWidth = Math.max(96, Math.min(320, nextW));
+          bar.style.setProperty('--tab-max-width', `${state.tabMaxWidth}px`);
+          const lbl = $('set-tab-max-w-val');
+          if (lbl) lbl.textContent = `${state.tabMaxWidth}px`;
+          const slider = $('set-tab-max-w');
+          if (slider) slider.value = String(state.tabMaxWidth);
+        } else {
+          tab.customWidth = nextW;
+          el.classList.add('tab-custom-width');
+          el.style.width = `${nextW}px`;
+          el.style.maxWidth = `${nextW}px`;
+        }
+      };
+      const onUp = () => {
+        el.classList.remove('tab-resizing');
+        document.body.classList.remove('resizing-tab-width');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (resizeAll) {
+          applyTabTruncationSettings(state.truncateTabs, state.tabMaxWidth, true);
+        }
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
     el.addEventListener('click', (e) => {
+      if (e.target.classList.contains('tab-resize-handle')) return;
       if (e.target.classList.contains('tab-close')) {
         closeTab(tab.path);
         return;
@@ -2794,11 +2950,29 @@ function bindEditorEvents() {
     if (isProofableTab(tab)) {
       scheduleProofingForTab(tab, 450);
     }
+    findReplaceCtrl?.refreshIfOpen();
   });
 
   input.addEventListener('scroll', syncEditorScroll);
   input.addEventListener('keyup', updateCursorPosition);
-  input.addEventListener('click', () => { resetSmartSelection(); updateCursorPosition(); });
+  input.addEventListener('click', (e) => {
+    resetSmartSelection();
+    updateCursorPosition();
+    // MS Word-style: clicking any wavy-underlined word opens the Proofing Fix Popup immediately!
+    if (e.ctrlKey || e.metaKey || input.selectionEnd > input.selectionStart) return;
+    const pHit = hitTestProofMark(e.clientX, e.clientY);
+    if (pHit) {
+      showProofingPopup({
+        issue: pHit.issue,
+        anchorRect: pHit.rect,
+        onReplace: applyProofingReplacement,
+        onAddProjectWord: addProofWordToProjectDict,
+        onAddCustomWord: addProofWordToCustomDict,
+        onIgnore: ignoreProofWord,
+        onOpenBibleRef: (ref) => openScripturePanel(ref),
+      });
+    }
+  });
 
   // Capture editor Copy/Cut into JetBrains Clipboard History Ring (Ctrl+Shift+Insert)
   const recordClipboardSelection = () => {
@@ -2897,11 +3071,54 @@ function bindEditorEvents() {
     return null;
   };
 
+  // VS Code-style Underlined Hyperlink hit-tester & Ctrl+Click -> Web Browser
+  let urlHintEl = null;
+  const hideEditorURLHint = () => {
+    if (urlHintEl) { urlHintEl.remove(); urlHintEl = null; }
+  };
+  const showEditorURLHint = (url, rect) => {
+    if (!urlHintEl) {
+      urlHintEl = document.createElement('div');
+      urlHintEl.className = 'editor-url-hint';
+      document.body.appendChild(urlHintEl);
+    }
+    urlHintEl.innerHTML = `<strong>Ctrl+Click</strong> to open in browser ↗ <span style="opacity:0.75">${escapeHTML(url)}</span>`;
+    const top = Math.max(8, rect.top - 30);
+    const left = Math.min(window.innerWidth - 390, Math.max(8, rect.left));
+    urlHintEl.style.top = `${top}px`;
+    urlHintEl.style.left = `${left}px`;
+  };
+  const hitTestEditorURL = (clientX, clientY) => {
+    const hl = $('code-highlight');
+    if (!hl) return null;
+    const urls = hl.querySelectorAll('span.syn-url[data-url]');
+    for (let i = 0; i < urls.length; i++) {
+      const sp = urls[i];
+      const rects = sp.getClientRects();
+      for (let j = 0; j < rects.length; j++) {
+        const r = rects[j];
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (clientX >= r.left - 2 && clientX <= r.right + 2 && clientY >= r.top - 2 && clientY <= r.bottom + 2) {
+          return { url: sp.dataset.url, rect: r };
+        }
+      }
+    }
+    return null;
+  };
+
   input.addEventListener('mousemove', (e) => {
     if (cssHoverTimer) { clearTimeout(cssHoverTimer); cssHoverTimer = null; }
     if (proofHoverTimer) { clearTimeout(proofHoverTimer); proofHoverTimer = null; }
-    const hit = hitTestCSSToken(e.clientX, e.clientY);
-    input.classList.toggle('css-ctrl-hover', Boolean(hit && (e.ctrlKey || e.metaKey)));
+    const urlHit = hitTestEditorURL(e.clientX, e.clientY);
+    const hit = urlHit ? null : hitTestCSSToken(e.clientX, e.clientY);
+    input.classList.toggle('css-ctrl-hover', Boolean((urlHit || hit) && (e.ctrlKey || e.metaKey)));
+    if (urlHit) {
+      showEditorURLHint(urlHit.url, urlHit.rect);
+      hideCSSHoverOverlay(true);
+      hideProofingPopup(true);
+      return;
+    }
+    hideEditorURLHint();
     if (hit) {
       hideProofingPopup(true);
       cssHoverTimer = setTimeout(() => {
@@ -2941,6 +3158,7 @@ function bindEditorEvents() {
   input.addEventListener('mouseleave', (e) => {
     if (cssHoverTimer) { clearTimeout(cssHoverTimer); cssHoverTimer = null; }
     if (proofHoverTimer) { clearTimeout(proofHoverTimer); proofHoverTimer = null; }
+    hideEditorURLHint();
     input.classList.remove('css-ctrl-hover');
     if (!isPointInsideCSSHoverOverlay(e.clientX, e.clientY)) hideCSSHoverOverlay(false);
     if (!isPointInsideProofingPopup(e.clientX, e.clientY)) hideProofingPopup(false);
@@ -2948,6 +3166,14 @@ function bindEditorEvents() {
 
   input.addEventListener('mousedown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return;
+    const urlHit = hitTestEditorURL(e.clientX, e.clientY);
+    if (urlHit && urlHit.url) {
+      e.preventDefault();
+      hideEditorURLHint();
+      api.openExternalURL(urlHit.url).catch(() => {});
+      toast(`Opened in browser: ${urlHit.url}`);
+      return;
+    }
     const hit = hitTestCSSToken(e.clientX, e.clientY);
     if (!hit) return;
     const defs = (hit.kind === 'id' ? state.cssSymbols?.ids?.[hit.name] : state.cssSymbols?.classes?.[hit.name]) || [];
@@ -3146,9 +3372,23 @@ async function renderLivePreview() {
     const titleEl = document.querySelector('.preview-title');
     const frame = $('preview-frame');
     applyPreviewViewportAndZoom();
-    if (isSVGTab(tab)) {
+    const isSVG = isSVGTab(tab);
+    $('btn-svg-copy-text')?.classList.toggle('hidden', !isSVG);
+    $('btn-svg-ocr')?.classList.toggle('hidden', !isSVG);
+    if (isSVG) {
       if (titleEl) titleEl.textContent = 'SVG Preview';
-      frame.onload = null;
+      frame.onload = () => {
+        const doc = frame.contentDocument;
+        if (!doc) return;
+        // Enable optional Dictionary Overlay on SVG <text> selection!
+        bindSelectionOverlay(doc, frame, {
+          projectPath: state.project?.path || '',
+          fileHref: tab.path || '',
+          onSaved: null,
+          toast,
+          dictionaryOnly: true,
+        });
+      };
       frame.srcdoc = renderSVGToHTML(tab.content);
       return;
     }
@@ -3363,9 +3603,112 @@ function bindPreviewControls() {
     state.previewZoom = Math.min(200, state.previewZoom + 10);
     applyPreviewViewportAndZoom();
   });
-  $('btn-zoom-reset')?.addEventListener('click', () => {
+  $('btn-zoom-reset100')?.addEventListener('click', () => {
     state.previewZoom = 100;
     applyPreviewViewportAndZoom();
+    toast('Preview zoom reset to 100%');
+  });
+  // SVG Preview: Extract & Copy <text>/<tspan> nodes directly, or Rasterise + Offline OCR!
+  $('btn-svg-copy-text')?.addEventListener('click', async () => {
+    const tab = getActiveTab();
+    if (!tab || !isSVGTab(tab)) return;
+    try {
+      const parser = new DOMParser();
+      const svgDoc = parser.parseFromString(tab.content || '', 'image/svg+xml');
+      const nodes = Array.from(svgDoc.querySelectorAll('text, tspan, title, desc'));
+      const seen = new Set();
+      const lines = [];
+      for (const n of nodes) {
+        if (n.tagName.toLowerCase() === 'tspan' && n.parentElement?.tagName.toLowerCase() === 'text') continue;
+        const txt = (n.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt && !seen.has(txt)) { seen.add(txt); lines.push(txt); }
+      }
+      const extracted = lines.join('\n').trim();
+      if (!extracted) {
+        toast('No <text> elements in this SVG — try "🔍 OCR SVG" for outlined text!');
+        return;
+      }
+      await navigator.clipboard.writeText(extracted);
+      toast(`Copied ${extracted.length} chars of SVG text to clipboard!`);
+    } catch (err) {
+      toast(`SVG text copy failed: ${err}`);
+    }
+  });
+  $('btn-svg-ocr')?.addEventListener('click', async () => {
+    const tab = getActiveTab();
+    if (!tab || !isSVGTab(tab)) return;
+    const btn = $('btn-svg-ocr');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ OCR…'; }
+    try {
+      const svgBlob = new Blob([tab.content || ''], { type: 'image/svg+xml;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(svgBlob);
+      const pngDataUrl = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const w = Math.min(3200, Math.max(800, (img.naturalWidth || 900) * 2));
+          const h = Math.min(3200, Math.max(600, (img.naturalHeight || 600) * 2));
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx2d = c.getContext('2d');
+          ctx2d.fillStyle = '#FFFFFF';
+          ctx2d.fillRect(0, 0, w, h);
+          ctx2d.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(blobUrl);
+          resolve(c.toDataURL('image/png'));
+        };
+        img.onerror = (err) => { URL.revokeObjectURL(blobUrl); reject(err); };
+        img.src = blobUrl;
+      });
+      const res = await api.runDataURLOCR(pngDataUrl, 'eng');
+      const txt = (res?.text || '').trim();
+      if (!txt) {
+        toast('SVG OCR completed — no readable text detected');
+      } else {
+        try { await navigator.clipboard.writeText(txt); } catch (_) {}
+        toast(`SVG OCR (${res.engine || 'Offline'}): extracted ${txt.length} chars!`);
+        let box = document.getElementById('svg-ocr-drawer');
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'svg-ocr-drawer';
+          box.style.cssText = 'padding:8px 10px;border-top:2px solid var(--syn-entity,#BD93F9);background:var(--bg-panel);display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto';
+          $('preview-pane')?.appendChild(box);
+        }
+        box.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <strong style="font-size:11.5px">🔍 SVG OCR (${escapeHTML(res.engine || 'Offline')})</strong>
+            <div style="display:flex;gap:4px">
+              <button type="button" class="small-btn" id="svg-ocr-copy">Copy</button>
+              <button type="button" class="icon-mini" id="svg-ocr-close">✕</button>
+            </div>
+          </div>
+          ${renderOCREditorBarHTML('svgocr')}
+          <textarea id="svg-ocr-ta" rows="5">${escapeHTML(txt)}</textarea>
+        `;
+        const ta = box.querySelector('#svg-ocr-ta');
+        wireOCREditorArea(box, 'svgocr', ta, { getLang: () => 'eng', toast });
+        box.querySelector('#svg-ocr-copy')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(ta?.value || txt).catch(() => {});
+          toast('Copied SVG OCR text');
+        });
+        box.querySelector('#svg-ocr-close')?.addEventListener('click', () => box.remove());
+      }
+    } catch (err) {
+      toast(`SVG OCR failed: ${err}`);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '🔍 OCR SVG'; }
+    }
+  });
+  bindInlineNumericBadge($('btn-zoom-reset'), {
+    getValue: () => state.previewZoom || 100,
+    min: 40,
+    max: 300,
+    step: 5,
+    suffix: '%',
+    defaultValue: 100,
+    onApply: (val) => {
+      state.previewZoom = val;
+      applyPreviewViewportAndZoom();
+    },
   });
   const syncPrevFontBadge = () => {
     const b = $('btn-prev-font-reset');
@@ -3376,10 +3719,18 @@ function bindPreviewControls() {
     syncPrevFontBadge();
     renderLivePreview();
   });
-  $('btn-prev-font-reset')?.addEventListener('click', () => {
-    state.previewFontSize = 16;
-    syncPrevFontBadge();
-    renderLivePreview();
+  bindInlineNumericBadge($('btn-prev-font-reset'), {
+    getValue: () => state.previewFontSize || 16,
+    min: 9,
+    max: 48,
+    step: 1,
+    suffix: 'px',
+    defaultValue: 16,
+    onApply: (val) => {
+      state.previewFontSize = val;
+      syncPrevFontBadge();
+      renderLivePreview();
+    },
   });
   $('btn-prev-font-inc')?.addEventListener('click', () => {
     state.previewFontSize = Math.min(36, (state.previewFontSize || 16) + 1);
@@ -5557,6 +5908,11 @@ function renderSettingsView(body) {
       <label class="check-row"><input type="checkbox" id="set-inline-styles" ${state.editorInlineStyles ? 'checked' : ''}/> Render &lt;b&gt;/&lt;strong&gt;/&lt;i&gt;/&lt;em&gt; as Bold &amp; Italic in Editor</label>
       <label class="check-row"><input type="checkbox" id="set-editor-dict" ${state.editorDictOverlay ? 'checked' : ''}/> Show Dictionary Overlay on Word Selection in Editor (Webster 1913 / EO / Koine)</label>
       <label class="check-row"><input type="checkbox" id="set-sticky-scroll" ${state.stickyScroll ? 'checked' : ''}/> Show Sticky Scroll Scope Header (XHTML / CSS / MD)</label>
+      <label class="check-row"><input type="checkbox" id="set-truncate-tabs" ${state.truncateTabs ? 'checked' : ''}/> Resize &amp; Truncate Long Tab Filenames (Ellipsis)</label>
+      <div class="field" style="margin-top:4px">
+        <label>Max Tab Width: <span id="set-tab-max-w-val">${state.tabMaxWidth || 168}px</span></label>
+        <input type="range" id="set-tab-max-w" min="96" max="320" step="8" value="${state.tabMaxWidth || 168}" ${state.truncateTabs ? '' : 'disabled'} style="width:100%"/>
+      </div>
       <div style="height:6px"></div>
       <button class="btn btn-primary btn-block" id="btn-open-font-studio">Open Editor Font Studio Tab…</button>
     </div>
@@ -5716,6 +6072,17 @@ function renderSettingsView(body) {
   $('set-inline-styles')?.addEventListener('change', (e) => applyInlineStyleSetting(e.target.checked, true));
   $('set-editor-dict')?.addEventListener('change', (e) => applyEditorDictOverlaySetting(e.target.checked, true));
   $('set-sticky-scroll')?.addEventListener('change', (e) => applyStickyScrollSetting(e.target.checked, true));
+  $('set-truncate-tabs')?.addEventListener('change', (e) => {
+    const slider = $('set-tab-max-w');
+    if (slider) slider.disabled = !e.target.checked;
+    applyTabTruncationSettings(e.target.checked, state.tabMaxWidth, true);
+  });
+  $('set-tab-max-w')?.addEventListener('input', (e) => {
+    const px = Number(e.target.value) || 168;
+    const lbl = $('set-tab-max-w-val');
+    if (lbl) lbl.textContent = `${px}px`;
+    applyTabTruncationSettings(state.truncateTabs, px, true);
+  });
   $('set-proof-en')?.addEventListener('change', (e) => applyProofingSettings({ enabled: e.target.checked }, true));
   $('set-proof-lang')?.addEventListener('change', (e) => applyProofingSettings({ lang: e.target.value }, true));
   $('set-proof-red')?.addEventListener('change', (e) => applyProofingSettings({ red: e.target.checked }, true));
@@ -6915,19 +7282,13 @@ function showAboutModal() {
   $('modal-cancel').addEventListener('click', closeModal);
 }
 
+let findReplaceCtrl = null;
+
 function closeFindWidget() {
-  $('find-widget')?.classList.add('hidden');
-  document.getElementById('studio-fw-hist-menu')?.remove();
-  state.findMatches = [];
-  state.findIndex = -1;
-  state.findSelRange = null;
-  $('fw-sel')?.classList.remove('active');
-  const tab = getActiveTab();
-  if (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) updateCodeHighlight(tab);
-  $('code-input')?.focus();
+  findReplaceCtrl?.close();
 }
 
-function openFindWidget(showReplace = false) {
+function openFindWidget(showReplace = false, prefillText = null) {
   const tab = getActiveTab();
   if (tab && tab.kind === 'md-reader' && tab._openFind) {
     tab._openFind();
@@ -6937,603 +7298,23 @@ function openFindWidget(showReplace = false) {
     openRegexLabTab();
     return;
   }
-  const fw = $('find-widget');
-  fw.classList.remove('hidden');
-  $('fw-replace-row').classList.toggle('hidden', !showReplace);
-  if ($('fw-toggle-replace')) $('fw-toggle-replace').textContent = showReplace ? '▾' : '▸';
-  const input = $('code-input');
-  const s0 = input.selectionStart || 0;
-  const s1 = input.selectionEnd || 0;
-  const sel = input.value.slice(s0, s1);
-  if (sel && sel.includes('\n')) {
-    // VS Code behavior: multi-line selection automatically activates "Find in Selection" scope!
-    state.findSelRange = { start: s0, end: s1 };
-    $('fw-sel')?.classList.add('active');
-  } else if (sel && sel.length < 120) {
-    $('fw-find').value = sel;
-    state.findSelRange = null;
-    $('fw-sel')?.classList.remove('active');
-  }
-  $('fw-find').focus();
-  $('fw-find').select();
-  runInFileFind(0);
-}
-
-function getFindWidgetOptions() {
-  return {
-    rawPattern: $('fw-find').value,
-    rawReplace: $('fw-replace').value,
-    mode: state.findMode || 'regex',
-    caseSens: $('fw-case').classList.contains('active'),
-    wholeWord: $('fw-word').classList.contains('active'),
-    dotAll: $('fw-dotall').classList.contains('active'),
-    preserveCase: $('fw-preserve-case').classList.contains('active'),
-    wrapAround: $('fw-wrap').classList.contains('active'),
-    inSelection: $('fw-sel').classList.contains('active') && state.findSelRange,
-  };
-}
-
-function renderFindWidgetList(tab) {
-  const box = $('fw-results-list');
-  if (!box) return;
-  if (!state.findListOpen || !state.findMatches.length) {
-    box.classList.add('hidden');
-    return;
-  }
-  box.classList.remove('hidden');
-  const lines = tab.content.split('\n');
-  const limit = Math.min(state.findMatches.length, 250);
-  box.innerHTML = state.findMatches.slice(0, limit).map((m, i) => {
-    const lnText = (lines[m.line - 1] || '').trim().slice(0, 120);
-    return `
-      <button type="button" class="fw-result-row ${i === state.findIndex ? 'active' : ''}" data-fw-idx="${i}">
-        <span class="fw-result-loc">${m.line}:${m.column}</span>
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(lnText)}</span>
-      </button>
-    `;
-  }).join('') + (state.findMatches.length > limit ? `<div class="mini-card-sub" style="padding:3px 6px">Showing first ${limit} of ${state.findMatches.length} matches</div>` : '');
-
-  box.querySelectorAll('[data-fw-idx]').forEach((b) => {
-    b.addEventListener('click', () => {
-      state.findIndex = Number(b.dataset.fwIdx);
-      scrollToCurrentFindMatch(tab);
-      renderFindWidgetList(tab);
-    });
-  });
-}
-
-function scrollToCurrentFindMatch(tab) {
-  const countEl = $('fw-count');
-  if (!state.findMatches.length || state.findIndex < 0) {
-    countEl.textContent = '0/0';
-    updateCodeHighlight(tab);
-    return;
-  }
-  countEl.textContent = `${state.findIndex + 1}/${state.findMatches.length}`;
-  updateCodeHighlight(tab);
-
-  const m = state.findMatches[state.findIndex];
-  const editor = $('code-input');
-  editor.setSelectionRange(m.start, m.end);
-
-  // Word-wrap-exact scrolling: use the real rendered <mark class="find-hit-cur"> DOM position!
-  const curMark = $('code-highlight')?.querySelector('mark.find-hit-cur');
-  if (curMark) {
-    editor.scrollTop = Math.max(0, curMark.offsetTop - Math.floor(editor.clientHeight * 0.35));
-  } else {
-    const { lineHeight } = getEditorMetrics();
-    editor.scrollTop = Math.max(0, (m.line - 6) * lineHeight);
-  }
-  syncEditorScroll();
-}
-
-let _findRunSeq = 0;
-let _findDebounceTimer = null;
-let _findCacheKey = '';
-let _findIsReplacing = false;
-
-function scheduleInFileFind(delayMs = 0) {
-  clearTimeout(_findDebounceTimer);
-  const opts = getFindWidgetOptions();
-  // Normal & Extended modes run 100% locally in <0.5ms — zero debounce needed!
-  const effectiveDelay = opts.mode === 'regex' ? delayMs : 0;
-  if (effectiveDelay <= 0) {
-    runInFileFind(0);
-  } else {
-    _findDebounceTimer = setTimeout(() => runInFileFind(0), effectiveDelay);
-  }
-}
-
-function updateFindStatusBanner(opts, modeLabel) {
-  const statusEl = $('fw-status-msg');
-  if (!statusEl) return;
-  statusEl.className = 'fw-status-msg';
-  if (!state.findMatches.length || state.findIndex < 0) {
-    statusEl.textContent = opts.rawPattern ? (opts.inSelection ? 'No matches in selection' : 'No matches') : (opts.inSelection ? `${modeLabel} · Selection Scope` : modeLabel);
-    return;
-  }
-  const cur = state.findMatches[state.findIndex];
-  statusEl.textContent = `${modeLabel} · Ln ${cur.line}, Col ${cur.column}${opts.inSelection ? ' · Selection' : ''}`;
-}
-
-async function runInFileFind(jumpDir = 0, minCursorOffset = null) {
-  const tab = getActiveTab();
-  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
-  const opts = getFindWidgetOptions();
-  const countEl = $('fw-count');
-  const statusEl = $('fw-status-msg');
-  const modeLabel = { normal: 'Normal', extended: 'Extended (\\n \\t)', regex: 'Go RE2 Regex' }[opts.mode] || 'Go RE2';
-
-  if (!opts.rawPattern) {
-    _findRunSeq++;
-    _findCacheKey = '';
-    state.findMatches = [];
-    state.findIndex = -1;
-    countEl.textContent = '0/0';
-    updateFindStatusBanner(opts, modeLabel);
-    updateCodeHighlight(tab);
-    renderFindWidgetList(tab);
-    return;
-  }
-
-  const normText = normalizeLF(tab.content || '');
-  const selKey = opts.inSelection && state.findSelRange ? `${state.findSelRange.start}:${state.findSelRange.end}` : '';
-  const cacheKey = `${tab.path}|${normText.length}|${opts.mode}|${opts.caseSens}|${opts.wholeWord}|${opts.dotAll}|${selKey}|${opts.rawPattern}|${opts.mode === 'regex' ? opts.rawReplace : ''}`;
-
-  // Fast O(1) navigation when jumping Prev/Next and text + pattern haven't changed (ZERO re-search, ZERO IPC!)
-  if (jumpDir !== 0 && minCursorOffset === null && cacheKey === _findCacheKey && state.findMatches.length > 0 && tab._findTextRef === normText) {
-    const next = state.findIndex + jumpDir;
-    if (!opts.wrapAround && (next < 0 || next >= state.findMatches.length)) {
-      toast(jumpDir > 0 ? 'Reached last match (Wrap Around is off)' : 'Reached first match (Wrap Around is off)');
-      return;
-    }
-    state.findIndex = (next + state.findMatches.length) % state.findMatches.length;
-    updateFindStatusBanner(opts, modeLabel);
-    scrollToCurrentFindMatch(tab);
-    renderFindWidgetList(tab);
-    return;
-  }
-
-  const prep = prepareFindArgs(opts.rawPattern, opts.rawReplace, opts.mode);
-  const mySeq = ++_findRunSeq;
-  try {
-    let matches = [];
-    if (prep.literal) {
-      // Zero-IPC instant local search for Normal & Extended modes (<0.5ms even for 1,000+ hits!)
-      matches = findMatchesLocally(normText, prep.pattern, {
-        caseSens: opts.caseSens,
-        wholeWord: opts.wholeWord,
-      });
-    } else {
-      const res = await api.regexEvaluate(normText, prep.pattern, prep.replacement, opts.caseSens, true, opts.dotAll, opts.wholeWord, false);
-      if (mySeq !== _findRunSeq) return; // Discard stale out-of-order async IPC response!
-      if (!res.valid) {
-        _findCacheKey = '';
-        state.findMatches = [];
-        state.findIndex = -1;
-        countEl.textContent = 'Err';
-        if (statusEl) { statusEl.className = 'fw-status-msg err'; statusEl.textContent = res.error || 'Invalid pattern'; }
-        updateCodeHighlight(tab);
-        renderFindWidgetList(tab);
-        return;
-      }
-      matches = res.matches || [];
-    }
-
-    if (opts.inSelection && state.findSelRange) {
-      const { start, end } = state.findSelRange;
-      matches = matches.filter((m) => m.start >= start && m.end <= end);
-    }
-    _findCacheKey = cacheKey;
-    tab._findTextRef = normText;
-    state.findMatches = matches;
-
-    if (!matches.length) {
-      state.findIndex = -1;
-      countEl.textContent = '0/0';
-      updateFindStatusBanner(opts, modeLabel);
-      updateCodeHighlight(tab);
-      renderFindWidgetList(tab);
-      return;
-    }
-
-    if (minCursorOffset !== null) {
-      // After a replacement, jump cleanly to the first match at or AFTER the replacement's end (prevents self-matching loops!)
-      const ahead = matches.findIndex((m) => m.start >= minCursorOffset);
-      state.findIndex = ahead >= 0 ? ahead : (opts.wrapAround ? 0 : matches.length - 1);
-    } else if (jumpDir !== 0) {
-      const next = state.findIndex + jumpDir;
-      if (!opts.wrapAround && (next < 0 || next >= matches.length)) {
-        toast(jumpDir > 0 ? 'Reached last match (Wrap Around is off)' : 'Reached first match (Wrap Around is off)');
-        return;
-      }
-      state.findIndex = (next + matches.length) % matches.length;
-    } else if (state.findIndex < 0 || state.findIndex >= matches.length) {
-      const curPos = $('code-input')?.selectionStart || 0;
-      const ahead = matches.findIndex((m) => m.start >= curPos);
-      state.findIndex = ahead >= 0 ? ahead : 0;
-    }
-
-    updateFindStatusBanner(opts, modeLabel);
-    scrollToCurrentFindMatch(tab);
-    renderFindWidgetList(tab);
-  } catch (_) {}
-}
-
-function showFindHistoryMenu(anchorBtn, histKey, targetTextarea, onPicked) {
-  document.getElementById('studio-fw-hist-menu')?.remove();
-  const items = loadFindHistory(histKey);
-  if (!items.length) { toast('No history yet'); return; }
-  const menu = document.createElement('div');
-  menu.id = 'studio-fw-hist-menu';
-  menu.className = 'fw-hist-menu';
-  menu.innerHTML = items.map((val, i) => `<button type="button" class="fw-hist-item" data-hi="${i}">${escapeHTML(val.replace(/\n/g, '⏎'))}</button>`).join('');
-  const r = anchorBtn.getBoundingClientRect();
-  menu.style.left = `${Math.min(window.innerWidth - 280, Math.max(8, r.left - 180))}px`;
-  menu.style.top = `${r.bottom + 4}px`;
-  menu.querySelectorAll('[data-hi]').forEach((b) => {
-    b.addEventListener('click', () => {
-      targetTextarea.value = items[Number(b.dataset.hi)];
-      menu.remove();
-      targetTextarea.focus();
-      if (onPicked) onPicked();
-    });
-  });
-  document.body.appendChild(menu);
-  const closeMenu = (ev) => {
-    if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('mousedown', closeMenu); }
-  };
-  setTimeout(() => document.addEventListener('mousedown', closeMenu), 0);
+  findReplaceCtrl?.open(showReplace, prefillText);
 }
 
 function bindFindWidget() {
-  const widget = $('find-widget');
-  const resizeHandle = $('fw-resize-handle');
-  const findEl = $('fw-find');
-  const replEl = $('fw-replace');
-  let findHistIdx = -1;
-  let replHistIdx = -1;
-
-  // Dynamic 100% Text-Editor Width by default (auto-scales whenever sidebar/preview/map/scripture/window changes).
-  // Dragging #fw-resize-handle pins a custom width (still clamped dynamically via ResizeObserver); double-click resets to Dynamic 100%.
-  const FW_WIDTH_KEY = 'ebs.findWidgetWidth';
-  const stageEl = $('editor-stage');
-  let pinnedWidth = null;
-
-  const setAutoFullWidth = (save = false) => {
-    pinnedWidth = null;
-    if (!widget) return;
-    widget.classList.remove('fw-pinned');
-    widget.style.width = '';
-    if (save) {
-      try { localStorage.removeItem(FW_WIDTH_KEY); } catch (_) {}
-    }
-  };
-
-  const applyPinnedWidth = (wPx, save = false) => {
-    if (!widget) return;
-    const stageW = stageEl?.getBoundingClientRect().width || window.innerWidth;
-    const maxW = Math.max(360, Math.floor(stageW - 20));
-    // If dragged nearly full-width, snap back to clean Dynamic 100% Auto
-    if (wPx >= maxW - 14) {
-      setAutoFullWidth(save);
-      return;
-    }
-    const clamped = Math.max(340, Math.min(maxW, Math.round(wPx)));
-    pinnedWidth = clamped;
-    widget.classList.add('fw-pinned');
-    widget.style.width = `${clamped}px`;
-    if (save) {
-      try { localStorage.setItem(FW_WIDTH_KEY, String(clamped)); } catch (_) {}
-    }
-  };
-
-  // Start in Dynamic 100% Auto by default; if the user previously pinned a narrower width, clamp it dynamically
-  try {
-    const savedW = parseInt(localStorage.getItem(FW_WIDTH_KEY) || '', 10);
-    if (Number.isFinite(savedW) && savedW >= 340) applyPinnedWidth(savedW, false);
-    else setAutoFullWidth(false);
-  } catch (_) {
-    setAutoFullWidth(false);
-  }
-
-  // Keep Find & Replace dynamically fitted whenever editor-stage resizes (opening/closing file tree, previewer, map, scripture, or OS window)
-  if (stageEl && typeof ResizeObserver !== 'undefined') {
-    const fwRO = new ResizeObserver(() => {
-      if (!widget || widget.classList.contains('hidden')) return;
-      if (pinnedWidth !== null) {
-        const stageW = stageEl.getBoundingClientRect().width;
-        const maxW = Math.max(360, Math.floor(stageW - 20));
-        if (pinnedWidth >= maxW - 8) {
-          widget.classList.remove('fw-pinned');
-          widget.style.width = '';
-        } else {
-          widget.classList.add('fw-pinned');
-          widget.style.width = `${Math.max(340, pinnedWidth)}px`;
-        }
-      }
-    });
-    fwRO.observe(stageEl);
-  }
-
-  if (resizeHandle && widget) {
-    resizeHandle.title = 'Drag to adjust width · Double-click to snap back to Dynamic 100% Editor Width';
-    resizeHandle.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const startX = e.clientX;
-      const startW = widget.getBoundingClientRect().width;
-      resizeHandle.classList.add('dragging');
-      document.body.style.cursor = 'ew-resize';
-      const onMove = (ev) => {
-        applyPinnedWidth(startW + (startX - ev.clientX), false);
-      };
-      const onUp = () => {
-        resizeHandle.classList.remove('dragging');
-        document.body.style.cursor = '';
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
-        if (pinnedWidth !== null) applyPinnedWidth(widget.getBoundingClientRect().width, true);
-        else setAutoFullWidth(true);
-      };
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
-    });
-    resizeHandle.addEventListener('dblclick', (e) => {
-      e.preventDefault();
-      setAutoFullWidth(true);
-      toast('Find & Replace set to Dynamic 100% Editor Width');
-    });
-  }
-
-  findEl.addEventListener('input', () => { findHistIdx = -1; scheduleInFileFind(45); });
-  replEl.addEventListener('input', () => {
-    replHistIdx = -1;
-    // In Regex mode, invalidate cache so precomputed $1 capture expansions stay fresh
-    if ((state.findMode || 'regex') === 'regex') _findCacheKey = '';
-  });
-  findEl.addEventListener('keydown', (e) => {
-    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      e.preventDefault();
-      const hist = loadFindHistory('find');
-      if (!hist.length) return;
-      findHistIdx = e.key === 'ArrowUp' ? Math.min(hist.length - 1, findHistIdx + 1) : Math.max(0, findHistIdx - 1);
-      findEl.value = hist[findHistIdx];
-      runInFileFind(0);
-      return;
-    }
-    if (e.key === 'Enter' && !$('find-widget').classList.contains('fw-expanded')) {
-      e.preventDefault();
-      pushFindHistory('find', findEl.value);
-      runInFileFind(e.shiftKey ? -1 : 1);
-    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      pushFindHistory('find', findEl.value);
-      runInFileFind(e.shiftKey ? -1 : 1);
-    } else if (e.key === 'Escape') {
-      closeFindWidget();
-    }
-  });
-  replEl.addEventListener('keydown', (e) => {
-    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      e.preventDefault();
-      const hist = loadFindHistory('replace');
-      if (!hist.length) return;
-      replHistIdx = e.key === 'ArrowUp' ? Math.min(hist.length - 1, replHistIdx + 1) : Math.max(0, replHistIdx - 1);
-      replEl.value = hist[replHistIdx];
-      return;
-    }
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.altKey) {
-      e.preventDefault();
-      $('fw-replace-all').click();
-    } else if (e.key === 'Enter' && !$('find-widget').classList.contains('fw-expanded')) {
-      e.preventDefault();
-      $('fw-replace-one').click();
-    } else if (e.key === 'Escape') {
-      closeFindWidget();
-    }
-  });
-
-  $('fw-toggle-replace')?.addEventListener('click', () => {
-    const row = $('fw-replace-row');
-    const nowHidden = row.classList.toggle('hidden');
-    $('fw-toggle-replace').textContent = nowHidden ? '▸' : '▾';
-    if (!nowHidden) replEl.focus();
-  });
-  $('fw-multiline')?.addEventListener('click', () => {
-    const expanded = $('find-widget').classList.toggle('fw-expanded');
-    $('fw-multiline').classList.toggle('active-btn', expanded);
-  });
-  $('fw-find-hist')?.addEventListener('click', (e) => showFindHistoryMenu(e.currentTarget, 'find', findEl, () => runInFileFind(0)));
-  $('fw-replace-hist')?.addEventListener('click', (e) => showFindHistoryMenu(e.currentTarget, 'replace', replEl));
-
-  document.querySelectorAll('[data-fw-mode]').forEach((b) => {
-    b.addEventListener('click', () => {
-      state.findMode = b.dataset.fwMode;
-      document.querySelectorAll('[data-fw-mode]').forEach((x) => x.classList.toggle('active', x === b));
-      runInFileFind(0);
-    });
-  });
-  ['fw-case', 'fw-word', 'fw-dotall', 'fw-preserve-case', 'fw-wrap'].forEach((id) => {
-    $(id)?.addEventListener('click', () => {
-      $(id).classList.toggle('active');
-      runInFileFind(0);
-    });
-  });
-  $('fw-sel')?.addEventListener('click', () => {
-    const btn = $('fw-sel');
-    if (btn.classList.contains('active')) {
-      btn.classList.remove('active');
-      state.findSelRange = null;
-    } else {
-      const ed = $('code-input');
-      if (ed && ed.selectionEnd > ed.selectionStart) {
-        state.findSelRange = { start: ed.selectionStart, end: ed.selectionEnd };
-        btn.classList.add('active');
-      } else {
-        toast('Select a range of text in the editor first to lock Find in Selection');
-        return;
-      }
-    }
-    runInFileFind(0);
-  });
-
-  $('fw-prev').addEventListener('click', () => { pushFindHistory('find', findEl.value); runInFileFind(-1); });
-  $('fw-next').addEventListener('click', () => { pushFindHistory('find', findEl.value); runInFileFind(1); });
-  $('fw-lab').addEventListener('click', openRegexLabTab);
-  $('fw-close').addEventListener('click', closeFindWidget);
-
-  // Notepad++ Mark Lines: bookmark every matching line in the gutter!
-  $('fw-mark-lines')?.addEventListener('click', () => {
-    const tab = getActiveTab();
-    if (!tab || !state.findMatches.length) { toast('No matches to mark'); return; }
-    if (!tab.bookmarks) tab.bookmarks = new Set();
-    const lines = new Set(state.findMatches.map((m) => m.line));
-    lines.forEach((ln) => tab.bookmarks.add(ln));
-    updateActiveLineAndGutter();
-    toast(`Bookmarked ${lines.size} matching line(s) in gutter (jump with F2 / Shift+F2)`);
-  });
-
-  // Notepad++ Find All in Current Document: collapsible match list
-  $('fw-list-all')?.addEventListener('click', () => {
-    state.findListOpen = !state.findListOpen;
-    $('fw-list-all').classList.toggle('active-btn', state.findListOpen);
-    const tab = getActiveTab();
-    if (tab) renderFindWidgetList(tab);
-  });
-
-  // UltraEdit / Notepad++ Copy All Matches
-  $('fw-copy-matches')?.addEventListener('click', () => {
-    if (!state.findMatches.length) { toast('No matches to copy'); return; }
-    const text = state.findMatches.map((m) => m.text).join('\n');
-    navigator.clipboard?.writeText(text).catch(() => {});
-    toast(`Copied ${state.findMatches.length} matched occurrence(s) to clipboard`);
-  });
-
-  $('fw-replace-one').addEventListener('click', async () => {
-    if (_findIsReplacing) return;
-    const tab = getActiveTab();
-    if (!tab || !state.findMatches.length || state.findIndex < 0) return;
-    _findIsReplacing = true;
-    try {
-      const opts = getFindWidgetOptions();
-      const prep = prepareFindArgs(opts.rawPattern, opts.rawReplace, opts.mode);
-      const editor = $('code-input');
-      let m = state.findMatches[state.findIndex];
-
-      // Exact-text verification guard: if buffer drifted since last scan, refresh cleanly first!
-      if (!m || editor.value.slice(m.start, m.end) !== m.text) {
-        _findCacheKey = '';
-        await runInFileFind(0);
-        m = state.findMatches[state.findIndex];
-        if (!m || editor.value.slice(m.start, m.end) !== m.text) return;
-      }
-
-      let baseRepl = prep.replacement;
-      if (!prep.literal) {
-        if (typeof m.replaced === 'string' && _findCacheKey.endsWith(`|${opts.rawReplace}`)) {
-          baseRepl = m.replaced;
-        } else {
-          const res = await api.regexEvaluate(m.text, prep.pattern, prep.replacement, opts.caseSens, true, opts.dotAll, opts.wholeWord, false);
-          if (!res.valid) return;
-          baseRepl = res.replaced;
-        }
-      }
-      pushFindHistory('find', opts.rawPattern);
-      pushFindHistory('replace', opts.rawReplace);
-      const replText = opts.preserveCase ? applyPreserveCase(m.text, baseRepl) : baseRepl;
-      const nextMinPos = m.start + replText.length;
-
-      // Update selection scope end if "Find in Selection" is active
-      if (opts.inSelection && state.findSelRange) {
-        state.findSelRange.end += (replText.length - m.text.length);
-      }
-
-      const fired = replaceTextareaRange(editor, m.start, m.end, replText, nextMinPos, nextMinPos, { preserveFocus: true });
-      if (!fired) editor.dispatchEvent(new Event('input'));
-      _findCacheKey = '';
-      await runInFileFind(0, nextMinPos);
-    } finally {
-      _findIsReplacing = false;
-    }
-  });
-
-  $('fw-replace-all').addEventListener('click', async () => {
-    if (_findIsReplacing) return;
-    const tab = getActiveTab();
-    if (!tab || tab.isBinary) return;
-    const opts = getFindWidgetOptions();
-    if (!opts.rawPattern) return;
-    _findIsReplacing = true;
-    try {
-      const prep = prepareFindArgs(opts.rawPattern, opts.rawReplace, opts.mode);
-      pushFindHistory('find', opts.rawPattern);
-      pushFindHistory('replace', opts.rawReplace);
-
-      const editor = $('code-input');
-      const fullText = normalizeLF(editor.value || tab.content || '');
-      const hasScope = Boolean(opts.inSelection && state.findSelRange);
-      const scopeStart = hasScope ? Math.max(0, Math.min(state.findSelRange.start, fullText.length)) : 0;
-      const scopeEnd = hasScope ? Math.max(scopeStart, Math.min(state.findSelRange.end, fullText.length)) : fullText.length;
-      const targetSlice = hasScope ? fullText.slice(scopeStart, scopeEnd) : fullText;
-
-      let outSlice = targetSlice;
-      let matchCount = 0;
-
-      if (prep.literal) {
-        // Single-pass zero-IPC replacement (handles 30, 500, or 5,000 hits + Preserve Case in <2ms!)
-        const matches = findMatchesLocally(targetSlice, prep.pattern, {
-          caseSens: opts.caseSens,
-          wholeWord: opts.wholeWord,
-        });
-        matchCount = matches.length;
-        if (!matchCount) { toast('No matches to replace'); return; }
-        outSlice = applyMatchesReplacement(targetSlice, matches, prep.replacement, { preserveCase: opts.preserveCase }).text;
-      } else {
-        // Single Go RE2 IPC call — precomputes m.replaced for EVERY match so Preserve Case needs ZERO extra IPC calls!
-        const res = await api.regexEvaluate(targetSlice, prep.pattern, prep.replacement, opts.caseSens, true, opts.dotAll, opts.wholeWord, false);
-        if (!res.valid) { toast(`Regex error: ${res.error}`); return; }
-        matchCount = res.matchCount;
-        if (!matchCount) { toast('No matches to replace'); return; }
-        if (opts.preserveCase && res.matches?.length) {
-          outSlice = applyMatchesReplacement(targetSlice, res.matches, prep.replacement, { preserveCase: true, useMatchReplaced: true }).text;
-        } else {
-          outSlice = res.replaced;
-        }
-      }
-
-      const fired = replaceTextareaRange(editor, scopeStart, scopeEnd, outSlice, scopeStart, scopeStart, {
-        preserveFocus: true,
-        preserveScroll: true,
-      });
-      if (!fired) editor.dispatchEvent(new Event('input'));
-      if (hasScope) {
-        state.findSelRange = { start: scopeStart, end: scopeStart + outSlice.length };
-      }
-      _findCacheKey = '';
-      toast(`Replaced ${matchCount} match(es) ${hasScope ? 'in selection' : 'in file'}`);
-      await runInFileFind(0);
-    } finally {
-      _findIsReplacing = false;
-    }
-  });
-
-  $('fw-replace-tabs')?.addEventListener('click', async () => {
-    const opts = getFindWidgetOptions();
-    if (!opts.rawPattern) { toast('Enter a Find pattern first'); return; }
-    const prep = prepareFindArgs(opts.rawPattern, opts.rawReplace, opts.mode);
-    if (!window.confirm(`Replace all matches of "${opts.rawPattern}" → "${opts.rawReplace}" across ALL open text tabs?`)) return;
-    pushFindHistory('find', opts.rawPattern);
-    pushFindHistory('replace', opts.rawReplace);
-    await applyRegexToAllOpenTabs({
-      pattern: prep.pattern,
-      replacement: prep.replacement,
-      caseSensitive: opts.caseSens,
-      multiline: true,
-      dotAll: opts.dotAll,
-      wholeWord: opts.wholeWord,
-      literal: prep.literal,
-    });
+  findReplaceCtrl = createFindReplaceController({
+    widgetEl: $('find-widget'),
+    stageEl: $('editor-stage'),
+    getEditor: () => $('code-input'),
+    getHighlightEl: () => $('code-highlight'),
+    getActiveTab,
+    state,
+    updateCodeHighlight,
+    syncEditorScroll,
+    updateActiveLineAndGutter,
+    openRegexLabTab,
+    applyToAllOpenTabs: applyRegexToAllOpenTabs,
+    toast,
   });
 }
 
@@ -7603,6 +7384,7 @@ async function setToolbarMode(mode) {
 
 async function setTheme(val) {
   document.documentElement.setAttribute('data-theme', val);
+  try { localStorage.setItem('ebs.theme', val); } catch (_) {}
   state.settings.theme = val;
   api.setNativeWindowTheme(DARK_THEMES.has(val)).catch(() => {});
   if (state.activeView === 'settings') renderSidebar();
@@ -7913,6 +7695,10 @@ function bindTopBar() {
     toggleMapPane(!state.mapVisible);
   });
 
+  $('btn-toggle-sources')?.addEventListener('click', () => {
+    toggleSourcesPane(!state.sourcesVisible);
+  });
+
   $('status-editor-dict')?.addEventListener('click', () => {
     applyEditorDictOverlaySetting(!state.editorDictOverlay, true);
     toast(`Editor Dictionary Overlay ${state.editorDictOverlay ? 'enabled' : 'disabled'}`);
@@ -7954,9 +7740,7 @@ function bindTopBar() {
     onApplyDropCapLeadIn: () => applyDropCapSmallCapsLeadIn(),
     onSaveAsTemplate: () => saveActiveFileAsTemplate(),
     onFindText: (txt) => {
-      openFindWidget(false);
-      const inp = $('fw-find');
-      if (inp) { inp.value = txt; runInFileFind(0); }
+      openFindWidget(false, txt);
     },
     toast,
   });
@@ -8104,6 +7888,7 @@ function bindResizers() {
   dragH($('preview-resizer'), $('preview-pane'), 'width', 260, 820, true);
   dragH($('scripture-resizer'), $('scripture-pane'), 'width', 280, 680, true);
   dragH($('map-resizer'), $('map-pane'), 'width', 300, 760, true);
+  dragH($('sources-resizer'), $('sources-pane'), 'width', 300, 760, true);
   dragH($('panel-resizer'), $('bottom-panel'), 'height', 90, 520, true);
 }
 
@@ -8428,10 +8213,41 @@ function bindKeyboardShortcuts() {
       triggerClipboardHistory();
       return;
     }
+    // Universal Reset Zoom (Ctrl+0 / Cmd+0) and Zoom In/Out (Ctrl+= / Ctrl+- and Cmd+= / Cmd+-)
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '0' || e.key === '=' || e.key === '+' || e.key === '-')) {
+      const tab = getActiveTab();
+      const isReset = e.key === '0';
+      const dir = (e.key === '=' || e.key === '+') ? 1 : -1;
+      if (tab && typeof tab._resetZoom === 'function') {
+        e.preventDefault();
+        if (isReset) { tab._resetZoom(); toast('Zoom reset to 100%'); }
+        else tab._stepZoom?.(dir);
+        return;
+      }
+      if (state.previewVisible) {
+        e.preventDefault();
+        state.previewZoom = isReset ? 100 : Math.min(200, Math.max(50, (state.previewZoom || 100) + dir * 10));
+        applyPreviewViewportAndZoom();
+        if (isReset) toast('Preview zoom reset to 100%');
+        return;
+      }
+      if (isReset) {
+        e.preventDefault();
+        document.documentElement.style.setProperty('--editor-font-size', '13.5px');
+        toast('Editor zoom reset to 100%');
+        return;
+      }
+    }
+    // macOS Cmd+, opens Settings (also Ctrl+, on Windows/Linux)
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === ',') {
+      e.preventDefault();
+      switchSidebarView('settings');
+      return;
+    }
     if (e.key === 'F3') {
       e.preventDefault();
-      if (!$('find-widget')?.classList.contains('hidden')) {
-        runInFileFind(e.shiftKey ? -1 : 1);
+      if (findReplaceCtrl?.isOpen()) {
+        findReplaceCtrl.step(e.shiftKey ? -1 : 1);
       } else {
         openFindWidget(false);
       }
@@ -8538,6 +8354,9 @@ function bindKeyboardShortcuts() {
     } else if (k === 'm' && e.altKey && !e.shiftKey) {
       e.preventDefault();
       $('btn-toggle-map')?.click();
+    } else if (k === 'c' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      $('btn-toggle-sources')?.click();
     } else if (k === 'r' && e.altKey && !e.shiftKey) {
       e.preventDefault();
       insertNextCitationAtCursor();

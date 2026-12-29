@@ -274,18 +274,30 @@ func RunOCRWithEngine(imagePath, lang, engine string) (*OCRResult, error) {
 		lang = "eng"
 	}
 
+	// FineReader-style pure-Go pre-OCR enhancement (300-DPI upscale, contrast stretch, sharpening, quiet-zone margin)
+	ocrInputPath := absPath
+	if enhPath, ok := PreprocessForOCR(absPath); ok && enhPath != absPath {
+		ocrInputPath = enhPath
+		defer os.Remove(enhPath)
+	}
+
 	if eng == "windows" {
-		return runWindowsOCR(absPath, lang)
+		res, werr := runWindowsOCR(ocrInputPath, lang)
+		if res != nil {
+			res.ImagePath = absPath
+		}
+		return res, werr
 	}
 
 	tess := findBin("tesseract", "tesseract.exe")
 	if tess != "" {
 		start := time.Now()
-		cmd := procutil.Command(tess, absPath, "stdout", "-l", lang, "--psm", "3")
+		cmd := procutil.Command(tess, ocrInputPath, "stdout", "-l", lang, "--psm", "3", "-c", "preserve_interword_spaces=1")
 		out, err := cmd.Output()
 		if err != nil {
 			if eng == "auto" && runtime.GOOS == "windows" {
-				if winRes, werr := runWindowsOCR(absPath, lang); werr == nil {
+				if winRes, werr := runWindowsOCR(ocrInputPath, lang); werr == nil {
+					winRes.ImagePath = absPath
 					return winRes, nil
 				}
 			}
@@ -298,12 +310,16 @@ func RunOCRWithEngine(imagePath, lang, engine string) (*OCRResult, error) {
 			Text:       text,
 			WordCount:  len(strings.Fields(text)),
 			DurationMs: time.Since(start).Milliseconds(),
-			Engine:     "Tesseract OCR",
+			Engine:     "Tesseract OCR (Enhanced)",
 		}, nil
 	}
 
 	if eng == "auto" && runtime.GOOS == "windows" {
-		return runWindowsOCR(absPath, lang)
+		res, werr := runWindowsOCR(ocrInputPath, lang)
+		if res != nil {
+			res.ImagePath = absPath
+		}
+		return res, werr
 	}
 	return nil, fmt.Errorf("Tesseract OCR not found (install via 'winget install UB-Mannheim.TesseractOCR' or select Windows Built-in OCR on Windows)")
 }
@@ -322,6 +338,11 @@ func mapLangToBCP47(lang string) string {
 		"por": "pt", "pt": "pt",
 		"nld": "nl", "nl": "nl",
 		"pol": "pl", "pl": "pl",
+		"nor": "nb", "nob": "nb", "nno": "nn", "nb": "nb", "nn": "nn",
+		"mlt": "mt", "mt": "mt",
+		"cym": "cy", "cy": "cy",
+		"gle": "ga", "ga": "ga",
+		"epo": "eo", "eo": "eo",
 		"rus": "ru", "ru": "ru",
 		"ell": "el", "grc": "el", "el": "el",
 		"jpn": "ja", "ja": "ja",

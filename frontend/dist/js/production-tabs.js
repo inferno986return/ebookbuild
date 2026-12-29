@@ -8,6 +8,7 @@
 
 import { api } from './api.js';
 import { escapeHTML, renderMarkdownToHTML, fixBookTypography } from './editor.js';
+import { renderOCRLangOptionsHTML, renderOCREditorBarHTML, wireOCREditorArea } from './ocr-editor-bar.js';
 
 function fmtSize(n) {
   if (!n) return '0 B';
@@ -1250,7 +1251,7 @@ export async function renderScanOCRTab(container, tab, hooks) {
         </select>
         <span class="reader-book-sub">Language:</span>
         <select id="sc-lang" class="reader-select">
-          ${Array.from(new Set([...(env.ocrLanguages || ['eng']), 'eng', 'epo', 'fra', 'deu', 'spa', 'ita', 'grc', 'ell'])).map((l) => `<option value="${escapeHTML(l)}" ${st.lang === l ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}
+          ${renderOCRLangOptionsHTML(st.lang, env.ocrLanguages || [])}
         </select>
         <button type="button" class="small-btn" id="sc-run-ocr" ${!st.page || st.busy ? 'disabled' : ''}>${st.busy ? 'Running OCR…' : '▶ Run OCR'}</button>
         <button type="button" class="small-btn" id="sc-smart-quotes" ${!st.ocrText ? 'disabled' : ''}>Apply Smart Quotes</button>
@@ -1286,7 +1287,8 @@ export async function renderScanOCRTab(container, tab, hooks) {
           <label class="check-row" style="margin:0"><input type="checkbox" id="sc-spine" ${st.addToSpine ? 'checked' : ''}/> Add to Spine</label>
           <button type="button" class="btn btn-primary" style="padding:4px 10px" id="sc-save-ch" ${!st.ocrText ? 'disabled' : ''}>Save → EPUB 3 XHTML</button>
         </div>
-        <textarea id="sc-text" placeholder="Proofed OCR text will appear here (edit side-by-side against the scan before converting to XHTML)…" style="flex:1;width:100%;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:5px;padding:10px;font-family:var(--editor-font-family);font-size:13px;line-height:1.6;resize:none">${escapeHTML(st.ocrText)}</textarea>
+        ${renderOCREditorBarHTML('scocr')}
+        <textarea id="sc-text" placeholder="Proofed OCR text will appear here (edit side-by-side against the scan — full Dictionary Overlay, Right-Click Menu, 5-Colour Proofing, Line Ops &amp; SQLite OCR Messup Auto-Fix enabled)…" style="flex:1;width:100%;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:5px;padding:10px;font-family:var(--editor-font-family);font-size:13px;line-height:1.6;resize:none">${escapeHTML(st.ocrText)}</textarea>
       </div>
     </div>
   `;
@@ -1340,10 +1342,17 @@ export async function renderScanOCRTab(container, tab, hooks) {
   container.querySelector('#sc-lang').addEventListener('change', (e) => { st.lang = e.target.value; });
   container.querySelector('#sc-title').addEventListener('input', (e) => { st.title = e.target.value; });
   container.querySelector('#sc-spine').addEventListener('change', (e) => { st.addToSpine = Boolean(e.target.checked); });
-  container.querySelector('#sc-text').addEventListener('input', (e) => {
-    st.ocrText = e.target.value;
-    const btn = container.querySelector('#sc-save-ch');
-    if (btn) btn.disabled = !st.ocrText;
+  const scTextarea = container.querySelector('#sc-text');
+  wireOCREditorArea(container, 'scocr', scTextarea, {
+    getLang: () => st.lang || 'eng',
+    onTextChanged: (next) => {
+      st.ocrText = next;
+      const saveBtn = container.querySelector('#sc-save-ch');
+      if (saveBtn) saveBtn.disabled = !st.ocrText;
+      const sqBtn = container.querySelector('#sc-smart-quotes');
+      if (sqBtn) sqBtn.disabled = !st.ocrText;
+    },
+    toast: hooks.toast,
   });
 
   container.querySelector('#sc-redetect')?.addEventListener('click', async () => {

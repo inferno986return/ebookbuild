@@ -3,6 +3,18 @@
 
 import { escapeHTML } from './editor.js';
 
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+
+export function formatPlatformShortcut(shortcut) {
+  if (!shortcut || !IS_MAC) return shortcut || '';
+  return String(shortcut)
+    .replace(/\bCtrl\+Y\b/g, '⇧⌘Z')
+    .replace(/\bAlt\+F4\b/g, '⌘Q')
+    .replace(/\bCtrl\+/g, '⌘')
+    .replace(/\bAlt\+/g, '⌥')
+    .replace(/\bShift\+/g, '⇧');
+}
+
 export function createMenuModel(ctx) {
   return [
     {
@@ -305,7 +317,7 @@ export function initMenuBar(hostEl, menuModel) {
       btn.innerHTML = `
         <span class="menu-dd-check">${checked ? '✓' : ''}</span>
         <span class="menu-dd-label">${escapeHTML(item.label)}</span>
-        ${item.shortcut ? `<span class="menu-dd-shortcut">${escapeHTML(item.shortcut)}</span>` : ''}
+        ${item.shortcut ? `<span class="menu-dd-shortcut">${escapeHTML(formatPlatformShortcut(item.shortcut))}</span>` : ''}
       `;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();

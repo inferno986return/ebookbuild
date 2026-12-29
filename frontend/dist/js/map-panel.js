@@ -3,6 +3,7 @@
 // plots them on an interactive OSM map, supports clicking to drop pins & insert HTML coord
 // comments, Nominatim address lookup, and optional What3Words v3 API key two-way conversion.
 
+import { api } from './api.js';
 import { escapeHTML } from './editor.js';
 
 const W3W_KEY_STORAGE = 'ebs.w3wApiKey';
@@ -13,9 +14,10 @@ const mapState = {
   markersLayer: null,
   clickMarker: null,
   tileLayers: {},
-  activeLayerKey: 'carto',
+  activeLayerKey: 'osm', // OpenStreetMap Street default (no API key required!)
   resizeObserver: null,
   filePins: [],         // [{ lat, lng, w3w, label, line, raw }]
+  searchResults: [],    // [{ lat, lng, label, type, source }]
   selectedPin: null,    // { lat, lng, w3w, label, line }
   activeFilePath: '',
   tileErrors: 0,
@@ -176,18 +178,36 @@ async function lookupCoordsToW3W(lat, lng) {
   return { words: data.words || '', nearestPlace: data.nearestPlace || '' };
 }
 
-async function lookupNominatim(query) {
+async function lookupPlaceSearch(query) {
+  // Primary: native Wails Go RPC (Nominatim + Komoot Photon OSM fallback, bypasses WebView2 fetch quirks!)
+  if (typeof api.geocodeMapPlace === 'function') {
+    const arr = await api.geocodeMapPlace(query);
+    if (Array.isArray(arr)) {
+      return arr
+        .map((r) => ({
+          lat: Number(r.lat),
+          lng: Number(r.lng ?? r.lon),
+          label: r.label || r.display_name || query,
+          type: r.type || '',
+          source: r.source || 'OSM',
+        }))
+        .filter((r) => isValidLatLng(r.lat, r.lng));
+    }
+  }
   const url = `/map-geocode?q=${encodeURIComponent(query)}`;
   const res = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`Geocode HTTP ${res.status}`);
   const arr = await res.json();
-  if (!Array.isArray(arr) || !arr.length) return null;
-  const first = arr[0];
-  return {
-    lat: parseFloat(first.lat),
-    lng: parseFloat(first.lon),
-    label: first.display_name || query,
-  };
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .map((r) => ({
+      lat: parseFloat(r.lat),
+      lng: parseFloat(r.lng ?? r.lon),
+      label: r.label || r.display_name || query,
+      type: r.type || '',
+      source: r.source || 'OSM',
+    }))
+    .filter((r) => isValidLatLng(r.lat, r.lng));
 }
 
 // --- Leaflet Map Lifecycle ---
@@ -374,8 +394,18 @@ function renderSelectedPinCard() {
   }
   const hasCoords = isValidLatLng(p.lat, p.lng);
   const coordStr = hasCoords ? `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}` : 'Coordinates not yet resolved';
-  const osmUrl = hasCoords ? `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}` : '';
-  const w3wUrl = p.w3w ? `https://what3words.com/${encodeURIComponent(p.w3w)}` : '';
+  const encLbl = encodeURIComponent(p.label || coordStr);
+  const extMaps = hasCoords ? [
+    { label: 'Google Maps', url: `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}` },
+    { label: 'Bing Maps', url: `https://www.bing.com/maps?cp=${p.lat}~${p.lng}&lvl=16&sp=point.${p.lat}_${p.lng}_${encLbl}` },
+    { label: 'OSM (Web)', url: `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}` },
+    { label: 'Apple Maps', url: `https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encLbl}` },
+    { label: 'HERE WeGo', url: `https://wego.here.com/?map=${p.lat},${p.lng},16,normal` },
+    { label: 'Ordnance Survey', url: `https://explore.osmaps.com/?lat=${p.lat}&lon=${p.lng}&zoom=15` },
+  ] : [];
+  if (p.w3w) {
+    extMaps.push({ label: 'What3Words', url: `https://what3words.com/${encodeURIComponent(p.w3w)}` });
+  }
 
   el.innerHTML = `
     <div class="mp-sel-title">${escapeHTML(p.label || 'Location')}</div>
@@ -388,10 +418,24 @@ function renderSelectedPinCard() {
       <button class="btn btn-sm" id="mp-act-insert" title="Insert HTML comment with coordinates/What3Words at cursor">+ Insert Comment</button>
       <button class="btn btn-sm" id="mp-act-copy" title="Copy coordinates to clipboard">Copy</button>
       ${p.line ? `<button class="btn btn-sm" id="mp-act-jump" title="Jump to Line ${p.line} in active editor">Go to Ln ${p.line}</button>` : ''}
-      ${osmUrl ? `<a class="btn btn-sm mp-ext-link" href="${escapeHTML(osmUrl)}" target="_blank" rel="noopener">OSM ↗</a>` : ''}
-      ${w3wUrl ? `<a class="btn btn-sm mp-ext-link" href="${escapeHTML(w3wUrl)}" target="_blank" rel="noopener">W3W ↗</a>` : ''}
     </div>
+    ${extMaps.length ? `
+      <div class="mp-sel-actions" style="margin-top:5px;gap:4px">
+        ${extMaps.map((m) => `<button type="button" class="btn btn-sm mp-ext-link" data-ext-map-url="${escapeHTML(m.url)}" title="Open in web browser: ${escapeHTML(m.label)}">${escapeHTML(m.label)} ↗</button>`).join('')}
+      </div>
+    ` : ''}
   `;
+
+  el.querySelectorAll('[data-ext-map-url]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const url = btn.dataset.extMapUrl;
+      if (url && typeof api.openExternalURL === 'function') {
+        api.openExternalURL(url).catch(() => window.open(url, '_blank', 'noopener'));
+      } else if (url) {
+        window.open(url, '_blank', 'noopener');
+      }
+    });
+  });
 
   el.querySelector('#mp-act-insert')?.addEventListener('click', () => {
     const comment = buildCoordComment(p);
@@ -497,21 +541,53 @@ async function handleUnifiedSearch(rawQuery, existingPin = null) {
     return;
   }
 
-  // 3) Place name / street address via OpenStreetMap Nominatim
+  // 3) Place name / street address via OpenStreetMap Nominatim + Photon fallback
+  mapState.searchResults = [];
+  renderSearchResults();
   setStatus(`Searching OpenStreetMap for “${q}”…`);
   try {
-    const hit = await lookupNominatim(q);
-    if (!hit || !isValidLatLng(hit.lat, hit.lng)) {
-      setStatus(`No OpenStreetMap results for “${q}”.`);
+    const hits = await lookupPlaceSearch(q);
+    if (!hits || !hits.length) {
+      setStatus(`No OpenStreetMap results for “${q}”. Try a broader town/street name or decimal lat, lng.`);
       return;
     }
+    mapState.searchResults = hits;
+    renderSearchResults();
+    const hit = hits[0];
     const pin = { lat: hit.lat, lng: hit.lng, w3w: '', label: hit.label, line: 0 };
-    setStatus('');
+    setStatus(hits.length > 1 ? `Found ${hits.length} matches (${hit.source}) — showing top hit` : `Found via ${hit.source}`);
     selectPin(pin, true);
     dropClickMarker(pin);
   } catch (err) {
-    setStatus(`OSM search unavailable (offline or rate-limited): ${err.message || err}`);
+    setStatus(`Map search error: ${err?.message || err}`);
   }
+}
+
+function renderSearchResults() {
+  const box = hostEl?.querySelector('#mp-search-results');
+  if (!box) return;
+  if (!mapState.searchResults || mapState.searchResults.length <= 1) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = mapState.searchResults.map((h, i) => `
+    <button type="button" class="mp-search-hit" data-sr-idx="${i}" title="${escapeHTML(h.label)}">
+      <span class="mp-search-hit-label">${escapeHTML(h.label)}</span>
+      <span class="mp-search-hit-coord">${h.lat.toFixed(4)}, ${h.lng.toFixed(4)}</span>
+    </button>
+  `).join('');
+  box.querySelectorAll('[data-sr-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const h = mapState.searchResults[Number(btn.dataset.srIdx)];
+      if (!h) return;
+      const pin = { lat: h.lat, lng: h.lng, w3w: '', label: h.label, line: 0 };
+      selectPin(pin, true);
+      dropClickMarker(pin);
+      box.classList.add('hidden');
+    });
+  });
 }
 
 function renderPanelShell() {
@@ -534,10 +610,11 @@ function renderPanelShell() {
         <button type="submit" class="btn btn-sm btn-primary">Go</button>
       </form>
       <div class="mp-layer-row">
-        <button type="button" class="sv-tab-btn ${mapState.activeLayerKey === 'carto' ? 'active' : ''}" data-mp-layer="carto">Voyager</button>
         <button type="button" class="sv-tab-btn ${mapState.activeLayerKey === 'osm' ? 'active' : ''}" data-mp-layer="osm">OSM Street</button>
         <button type="button" class="sv-tab-btn ${mapState.activeLayerKey === 'topo' ? 'active' : ''}" data-mp-layer="topo">OpenTopo</button>
+        <button type="button" class="sv-tab-btn ${mapState.activeLayerKey === 'carto' ? 'active' : ''}" data-mp-layer="carto" title="CARTO Voyager (may require external access)">Voyager</button>
       </div>
+      <div class="mp-search-results hidden" id="mp-search-results"></div>
       <div class="mp-w3w-cfg hidden" id="mp-w3w-cfg-box">
         <label style="font-size:10.5px;color:var(--fg-muted)">Optional What3Words v3 API Key (for live ///3wa ↔ lat/lng inside map):</label>
         <div style="display:flex;gap:4px;margin-top:4px">

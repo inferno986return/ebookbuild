@@ -18,6 +18,7 @@ type LanguageOrthography struct {
 	BaseChars  string `json:"baseChars"`
 	AuxChars   string `json:"auxChars"`
 	Sample     string `json:"sample"`
+	Pangram    string `json:"pangram"`
 }
 
 // LanguageSupportResult reports exact Hyperglot-style coverage of one language for a font.
@@ -34,6 +35,7 @@ type LanguageSupportResult struct {
 	BaseChars    string `json:"baseChars"`
 	AuxChars     string `json:"auxChars"`
 	Sample       string `json:"sample"`
+	Pangram      string `json:"pangram"`
 }
 
 // FontCoverageReport holds exact SFNT cmap codepoint ranges + Hyperglot language support results.
@@ -56,8 +58,8 @@ const latinBasic = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 // Latin, Esperanto, European, Polytonic/Monotonic Greek, Cyrillic (modern & pre-1918), Hebrew, Arabic, and CJKV.
 func LanguageOrthographies() []LanguageOrthography {
 	return []LanguageOrthography{
-		{Code: "en", Name: "English", NativeName: "English", Script: "Latin", BaseChars: latinBasic, AuxChars: "“”‘’—–…′″éèêëïöüçæœ", Sample: "“Josh’s height was 5′7″.” The quick brown fox jumps over the lazy dog."},
-		{Code: "eo", Name: "Esperanto", NativeName: "Esperanto", Script: "Latin", BaseChars: "ABCĈDEFGĜHĤIJĴKLMNOPRSŜTUŬVZabcĉdefgĝhĥijĵklmnoprsŝtuŭvz", AuxChars: "«»“”—–…", Sample: "Eĥoŝanĝo ĉiuĵaŭde — La rapida bruna vulpo saltas super la pigra hundo."},
+		{Code: "en", Name: "English", NativeName: "English", Script: "Latin", BaseChars: latinBasic, AuxChars: "“”‘’—–…′″éèêëïöüçæœ", Sample: "The quick brown fox jumps over the lazy dog; Sphinx of black quartz, judge my vow! “5′7″”", Pangram: "The quick brown fox jumps over the lazy dog; Sphinx of black quartz, judge my vow!"},
+		{Code: "eo", Name: "Esperanto", NativeName: "Esperanto", Script: "Latin", BaseChars: "ABCĈDEFGĜHĤIJĴKLMNOPRSŜTUŬVZabcĉdefgĝhĥijĵklmnoprsŝtuŭvz", AuxChars: "«»“”—–…", Sample: "Laŭ Ludoviko Zamenhof bongustas freŝa ĉeĥa manĝaĵo kun spicoj.", Pangram: "Laŭ Ludoviko Zamenhof bongustas freŝa ĉeĥa manĝaĵo kun spicoj."},
 		{Code: "fr", Name: "French", NativeName: "Français", Script: "Latin", BaseChars: latinBasic + "ÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸàâæçéèêëîïôœùûüÿ", AuxChars: "«»‹›\u202F—–…", Sample: "Voix ambiguë d’un cœur qui, au zéphyr, préfère les jattes de kiwis."},
 		{Code: "de", Name: "German", NativeName: "Deutsch", Script: "Latin", BaseChars: latinBasic + "ÄÖÜäöüß", AuxChars: "„“‚‘»«—–…ẞ", Sample: "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich."},
 		{Code: "es", Name: "Spanish", NativeName: "Español", Script: "Latin", BaseChars: latinBasic + "ÁÉÍÑÓÚÜáéíñóúü¡¿", AuxChars: "«»“”—–…", Sample: "Benjamín pidió una bebida de kiwi y fresa; Noé, sin vergüenza, la más exquisita champaña."},
@@ -69,10 +71,25 @@ func LanguageOrthographies() []LanguageOrthography {
 		{Code: "ro", Name: "Romanian", NativeName: "Română", Script: "Latin", BaseChars: latinBasic + "ĂÂÎȘȚăâîșț", AuxChars: "„”«»—–…", Sample: "Muzicologă în bej vând whisky și tequila, preț fix."},
 		{Code: "tr", Name: "Turkish", NativeName: "Türkçe", Script: "Latin", BaseChars: "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZabcçdefgğhıijklmnoöprsştuüvyz", AuxChars: "“”‘’—–…ÂÎÛâîû", Sample: "Pijamalı hasta yağız şoföre çabucak güvendi."},
 		{Code: "sv", Name: "Swedish", NativeName: "Svenska", Script: "Latin", BaseChars: latinBasic + "ÅÄÖåäö", AuxChars: "”»—–…Éé", Sample: "Flygande bäckasiner söka hwila på mjuka tuvor."},
-		{Code: "da", Name: "Danish & Norwegian", NativeName: "Dansk / Norsk", Script: "Latin", BaseChars: latinBasic + "ÆØÅæøå", AuxChars: "«»„“—–…Éé", Sample: "Quizdeltagerne spiste jordbær med fløde, mens cirkusklovnen Walther spillede på xylofon."},
+		{Code: "nb", Name: "Norwegian (Bokmål)", NativeName: "Norsk bokmål", Script: "Latin", BaseChars: latinBasic + "ÆØÅæøå", AuxChars: "«»„“—–…ÉéÈèÊêÓóÒòÔô", Sample: "Vår sære Zulu fra badeøya spilte jo whist og quickstep i min taxi."},
+		{Code: "nn", Name: "Norwegian (Nynorsk)", NativeName: "Norsk nynorsk", Script: "Latin", BaseChars: latinBasic + "ÆØÅæøå", AuxChars: "«»—–…ÉéÈèÊêÓóÒòÔô", Sample: "Høyr kor våren vaknar over fjord og fjell i Noreg."},
+		{Code: "da", Name: "Danish", NativeName: "Dansk", Script: "Latin", BaseChars: latinBasic + "ÆØÅæøå", AuxChars: "«»„“—–…Éé", Sample: "Quizdeltagerne spiste jordbær med fløde, mens cirkusklovnen Walther spillede på xylofon."},
+		{Code: "fi", Name: "Finnish", NativeName: "Suomi", Script: "Latin", BaseChars: latinBasic + "ÄÖäö", AuxChars: "”»—–…ÅåŠšŽž", Sample: "Törkylempijävongahdus — Wieniä ja Öljyä."},
+		{Code: "nl", Name: "Dutch", NativeName: "Nederlands", Script: "Latin", BaseChars: latinBasic + "ÁÉÍÓÚÄËÏÖÜÈÊÎÔÛáéíóúäëïöüèêîôû", AuxChars: "„”‘’—–…Ĳĳ", Sample: "Pa’s wijze lynx bezag vroom het fikse aquaduct."},
+		{Code: "ca", Name: "Catalan", NativeName: "Català", Script: "Latin", BaseChars: latinBasic + "ÀÇÈÉÍÏÒÓÚÜàçèéíïòóúü·", AuxChars: "«»“”—–…Ŀŀ", Sample: "Jove xef, porti whisky amb quinze glaçons d’hidrogen, coi!"},
+		{Code: "mt", Name: "Maltese", NativeName: "Malti", Script: "Latin", BaseChars: "ABĊDEFĠGĦHIJKLMNOOPQRSTUVWXŻZabċdefġgħhijklmnoopqrstuvwxżzÀÈÌÒÙàèìòù", AuxChars: "“”‘’—–…", Sample: "X’ħolma sabiħa f’ħajjet il-ktieb Malti — ġabra ta’ għerf u ċarezza."},
 		{Code: "is", Name: "Icelandic", NativeName: "Íslenska", Script: "Latin", BaseChars: "AÁBDÐEÉFGHIÍJKLMNOÓPRSTUÚVXYÝÞÆÖaábdðeéfghiíjklmnoóprstuúvxyýþæö", AuxChars: "„“‚‘—–…", Sample: "Kæmi ný öxi hér ykist þjófum nú bæði víl og ádrepa."},
 		{Code: "cy", Name: "Welsh", NativeName: "Cymraeg", Script: "Latin", BaseChars: latinBasic + "ÂÊÎÔÛŴŶâêîôûŵŷ", AuxChars: "ÁÀÄÉÈËÍÌÏÓÒÖÚÙÜẂẀẄÝỲŸáàäéèëíìïóòöúùüẃẁẅýỳÿ", Sample: "Parciais fy jac codi baw hud llawn dŵr ger tŷ Mabon."},
+		{Code: "br", Name: "Breton", NativeName: "Brezhoneg", Script: "Latin", BaseChars: latinBasic + "ÂÊÎÔÛÙÜÑâêîôûùüñ", AuxChars: "«»“”—–…’", Sample: "Yec’hed mat! Breizh a zo ur vro gozh ha kaer."},
+		{Code: "kw", Name: "Cornish", NativeName: "Kernewek", Script: "Latin", BaseChars: latinBasic, AuxChars: "“”‘’—–…", Sample: "Dydh da! Kernow bys vykken — lyvrow yn Kernewek."},
 		{Code: "ga", Name: "Irish", NativeName: "Gaeilge", Script: "Latin", BaseChars: "AÁBCDEÉFGHIÍLMNOÓPRSTUÚaábcdeéfghiílmnoóprstuú", AuxChars: "“”‘’—–…ḂĊḊḞĠṀṖṠṪḃċḋḟġṁṗṡṫ", Sample: "D’fhuascail Íosa Úrmhac na hÓighe Beannaithe pór Éava agus Ádhaimh."},
+		{Code: "gd", Name: "Scottish Gaelic", NativeName: "Gàidhlig", Script: "Latin", BaseChars: "AÀBCDEÈFGHIÌLMNOÒPRSTUÙaàbcdeèfghiìlmnoòprstuù", AuxChars: "“”‘’—–…", Sample: "Fàilte gu saoghal nan leabhraichean Gàidhlig."},
+		{Code: "gv", Name: "Manx", NativeName: "Gaelg", Script: "Latin", BaseChars: latinBasic + "Çç", AuxChars: "“”‘’—–…", Sample: "Moghrey mie! Ellan Vannin — lioaryn ayns Gaelg."},
+		{Code: "sk", Name: "Slovak", NativeName: "Slovenčina", Script: "Latin", BaseChars: latinBasic + "ÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽáäčďéíĺľňóôŕšťúýž", AuxChars: "„“‚‘—–…", Sample: "Kŕdeľ ďatľov učí koňa žrať kôru."},
+		{Code: "hr", Name: "Croatian & Slovenian", NativeName: "Hrvatski / Slovenščina", Script: "Latin", BaseChars: latinBasic + "ČĆĐŠŽčćđšž", AuxChars: "„”«»—–…", Sample: "Gojazni đačić s biciklom drži hmelj i finu vatu u džepu nošnje."},
+		{Code: "lt", Name: "Lithuanian", NativeName: "Lietuvių", Script: "Latin", BaseChars: "AĄBCČDEĘĖFGHIĮYJKLMNOPRSŠTUŲŪVZŽaąbcčdeęėfghiįyjklmnoprsštuųūvzž", AuxChars: "„“—–…", Sample: "Įlinkdama fechtuotojo špaga sublykčiojusi pragręžė apvalų arbūzą."},
+		{Code: "lv", Name: "Latvian", NativeName: "Latviešu", Script: "Latin", BaseChars: "AĀBCČDEĒFGĢHIĪJKĶLĻMNŅOPRSŠTUŪVZŽaābcčdeēfgģhiījkķlļmnņoprsštuūvzž", AuxChars: "„“—–…", Sample: "Muļķa hipiji mēģina brīvi nogaršot celofāna žņaudzējčūsku."},
+		{Code: "et", Name: "Estonian", NativeName: "Eesti", Script: "Latin", BaseChars: latinBasic + "ÄÕÖÜŠŽäõöüšž", AuxChars: "„“—–…", Sample: "Põdur Zagrebi tšellomängija-följetonist Ciqo külmetas kehvas garaažis."},
 		{Code: "vi", Name: "Vietnamese", NativeName: "Tiếng Việt", Script: "Latin", BaseChars: "AĂÂBCDĐEÊGHIKLMNOÔƠPQRSTUƯVXYaăâbcdđeêghiklmnoôơpqrstuưvxyÀÁẢÃẠẮẰẲẴẶẤẦẨẪẬÈÉẺẼẸẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌỐỒỔỖỘỚỜỞỠỢÙÚỦŨỤỨỪỬỮỰỲÝỶỸỴàáảãạắằẳẵặấầẩẫậèéẻẽẹếềểễệìíỉĩịòóỏõọốồổỗộớờởỡợùúủũụứừửữựỳýỷỹỵ", AuxChars: "“”‘’—–…", Sample: "Tiếng Việt giàu thanh điệu và chữ Quốc ngữ."},
 		{Code: "el", Name: "Greek (Monotonic)", NativeName: "Ελληνικά", Script: "Greek", BaseChars: "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρσςτυφχψωΆΈΉΊΌΎΏάέήίόύώϊϋΐΰ", AuxChars: "«»—–…·;", Sample: "Ξεσκεπάζω την ψυχοφθόρα βδελυγμία."},
 		{Code: "grc", Name: "Greek (Polytonic / Koine)", NativeName: "Ἑλληνική (Κοινή)", Script: "Greek", BaseChars: "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρσςτυφχψωἀἁἂἃἄἅἆἇἐἑἒἓἔἕἠἡἢἣἤἥἦἧἰἱἲἳἴἵἶἷὀὁὂὃὄὅὐὑὒὓὔὕὖὗὠὡὢὣὤwrapper"[:0] + "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρσςτυφχψωἀἁἄἅἐἑἔἕἠἡἤἥῆἰἱἴἵῖὀὁὄὅὐὑὔὕῦὠὡὤὥῶὰὲὴὶὸὺὼάέήίόύώᾳῃῳ", AuxChars: "·—–…«»", Sample: "Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν."},
@@ -105,6 +122,13 @@ func ExtractFontCodepoints(raw []byte) (map[uint32]struct{}, int, error) {
 		return nil, 0, fmt.Errorf("WOFF2 cmap decoding requires TTF/OTF/WOFF1 source")
 	case sig == "OTTO" || sig == "true" || (raw[0] == 0x00 && raw[1] == 0x01 && raw[2] == 0x00 && raw[3] == 0x00):
 		tables, err = parseSFNTTables(raw, info)
+	case sig == "ttcf":
+		if len(raw) >= 16 {
+			firstOff := int(binary.BigEndian.Uint32(raw[12:16]))
+			tables, err = parseSFNTTablesAt(raw, firstOff, info)
+		} else {
+			return nil, 0, fmt.Errorf("truncated ttcf header")
+		}
 	default:
 		return nil, 0, fmt.Errorf("unsupported font signature %q", sig)
 	}
@@ -309,6 +333,7 @@ func AnalyzeFontCoverageBytes(fontName string, raw []byte) (*FontCoverageReport,
 			BaseChars:    lang.BaseChars,
 			AuxChars:     lang.AuxChars,
 			Sample:       lang.Sample,
+			Pangram:      firstNonEmptyStr(lang.Pangram, lang.Sample),
 		})
 	}
 
@@ -344,4 +369,11 @@ func AnalyzeFontCoverageFile(fontPath string) (*FontCoverageReport, error) {
 	}
 	rep.FilePath = absPath
 	return rep, nil
+}
+
+func firstNonEmptyStr(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
 }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,10 +21,26 @@ type cachedTile struct {
 	storedAt    time.Time
 }
 
+// GeocodeResult is a normalized place search hit returned by GeocodeMapPlace (Nominatim + Komoot Photon fallback).
+type GeocodeResult struct {
+	Lat    float64 `json:"lat"`
+	Lng    float64 `json:"lng"`
+	Label  string  `json:"label"`
+	Type   string  `json:"type,omitempty"`
+	Source string  `json:"source,omitempty"`
+}
+
+type cachedGeocode struct {
+	results  []GeocodeResult
+	storedAt time.Time
+}
+
 var (
-	mapHTTPClient = &http.Client{Timeout: 12 * time.Second}
-	mapTileMu     sync.RWMutex
-	mapTileCache  = map[string]cachedTile{}
+	mapHTTPClient   = &http.Client{Timeout: 12 * time.Second}
+	mapTileMu       sync.RWMutex
+	mapTileCache    = map[string]cachedTile{}
+	mapGeocodeMu    sync.RWMutex
+	mapGeocodeCache = map[string]cachedGeocode{}
 )
 
 // serveMapTileProxy proxies Leaflet map tiles with an honest, compliant User-Agent and
@@ -116,7 +134,180 @@ func (a *App) serveMapTileProxy(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// serveMapGeocodeProxy proxies OpenStreetMap Nominatim search with a compliant User-Agent.
+// GeocodeMapPlace searches OpenStreetMap Nominatim (with automatic Komoot Photon OSM fallback)
+// directly from Go via Wails RPC — immune to WebView2 fetch/CORS/query-string quirks.
+func (a *App) GeocodeMapPlace(query string) ([]GeocodeResult, error) {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return []GeocodeResult{}, nil
+	}
+	cacheKey := strings.ToLower(q)
+	mapGeocodeMu.RLock()
+	if hit, ok := mapGeocodeCache[cacheKey]; ok && time.Since(hit.storedAt) < 12*time.Hour {
+		mapGeocodeMu.RUnlock()
+		return hit.results, nil
+	}
+	mapGeocodeMu.RUnlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// 1) Primary: OpenStreetMap Nominatim
+	results, nomErr := geocodeViaNominatim(ctx, q)
+	if len(results) == 0 {
+		// 2) Fallback: Komoot Photon (OSM-backed, free, no API key required)
+		if photonRes, perr := geocodeViaPhoton(ctx, q); perr == nil && len(photonRes) > 0 {
+			results = photonRes
+			nomErr = nil
+		} else if nomErr == nil && perr != nil {
+			nomErr = perr
+		}
+	}
+	if len(results) > 0 {
+		mapGeocodeMu.Lock()
+		if len(mapGeocodeCache) > 300 {
+			mapGeocodeCache = map[string]cachedGeocode{}
+		}
+		mapGeocodeCache[cacheKey] = cachedGeocode{results: results, storedAt: time.Now()}
+		mapGeocodeMu.Unlock()
+		return results, nil
+	}
+	if nomErr != nil {
+		return nil, nomErr
+	}
+	return []GeocodeResult{}, nil
+}
+
+func geocodeViaNominatim(ctx context.Context, q string) ([]GeocodeResult, error) {
+	upstream := "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q=" + url.QueryEscape(q)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", studioMapUserAgent)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept-Language", "en-GB,en;q=0.9")
+	req.Header.Set("Referer", "https://github.com/inferno986return/ebookbuild")
+
+	resp, err := mapHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("nominatim HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if err != nil {
+		return nil, err
+	}
+	var raw []struct {
+		Lat         string `json:"lat"`
+		Lon         string `json:"lon"`
+		DisplayName string `json:"display_name"`
+		Type        string `json:"type"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]GeocodeResult, 0, len(raw))
+	for _, r := range raw {
+		lat, e1 := strconv.ParseFloat(r.Lat, 64)
+		lng, e2 := strconv.ParseFloat(r.Lon, 64)
+		if e1 != nil || e2 != nil {
+			continue
+		}
+		out = append(out, GeocodeResult{
+			Lat:    lat,
+			Lng:    lng,
+			Label:  strings.TrimSpace(r.DisplayName),
+			Type:   r.Type,
+			Source: "OSM Nominatim",
+		})
+	}
+	return out, nil
+}
+
+func geocodeViaPhoton(ctx context.Context, q string) ([]GeocodeResult, error) {
+	upstream := "https://photon.komoot.io/api/?limit=5&q=" + url.QueryEscape(q)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", studioMapUserAgent)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := mapHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("photon HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if err != nil {
+		return nil, err
+	}
+	var payload struct {
+		Features []struct {
+			Geometry struct {
+				Coordinates []float64 `json:"coordinates"` // [lon, lat]
+			} `json:"geometry"`
+			Properties struct {
+				Name     string `json:"name"`
+				Street   string `json:"street"`
+				HouseNum string `json:"housenumber"`
+				City     string `json:"city"`
+				State    string `json:"state"`
+				Country  string `json:"country"`
+				OSMVal   string `json:"osm_value"`
+			} `json:"properties"`
+		} `json:"features"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, err
+	}
+	out := make([]GeocodeResult, 0, len(payload.Features))
+	for _, f := range payload.Features {
+		if len(f.Geometry.Coordinates) < 2 {
+			continue
+		}
+		lng, lat := f.Geometry.Coordinates[0], f.Geometry.Coordinates[1]
+		p := f.Properties
+		var parts []string
+		if p.Name != "" {
+			parts = append(parts, p.Name)
+		}
+		streetLine := strings.TrimSpace(strings.TrimSpace(p.HouseNum+" "+p.Street))
+		if streetLine != "" && streetLine != p.Name {
+			parts = append(parts, streetLine)
+		}
+		if p.City != "" && p.City != p.Name {
+			parts = append(parts, p.City)
+		}
+		if p.State != "" && p.State != p.City {
+			parts = append(parts, p.State)
+		}
+		if p.Country != "" {
+			parts = append(parts, p.Country)
+		}
+		label := strings.Join(parts, ", ")
+		if label == "" {
+			label = fmt.Sprintf("%.5f, %.5f", lat, lng)
+		}
+		out = append(out, GeocodeResult{
+			Lat:    lat,
+			Lng:    lng,
+			Label:  label,
+			Type:   p.OSMVal,
+			Source: "OSM Photon",
+		})
+	}
+	return out, nil
+}
+
+// serveMapGeocodeProxy proxies OpenStreetMap Nominatim/Photon search over HTTP as well.
 // Route: /map-geocode?q=...
 func (a *App) serveMapGeocodeProxy(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -124,30 +315,12 @@ func (a *App) serveMapGeocodeProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing query", http.StatusBadRequest)
 		return
 	}
-	upstream := "https://nominatim.openstreetmap.org/search?format=json&limit=3&q=" + url.QueryEscape(q)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, upstream, nil)
+	results, err := a.GeocodeMapPlace(q)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	req.Header.Set("User-Agent", studioMapUserAgent)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Referer", "https://github.com/inferno986return/ebookbuild")
-
-	resp, err := mapHTTPClient.Do(req)
-	if err != nil {
-		http.Error(w, "geocode upstream unavailable", http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
-	if err != nil {
-		http.Error(w, "geocode read error", http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.WriteHeader(resp.StatusCode)
-	_, _ = w.Write(body)
+	_ = json.NewEncoder(w).Encode(results)
 }

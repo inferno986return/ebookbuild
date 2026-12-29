@@ -52,6 +52,7 @@ type App struct {
 	ctx           context.Context
 	store         *db.Store
 	projectDir    string
+	initialTheme  string
 	mu            sync.RWMutex
 	sessionSeq    atomic.Uint64
 	epubSessions   map[string]*epub.ReaderBook
@@ -158,7 +159,11 @@ func NewApp(store *db.Store) *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	if a.store != nil {
-		go a.store.WarmModernDictionary()
+		// Delay background dictionary warm-up briefly so initial GetSettings()/GetAppInfo() never wait on SQLite!
+		go func() {
+			time.Sleep(1200 * time.Millisecond)
+			a.store.WarmModernDictionary()
+		}()
 	}
 }
 
@@ -358,6 +363,11 @@ func (a *App) GetSettings() (map[string]string, error) {
 }
 
 func (a *App) SetSetting(key, value string) error {
+	if key == "theme" && value != "" {
+		a.mu.Lock()
+		a.initialTheme = value
+		a.mu.Unlock()
+	}
 	return a.store.SetSetting(key, value)
 }
 
@@ -373,9 +383,17 @@ func (a *App) ChooseDirectoryDialog(title string) (string, error) {
 }
 
 func (a *App) OpenProjectDialog() (*ProjectState, error) {
-	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+	opts := wailsRuntime.OpenDialogOptions{
 		Title: "Open E-Book Project Folder",
-	})
+	}
+	// Start in the parent directory of the current project so sibling book folders are immediately selectable!
+	if a.projectDir != "" {
+		parent := filepath.Dir(a.projectDir)
+		if info, err := os.Stat(parent); err == nil && info.IsDir() {
+			opts.DefaultDirectory = parent
+		}
+	}
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -522,6 +540,18 @@ func (a *App) RelinkProjectDialog(id int64) (*ProjectState, error) {
 func (a *App) projectMediaHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/studio-boot.js":
+			a.mu.RLock()
+			th := a.initialTheme
+			a.mu.RUnlock()
+			if th == "" {
+				th = "motley-dark"
+			}
+			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = fmt.Fprintf(w, "document.documentElement.setAttribute('data-theme',%q);try{localStorage.setItem('ebs.theme',%q);}catch(_){}\n", th, th)
+			return
+
 		case strings.HasPrefix(r.URL.Path, "/epub-reader/"):
 			rest := strings.TrimPrefix(r.URL.Path, "/epub-reader/")
 			slash := strings.IndexByte(rest, '/')
@@ -728,12 +758,17 @@ func (a *App) projectMediaHandler() http.Handler {
 				http.NotFound(w, r)
 				return
 			}
+			raw, rerr := os.ReadFile(full)
+			if rerr != nil {
+				http.NotFound(w, r)
+				return
+			}
 			if mt := epubMediaMime(strings.ToLower(filepath.Ext(full))); mt != "" {
 				w.Header().Set("Content-Type", mt)
 			}
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			w.Header().Set("Cache-Control", "no-store")
-			http.ServeFile(w, r, full)
+			_, _ = w.Write(raw)
 			return
 
 		case strings.HasPrefix(r.URL.Path, "/project-media/"):
@@ -1292,6 +1327,9 @@ func (a *App) OpenStudioSQLiteDB() (*sqliteview.DatabaseInfo, error) {
 	_, _ = a.store.OrgsGovCounts()
 	_ = a.store.WebsterWordCount()
 	_, _ = a.store.ListWEBBooks()
+	_, _ = a.store.ListOCRConfusions()
+	_, _ = a.store.ListLanguagePangrams()
+	_, _ = a.store.ListResearchSources(a.projectDir, "")
 	return sqliteview.Inspect(a.store.Path())
 }
 
@@ -3275,6 +3313,18 @@ func (a *App) RunImageOCRWithEngine(imagePath, lang, engine string) (*scanocr.OC
 	return scanocr.RunOCRWithEngine(imagePath, lang, engine)
 }
 
+func (a *App) ListOCRConfusions() ([]db.OCRConfusionEntry, error) {
+	return a.store.ListOCRConfusions()
+}
+
+func (a *App) ScanOCRMessups(text string) ([]db.OCRMessupHit, error) {
+	return a.store.ScanOCRMessups(text)
+}
+
+func (a *App) AutoFixOCRMessups(text string) (db.OCRAutoFixResult, error) {
+	return a.store.AutoFixOCRMessups(text)
+}
+
 func (a *App) SaveOCRAsChapter(title, proofedText, targetRelPath string, addToSpine bool) (string, error) {
 	if a.projectDir == "" {
 		return "", fmt.Errorf("open a book project first to save OCR chapter")
@@ -4110,4 +4160,110 @@ func (a *App) ExportONIXFormatDialog(products []onix.ONIXProduct, format string)
 		return "", err
 	}
 	return dst, nil
+}
+
+// --- Dynamic Sourcing, Readeck-Style Web Clipper & Auto-Generated Project bibliography.md ---
+
+func (a *App) ListProjectSources(query string) ([]db.ResearchSource, error) {
+	if a.store == nil {
+		return []db.ResearchSource{}, nil
+	}
+	return a.store.ListResearchSources(a.projectDir, query)
+}
+
+func (a *App) SaveProjectSource(src db.ResearchSource, style string) (*db.ResearchSource, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("studio database unavailable")
+	}
+	if strings.TrimSpace(src.ProjectPath) == "" && a.projectDir != "" {
+		src.ProjectPath = a.projectDir
+	}
+	saved, err := a.store.SaveResearchSource(src)
+	if err != nil {
+		return nil, err
+	}
+	if a.projectDir != "" {
+		_, _ = a.store.GenerateProjectBibliographyMD(a.projectDir, filepath.Base(a.projectDir), style)
+	}
+	return saved, nil
+}
+
+func (a *App) DeleteProjectSource(id int64, style string) error {
+	if a.store == nil {
+		return nil
+	}
+	if err := a.store.DeleteResearchSource(id); err != nil {
+		return err
+	}
+	if a.projectDir != "" {
+		_, _ = a.store.GenerateProjectBibliographyMD(a.projectDir, filepath.Base(a.projectDir), style)
+	}
+	return nil
+}
+
+func (a *App) ClipWebSource(rawURL string) (*db.ResearchSource, error) {
+	src, err := db.ClipWebURLSource(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	src.ProjectPath = a.projectDir
+	return src, nil
+}
+
+func (a *App) LookupISBNSource(isbn string) (*db.ResearchSource, error) {
+	src, err := db.LookupISBNSource(isbn)
+	if err != nil {
+		return nil, err
+	}
+	src.ProjectPath = a.projectDir
+	return src, nil
+}
+
+func (a *App) SyncProjectBibliography(style string) (*db.BibliographySyncResult, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("studio database unavailable")
+	}
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("open a book project first to generate bibliography.md")
+	}
+	return a.store.GenerateProjectBibliographyMD(a.projectDir, filepath.Base(a.projectDir), style)
+}
+
+func (a *App) ExportProjectBibTeX() (string, error) {
+	if a.store == nil {
+		return "", nil
+	}
+	list, err := a.store.ListResearchSources(a.projectDir, "")
+	if err != nil {
+		return "", err
+	}
+	return db.ExportSourcesBibTeX(list), nil
+}
+
+// RunDataURLOCR runs Studio's offline OCR engine (WinRT / Tesseract) on an in-memory PNG/JPEG data URL
+// (e.g., an SVG rendered to a high-DPI offscreen canvas so outlined SVG artwork can be OCR'd in 1 click).
+func (a *App) RunDataURLOCR(dataURL, lang string) (*scanocr.OCRResult, error) {
+	idx := strings.Index(dataURL, "base64,")
+	if idx < 0 {
+		return nil, fmt.Errorf("invalid image data URL")
+	}
+	raw, err := base64.StdEncoding.DecodeString(dataURL[idx+7:])
+	if err != nil {
+		return nil, fmt.Errorf("decode image payload: %w", err)
+	}
+	tmp, err := os.CreateTemp("", "ebs-svg-ocr-*.png")
+	if err != nil {
+		return nil, err
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if _, err := tmp.Write(raw); err != nil {
+		_ = tmp.Close()
+		return nil, err
+	}
+	_ = tmp.Close()
+	if strings.TrimSpace(lang) == "" {
+		lang = "eng"
+	}
+	return scanocr.RunOCR(tmpPath, lang)
 }

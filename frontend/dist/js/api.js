@@ -209,6 +209,9 @@ export const api = {
   pickScanImageDialog: () => backend().PickScanImageDialog(),
   runImageOCR: (imagePath, lang) => backend().RunImageOCR(imagePath, lang || 'eng'),
   runImageOCRWithEngine: (imagePath, lang, engine) => backend().RunImageOCRWithEngine(imagePath, lang || 'eng', engine || 'auto'),
+  listOCRConfusions: () => backend().ListOCRConfusions(),
+  scanOCRMessups: (text) => backend().ScanOCRMessups(text || ''),
+  autoFixOCRMessups: (text) => backend().AutoFixOCRMessups(text || ''),
   saveOCRAsChapter: (title, text, targetRel, addToSpine) => backend().SaveOCRAsChapter(title, text, targetRel || '', Boolean(addToSpine)),
 
   // Wave C: Git & Universal VCS SCM (+ Anti-MITM TLS Certificate Scrutiny & Pinning for Git/SVN/Fossil)
@@ -295,4 +298,15 @@ export const api = {
   getONIXRevision: (id) => backend().GetONIXRevision(Number(id) || 0),
   deleteONIXRevision: (id) => backend().DeleteONIXRevision(Number(id) || 0),
   exportONIXFormatDialog: (products, format = 'xlsx') => backend().ExportONIXFormatDialog(products || [], format || 'xlsx'),
+  geocodeMapPlace: (query = '') => backend().GeocodeMapPlace(query || ''),
+
+  // Dynamic Sourcing & Auto-Generated Project bibliography.md (Readeck + Zotero)
+  listProjectSources: (query = '') => backend().ListProjectSources(query || ''),
+  saveProjectSource: (src, style = 'chicago') => backend().SaveProjectSource(src, style || 'chicago'),
+  deleteProjectSource: (id, style = 'chicago') => backend().DeleteProjectSource(Number(id) || 0, style || 'chicago'),
+  clipWebSource: (rawURL) => backend().ClipWebSource(rawURL || ''),
+  lookupISBNSource: (isbn) => backend().LookupISBNSource(isbn || ''),
+  syncProjectBibliography: (style = 'chicago') => backend().SyncProjectBibliography(style || 'chicago'),
+  exportProjectBibTeX: () => backend().ExportProjectBibTeX(),
+  runDataURLOCR: (dataURL, lang = 'eng') => backend().RunDataURLOCR(dataURL || '', lang || 'eng'),
 };

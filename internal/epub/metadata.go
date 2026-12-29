@@ -283,30 +283,12 @@ func ResolveMetadataPath(projectDir string) string {
 			return p
 		}
 	}
-	// Check well-known book subfolders first
-	for _, sub := range []string{"e-book", "ebook", "book", "epub", "src", "English", "Esperanto"} {
+	// Check well-known book subfolders only (never grab an unrelated sibling book's metadata.json!)
+	for _, sub := range []string{"e-book", "ebook", "book", "epub", "src", "OEBPS"} {
 		for _, name := range names {
 			p := filepath.Join(projectDir, sub, name)
 			if info, err := os.Stat(p); err == nil && !info.IsDir() {
 				return p
-			}
-		}
-	}
-	// Fallback: check any immediate non-hidden child directory
-	if entries, err := os.ReadDir(projectDir); err == nil {
-		for _, e := range entries {
-			if !e.IsDir() {
-				continue
-			}
-			dn := e.Name()
-			if strings.HasPrefix(dn, ".") || dn == "node_modules" || dn == "build" || dn == "dist" || dn == "out" {
-				continue
-			}
-			for _, name := range names {
-				p := filepath.Join(projectDir, dn, name)
-				if info, err := os.Stat(p); err == nil && !info.IsDir() {
-					return p
-				}
 			}
 		}
 	}

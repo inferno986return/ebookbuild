@@ -53,6 +53,32 @@ func main() {
 	app := NewApp(store)
 	app.portableMode = portableMode
 
+	// Read saved theme synchronously before window creation (<1ms) so frame 0 opens with the exact chosen colour scheme!
+	initialTheme := "motley-dark"
+	if settings, serr := store.GetSettings(); serr == nil {
+		if t := settings["theme"]; t != "" {
+			initialTheme = t
+		}
+	}
+	app.initialTheme = initialTheme
+	bg := &options.RGBA{R: 30, G: 30, B: 30, A: 1}
+	winTheme := windows.Dark
+	switch initialTheme {
+	case "motley-light":
+		bg = &options.RGBA{R: 255, G: 255, B: 255, A: 1}
+		winTheme = windows.Light
+	case "alucard":
+		bg = &options.RGBA{R: 255, G: 254, B: 248, A: 1}
+		winTheme = windows.Light
+	case "solarized-light":
+		bg = &options.RGBA{R: 253, G: 246, B: 227, A: 1}
+		winTheme = windows.Light
+	case "dracula":
+		bg = &options.RGBA{R: 40, G: 42, B: 54, A: 1}
+	case "solarized-dark":
+		bg = &options.RGBA{R: 0, G: 43, B: 54, A: 1}
+	}
+
 	err = wails.Run(&options.App{
 		Title:            "Ebookbuild Studio",
 		Width:            1240,
@@ -60,7 +86,7 @@ func main() {
 		MinWidth:         880,
 		MinHeight:        560,
 		Frameless:        false,
-		BackgroundColour: &options.RGBA{R: 30, G: 30, B: 30, A: 1},
+		BackgroundColour: bg,
 		AssetServer: &assetserver.Options{
 			Assets:  assets,
 			Handler: app.projectMediaHandler(),
@@ -74,7 +100,7 @@ func main() {
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
-			Theme:                windows.Dark,
+			Theme:                winTheme,
 		},
 	})
 	if err != nil {

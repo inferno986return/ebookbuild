@@ -292,10 +292,12 @@ export function inspectXMLEntity(raw) {
   if (info) {
     const glyph = info.cp === 0x00A0 ? 'NBSP' : String.fromCodePoint(info.cp);
     const badge = info.status === 'mandatory'
-      ? '★ Mandatory in XHTML/XML'
+      ? '★ Mandatory in EPUB 2.0.1 & EPUB 3+'
       : info.status === 'core'
-        ? '✓ Core XML Predefined'
-        : '⚠ HTML4 Named (Not EPUB 3 Safe)';
+        ? '✓ Core XML (EPUB 2.0.1 & 3+ Safe)'
+        : '⚠ HTML4 Named (EPUB 2 DTD Only · Forbidden in EPUB 3+)';
+    const epub2Status = info.status === 'mandatory' ? 'Mandatory' : 'Allowed';
+    const epub3Status = info.status === 'mandatory' ? 'Mandatory' : (info.status === 'core' ? 'Valid (XML Core)' : 'Forbidden (use numeric or UTF-8)');
     const badgeClass = info.status === 'html4' ? 'warn' : 'clean';
     return {
       raw: s,
@@ -303,6 +305,8 @@ export function inspectXMLEntity(raw) {
       glyph,
       name: info.name,
       badge,
+      epub2Status,
+      epub3Status,
       badgeClass,
       dec: `&#${info.cp};`,
       hex: `&#x${info.cp.toString(16).toUpperCase()};`,
@@ -315,13 +319,76 @@ export function inspectXMLEntity(raw) {
     cp: 0,
     glyph: s,
     name: `Named HTML Entity (${s})`,
-    badge: '⚠ HTML Named Entity',
+    badge: '⚠ HTML Named Entity (Not EPUB 3 Safe)',
+    epub2Status: 'Allowed (HTML4 DTD)',
+    epub3Status: 'Forbidden (use numeric &#…; or UTF-8)',
     badgeClass: 'warn',
     dec: '',
     hex: '',
     uCode: '',
     note: 'Not one of the 5 predefined XML 1.0 core entities (&amp;, &lt;, &gt;, &quot;, &apos;). Valid in HTML5/EPUB 2 DTD, but EPUB 3 XHTML requires numeric character references (&#...;) or raw UTF-8.',
   };
+}
+
+function renderEntityCardHTML(ent) {
+  const e2 = ent.epub2Status || 'Valid (Numeric Ref)';
+  const e3 = ent.epub3Status || 'Valid (Numeric Ref)';
+  return `
+    <div class="pop-header">
+      <span class="pop-badge" style="color:var(--syn-entity,#BD93F9)">&amp; XML / HTML Entity</span>
+      <button type="button" class="pop-close" title="Close">×</button>
+    </div>
+    <div class="pop-dict">
+      <div class="pop-dict-head" style="flex-wrap:wrap;gap:6px;align-items:center">
+        <span style="display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 6px;border-radius:5px;background:rgba(189,147,249,0.18);border:1px solid rgba(189,147,249,0.5);font-size:17px;font-weight:700;color:var(--fg-strong)">${escapeHTML(ent.glyph)}</span>
+        <strong style="font-size:14.5px;color:var(--fg-strong)">${escapeHTML(ent.name)}</strong>
+        <code style="font-size:13px;color:var(--syn-entity,#BD93F9);font-weight:700">${escapeHTML(ent.raw)}</code>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">
+        <span class="lib-val-pill ${ent.badgeClass}">${escapeHTML(ent.badge)}</span>
+        <span class="lib-val-pill muted">EPUB 2.0.1: ${escapeHTML(e2)}</span>
+        <span class="lib-val-pill ${ent.badgeClass}">EPUB 3+: ${escapeHTML(e3)}</span>
+      </div>
+      <div style="margin-top:7px;padding:6px 8px;border-radius:5px;background:var(--bg-workbench);border:1px solid var(--border);font-family:Consolas,monospace;font-size:11.5px;display:flex;flex-wrap:wrap;gap:10px">
+        <span>Symbol: <strong>${escapeHTML(ent.glyph)}</strong></span>
+        <span>Entity: <code>${escapeHTML(ent.raw)}</code></span>
+        ${ent.dec ? `<span>Decimal: <code>${escapeHTML(ent.dec)}</code></span>` : ''}
+        ${ent.hex ? `<span>Hex: <code>${escapeHTML(ent.hex)}</code></span>` : ''}
+        ${ent.uCode ? `<span>Unicode: <code>${escapeHTML(ent.uCode)}</code></span>` : ''}
+      </div>
+      <div class="pop-dict-def" style="margin-top:6px">${escapeHTML(ent.note)}</div>
+    </div>
+  `;
+}
+
+function renderExternalRefButtonsHTML(term) {
+  const cleanTerm = String(term || '').trim();
+  if (!cleanTerm) return '';
+  const enc = encodeURIComponent(cleanTerm);
+  const wiktTitle = encodeURIComponent(cleanTerm.toLowerCase().replace(/\s+/g, '_'));
+  return `
+    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border)">
+      <button type="button" class="small-btn" data-dict-ext="https://en.wikipedia.org/wiki/Special:Search?search=${enc}" title="Search Wikipedia in web browser">Wikipedia ↗</button>
+      <button type="button" class="small-btn" data-dict-ext="https://en.wiktionary.org/wiki/${wiktTitle}" title="Open Wiktionary entry in web browser">Wiktionary ↗</button>
+      <button type="button" class="small-btn" data-dict-ext="https://www.oed.com/search/dictionary/?scope=Entries&q=${enc}" title="Search Oxford English Dictionary in web browser">Oxford ↗</button>
+      <button type="button" class="small-btn" data-dict-ext="https://www.merriam-webster.com/dictionary/${enc}" title="Open Merriam-Webster entry in web browser">Webster’s ↗</button>
+    </div>
+  `;
+}
+
+function bindExternalRefButtons(root) {
+  root?.querySelectorAll('[data-dict-ext]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const url = btn.dataset.dictExt;
+      if (url && typeof api.openExternalURL === 'function') {
+        api.openExternalURL(url).catch(() => window.open(url, '_blank', 'noopener'));
+      } else if (url) {
+        window.open(url, '_blank', 'noopener');
+      }
+    });
+  });
 }
 
 // Show Dictionary Lookup (+ optional 4-Colour Annotation) Popover for selected text
@@ -335,29 +402,14 @@ async function showSelectionPopover({
   const mySeq = ++popoverSeq;
   const trimmedSel = selectedText.trim();
 
-  // Entity Detection: ignore normal dictionary and display XML/HTML Entity Standard Inspector!
+  // Entity Detection: ALWAYS bypass regular dictionary and show XML/HTML Entity Standard Inspector!
   const ent = inspectXMLEntity(trimmedSel);
-  if (ent && dictionaryOnly) {
+  if (ent) {
     document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
     const pop = document.createElement('div');
     pop.className = 'studio-popover';
-    pop.innerHTML = `
-      <div class="pop-header">
-        <span class="pop-badge" style="color:var(--syn-entity,#BD93F9)">&amp; XML / HTML Entity</span>
-        <button type="button" class="pop-close" title="Close">×</button>
-      </div>
-      <div class="pop-dict">
-        <div class="pop-dict-head" style="flex-wrap:wrap;gap:6px">
-          <strong style="font-size:15px;color:var(--syn-entity,#BD93F9)">${escapeHTML(ent.raw)}</strong>
-          <span class="lib-val-pill muted" style="font-size:13px">${escapeHTML(ent.glyph)}</span>
-          <span class="lib-val-pill ${ent.badgeClass}">${escapeHTML(ent.badge)}</span>
-        </div>
-        <div style="font-weight:600;margin-top:4px;font-size:12.5px">${escapeHTML(ent.name)}</div>
-        <div class="pop-dict-def" style="margin-top:4px">${escapeHTML(ent.note)}</div>
-        ${ent.dec ? `<div class="mini-card-sub" style="margin-top:6px">Numeric: <code>${escapeHTML(ent.dec)}</code> · Hex: <code>${escapeHTML(ent.hex)}</code> · ${escapeHTML(ent.uCode)}</div>` : ''}
-      </div>
-    `;
-    pop.querySelector('.pop-close').addEventListener('click', closeReaderPopovers);
+    pop.innerHTML = renderEntityCardHTML(ent);
+    pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
     activePopover = pop;
     positionPopover(pop, clientX, clientY);
     return;
@@ -412,8 +464,9 @@ async function showSelectionPopover({
               ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted" title="Official 1905 Fundamento Universala Vortaro">🏛 UV 1905</span>' : ''}
               ${(res.entry.category === 'modern' || res.entry.category === 'phrase') ? '<span class="lib-val-pill clean" title="Modern Esperanto / Phrase">💬 Modern</span>' : ''}
             </div>
-            <div class="pop-dict-def">${escapeHTML(res.entry.definition)}</div>
+            <div class="pop-dict-def" style="white-space:pre-wrap;line-height:1.5">${escapeHTML(res.entry.definition).replace(/\s+(\d+\.\s+\()/g, '\n$1')}</div>
             ${synHTML}${antHTML}
+            ${renderExternalRefButtonsHTML(res.entry.word || lookupTerm)}
           </div>
         `;
       } else {
@@ -424,6 +477,7 @@ async function showSelectionPopover({
               <input type="text" id="pop-custom-def" placeholder="Add custom definition to SQLite glossary…" style="flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:11.5px"/>
               <button type="button" class="small-btn" id="pop-save-def">Save</button>
             </div>
+            ${renderExternalRefButtonsHTML(dictWord)}
           </div>
         `;
       }
@@ -443,6 +497,7 @@ async function showSelectionPopover({
       ${dictHTML}
     `;
     pop.querySelector('.pop-close').addEventListener('click', closeReaderPopovers);
+    bindExternalRefButtons(pop);
     pop.querySelector('#pop-save-def')?.addEventListener('click', async () => {
       const def = pop.querySelector('#pop-custom-def').value.trim();
       if (!def) return;
@@ -482,6 +537,7 @@ async function showSelectionPopover({
 
   let selectedColor = 'yellow';
   pop.querySelector('.pop-close').addEventListener('click', closeReaderPopovers);
+  bindExternalRefButtons(pop);
   pop.querySelectorAll('[data-col]').forEach((b) => {
     b.addEventListener('click', () => {
       selectedColor = b.dataset.col;
@@ -754,12 +810,26 @@ export function bindPDFFootnoteOverlay(textLayer, pageTextObj) {
   }
 }
 
-// Standalone floating Dictionary Lookup Card (used by Code Editor overlay & Right-Click Context Menu)
+// Standalone floating Dictionary & XML Entity Lookup Card (used by Code Editor overlay & Right-Click Context Menu)
 export async function showDictionaryPopup({ word, lang = '', clientX, clientY, toast = null, onAddProjectWord = null }) {
   const clean = String(word || '').trim();
   if (!clean) return;
-  const langHint = String(lang || '').trim();
   closeReaderPopovers();
+
+  // Entity Detection FIRST: selecting &amp;, &lt;, &#160;, &#x26;, &mdash;, etc. shows the XML/HTML Entity Standard Card!
+  const ent = inspectXMLEntity(clean);
+  if (ent) {
+    document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
+    const pop = document.createElement('div');
+    pop.className = 'studio-popover';
+    pop.innerHTML = renderEntityCardHTML(ent);
+    pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+    activePopover = pop;
+    positionPopover(pop, clientX, clientY);
+    return;
+  }
+
+  const langHint = String(lang || '').trim();
   const mySeq = ++popoverSeq;
   let res = { found: false, entry: { word: clean } };
   try {
@@ -810,9 +880,10 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
           ${res.entry.unuaLibro ? '<span class="lib-val-pill clean">★ Unua Libro (1887)</span>' : ''}
           ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted">🏛 UV 1905</span>' : ''}
         </div>
-        <div class="pop-dict-def" style="max-height:220px;overflow:auto;white-space:pre-wrap">${escapeHTML(res.entry.definition || '')}</div>
+        <div class="pop-dict-def" style="max-height:240px;overflow:auto;white-space:pre-wrap;line-height:1.5">${escapeHTML(res.entry.definition || '').replace(/\s+(\d+\.\s+\()/g, '\n$1').replace(/\s+\|\s+Other senses:\s*/g, '\n\nOther senses:\n')}</div>
         ${synRow}
         ${antRow}
+        ${renderExternalRefButtonsHTML(res.entry.word || clean)}
       </div>
       <div class="pop-footer">
         <button type="button" class="small-btn" id="pop-copy-def">📋 Copy</button>
@@ -832,11 +903,13 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
           <button type="button" class="small-btn" id="pop-save-def">Save</button>
         </div>
         ${onAddProjectWord ? '<div style="margin-top:6px"><button type="button" class="small-btn" id="pop-add-proj">+ Add Word to Project Dictionary</button></div>' : ''}
+        ${renderExternalRefButtonsHTML(dictWord)}
       </div>
     `;
   }
 
   pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+  bindExternalRefButtons(pop);
   pop.querySelectorAll('[data-pop-thes]').forEach((b) => {
     b.addEventListener('click', (ev) => {
       ev.stopPropagation();

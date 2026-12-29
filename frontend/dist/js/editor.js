@@ -8,6 +8,68 @@ export function escapeHTML(str) {
     .replace(/>/g, '&gt;');
 }
 
+// Click-to-type inline numeric badge for Font Size (px/pt) and Zoom (%) across all Readers & Previewers.
+export function bindInlineNumericBadge(btn, { getValue, min = 8, max = 400, step = 1, suffix = '', defaultValue = null, onApply }) {
+  if (!btn || btn.dataset.inlineNumBound === '1') return;
+  btn.dataset.inlineNumBound = '1';
+  btn.title = (btn.title ? `${btn.title} · ` : '') + 'Click to type exact value (Enter to apply' + (defaultValue !== null ? `, double-click resets to ${defaultValue}${suffix}` : '') + ')';
+
+  let dblTimer = null;
+  btn.addEventListener('dblclick', (e) => {
+    if (defaultValue === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearTimeout(dblTimer);
+    onApply?.(defaultValue);
+  });
+
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (btn.querySelector('input.inline-num-input')) return;
+    clearTimeout(dblTimer);
+    dblTimer = setTimeout(() => {
+      const cur = Number(getValue?.()) || min;
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.className = 'inline-num-input';
+      inp.min = String(min);
+      inp.max = String(max);
+      inp.step = String(step);
+      inp.value = String(cur);
+      inp.style.cssText = 'width:48px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--accent);border-radius:3px;padding:0 3px;font-size:11px;text-align:center;outline:none;';
+
+      const origText = btn.textContent;
+      btn.textContent = '';
+      btn.appendChild(inp);
+      inp.focus();
+      inp.select();
+
+      let done = false;
+      const finish = (commit) => {
+        if (done) return;
+        done = true;
+        const parsed = parseFloat(inp.value);
+        inp.remove();
+        if (commit && Number.isFinite(parsed)) {
+          const clamped = Math.min(max, Math.max(min, step >= 1 ? Math.round(parsed) : Math.round(parsed * 10) / 10));
+          btn.textContent = `${clamped}${suffix}`;
+          onApply?.(clamped);
+        } else {
+          btn.textContent = origText;
+        }
+      };
+
+      inp.addEventListener('keydown', (ke) => {
+        if (ke.key === 'Enter') { ke.preventDefault(); ke.stopPropagation(); finish(true); }
+        else if (ke.key === 'Escape') { ke.preventDefault(); ke.stopPropagation(); finish(false); }
+      });
+      inp.addEventListener('click', (ce) => ce.stopPropagation());
+      inp.addEventListener('blur', () => finish(true));
+    }, defaultValue !== null ? 160 : 0);
+  });
+}
+
 export function detectLanguageLabel(ext) {
   switch ((ext || '').toLowerCase()) {
     case '.xhtml': return 'XHTML';
@@ -94,10 +156,17 @@ function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableI
   let boldDepth = 0;
   let italicDepth = 0;
 
-  const highlightEntities = (s) => s.replace(
-    /&amp;([a-zA-Z][a-zA-Z0-9]{1,31}|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});/g,
-    (full) => `<span class="syn-entity">${full}</span>`
-  );
+  const highlightEntitiesAndURLs = (s) => {
+    const withURLs = s.replace(
+      /(https?:\/\/[^\s"'<>()]+?)(?=[.,;:!?)]*(?:\s|&lt;|&gt;|&quot;|"|'|$))/g,
+      (u) => `<span class="syn-url" data-url="${u.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${u}</span>`
+    );
+    return withURLs.replace(
+      /&amp;([a-zA-Z][a-zA-Z0-9]{1,31}|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});/g,
+      (full) => `<span class="syn-entity">${full}</span>`
+    );
+  };
+  const highlightEntities = highlightEntitiesAndURLs;
 
   const emitText = (chunk) => {
     if (!chunk) return;
@@ -121,7 +190,7 @@ function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableI
       emitText(safe.slice(lastIdx, m.index));
     }
     if (m[1]) {
-      out += `<span class="syn-comment">${m[1]}</span>`;
+      out += `<span class="syn-comment">${highlightEntities(m[1])}</span>`;
     } else {
       const open = m[2];
       const attrs = m[3] || '';
@@ -288,7 +357,9 @@ export function highlightCode(text, ext, cssSymbols = null, opts = null) {
       });
       l = l
         .replace(/^(&gt;\s?.*)$/, '<span class="syn-quote">$1</span>')
+        .replace(/(\[[^\]]+\]\((https?:\/\/[^)]+)\))/g, (full, _m, u) => `<span class="syn-link syn-url" data-url="${u.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${full}</span>`)
         .replace(/(\[[^\]]+\]\([^)]+\))/g, '<span class="syn-link">$1</span>')
+        .replace(/(^|[\s(])(https?:\/\/[^\s"'<>()]+?)(?=[.,;:!?)]*(?:\s|&lt;|&gt;|"|'|$))/g, (_, pre, u) => `${pre}<span class="syn-url" data-url="${u.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${u}</span>`)
         .replace(/^(\s*(?:[-*+]|\d+\.)\s)/, '<span class="syn-keyword">$1</span>');
       if (inlineStyles) {
         l = parseMarkdownEmphasis(l, { highlightMode: true });
