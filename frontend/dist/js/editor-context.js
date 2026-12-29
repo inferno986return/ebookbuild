@@ -5,7 +5,49 @@
 
 import { api } from './api.js';
 import { escapeHTML } from './editor.js';
+import { sortIssuesByPriority } from './proofing-ui.js';
 import { showDictionaryPopup, closeReaderPopovers, inspectXMLEntity } from './reader-overlays.js';
+
+// Outer quote marks, brackets, dashes & surrounding symbols to keep OUTSIDE <span xml:lang="...">
+// and strip when triggering dictionary lookups (while still sending the raw selection with guillemets
+// « » or German low-high quotes „ “ to language detection so those grammar marks help identify language!).
+const OUTER_QUOTE_OR_SYM_LEAD = /^[\s"'“”‘’«»„‚‹›`()[\]{},;:!?\-—–…*•·]+/;
+const OUTER_QUOTE_OR_SYM_TRAIL = /[\s"'“”‘’«»„‚‹›`()[\]{},;:!?\-—–…*•·]+$/;
+
+export function stripOuterQuotesAndSymbols(raw) {
+  if (!raw) return '';
+  let s = raw.replace(OUTER_QUOTE_OR_SYM_LEAD, '').replace(OUTER_QUOTE_OR_SYM_TRAIL, '');
+  // Keep trailing dot only for dotted abbreviations like "i.e.", "e.g.", "M.D.", "Ph.D.", "F.B.E.A."
+  if (s.endsWith('.') && !/\.[A-Za-z]\.$/.test(s)) {
+    s = s.replace(/\.+$/, '');
+  }
+  return s.trim();
+}
+
+// Compute inner [start, end] offsets excluding outer quote marks, brackets, and trailing punctuation
+// so applying <span xml:lang="…"> wraps ONLY the word/phrase and leaves quotes & symbols outside.
+export function trimSelectionRangeForLangTag(text, selStart, selEnd) {
+  if (!text || selEnd <= selStart) return { start: selStart, end: selEnd, inner: '' };
+  const raw = text.slice(selStart, selEnd);
+  const leadMatch = raw.match(OUTER_QUOTE_OR_SYM_LEAD);
+  const leadLen = leadMatch ? leadMatch[0].length : 0;
+  let innerStart = selStart + leadLen;
+  let innerEnd = selEnd;
+  let sub = text.slice(innerStart, innerEnd);
+  const trailMatch = sub.match(OUTER_QUOTE_OR_SYM_TRAIL);
+  if (trailMatch) {
+    innerEnd -= trailMatch[0].length;
+    sub = text.slice(innerStart, innerEnd);
+  }
+  if (sub.endsWith('.') && !/\.[A-Za-z]\.$/.test(sub)) {
+    const dotMatch = sub.match(/\.+$/);
+    if (dotMatch) innerEnd -= dotMatch[0].length;
+  }
+  if (innerEnd <= innerStart) {
+    return { start: selStart, end: selEnd, inner: raw };
+  }
+  return { start: innerStart, end: innerEnd, inner: text.slice(innerStart, innerEnd) };
+}
 
 let activeCtxMenu = null;
 
@@ -165,31 +207,32 @@ function resolveLangAtOffset(text, offset, hooks) {
   return htmlLang || '';
 }
 
-function findProofIssueAtOffset(tab, offset) {
+function findProofIssuesAtOffset(tab, offset) {
   const issues = tab?._proofReport?.issues;
-  if (!issues || !issues.length) return null;
-  return issues.find((it) => offset >= it.start && offset <= it.end) || null;
+  if (!issues || !issues.length) return [];
+  return sortIssuesByPriority(issues.filter((it) => offset >= it.start && offset <= it.end));
 }
 
 const QUICK_LANG_CHOICES = [
-  ['en-GB', 'English (UK)'],
-  ['en-US', 'English (US)'],
-  ['pt-PT', 'Portuguese (EU)'],
-  ['pt-BR', 'Portuguese (BR)'],
-  ['es-ES', 'Spanish (Castilian)'],
-  ['es-419', 'Spanish (LatAm)'],
-  ['eo', 'Esperanto'],
-  ['fr', 'French'],
-  ['it', 'Italian'],
-  ['de', 'German'],
-  ['grc', 'Koine Greek'],
-  ['la', 'Latin'],
-  ['mt', 'Maltese'],
-  ['nb', 'Norwegian Bokmål'],
-  ['nn', 'Norwegian Nynorsk'],
-  ['cy', 'Welsh'],
-  ['ga', 'Irish'],
-  ['gd', 'Scottish Gaelic'],
+  ['en-GB', 'English UK (en-GB / eng)'],
+  ['en-US', 'English US (en-US / eng)'],
+  ['pt-PT', 'Portuguese EU (pt-PT / por)'],
+  ['pt-BR', 'Portuguese BR (pt-BR / por)'],
+  ['es-ES', 'Spanish Castilian (es-ES / spa)'],
+  ['es-419', 'Spanish LatAm (es-419 / spa)'],
+  ['eo', 'Esperanto (eo / epo)'],
+  ['fr', 'French (fr / fra)'],
+  ['it', 'Italian (it / ita)'],
+  ['de', 'German (de / deu)'],
+  ['el', 'Monotonic Greek (el / ell)'],
+  ['grc', 'Koine / Polytonic Greek (grc)'],
+  ['la', 'Latin (la / lat)'],
+  ['mt', 'Maltese (mt / mlt)'],
+  ['nb', 'Norwegian Bokmål (nb / nob)'],
+  ['nn', 'Norwegian Nynorsk (nn / nno)'],
+  ['cy', 'Welsh (cy / cym)'],
+  ['ga', 'Irish (ga / gle)'],
+  ['gd', 'Scottish Gaelic (gd / gla)'],
 ];
 
 export function initEditorContextAndDictOverlay(editor, hooks) {
@@ -222,10 +265,10 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       const key = `${s}:${en}`;
       if (key === lastSelKey) return;
       const text = editor.value || '';
-      const sel = text.slice(s, en).trim();
+      const rawSel = text.slice(s, en).trim();
       // If user selected or double-clicked an XML/HTML entity (&amp;, &#160;, &mdash;), show Entity Inspector!
-      const entDirect = inspectXMLEntity(sel) ? sel : extractEntityAtOffset(text, s);
-      if (entDirect && (sel === entDirect || sel === entDirect.replace(/^&|;$/g, ''))) {
+      const entDirect = inspectXMLEntity(rawSel) ? rawSel : extractEntityAtOffset(text, s);
+      if (entDirect && (rawSel === entDirect || rawSel === entDirect.replace(/^&|;$/g, ''))) {
         lastSelKey = key;
         showDictionaryPopup({
           word: entDirect,
@@ -236,6 +279,8 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
         });
         return;
       }
+      // Strip surrounding quote marks & outer punctuation when highlighting a word/phrase for lookup!
+      const sel = stripOuterQuotesAndSymbols(rawSel);
       const words = sel ? sel.split(/\s+/) : [];
       if (!sel || words.length > 6 || /[<>{}=/\\]/.test(sel) || /^\d+$/.test(sel)) return;
       if (isOffsetInsideHTMLTag(text, s)) return;
@@ -286,13 +331,14 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     const selStart = editor.selectionStart || 0;
     const selEnd = editor.selectionEnd || 0;
     const hasSel = selEnd > selStart;
-    const selectedText = hasSel ? text.slice(selStart, selEnd).trim() : '';
+    const rawSelectedText = hasSel ? text.slice(selStart, selEnd).trim() : '';
+    const selectedText = hasSel ? stripOuterQuotesAndSymbols(rawSelectedText) : '';
     const selWords = selectedText ? selectedText.split(/\s+/) : [];
     const isXHTML = /\.(?:xhtml|html|htm|xml)$/i.test(tab.ext || tab.name || '');
 
     // Determine target entity, word, OR multi-word entity phrase (e.g. "American Theater Wing", "HM Treasury")
     const caretEntity = extractEntityAtOffset(text, selStart);
-    const selectedEntity = inspectXMLEntity(selectedText) ? selectedText : '';
+    const selectedEntity = inspectXMLEntity(rawSelectedText) ? rawSelectedText : '';
     const entityToken = selectedEntity || (!hasSel ? caretEntity : '');
     const caretWordInfo = extractWordAtOffset(text, selStart);
     const targetTerm = entityToken || ((hasSel && selectedText.length <= 64 && selWords.length <= 6 && !/[<>{}]/.test(selectedText))
@@ -300,12 +346,14 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       : caretWordInfo.word);
 
     const { inlineLang, enclosingLangTag } = detectEnclosingLangTag(text, selStart);
-    const issue = findProofIssueAtOffset(tab, selStart);
+    const issuesAtCaret = findProofIssuesAtOffset(tab, selStart);
+    const issue = issuesAtCaret[0] || null;
     const shortWord = targetTerm.length > 30 ? targetTerm.slice(0, 29) + '…' : targetTerm;
 
-    // Auto-identify language of either the selected text OR the enclosing xml:lang element's text!
+    // Auto-identify language of the RAW selected text (preserving guillemets « » / German „ “ as grammar clues!)
+    // OR the enclosing xml:lang element's text!
     let detectedLang = null;
-    const probeForLang = selectedText || enclosingLangTag?.innerText || '';
+    const probeForLang = rawSelectedText || enclosingLangTag?.innerText || '';
     if (probeForLang && probeForLang.trim().length >= 2) {
       try {
         detectedLang = await api.detectSnippetLanguage(probeForLang);
@@ -316,42 +364,53 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     menu.className = 'editor-ctx-menu';
     const items = [];
 
-    // Section A: Active Proofing Issue Quick-Fixes (Red / Green / Blue / Purple / Yellow Scripture)
-    if (issue) {
-      if (issue.category === 'scripture') {
-        const verseQuote = (issue.suggestions && issue.suggestions[0]) || '';
-        items.push({ header: `🟡 Scripture · ${issue.text}` });
-        if (verseQuote) {
-          items.push({ label: '↙ Insert Inline WEB Quote', act: () => hooks.onProofReplace?.(issue, verseQuote) });
-        }
-        items.push({ label: `📜 Open “${issue.text}” in Scripture Panel`, act: () => hooks.onOpenScripture?.(issue.text) });
-        items.push({ sep: true });
-      } else {
-        const catLabels = {
-          spelling: '🔴 Spelling',
-          grammar: '🟢 Grammar',
-          style: '🔵 Style',
-          smart: issue.code === 'SM-ADDRESS' ? '🟣 Address (Smart Tag)' : '🟣 Smart / Lang Hint',
-        };
-        items.push({ header: `${catLabels[issue.category] || '🔵 Proofing'} · ${issue.text.slice(0, 34)}` });
-        if (issue.code === 'SM-ADDRESS') {
-          items.push({
-            label: `📍 Locate “${issue.text.slice(0, 32)}${issue.text.length > 32 ? '…' : ''}” in Map Viewer`,
-            bold: true,
-            act: () => hooks.onOpenMap?.(issue.text),
+    // Section A: ALL Overlapping Proofing Issues at Caret (Red Spelling > Green Grammar > Blue Style > Purple Smart)
+    // Users can pick and choose which issue to fix next instead of Smart Hints swallowing Typos!
+    if (issuesAtCaret.length) {
+      for (const curIssue of issuesAtCaret) {
+        if (curIssue.category === 'scripture') {
+          const verseQuote = (curIssue.suggestions && curIssue.suggestions[0]) || '';
+          items.push({ header: `🟡 Scripture · ${curIssue.text}` });
+          if (verseQuote) {
+            items.push({ label: '↙ Insert Inline WEB Quote', act: () => hooks.onProofReplace?.(curIssue, verseQuote) });
+          }
+          items.push({ label: `📜 Open “${curIssue.text}” in Scripture Panel`, act: () => hooks.onOpenScripture?.(curIssue.text) });
+        } else {
+          const catLabels = {
+            spelling: '🔴 Spelling',
+            grammar: '🟢 Grammar',
+            style: '🔵 Style',
+            smart: curIssue.code === 'SM-ADDRESS' ? '🟣 Address (Smart Tag)' : '🟣 Smart / Lang Hint',
+          };
+          items.push({ header: `${catLabels[curIssue.category] || '🔵 Proofing'} · ${curIssue.text.slice(0, 34)}` });
+          if (curIssue.code === 'SM-ADDRESS') {
+            items.push({
+              label: `📍 Locate “${curIssue.text.slice(0, 32)}${curIssue.text.length > 32 ? '…' : ''}” in Map Viewer`,
+              bold: true,
+              act: () => hooks.onOpenMap?.(curIssue.text),
+            });
+          }
+          (curIssue.suggestions || []).slice(0, 4).forEach((s) => {
+            const disp = s.length > 44 ? s.slice(0, 42) + '…' : s;
+            items.push({ label: `✓ Replace with “${disp}”`, bold: true, act: () => hooks.onProofReplace?.(curIssue, s) });
           });
+          if (curIssue.category === 'spelling' && isXHTML && curIssue.suggestedLangs?.length) {
+            curIssue.suggestedLangs.slice(0, 2).forEach((ls) => {
+              items.push({
+                label: `🌐 Tag as ${ls.name} (<span xml:lang="${ls.code}">…</span>)`,
+                bold: true,
+                act: () => hooks.onProofWrapLang?.(curIssue, ls.code),
+              });
+            });
+          }
+          if (curIssue.category === 'spelling') {
+            items.push({ label: `+ Add “${curIssue.text}” to Project Dictionary`, act: () => hooks.onAddProjectWord?.(curIssue.text) });
+            items.push({ label: `+ Add “${curIssue.text}” to Global Dictionary`, act: () => hooks.onAddCustomWord?.(curIssue.text) });
+          }
+          items.push({ label: 'Ignore Once (Session)', act: () => hooks.onIgnoreWord?.(curIssue.text) });
         }
-        (issue.suggestions || []).slice(0, 5).forEach((s) => {
-          const disp = s.length > 44 ? s.slice(0, 42) + '…' : s;
-          items.push({ label: `✓ Replace with “${disp}”`, bold: true, act: () => hooks.onProofReplace?.(issue, s) });
-        });
-        if (issue.category === 'spelling') {
-          items.push({ label: `+ Add “${issue.text}” to Project Dictionary`, act: () => hooks.onAddProjectWord?.(issue.text) });
-          items.push({ label: `+ Add “${issue.text}” to Global Dictionary`, act: () => hooks.onAddCustomWord?.(issue.text) });
-        }
-        items.push({ label: 'Ignore Once (Session)', act: () => hooks.onIgnoreWord?.(issue.text) });
-        items.push({ sep: true });
       }
+      items.push({ sep: true });
     }
 
     // Section B: XML/HTML Entity Inspector OR Dictionary Overlay + Map / Scripture Lookup
@@ -439,20 +498,29 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     } else if (hasSel && isXHTML) {
       const detCode = detectedLang?.code || 'eo';
       const detName = detectedLang?.name || detCode;
+      const wrapInnerWithLang = (code) => {
+        const trimmed = trimSelectionRangeForLangTag(text, selStart, selEnd);
+        if (trimmed.end > trimmed.start && trimmed.inner) {
+          hooks.onReplaceRange?.(trimmed.start, trimmed.end, `<span xml:lang="${code}">${trimmed.inner}</span>`);
+          hooks.toast?.(`Wrapped “${trimmed.inner.slice(0, 28)}” in <span xml:lang="${code}">`);
+        } else {
+          hooks.onWrap?.(`<span xml:lang="${code}">`, '</span>', 'text');
+        }
+      };
       items.push({
         label: `🌐 Wrap in <span xml:lang="${detCode}">…</span> (${detName})`,
         bold: Boolean(detectedLang && detectedLang.confidence !== 'low'),
-        act: () => hooks.onWrap?.(`<span xml:lang="${detCode}">`, '</span>', 'text'),
+        act: () => wrapInnerWithLang(detCode),
       });
       items.push({
         label: '🌐 Wrap in <span xml:lang="…"> (Choose Language)…',
         act: () => {
           const code = window.prompt(
-            `BCP-47 language code for selection:\n${QUICK_LANG_CHOICES.map(([c, n]) => `${c} (${n})`).join(', ')}`,
+            `ISO 639 / BCP-47 language code for selection:\n${QUICK_LANG_CHOICES.map(([c, n]) => `${c} (${n})`).join(', ')}`,
             detCode
           );
           if (!code || !code.trim()) return;
-          hooks.onWrap?.(`<span xml:lang="${code.trim()}">`, '</span>', 'text');
+          wrapInnerWithLang(code.trim());
         },
       });
     }

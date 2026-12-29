@@ -303,10 +303,9 @@ export function overlayFindHighlightsHTML(highlightedHTML, matches, activeIdx) {
 
     let step = 1;
     if (ch === '&') {
-      const semi = highlightedHTML.indexOf(';', i);
-      if (semi !== -1 && semi - i <= 10) {
-        step = semi - i + 1;
-      }
+      if (highlightedHTML.startsWith('&amp;', i)) step = 5;
+      else if (highlightedHTML.startsWith('&lt;', i) || highlightedHTML.startsWith('&gt;', i)) step = 4;
+      else if (highlightedHTML.startsWith('&quot;', i)) step = 6;
     }
 
     if (plainPos >= capped[mPtr].start && plainPos < capped[mPtr].end) {

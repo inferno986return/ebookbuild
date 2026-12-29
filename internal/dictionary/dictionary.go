@@ -113,6 +113,9 @@ var builtIn = map[string]entry{
 	"viz.":          {"abbrev", "Latin 'videlicet' ('namely' / 'that is to say') — formal abbreviation introducing an exhaustive list."},
 	"vide":          {"verb (Latin)", "Latin imperative 'see' — scholarly cross-reference directing the reader to another page or source (e.g. 'vide p. 76')."},
 	"sic":           {"adv (Latin)", "Latin 'thus / so' — inserted in brackets [sic] to confirm that an unusual spelling or error appeared verbatim in the quoted original."},
+	"etc.":          {"abbrev", "Latin 'et cetera' ('and the rest' / 'and so forth') — standard modern abbreviation (archaic/18th–19th c. form: '&c.', written '&amp;c.' in XHTML/EPUB)."},
+	"&c.":           {"abbrev", "Archaic / traditional form of 'etc.' (Latin 'et cetera', literally 'and the rest'), where the ampersand '&' represents the Latin ligature 'et'; common in 18th- and 19th-century literature (write '&amp;c.' in XHTML/EPUB)."},
+	"&amp;c.":       {"abbrev", "XHTML-escaped archaic form of 'etc.' ('&c.' = Latin 'et cetera', 'and the rest'), where '&' stands for Latin 'et'."},
 	"pp.":           {"abbrev", "Pages (plural abbreviation of 'p.' for page; e.g. '194 pp.' or 'pp. 12–18')."},
 }
 
@@ -158,6 +161,8 @@ func normalizeDictLang(lang string) string {
 		return "es"
 	case strings.HasPrefix(c, "it"):
 		return "it"
+	case strings.HasPrefix(c, "la"):
+		return "la"
 	case strings.HasPrefix(c, "pt"):
 		return "pt"
 	default:
@@ -249,6 +254,21 @@ func lookupEsperanto(store *db.Store, rawWord, cleaned string, minConf float64) 
 	return db.DictionaryEntry{}, false
 }
 
+func lookupMonotonicGreek(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if m := multiLangByLangWord["el"]; m != nil {
+		if e, ok := m[cleaned]; ok {
+			return formatMultiLangEntry(e), true
+		}
+		plain := db.StripGreekDiacritics(cleaned)
+		for w, e := range m {
+			if db.StripGreekDiacritics(w) == plain {
+				return formatMultiLangEntry(e), true
+			}
+		}
+	}
+	return lookupKoine(store, rawWord, cleaned)
+}
+
 func lookupKoine(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
 	if store != nil {
 		if ke, ok := store.LookupKoineWord(strings.TrimSpace(rawWord)); ok {
@@ -268,10 +288,16 @@ func lookupKoine(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, 
 			}, true
 		}
 	}
+	plain := db.StripGreekDiacritics(cleaned)
 	for _, k := range []string{"grc", "el"} {
 		if m := multiLangByLangWord[k]; m != nil {
 			if e, ok := m[cleaned]; ok {
 				return formatMultiLangEntry(e), true
+			}
+			for w, e := range m {
+				if db.StripGreekDiacritics(w) == plain {
+					return formatMultiLangEntry(e), true
+				}
 			}
 		}
 	}
@@ -486,13 +512,16 @@ func IsKnownInLanguage(store *db.Store, rawWord, langHint string) bool {
 	case "eo":
 		_, ok := lookupEsperanto(store, rawWord, cleaned, 0.7)
 		return ok
-	case "grc", "el":
+	case "el":
+		_, ok := lookupMonotonicGreek(store, rawWord, cleaned)
+		return ok
+	case "grc":
 		_, ok := lookupKoine(store, rawWord, cleaned)
 		return ok
 	case "cop":
 		_, ok := lookupCoptic(store, rawWord, cleaned)
 		return ok
-	case "fr", "de", "es", "it", "pt":
+	case "fr", "de", "es", "it", "pt", "la":
 		_, ok := lookupMultiLang(normalizeDictLang(langHint), cleaned)
 		return ok
 	case "en", "en-gb", "en-us":
@@ -574,7 +603,11 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 		if e, ok := lookupEsperanto(store, rawWord, cleaned, 0.65); ok {
 			return e, true
 		}
-	case "grc", "el":
+	case "el":
+		if e, ok := lookupMonotonicGreek(store, rawWord, cleaned); ok {
+			return e, true
+		}
+	case "grc":
 		if e, ok := lookupKoine(store, rawWord, cleaned); ok {
 			return e, true
 		}
@@ -582,7 +615,7 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 		if e, ok := lookupCoptic(store, rawWord, cleaned); ok {
 			return e, true
 		}
-	case "fr", "de", "es", "it", "pt":
+	case "fr", "de", "es", "it", "pt", "la":
 		if e, ok := lookupMultiLang(langNorm, cleaned); ok {
 			return e, true
 		}

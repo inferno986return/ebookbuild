@@ -28,18 +28,25 @@ const (
 	CatScripture = "scripture" // Yellow/Gold wavy underline — Live World English Bible (WEB) citation
 )
 
+// LangSuggestion suggests an alternative language when a spelling error matches another language's lexicon.
+type LangSuggestion struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
 // Issue represents a single spelling, grammar, style, or smart-hint diagnostic with exact JS UTF-16 offsets.
 type Issue struct {
-	Category    string   `json:"category"`    // spelling | grammar | style | smart
-	Code        string   `json:"code"`        // e.g. SP-001, GR-ART, ST-UKUS, SM-TYPO
-	Language    string   `json:"language"`    // en-GB, en-US, fr, es, it, de, eo
-	Start       int      `json:"start"`       // UTF-16 start offset in full document
-	End         int      `json:"end"`         // UTF-16 end offset in full document
-	Line        int      `json:"line"`        // 1-based line number
-	Column      int      `json:"column"`      // 1-based UTF-16 column
-	Text        string   `json:"text"`        // offending text
-	Message     string   `json:"message"`     // human explanation
-	Suggestions []string `json:"suggestions"` // ranked quick-fix replacements
+	Category       string           `json:"category"`                 // spelling | grammar | style | smart
+	Code           string           `json:"code"`                     // e.g. SP-001, GR-ART, ST-UKUS, SM-TYPO
+	Language       string           `json:"language"`                 // en-GB, en-US, fr, es, it, de, eo, el, grc
+	Start          int              `json:"start"`                    // UTF-16 start offset in full document
+	End            int              `json:"end"`                      // UTF-16 end offset in full document
+	Line           int              `json:"line"`                     // 1-based line number
+	Column         int              `json:"column"`                   // 1-based UTF-16 column
+	Text           string           `json:"text"`                     // offending text
+	Message        string           `json:"message"`                  // human explanation
+	Suggestions    []string         `json:"suggestions"`              // ranked quick-fix replacements
+	SuggestedLangs []LangSuggestion `json:"suggestedLangs,omitempty"` // alternative language matches for spelling cards
 }
 
 // Report summarizes all proofing findings for a document.
@@ -144,7 +151,7 @@ func loadDict(baseLang string) *langDict {
 // DictStats reports loaded/available dictionary word counts per language.
 func DictStats() map[string]int {
 	out := map[string]int{}
-	for _, l := range []string{"en", "fr", "es", "it", "de", "pt"} {
+	for _, l := range []string{"en", "fr", "es", "it", "de", "pt", "la"} {
 		out[l] = len(loadDict(l).words)
 	}
 	out["eo"] = dictionary.GetEsperantoAffixCatalog().RootCount
@@ -227,8 +234,12 @@ func normalizeLangCode(code string) string {
 		return "de"
 	case strings.HasPrefix(c, "eo"):
 		return "eo"
-	case strings.HasPrefix(c, "grc") || strings.HasPrefix(c, "el"):
+	case strings.HasPrefix(c, "el"):
+		return "el"
+	case strings.HasPrefix(c, "grc"):
 		return "grc"
+	case strings.HasPrefix(c, "la"):
+		return "la"
 	case strings.HasPrefix(c, "cop"):
 		return "cop"
 	default:
@@ -370,7 +381,7 @@ func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 }
 
 func detectDocumentLanguage(spans []proseSpan) string {
-	scores := map[string]int{"en-GB": 0, "fr": 0, "es": 0, "it": 0, "de": 0, "pt": 0, "eo": 0}
+	scores := map[string]int{"en-GB": 0, "fr": 0, "es": 0, "it": 0, "de": 0, "pt": 0, "eo": 0, "el": 0, "grc": 0}
 	stop := map[string]string{
 		"the": "en-GB", "and": "en-GB", "that": "en-GB", "with": "en-GB", "have": "en-GB", "this": "en-GB", "from": "en-GB", "which": "en-GB",
 		"les": "fr", "des": "fr", "dans": "fr", "pour": "fr", "avec": "fr", "une": "fr", "mais": "fr", "sont": "fr", "cette": "fr", "être": "fr",
@@ -384,6 +395,14 @@ func detectDocumentLanguage(spans []proseSpan) string {
 	gbHints := 0
 	for _, sp := range spans {
 		for _, w := range reWordToken.FindAllString(sp.text, -1) {
+			if containsGreekScript(w) {
+				if containsPolytonicGreek(w) {
+					scores["grc"] += 2
+				} else {
+					scores["el"]++
+				}
+				continue
+			}
 			lw := strings.ToLower(w)
 			if l, ok := stop[lw]; ok {
 				scores[l]++
@@ -472,7 +491,7 @@ func (idx offsetIndex) locate(byteStart, byteEnd int) (startU16, endU16, line, c
 
 func CheckDocument(content string, opts Options, store *db.Store) Report {
 	if opts.MaxIssues <= 0 {
-		opts.MaxIssues = 250
+		opts.MaxIssues = 400
 	}
 	if !opts.EnableRed && !opts.EnableGreen && !opts.EnableBlue && !opts.EnablePurple && !opts.EnableYellow {
 		opts.EnableRed = true
@@ -515,14 +534,20 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 
 	idx := buildOffsetIndex(content)
 	issues := make([]Issue, 0, 32)
-	seenSpan := make(map[int64]bool)
+	type spanKey struct {
+		cat  string
+		code string
+		sU   int
+		eU   int
+	}
+	seenSpan := make(map[spanKey]bool)
 
 	addIssue := func(cat, code, lang string, bStart, bEnd int, text, msg string, sugg []string) {
 		if len(issues) >= opts.MaxIssues || bEnd <= bStart {
 			return
 		}
 		sU, eU, ln, col := idx.locate(bStart, bEnd)
-		key := (int64(sU) << 32) | int64(eU)
+		key := spanKey{cat: cat, code: code, sU: sU, eU: eU}
 		if seenSpan[key] {
 			return
 		}
@@ -541,10 +566,6 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 		})
 	}
 
-	// 0b. PURPLE: Auto-detect missing xml:lang on <html> root & untagged foreign inline <i>/<em> quotes!
-	if opts.EnablePurple && isMarkupExt(opts.Ext) {
-		runAutoLangTagRules(content, detected, addIssue)
-	}
 	// 0c. GREEN: Editorial Title Case checking inside English <i>…</i> / <em>…</em> titles!
 	if opts.EnableGreen && isMarkupExt(opts.Ext) && baseLangOf(detected) == "en" {
 		runItalicTitleCaseRule(content, detected, addIssue)
@@ -577,14 +598,9 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 			return false
 		}
 
-		// 0. YELLOW (Scripture Verse Detection & World English Bible Cross-Ref)
-		if opts.EnableYellow && store != nil {
-			runScriptureRules(sp, store, overlapsMasked, addIssue)
-		}
-
-		// 1. PURPLE (Smart / Publishing / Typography Hints)
-		if opts.EnablePurple {
-			runSmartRules(content, sp, lang, opts, overlapsMasked, urlRanges, addIssue)
+		// 1. RED (Comprehensive Multi-Language Spelling) — runs FIRST so typos are NEVER silenced by smart hints!
+		if opts.EnableRed {
+			runSpellingRules(sp, lang, ignored, store, overlapsMasked, addIssue)
 		}
 
 		// 2. GREEN (Grammar & Agreement Rules + SI Metric Units & Prefixes)
@@ -598,11 +614,25 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 			runStyleRules(sp, lang, opts, overlapsMasked, addIssue)
 		}
 
-		// 4. RED (Comprehensive Multi-Language Spelling)
-		if opts.EnableRed {
-			runSpellingRules(sp, lang, ignored, store, overlapsMasked, addIssue)
+		// 4. YELLOW (Scripture Verse Detection & World English Bible Cross-Ref)
+		if opts.EnableYellow && store != nil {
+			runScriptureRules(sp, store, overlapsMasked, addIssue)
+		}
+
+		// 5. PURPLE (Smart / Publishing / Typography Hints)
+		if opts.EnablePurple {
+			runSmartRules(content, sp, lang, opts, overlapsMasked, urlRanges, addIssue)
 		}
 	}
+
+	// 6. PURPLE: Auto-detect missing xml:lang on <html> root & untagged foreign inline <i>/<em> quotes
+	// (runs after spelling/grammar so smart hints never displace real typos).
+	if opts.EnablePurple && isMarkupExt(opts.Ext) {
+		runAutoLangTagRules(content, detected, addIssue)
+	}
+
+	// Enrich RED spelling issues with cross-language suggestions ("Different language?" in proofing card)
+	enrichSpellingLangSuggestions(issues, store)
 
 	sort.Slice(issues, func(i, j int) bool {
 		if issues[i].Start != issues[j].Start {
@@ -677,7 +707,7 @@ func runScriptureRules(
 
 func isSupportedProofLang(lang string) bool {
 	b := baseLangOf(lang)
-	return b == "en" || b == "fr" || b == "es" || b == "it" || b == "de" || b == "pt" || b == "eo" || b == "grc" || b == "el" || b == "cop"
+	return b == "en" || b == "fr" || b == "es" || b == "it" || b == "de" || b == "pt" || b == "eo" || b == "grc" || b == "el" || b == "la" || b == "cop"
 }
 
 func isGreekRune(r rune) bool {
@@ -687,6 +717,21 @@ func isGreekRune(r rune) bool {
 func containsGreekScript(s string) bool {
 	for _, r := range s {
 		if isGreekRune(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsPolytonicGreek reports whether s uses Polytonic / Koine Greek Extended
+// characters (U+1F00..U+1FFF) or combining breathing/perispomeni marks, distinguishing
+// Polytonic/Koine Greek (grc) from Modern Monotonic Greek (el).
+func containsPolytonicGreek(s string) bool {
+	for _, r := range s {
+		if r >= 0x1F00 && r <= 0x1FFF {
+			return true
+		}
+		if r == 0x0313 || r == 0x0314 || r == 0x0342 || r == 0x0345 {
 			return true
 		}
 	}
@@ -728,6 +773,51 @@ var koineCorePlain = func() map[string]bool {
 		"ποιεω", "ποιει", "εποιησεν", "εχω", "εχει", "εχουσιν", "γινομαι", "εγενετο", "ερχομαι", "ερχεται", "ηλθεν", "οιδα", "οιδαμεν", "διδωμι", "εδωκεν",
 		"ακουω", "ακουει", "ηκουσεν", "βλεπω", "ειδεν", "πιστευω", "πιστευων", "αγαπαω", "ηγαπησεν", "γραφω", "γεγραπται", "λαλεω", "γινωσκω", "θελω", "δυναμαι", "αμην",
 		"αγιος", "αγιου", "αγιω", "αγιον", "αγαθος", "κακος", "καλος", "δικαιος", "πιστος", "μονος", "πρωτος", "εσχατος", "νεος", "καινος", "αιωνιος", "αιωνιον", "μεγιστος",
+	}
+	m := make(map[string]bool, len(words))
+	for _, w := range words {
+		m[w] = true
+	}
+	return m
+}()
+
+// High-frequency Monotonic Modern Greek vocabulary & classical/astronomical proper nouns (stored diacritic-stripped)
+var monotonicGreekCorePlain = func() map[string]bool {
+	words := []string{
+		// Mythological, Astronomical & Literary proper nouns (incl. constellations & classics)
+		"κασσιοπεια", "κασσιοπειας", "κηφευς", "κηφεας", "κηφεα", "προμηθευς", "προμηθεας", "προμηθεα",
+		"ανδρομεδα", "ανδρομεδας", "περσευς", "περσεας", "ωριων", "ωριωνας", "ηρακλης", "απολλων", "απολλωνας",
+		"αρτεμις", "αθηνα", "αθηνας", "ζευς", "διας", "ποσειδων", "ποσειδωνας", "αφροδιτη", "ερμης", "αρης",
+		"ηφαιστος", "δημητρα", "διονυσος", "αδης", "οδυσσεας", "οδυσσεια", "ιλιαδα", "ομηρος", "σοφοκλης",
+		"ευριπιδης", "αισχυλος", "αριστοφανης", "πλατων", "πλατωνας", "αριστοτελης", "σωκρατης", "ηροδοτος",
+		"θουκυδιδης", "πτολεμαιος", "αρχιμηδης", "ευκλειδης", "πυθαγορας", "ιπποκρατης", "αισωπος",
+		"μεγαλη", "μικρη", "αρκτος", "δρακων", "δρακοντας", "κυκνος", "λυρα", "αετος", "ταυρος", "διδυμοι",
+		"καρκινος", "λεων", "παρθενος", "ζυγος", "σκορπιος", "τοξοτης", "αιγοκερως", "υδροχοος", "ιχθυες",
+		"κενταυρος", "πηγασος", "υδρα", "φοινικας", "κριος",
+		// Everyday & publishing Monotonic Greek (el)
+		"ελλαδα", "ελλαδας", "ελληνικα", "ελληνικος", "ελληνικη", "ελληνικο", "θεσσαλονικη", "κρητη", "κυπρος",
+		"βιβλιο", "βιβλια", "βιβλιου", "βιβλιοθηκη", "εκδοση", "εκδοσεις", "εκδοτης", "συγγραφεας", "ποιηση",
+		"ποιημα", "ποιητης", "μυθιστορημα", "διηγημα", "δοκιμιο", "κειμενο", "σελιδα", "κεφαλαιο", "τιτλος",
+		"γλωσσα", "λεξη", "λεξεις", "λεξικο", "γραμματικη", "ορθογραφια", "τυπογραφια", "μεταφραση", "μεταφραστης",
+		"ιστορια", "φιλοσοφια", "επιστημη", "αστρονομια", "αστρο", "αστερι", "αστερια", "αστερισμος", "αστερισμοι",
+		"γαλαξιας", "ηλιος", "σεληνη", "φεγγαρι", "πλανητης", "κομητης", "μετεωριτης", "τηλεσκοπιο",
+		"μυθος", "μυθολογια", "τραγωδια", "κωμωδια", "θεατρο", "μουσικη", "τεχνη", "ζωγραφικη", "γλυπτικη", "αρχιτεκτονικη",
+		"καλημερα", "καλησπερα", "καληνυχτα", "γεια", "χαιρετε", "ευχαριστω", "παρακαλω", "συγγνωμη", "ναι", "οχι",
+		"ανθρωπος", "ανδρας", "αντρας", "γυναικα", "παιδι", "παιδια", "οικογενεια", "πατερας", "μητερα", "μανα",
+		"αδελφος", "αδερφος", "αδελφη", "αδερφη", "φιλος", "φιλη", "σπιτι", "πολη", "χωριο", "νησι", "θαλασσα",
+		"βουνο", "ποταμι", "λιμνη", "δασος", "δεντρο", "λουλουδι", "νερο", "ψωμι", "κρασι", "λαδι", "τυρι", "καφες",
+		"αγαπη", "ζωη", "θανατος", "χρονος", "χρονια", "μερα", "ημερα", "νυχτα", "πρωι", "μεσημερι", "απογευμα", "βραδυ",
+		"φως", "σκοταδι", "καρδια", "ψυχη", "νους", "μυαλο", "ματι", "ματια", "χερι", "χερια", "ποδι", "κεφαλι",
+		"αρχαιος", "νεος", "παλιος", "μεγαλος", "μικρος", "καλος", "κακος", "ωραιος", "ομορφος", "αληθινος",
+		"πρωτος", "δευτερος", "τριτος", "τελευταιος", "μονος", "ολος", "ολοι", "πολυς", "πολυ", "λιγο",
+		"ειμαι", "εισαι", "ειναι", "ειμαστε", "ειστε", "εχω", "εχεις", "εχει", "εχουμε", "εχετε", "εχουν",
+		"κανω", "κανει", "λεω", "λεει", "βλεπω", "βλεπει", "ακουω", "ξερω", "γνωριζω", "θελω", "μπορω", "πρεπει",
+		"παω", "πηγαινω", "ερχομαι", "γραφω", "διαβαζω", "μιλαω", "μιλω", "αγαπω", "ζω", "μενουμε", "μενω",
+		"δεν", "μην", "αλλα", "ομως", "γιατι", "επειδη", "οταν", "εαν", "αν", "πως", "που", "ποιος", "ποια", "ποιο",
+		"με", "σε", "απο", "για", "προς", "κατα", "μετα", "πριν", "χωρις", "μεσα", "εξω", "πανω", "κατω",
+		"εδω", "εκει", "τωρα", "σημερα", "χθες", "χτες", "αυριο", "παντα", "ποτε", "μαζι", "μονο", "επισης",
+		"ενας", "μια", "ενα", "αυτος", "αυτη", "αυτο", "αυτοι", "αυτες", "αυτα", "εκεινος", "εκεινη", "εκεινο",
+		"εγω", "εσυ", "εμεις", "εσεις", "μου", "σου", "του", "της", "μας", "σας", "τους",
 	}
 	m := make(map[string]bool, len(words))
 	for _, w := range words {
@@ -782,8 +872,13 @@ func runSpellingRules(
 			wordBase = "cop"
 			wordLang = "cop"
 		} else if containsGreekScript(raw) {
-			wordBase = "grc"
-			wordLang = "grc"
+			if containsPolytonicGreek(raw) || base == "grc" {
+				wordBase = "grc"
+				wordLang = "grc"
+			} else {
+				wordBase = "el"
+				wordLang = "el"
+			}
 		}
 
 		// Handle hyphenated words: valid if whole word OR every component is valid
@@ -838,7 +933,7 @@ func isWordValid(lw, base string, d *langDict, store *db.Store) bool {
 	if base == "grc" || base == "el" {
 		plain := db.StripGreekDiacritics(lw)
 		plainNorm := strings.ReplaceAll(plain, "ς", "σ")
-		if koineCorePlain[plain] || koineCorePlain[plainNorm] {
+		if koineCorePlain[plain] || koineCorePlain[plainNorm] || monotonicGreekCorePlain[plain] || monotonicGreekCorePlain[plainNorm] {
 			return true
 		}
 		if store != nil {
@@ -1602,7 +1697,7 @@ func runGrammarRules(
 		}
 	}
 
-	// 6. Koine / Polytonic Greek Grammar (runs both in grc mode AND on inline Greek words!)
+	// 6. Monotonic (el) & Koine / Polytonic (grc) Greek Grammar (runs both in Greek mode AND on inline Greek words!)
 	if base == "grc" || base == "el" || containsGreekScript(sp.text) {
 		for _, loc := range wLocs {
 			if overlapsMasked(loc[0], loc[1]) {
@@ -1612,16 +1707,22 @@ func runGrammarRules(
 			if !containsGreekScript(w) {
 				continue
 			}
+			gLang := "el"
+			gLabel := "Monotonic Greek"
+			if containsPolytonicGreek(w) || base == "grc" {
+				gLang = "grc"
+				gLabel = "Koine Greek"
+			}
 			rs := []rune(w)
 			if len(rs) >= 2 && rs[len(rs)-1] == 'σ' {
 				fixed := string(rs[:len(rs)-1]) + "ς"
-				addIssue(CatGrammar, "GR-GRC-SIGMA", "grc", sp.byteStart+loc[0], sp.byteStart+loc[1], w,
-					"Koine Greek orthography: use final sigma (ς) at the end of a word",
+				addIssue(CatGrammar, "GR-GRC-SIGMA", gLang, sp.byteStart+loc[0], sp.byteStart+loc[1], w,
+					gLabel+" orthography: use final sigma (ς) at the end of a word",
 					[]string{fixed})
 			} else if len(rs) >= 3 && strings.ContainsRune(string(rs[:len(rs)-1]), 'ς') {
 				fixed := strings.ReplaceAll(string(rs[:len(rs)-1]), "ς", "σ") + string(rs[len(rs)-1])
-				addIssue(CatGrammar, "GR-GRC-SIGMA", "grc", sp.byteStart+loc[0], sp.byteStart+loc[1], w,
-					"Koine Greek orthography: use medial sigma (σ) inside a word (ς only at word end)",
+				addIssue(CatGrammar, "GR-GRC-SIGMA", gLang, sp.byteStart+loc[0], sp.byteStart+loc[1], w,
+					gLabel+" orthography: use medial sigma (σ) inside a word (ς only at word end)",
 					[]string{fixed})
 			}
 		}
@@ -2456,9 +2557,14 @@ func DetectSnippetLanguage(snippet string) SnippetLangResult {
 		return SnippetLangResult{Code: "en-GB", Name: "English (UK)", Confidence: "low"}
 	}
 	// 1. Distinctive non-Latin scripts first
+	hasGreek := false
+	hasPolytonic := false
 	for _, r := range txt {
-		if (r >= 0x0370 && r <= 0x03FF) || (r >= 0x1F00 && r <= 0x1FFF) {
-			return SnippetLangResult{Code: "grc", Name: "Koine / Polytonic Greek", Confidence: "high"}
+		if r >= 0x1F00 && r <= 0x1FFF || r == 0x0313 || r == 0x0314 || r == 0x0342 || r == 0x0345 {
+			hasGreek = true
+			hasPolytonic = true
+		} else if r >= 0x0370 && r <= 0x03FF {
+			hasGreek = true
 		}
 		if r >= 0x2C80 && r <= 0x2CFF {
 			return SnippetLangResult{Code: "cop", Name: "Coptic", Confidence: "high"}
@@ -2479,10 +2585,25 @@ func DetectSnippetLanguage(snippet string) SnippetLangResult {
 			return SnippetLangResult{Code: "es-ES", Name: "Spanish (Castilian / es-ES)", Confidence: "high"}
 		}
 	}
+	if hasGreek {
+		if hasPolytonic {
+			return SnippetLangResult{Code: "grc", Name: "Koine / Polytonic Greek", Confidence: "high"}
+		}
+		return SnippetLangResult{Code: "el", Name: "Monotonic Greek", Confidence: "high"}
+	}
 
 	words := reWordToken.FindAllString(txt, -1)
 	scores := map[string]int{}
 	add := func(l string, n int) { scores[l] += n }
+
+	// Typographic quote clues (helpful tie-breakers when users highlight quoted text):
+	// Guillemets « » / ‹ › hint French; low-high quotes „ “ / ‚ ‘ hint German.
+	if strings.ContainsAny(txt, "«»‹›") {
+		add("fr", 2)
+	}
+	if strings.ContainsAny(txt, "„‚") {
+		add("de", 2)
+	}
 
 	latinHints := map[string]bool{
 		"et": true, "est": true, "non": true, "sed": true, "cum": true, "pro": true, "ad": true,
@@ -2541,6 +2662,36 @@ func DetectSnippetLanguage(snippet string) SnippetLangResult {
 		if fl, ok := foreignHintStop[lw]; ok {
 			add(fl, 2)
 		}
+		// Check embedded language dictionaries so single highlighted foreign words (e.g. "Verwandlung", "correr", "brûlée") detect cleanly!
+		if len([]rune(lw)) >= 3 {
+			if d := loadDict("fr"); d != nil && d.words[lw] > 0 {
+				add("fr", 2)
+			}
+			if d := loadDict("es"); d != nil && d.words[lw] > 0 {
+				add("es-ES", 2)
+			}
+			if d := loadDict("it"); d != nil && d.words[lw] > 0 {
+				add("it", 2)
+			}
+			if d := loadDict("de"); d != nil && d.words[lw] > 0 {
+				add("de", 2)
+			}
+			if d := loadDict("pt"); d != nil && d.words[lw] > 0 {
+				add("pt", 2)
+			}
+			if d := loadDict("la"); d != nil && d.words[lw] > 0 {
+				add("la", 2)
+			}
+			if d := loadDict("en"); d != nil && d.words[lw] > 0 {
+				add("en-GB", 1)
+			}
+			if strings.ContainsAny(lw, "éèêëàâùûîïçœ") {
+				add("fr", 1)
+			}
+			if strings.ContainsAny(lw, "äöü") {
+				add("de", 1)
+			}
+		}
 	}
 
 	bestCode := "en-GB"
@@ -2556,7 +2707,7 @@ func DetectSnippetLanguage(snippet string) SnippetLangResult {
 		"pt": "Portuguese", "pt-PT": "Portuguese (EU)", "pt-BR": "Portuguese (BR)",
 		"es-ES": "Spanish (Castilian)", "es-419": "Spanish (Latin America)", "es": "Spanish",
 		"fr": "French", "it": "Italian", "de": "German",
-		"eo": "Esperanto", "grc": "Koine Greek", "cop": "Coptic",
+		"eo": "Esperanto", "el": "Monotonic Greek", "grc": "Koine Greek", "cop": "Coptic",
 		"la": "Latin", "mt": "Maltese", "nb": "Norwegian Bokmål", "nn": "Norwegian Nynorsk",
 		"cy": "Welsh", "ga": "Irish", "gd": "Scottish Gaelic",
 	}
@@ -2567,6 +2718,114 @@ func DetectSnippetLanguage(snippet string) SnippetLangResult {
 		conf = "medium"
 	}
 	return SnippetLangResult{Code: bestCode, Name: names[bestCode], Confidence: conf}
+}
+
+// enrichSpellingLangSuggestions checks each RED spelling issue against Studio's other language
+// lexicons & script detectors so the Spelling Proofing Card can suggest switching/tagging the word
+// in another language (e.g. French, Spanish, German, Italian, Portuguese, Esperanto, Monotonic/Koine Greek).
+func enrichSpellingLangSuggestions(issues []Issue, store *db.Store) {
+	type candLang struct {
+		base string
+		code string
+		name string
+	}
+	candidates := []candLang{
+		{"fr", "fr", "French"},
+		{"es", "es-ES", "Spanish"},
+		{"it", "it", "Italian"},
+		{"de", "de", "German"},
+		{"pt", "pt", "Portuguese"},
+		{"eo", "eo", "Esperanto"},
+		{"el", "el", "Monotonic Greek"},
+		{"grc", "grc", "Koine Greek"},
+		{"la", "la", "Latin"},
+		{"cop", "cop", "Coptic"},
+		{"en", "en-GB", "English"},
+	}
+
+	for i := range issues {
+		if issues[i].Category != CatSpelling {
+			continue
+		}
+		raw := strings.TrimSpace(issues[i].Text)
+		if raw == "" {
+			continue
+		}
+		lw := strings.ToLower(raw)
+		curBase := baseLangOf(issues[i].Language)
+
+		// Helper to check a single candidate language
+		var matches []LangSuggestion
+		seen := map[string]bool{}
+		addMatch := func(code, name string) {
+			if seen[code] || len(matches) >= 3 {
+				return
+			}
+			seen[code] = true
+			matches = append(matches, LangSuggestion{Code: code, Name: name})
+		}
+
+		// 1. Distinctive diacritic/script clues first (high precision)
+		if strings.ContainsAny(raw, "ĉĝĥĵŝŭĈĜĤĴŜŬ") && curBase != "eo" {
+			addMatch("eo", "Esperanto")
+		}
+		if strings.ContainsAny(raw, "ßẞ") && curBase != "de" {
+			addMatch("de", "German")
+		}
+		if strings.ContainsAny(raw, "ñÑ") && curBase != "es" {
+			addMatch("es-ES", "Spanish")
+		}
+		if strings.ContainsAny(raw, "ãõÃÕ") && curBase != "pt" {
+			addMatch("pt", "Portuguese")
+		}
+		if strings.ContainsAny(raw, "ċġħżĊĠĦŻ") {
+			addMatch("mt", "Maltese")
+		}
+		if containsGreekScript(raw) {
+			if containsPolytonicGreek(raw) && curBase != "grc" {
+				addMatch("grc", "Koine Greek")
+			} else if !containsPolytonicGreek(raw) && curBase != "el" {
+				addMatch("el", "Monotonic Greek")
+			}
+		}
+
+		// 2. Check embedded wordlists & multi-language dictionaries
+		// Also handle French/Italian elision prefixes like d'eau, l'étamine, j'ai, s'il, n'étant
+		elidedTail := ""
+		if idxAp := strings.IndexAny(lw, "'’"); idxAp > 0 && idxAp <= 2 && idxAp+2 < len(lw) {
+			elidedTail = lw[idxAp+1:]
+		}
+		for _, c := range candidates {
+			if c.base == curBase {
+				continue
+			}
+			// Skip Latin-script words for Greek/Coptic and vice versa
+			if (c.base == "el" || c.base == "grc") && !containsGreekScript(raw) {
+				continue
+			}
+			if c.base == "cop" && !containsCopticScript(raw) {
+				continue
+			}
+			if (c.base != "el" && c.base != "grc" && c.base != "cop") && (containsGreekScript(raw) || containsCopticScript(raw)) {
+				continue
+			}
+			var d *langDict
+			if c.base != "eo" && c.base != "el" && c.base != "grc" && c.base != "cop" {
+				d = loadDict(c.base)
+			}
+			matched := isWordValid(lw, c.base, d, store) || dictionary.IsKnownInLanguage(store, raw, c.code)
+			if !matched && elidedTail != "" && (c.base == "fr" || c.base == "it") {
+				matched = isWordValid(elidedTail, c.base, d, store)
+			}
+			if matched {
+				addMatch(c.code, c.name)
+			}
+		}
+
+		if len(matches) > 0 {
+			issues[i].SuggestedLangs = matches
+		}
+	}
 }
 
 func trailingAbbrevBefore(s string, pos int) string {

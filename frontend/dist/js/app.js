@@ -77,7 +77,8 @@ import { renderHelpCenterTab, HELP_SECTIONS } from './help-center.js';
 import { initScripturePanel, openScripturePanelQuery } from './scripture-panel.js';
 import { initMapPanel, refreshMapPanelFromEditor, openMapPanelQuery } from './map-panel.js';
 import { applyFocusModeHTML, applyTypewriterScroll, initMarkdownPowerFeatures } from './markdown-power.js';
-import { initEditorContextAndDictOverlay, closeEditorContextMenu } from './editor-context.js';
+import { initEditorContextAndDictOverlay, closeEditorContextMenu, trimSelectionRangeForLangTag } from './editor-context.js';
+import { openTabContextMenu, renderCompareSplitTab } from './tab-compare.js';
 import {
   renderDictionariesTab,
   renderPDFToolkitTab,
@@ -542,9 +543,11 @@ function showFileLocaleModal(relPath) {
     ['it', 'Italian — Italiano (it)'],
     ['de', 'German — Deutsch (de)'],
     ['pt-PT', 'Portuguese — European (pt-PT)'],
-    ['pt-BR', 'Portuguese — Brazilian (pt-BR)'],
-    ['pt', 'Portuguese — Português (pt)'],
+    ['pt-BR', 'Portuguese — Brazilian (pt-BR / por)'],
+    ['pt', 'Portuguese — Português (pt / por)'],
+    ['el', 'Greek — Monotonic (el / ell)'],
     ['grc', 'Koine / Polytonic Greek (grc)'],
+    ['la', 'Latin — Lingua Latina (la / lat)'],
   ];
   openModal(`
     <h3>🌐 Per-File Localisation</h3>
@@ -977,6 +980,7 @@ async function triggerProofingReviewModal() {
   openProofingModal({
     tabName: tab.name,
     report: tab._proofReport || { detectedLanguage: state.proofingLang, issues: [] },
+    isMarkup: /\.(?:xhtml|html|htm|xml)$/i.test(tab.ext || tab.name || ''),
     onJump: (issue) => {
       const ed = $('code-input');
       if (!ed) return;
@@ -987,6 +991,7 @@ async function triggerProofingReviewModal() {
       }, 40);
     },
     onReplace: applyProofingReplacement,
+    onWrapLang: wrapProofIssueWithLang,
     onAddProjectWord: addProofWordToProjectDict,
     onAddCustomWord: addProofWordToCustomDict,
     onIgnore: ignoreProofWord,
@@ -2475,6 +2480,135 @@ function renderTabs() {
       window.addEventListener('mouseup', onUp);
     });
 
+    el.addEventListener('contextmenu', (e) => {
+      openTabContextMenu(e, tab, {
+        getOpenTabs: () => state.openTabs,
+        getDefaultTabWidth: () => state.tabMaxWidth || 168,
+        closeTab,
+        closeOtherTabs: (keepPath) => {
+          state.openTabs = state.openTabs.filter((t) => t.path === keepPath);
+          state.activeTabPath = keepPath;
+          renderTabs();
+          renderActiveEditor();
+        },
+        closeTabsLeft: (targetPath) => {
+          const i = state.openTabs.findIndex((t) => t.path === targetPath);
+          if (i <= 0) return;
+          state.openTabs.splice(0, i);
+          if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
+            state.activeTabPath = targetPath;
+          }
+          renderTabs();
+          renderActiveEditor();
+        },
+        closeTabsRight: (targetPath) => {
+          const i = state.openTabs.findIndex((t) => t.path === targetPath);
+          if (i < 0 || i >= state.openTabs.length - 1) return;
+          state.openTabs.splice(i + 1);
+          if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
+            state.activeTabPath = targetPath;
+          }
+          renderTabs();
+          renderActiveEditor();
+        },
+        closeTabsByFiletype: (ftKey, ftLabel) => {
+          const getKey = (t) => {
+            if (t.kind && t.kind !== 'file') return `kind:${t.kind}`;
+            const ex = String(t.ext || '').toLowerCase();
+            if (ex) return `ext:${ex}`;
+            const m = String(t.name || '').match(/(\.[a-z0-9]+)$/i);
+            return m ? `ext:${m[1].toLowerCase()}` : 'ext:plain';
+          };
+          const before = state.openTabs.length;
+          state.openTabs = state.openTabs.filter((t) => getKey(t) !== ftKey);
+          if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
+            state.activeTabPath = state.openTabs[0]?.path || null;
+          }
+          renderTabs();
+          renderActiveEditor();
+          toast(`Closed ${before - state.openTabs.length} ${ftLabel} tab(s)`);
+        },
+        closeSavedTabs: () => {
+          const before = state.openTabs.length;
+          state.openTabs = state.openTabs.filter((t) => t.dirty);
+          if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
+            state.activeTabPath = state.openTabs[0]?.path || null;
+          }
+          renderTabs();
+          renderActiveEditor();
+          toast(`Closed ${before - state.openTabs.length} saved tab(s)`);
+        },
+        cloneTab: (srcTab) => {
+          const cloneSeq = (state._cloneSeq || 0) + 1;
+          state._cloneSeq = cloneSeq;
+          const clonePath = `clone::${cloneSeq}::${srcTab.path}`;
+          const cloned = {
+            ...srcTab,
+            path: clonePath,
+            sourcePath: srcTab.sourcePath || srcTab.path,
+            name: `${srcTab.name} (Clone #${cloneSeq})`,
+            content: srcTab.content || '',
+            savedContent: srcTab.savedContent || '',
+            dirty: false,
+            _proofReport: null,
+          };
+          const idx = state.openTabs.findIndex((t) => t.path === srcTab.path);
+          state.openTabs.splice(idx >= 0 ? idx + 1 : state.openTabs.length, 0, cloned);
+          state.activeTabPath = cloned.path;
+          renderTabs();
+          renderActiveEditor();
+          toast(`Cloned “${srcTab.name}” — right-click either tab to compare side-by-side!`);
+        },
+        openCompareSplit: (leftTab, rightTab, mode = 'diff') => {
+          const cmpPath = `compare::${Date.now()}`;
+          const cmpTab = {
+            path: cmpPath,
+            name: `◫ ${leftTab.name} ⇄ ${rightTab ? rightTab.name : 'Snapshot'}`,
+            ext: '.diff',
+            kind: 'compare',
+            dirty: false,
+            compareState: {
+              mode,
+              leftPath: leftTab.path,
+              rightPath: rightTab ? rightTab.path : '__snapshot__',
+              leftTitle: leftTab.name,
+              rightTitle: rightTab ? rightTab.name : `${leftTab.name} (Snapshot)`,
+              leftText: leftTab.content || '',
+              rightText: rightTab ? (rightTab.content || '') : (leftTab.savedContent || leftTab.content || ''),
+              ignoreWS: false,
+              onlyDiffs: false,
+              syncScroll: true,
+              diffCursor: -1,
+            },
+          };
+          state.openTabs.push(cmpTab);
+          state.activeTabPath = cmpTab.path;
+          renderTabs();
+          renderActiveEditor();
+        },
+        setTabWidth: (t, px, applyAll) => {
+          if (applyAll) {
+            state.tabMaxWidth = px;
+            state.openTabs.forEach((ot) => { delete ot.customWidth; });
+            api.setSetting('tabMaxWidth', String(px)).catch(() => {});
+            toast(`Set all tab widths to ${px}px`);
+          } else {
+            t.customWidth = px;
+            toast(`Resized “${t.name}” tab to ${px}px`);
+          }
+          renderTabs();
+        },
+        resetTabWidths: (t) => {
+          delete t.customWidth;
+          state.tabMaxWidth = 168;
+          state.openTabs.forEach((ot) => { delete ot.customWidth; });
+          api.setSetting('tabMaxWidth', '168').catch(() => {});
+          renderTabs();
+          toast('Reset all tab widths to default (168px)');
+        },
+      });
+    });
+
     el.addEventListener('click', (e) => {
       if (e.target.classList.contains('tab-resize-handle')) return;
       if (e.target.classList.contains('tab-close')) {
@@ -2519,7 +2653,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'help') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'help' || tab.kind === 'compare') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
@@ -2666,6 +2800,28 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
     else if (tab.kind === 'sqlite') renderSQLiteViewerTab(specialView, tab, hooks);
     else if (tab.kind === 'md-reader') renderMarkdownReaderTab(specialView, tab, hooks);
     else if (tab.kind === 'css-ref') renderCSSReferenceTab(specialView, tab, hooks);
+    else if (tab.kind === 'compare') {
+      renderCompareSplitTab(specialView, tab, {
+        getOpenTabs: () => state.openTabs,
+        onTabMutated: () => { renderTabs(); updateStatusBar(); },
+        saveSpecificTab: async (target) => {
+          if (!target || target.path.startsWith('clone::')) {
+            toast('Cloned tabs are scratch views — copy edits back to the original file to save');
+            return;
+          }
+          try {
+            await api.saveFile(target.path, target.content);
+            target.savedContent = target.content;
+            target.dirty = false;
+            renderTabs();
+            toast(`Saved ${target.name}`);
+          } catch (err) {
+            toast(`Save failed: ${err}`);
+          }
+        },
+        toast,
+      });
+    }
     else renderRegexLabTab(specialView, tab, hooks);
     return;
   }
@@ -2921,8 +3077,16 @@ function updateActiveLineAndGutter() {
 
 function syncEditorScroll() {
   const input = $('code-input');
-  $('code-highlight').scrollTop = input.scrollTop;
-  $('code-highlight').scrollLeft = input.scrollLeft;
+  const hl = $('code-highlight');
+  if (!input || !hl) return;
+  // Pixel-lock <pre id="code-highlight"> width & height to <textarea id="code-input">'s EXACT inner client box
+  // (excluding Windows scrollbars) so word-wrap breaks & find-replace <mark> highlights NEVER drift when scrolling!
+  if (input.clientWidth > 0) {
+    hl.style.width = `${input.clientWidth}px`;
+    hl.style.height = `${input.clientHeight}px`;
+  }
+  hl.scrollTop = input.scrollTop;
+  hl.scrollLeft = input.scrollLeft;
   $('editor-gutter').scrollTop = input.scrollTop;
   updateActiveLineAndGutter();
   updateStickyScopeBar();
@@ -2962,14 +3126,21 @@ function bindEditorEvents() {
     if (e.ctrlKey || e.metaKey || input.selectionEnd > input.selectionStart) return;
     const pHit = hitTestProofMark(e.clientX, e.clientY);
     if (pHit) {
+      const tab = getActiveTab();
+      const isMarkup = /\.(?:xhtml|html|htm|xml)$/i.test(tab?.ext || tab?.name || '');
       showProofingPopup({
         issue: pHit.issue,
+        issues: pHit.issues,
         anchorRect: pHit.rect,
+        isMarkup,
         onReplace: applyProofingReplacement,
+        onWrapLang: wrapProofIssueWithLang,
+        onSwitchFileLang: switchActiveFileProofLang,
         onAddProjectWord: addProofWordToProjectDict,
         onAddCustomWord: addProofWordToCustomDict,
         onIgnore: ignoreProofWord,
         onOpenBibleRef: (ref) => openScripturePanel(ref),
+        onOpenMap: (addr) => openMapPanel(addr),
       });
     }
   });
@@ -3050,7 +3221,8 @@ function bindEditorEvents() {
     toast(`Created ${prefix}${name} in ${targetFile} (Ln ${newLine})`);
   };
 
-  // Pixel-exact hover hit-testing for MS Word 4-colour wavy Spelling/Grammar/Style/Smart marks
+  // Pixel-exact hover hit-testing for MS Word 5-colour wavy Spelling/Grammar/Style/Smart marks
+  // Reads data-proof-idxs so overlapping issues (e.g. a typo inside a smart hint/link) are ALL returned!
   let proofHoverTimer = null;
   const hitTestProofMark = (clientX, clientY) => {
     const tab = getActiveTab();
@@ -3060,12 +3232,18 @@ function bindEditorEvents() {
     const marks = hl.querySelectorAll('span.proof-mark[data-proof-idx]');
     for (let i = 0; i < marks.length; i++) {
       const sp = marks[i];
-      const r = sp.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) continue;
-      if (clientX >= r.left - 2 && clientX <= r.right + 2 && clientY >= r.top - 2 && clientY <= r.bottom + 3) {
-        const idx = Number(sp.dataset.proofIdx);
-        const issue = tab._proofReport.issues[idx];
-        if (issue) return { issue, rect: r };
+      const rects = sp.getClientRects();
+      for (let j = 0; j < rects.length; j++) {
+        const r = rects[j];
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (clientX >= r.left - 2 && clientX <= r.right + 2 && clientY >= r.top - 2 && clientY <= r.bottom + 3) {
+          const rawIdxs = sp.dataset.proofIdxs || sp.dataset.proofIdx || '';
+          const issues = rawIdxs
+            .split(',')
+            .map((s) => tab._proofReport.issues[Number(s)])
+            .filter(Boolean);
+          if (issues.length) return { issue: issues[0], issues, rect: r };
+        }
       }
     }
     return null;
@@ -3110,12 +3288,16 @@ function bindEditorEvents() {
     if (cssHoverTimer) { clearTimeout(cssHoverTimer); cssHoverTimer = null; }
     if (proofHoverTimer) { clearTimeout(proofHoverTimer); proofHoverTimer = null; }
     const urlHit = hitTestEditorURL(e.clientX, e.clientY);
-    const hit = urlHit ? null : hitTestCSSToken(e.clientX, e.clientY);
+    const pHit = hitTestProofMark(e.clientX, e.clientY);
+    const hit = (urlHit || pHit) ? null : hitTestCSSToken(e.clientX, e.clientY);
     input.classList.toggle('css-ctrl-hover', Boolean((urlHit || hit) && (e.ctrlKey || e.metaKey)));
-    if (urlHit) {
+
+    // Never let bare URL hints aggressively override a spelling/grammar typo under the pointer!
+    // Show URL Ctrl+Click hint only when Ctrl/Cmd is held OR when no proofing issue sits at the cursor.
+    if (urlHit && (e.ctrlKey || e.metaKey || !pHit)) {
       showEditorURLHint(urlHit.url, urlHit.rect);
       hideCSSHoverOverlay(true);
-      hideProofingPopup(true);
+      if (e.ctrlKey || e.metaKey) hideProofingPopup(true);
       return;
     }
     hideEditorURLHint();
@@ -3137,20 +3319,26 @@ function bindEditorEvents() {
     }
     if (!isPointInsideCSSHoverOverlay(e.clientX, e.clientY)) hideCSSHoverOverlay(false);
 
-    const pHit = hitTestProofMark(e.clientX, e.clientY);
     if (!pHit) {
       if (!isPointInsideProofingPopup(e.clientX, e.clientY)) hideProofingPopup(false);
       return;
     }
+    const activeTab = getActiveTab();
+    const isMarkup = /\.(?:xhtml|html|htm|xml)$/i.test(activeTab?.ext || activeTab?.name || '');
     proofHoverTimer = setTimeout(() => {
       showProofingPopup({
         issue: pHit.issue,
+        issues: pHit.issues,
         anchorRect: pHit.rect,
+        isMarkup,
         onReplace: applyProofingReplacement,
+        onWrapLang: wrapProofIssueWithLang,
+        onSwitchFileLang: switchActiveFileProofLang,
         onAddProjectWord: addProofWordToProjectDict,
         onAddCustomWord: addProofWordToCustomDict,
         onIgnore: ignoreProofWord,
         onOpenBibleRef: (ref) => openScripturePanel(ref),
+        onOpenMap: (addr) => openMapPanel(addr),
       });
     }, 180);
   });
@@ -5192,8 +5380,9 @@ function renderMetadataView(body) {
             <option value="cy">Welsh (cy)</option>
             <option value="ga">Irish (ga)</option>
             <option value="gd">Scottish Gaelic (gd)</option>
+            <option value="el">Greek — Monotonic (el / ell)</option>
             <option value="grc">Koine / Polytonic Greek (grc)</option>
-            <option value="la">Latin (la)</option>
+            <option value="la">Latin (la / lat)</option>
           </datalist>
         </div>
       </div>
@@ -5934,8 +6123,10 @@ function renderSettingsView(body) {
           <option value="es" ${state.proofingLang === 'es' ? 'selected' : ''}>Spanish (Español · General)</option>
           <option value="it" ${state.proofingLang === 'it' ? 'selected' : ''}>Italian (Italiano)</option>
           <option value="de" ${state.proofingLang === 'de' ? 'selected' : ''}>German (Deutsch)</option>
-          <option value="eo" ${state.proofingLang === 'eo' ? 'selected' : ''}>Esperanto (Full Vortaro + Agglutination)</option>
+          <option value="eo" ${state.proofingLang === 'eo' ? 'selected' : ''}>Esperanto (eo / epo · Full Vortaro)</option>
+          <option value="el" ${state.proofingLang === 'el' ? 'selected' : ''}>Greek — Monotonic (el / ell)</option>
           <option value="grc" ${state.proofingLang === 'grc' ? 'selected' : ''}>Koine / Polytonic Greek (grc)</option>
+          <option value="la" ${state.proofingLang === 'la' ? 'selected' : ''}>Latin — Lingua Latina (la / lat)</option>
         </select>
       </div>
       <label class="check-row"><input type="checkbox" id="set-proof-red" ${state.proofRed ? 'checked' : ''}/> 🔴 Red Wavy — Spelling</label>
@@ -5994,7 +6185,7 @@ function renderSettingsView(body) {
             ['eo', 'Esperanto (eo)'], ['it', 'Italian (it)'], ['fr', 'French (fr)'], ['de', 'German (de)'],
             ['pt-PT', 'Portuguese EU (pt-PT)'], ['pt-BR', 'Portuguese BR (pt-BR)'],
             ['es-ES', 'Spanish Castilian (es-ES)'], ['es-419', 'Spanish LatAm (es-419)'],
-            ['grc', 'Koine Greek (grc)'], ['la', 'Latin (la)'], ['en-GB', 'English UK (en-GB)'], ['en-US', 'English US (en-US)'],
+            ['el', 'Monotonic Greek (el / ell)'], ['grc', 'Koine Greek (grc)'], ['la', 'Latin (la / lat)'], ['en-GB', 'English UK (en-GB)'], ['en-US', 'English US (en-US)'],
           ].map(([v, lbl]) => `<option value="${v}" ${(state.settings.defaultWrapLang || 'eo') === v ? 'selected' : ''}>${lbl}</option>`).join('')}
         </select>
       </div>
@@ -6687,8 +6878,10 @@ function showNewProjectModal() {
             <option value="mt">Maltese (mt)</option>
             <option value="cy">Welsh — Cymraeg (cy)</option>
             <option value="ga">Irish — Gaeilge (ga)</option>
-            <option value="gd">Scottish Gaelic (gd)</option>
+            <option value="gd">Scottish Gaelic (gd / gla)</option>
+            <option value="el">Greek — Monotonic (el / ell)</option>
             <option value="grc">Koine / Polytonic Greek (grc)</option>
+            <option value="la">Latin — Lingua Latina (la / lat)</option>
           </select>
         </div>
         <div class="field"><label>Folder Name</label><input type="text" name="folderName" required placeholder="my-new-book"/></div>
@@ -7726,6 +7919,7 @@ function bindTopBar() {
     getFileLocale: () => getEffectiveLocaleForTab(getActiveTab()),
     isEditorDictOverlayEnabled: () => state.editorDictOverlay,
     onProofReplace: applyProofingReplacement,
+    onProofWrapLang: wrapProofIssueWithLang,
     onAddProjectWord: addProofWordToProjectDict,
     onAddCustomWord: addProofWordToCustomDict,
     onIgnoreWord: ignoreProofWord,
@@ -7760,6 +7954,12 @@ function bindTopBar() {
       }
     },
     toast,
+  });
+
+  // Allow Scripture Cards in XHTML/HTML Previewer & EPUB Reader to open the right-panel Scripture Viewer
+  window.addEventListener('studio:open-scripture', (ev) => {
+    const ref = ev?.detail?.ref || '';
+    if (ref) openScripturePanel(ref);
   });
 
   // Update Focus Mode & Typewriter Scroll on cursor movement
@@ -8647,6 +8847,30 @@ async function renumberActiveFileReferences() {
   }
 }
 
+function wrapProofIssueWithLang(issue, langCode) {
+  if (!issue || !langCode) return;
+  const code = String(langCode).trim();
+  if (!code) return;
+  const replacement = `<span xml:lang="${code}">${issue.text}</span>`;
+  applyProofingReplacement(issue, replacement);
+  toast(`Tagged “${issue.text}” as ${code} (<span xml:lang="${code}">)`);
+}
+
+async function switchActiveFileProofLang(langCode, langName) {
+  const tab = getActiveTab();
+  if (!tab || !langCode) return;
+  const norm = String(tab.path || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  if (state.project && norm) {
+    state.fileLocales = { ...(state.fileLocales || {}), [norm]: langCode };
+    try { await api.setFileLocale(norm, langCode); } catch (_) {}
+  } else {
+    state.proofingLang = langCode;
+  }
+  updateStatusFileLocalePill();
+  if (isProofableTab(tab)) runProofingForTab(tab);
+  toast(`Switched proofing locale for ${tab.name} → ${langName || langCode} (${langCode})`);
+}
+
 async function wrapSelectionWithLanguageHotkey() {
   const ed = $('code-input');
   const tab = getActiveTab();
@@ -8656,15 +8880,27 @@ async function wrapSelectionWithLanguageHotkey() {
   }
   const s = ed.selectionStart || 0;
   const en = ed.selectionEnd || 0;
-  const sel = en > s ? (ed.value || '').slice(s, en).trim() : '';
+  const fullText = ed.value || '';
+  const rawSel = en > s ? fullText.slice(s, en).trim() : '';
   let lang = state.settings?.defaultWrapLang || 'eo';
-  if (sel && (state.settings?.autoDetectWrapLang || 'on') !== 'off') {
+  // Pass RAW selection (keeping guillemets « » and German „ “ as language clues) to detector!
+  if (rawSel && (state.settings?.autoDetectWrapLang || 'on') !== 'off') {
     try {
-      const det = await api.detectSnippetLanguage(sel);
+      const det = await api.detectSnippetLanguage(rawSel);
       if (det && det.code && det.confidence !== 'low') {
         lang = det.code;
       }
     } catch (_) {}
+  }
+  // Ignore outer quote marks & surrounding symbols when applying <span xml:lang="...">!
+  if (en > s) {
+    const trimmed = trimSelectionRangeForLangTag(fullText, s, en);
+    if (trimmed.end > trimmed.start && trimmed.inner) {
+      replaceTextareaRange(ed, trimmed.start, trimmed.end, `<span xml:lang="${lang}">${trimmed.inner}</span>`);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+      toast(`Wrapped “${trimmed.inner.slice(0, 28)}” with <span xml:lang="${lang}"> (Ctrl+Z to undo)`);
+      return;
+    }
   }
   editorWrapSelection(ed, `<span xml:lang="${lang}">`, '</span>', 'text');
   toast(`Wrapped with <span xml:lang="${lang}"> (Ctrl+Z to undo)`);

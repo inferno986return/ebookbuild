@@ -376,6 +376,223 @@ function renderExternalRefButtonsHTML(term) {
   `;
 }
 
+// --- Specialized Rich Cards: Scripture (WEB), Chemistry/Drugs, Periodic Elements & Astronomy ---
+const PERIODIC_SYM_META = {
+  H: [1, 'Hydrogen'], He: [2, 'Helium'], Li: [3, 'Lithium'], Be: [4, 'Beryllium'], B: [5, 'Boron'],
+  C: [6, 'Carbon'], N: [7, 'Nitrogen'], O: [8, 'Oxygen'], F: [9, 'Fluorine'], Ne: [10, 'Neon'],
+  Na: [11, 'Sodium'], Mg: [12, 'Magnesium'], Al: [13, 'Aluminium'], Si: [14, 'Silicon'], P: [15, 'Phosphorus'],
+  S: [16, 'Sulfur'], Cl: [17, 'Chlorine'], Ar: [18, 'Argon'], K: [19, 'Potassium'], Ca: [20, 'Calcium'],
+  Ti: [22, 'Titanium'], Cr: [24, 'Chromium'], Mn: [25, 'Manganese'], Fe: [26, 'Iron'], Co: [27, 'Cobalt'],
+  Ni: [28, 'Nickel'], Cu: [29, 'Copper'], Zn: [30, 'Zinc'], As: [33, 'Arsenic'], Se: [34, 'Selenium'],
+  Br: [35, 'Bromine'], Ag: [47, 'Silver'], Sn: [50, 'Tin'], I: [53, 'Iodine'], Ba: [56, 'Barium'],
+  Pt: [78, 'Platinum'], Au: [79, 'Gold'], Hg: [80, 'Mercury'], Pb: [82, 'Lead'], U: [92, 'Uranium'],
+};
+
+function formatChemFormulaHTML(formula) {
+  return escapeHTML(String(formula || '')).replace(/(\d+)/g, '<sub>$1</sub>');
+}
+
+const SCRIPTURE_REF_RE = /\b(?:(?:1|2|3|I|II|III)\s+)?(?:Genesis|Gen\.?|Exodus|Exod?\.?|Leviticus|Lev\.?|Numbers|Num\.?|Deuteronomy|Deut\.?|Joshua|Josh\.?|Judges|Judg\.?|Ruth|Samuel|Sam\.?|Kings|Kgs\.?|Chronicles|Chron?\.?|Ezra|Nehemiah|Neh\.?|Esther|Esth?\.?|Job|Psalms?|Ps\.?|Proverbs|Prov\.?|Ecclesiastes|Eccl\.?|Song\s+of\s+Solomon|Song\s+of\s+Songs|Isaiah|Isa\.?|Jeremiah|Jer\.?|Lamentations|Lam\.?|Ezekiel|Ezek\.?|Daniel|Dan\.?|Hosea|Hos\.?|Joel|Amos|Obadiah|Obad\.?|Jonah|Micah|Mic\.?|Nahum|Habakkuk|Hab\.?|Zephaniah|Zeph\.?|Haggai|Hag\.?|Zechariah|Zech\.?|Malachi|Mal\.?|Matthew|Matt?\.?|Mark|Mk\.?|Luke|Lk\.?|John|Jn\.?|Acts|Romans|Rom\.?|Corinthians|Cor\.?|Galatians|Gal\.?|Ephesians|Eph\.?|Philippians|Phil\.?|Colossians|Col\.?|Thessalonians|Thess\.?|Timothy|Tim\.?|Titus|Philemon|Phlm\.?|Hebrews|Heb\.?|James|Jas\.?|Peter|Pet\.?|Jude|Revelation|Rev\.?|Tobit|Judith|Wisdom|Sirach|Baruch|Maccabees)\s+\d{1,3}:\d{1,3}(?:\s*[–—-]\s*\d{1,3})?\b/g;
+
+function looksLikeScriptureRef(s) {
+  const t = String(s || '').trim().replace(/^["'“”‘’(\[]+|["'“”‘’)\],.;:!?]+$/g, '');
+  if (!t || t.length > 48 || !t.includes(':')) return '';
+  SCRIPTURE_REF_RE.lastIndex = 0;
+  const m = SCRIPTURE_REF_RE.exec(t);
+  return (m && m[0].length >= t.length - 2) ? m[0].replace(/[–—]/g, '-') : '';
+}
+
+function renderScriptureCardHTML(passage) {
+  const versesHTML = (passage.verses || []).slice(0, 14).map((v) =>
+    `<span class="pop-sc-vnum">${v.verse}</span> ${escapeHTML(v.text)}`
+  ).join(' ');
+  const moreNote = (passage.verses || []).length > 14
+    ? `<div class="mini-card-sub" style="margin-top:4px">+ ${passage.verses.length - 14} more verses in Scripture Viewer…</div>`
+    : '';
+  return `
+    <div class="pop-header pop-header-scripture">
+      <span class="pop-badge" style="color:#fde047">📜 Scripture · World English Bible</span>
+      <button type="button" class="pop-close" title="Close">×</button>
+    </div>
+    <div class="pop-dict pop-card-scripture">
+      <div class="pop-dict-head" style="justify-content:space-between;align-items:center">
+        <strong style="font-size:14px;color:var(--fg-strong)">${escapeHTML(passage.reference || '')}</strong>
+        <span class="lib-val-pill clean" style="font-size:10px">WEB · Public Domain</span>
+      </div>
+      <div class="pop-sc-text">${versesHTML}</div>
+      ${moreNote}
+    </div>
+    <div class="pop-footer">
+      <button type="button" class="small-btn" id="pop-sc-copy">📋 Copy Passage</button>
+      <button type="button" class="small-btn btn-primary" id="pop-sc-open">📖 Open in Scripture Panel →</button>
+    </div>
+  `;
+}
+
+export async function showScriptureCardPopup(refText, clientX, clientY, toast = null) {
+  const cleanRef = String(refText || '').trim().replace(/[–—]/g, '-');
+  if (!cleanRef || typeof api.lookupWEBPassage !== 'function') return false;
+  try {
+    const passage = await api.lookupWEBPassage(cleanRef);
+    if (!passage || !passage.verses || !passage.verses.length) return false;
+    closeReaderPopovers();
+    document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
+    const pop = document.createElement('div');
+    pop.className = 'studio-popover pop-scripture-shell';
+    pop.innerHTML = renderScriptureCardHTML(passage);
+    pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+    pop.querySelector('#pop-sc-copy')?.addEventListener('click', () => {
+      const plain = `${passage.reference} (WEB)\n` + passage.verses.map((v) => `${v.verse} ${v.text}`).join(' ');
+      navigator.clipboard?.writeText(plain).catch(() => {});
+      if (toast) toast(`Copied ${passage.reference} (WEB)`);
+      closeReaderPopovers();
+    });
+    pop.querySelector('#pop-sc-open')?.addEventListener('click', () => {
+      closeReaderPopovers();
+      window.dispatchEvent(new CustomEvent('studio:open-scripture', { detail: { ref: passage.reference || cleanRef } }));
+    });
+    activePopover = pop;
+    positionPopover(pop, clientX, clientY);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// Parse specialized card metadata ([CHEM|...], [ASTRO|...], or Periodic Table Element)
+function renderSpecializedCardBlock(entry) {
+  const def = String(entry?.definition || '');
+
+  // 1. Chemistry & Pharmacology Card: [CHEM|formula|empirical|elements|class|molarMass]
+  const chemM = def.match(/^\[CHEM\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (chemM) {
+    const [, formula, empirical, elemsRaw, chemClass, molarMass, body] = chemM;
+    const elemChips = elemsRaw.split(',').map((s) => s.trim()).filter(Boolean).map((sym) => {
+      const meta = PERIODIC_SYM_META[sym];
+      const label = meta ? `${sym} · ${meta[1]} (${meta[0]})` : sym;
+      const lookup = meta ? meta[1] : sym;
+      return `<button type="button" class="pop-elem-chip" data-pop-thes="${escapeHTML(lookup)}" title="Inspect Periodic Element ${escapeHTML(label)}">${escapeHTML(label)}</button>`;
+    }).join('');
+    return {
+      headerBadge: '⚗️ Chemistry &amp; Pharmacology',
+      cardClass: 'pop-card-chem',
+      bodyHTML: `
+        <div class="pop-chem-hero">
+          <div class="pop-chem-formula">${formatChemFormulaHTML(formula)}</div>
+          <div class="pop-chem-meta">
+            <div><span class="pop-meta-lbl">Empirical / IUPAC:</span> <strong>${escapeHTML(empirical)}</strong></div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px">
+              ${chemClass ? `<span class="lib-val-pill muted">${escapeHTML(chemClass)}</span>` : ''}
+              ${molarMass ? `<span class="lib-val-pill clean">${escapeHTML(molarMass)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        ${elemChips ? `<div class="pop-elem-row"><span class="pop-meta-lbl">Elements:</span> ${elemChips}</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 2. Astronomy Card: [ASTRO|constellation|Latin|English|IAU|Hemisphere|Brightest|Notable]
+  const astroC = def.match(/^\[ASTRO\|constellation\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (astroC) {
+    const [, latin, eng, abbr, hemi, brightest, notable, body] = astroC;
+    const starChips = [brightest, ...notable.split(',')].map((s) => s.trim()).filter(Boolean);
+    const uniqueStars = Array.from(new Set(starChips));
+    const chipsHTML = uniqueStars.slice(0, 8).map((st) => {
+      const cleanStar = st.replace(/\s*\([^)]*\)/g, '').trim();
+      return `<button type="button" class="pop-star-chip" data-pop-thes="${escapeHTML(cleanStar)}" title="Inspect star ${escapeHTML(st)}">★ ${escapeHTML(st)}</button>`;
+    }).join('');
+    return {
+      headerBadge: '✨ Constellation (IAU)',
+      cardClass: 'pop-card-astro',
+      bodyHTML: `
+        <div class="pop-astro-hero">
+          <div class="pop-astro-code">${escapeHTML(abbr)}</div>
+          <div class="pop-astro-titles">
+            <div class="pop-astro-latin">${escapeHTML(latin)}</div>
+            <div class="pop-astro-eng">${escapeHTML(eng)} · <span>${escapeHTML(hemi)}</span></div>
+          </div>
+        </div>
+        <div class="pop-elem-row"><span class="pop-meta-lbl">Key Stars:</span> ${chipsHTML}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 3. Named Star Card: [ASTRO|star|Name|Constellation|Stats]
+  const astroS = def.match(/^\[ASTRO\|star\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (astroS) {
+    const [, starName, constell, stats, body] = astroS;
+    return {
+      headerBadge: '⭐ Proper Named Star (IAU)',
+      cardClass: 'pop-card-astro',
+      bodyHTML: `
+        <div class="pop-astro-hero">
+          <div class="pop-astro-code">★</div>
+          <div class="pop-astro-titles">
+            <div class="pop-astro-latin">${escapeHTML(starName)}</div>
+            <div class="pop-astro-eng">Constellation: <button type="button" class="pop-star-chip" data-pop-thes="${escapeHTML(constell)}">${escapeHTML(constell)}</button></div>
+          </div>
+        </div>
+        <div class="pop-astro-stats">${escapeHTML(stats)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 4. Planet / Dwarf Planet / Moon / Sun Card: [ASTRO|body|Name|Kind|Stats]
+  const astroB = def.match(/^\[ASTRO\|body\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (astroB) {
+    const [, bName, kind, stats, body] = astroB;
+    const icon = bName === 'Moon' ? '🌙' : bName === 'Sun' ? '☀️' : '🪐';
+    return {
+      headerBadge: `${icon} Astronomy · ${escapeHTML(kind)}`,
+      cardClass: 'pop-card-astro',
+      bodyHTML: `
+        <div class="pop-astro-hero">
+          <div class="pop-astro-code" style="font-size:18px">${icon}</div>
+          <div class="pop-astro-titles">
+            <div class="pop-astro-latin">${escapeHTML(bName)}</div>
+            <div class="pop-astro-eng">${escapeHTML(kind)}</div>
+          </div>
+        </div>
+        <div class="pop-astro-stats">${escapeHTML(stats)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5;white-space:pre-wrap">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 5. Periodic Table Element Card (matches existing 118 IUPAC elements in webster1913.tsv.gz!)
+  const elM = def.match(/Chemical element\s*\(symbol\s+([A-Z][a-z]?),\s*atomic number\s+(\d+),\s*atomic mass\s+([^)]+)\)/i);
+  if (elM) {
+    const [, sym, zNum, mass] = elM;
+    const shellM = def.match(/Electron shells:\s*([^.;|]+)/i) || def.match(/electrons?\s+arranged[^:]*:\s*([^.;|]+)/i);
+    const posM = def.match(/(Group\s+\d+[^.;|]*|Period\s+\d+[^.;|]*)/i);
+    return {
+      headerBadge: '⚛️ Periodic Table Element',
+      cardClass: 'pop-card-chem',
+      bodyHTML: `
+        <div class="pop-elem-tile-row">
+          <div class="pop-pt-tile">
+            <span class="pop-pt-z">${escapeHTML(zNum)}</span>
+            <span class="pop-pt-sym">${escapeHTML(sym)}</span>
+            <span class="pop-pt-mass">${escapeHTML(mass.replace(/\s*u$/i, ''))}</span>
+          </div>
+          <div class="pop-chem-meta">
+            <strong style="font-size:14px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
+            ${posM ? `<div class="mini-card-sub">${escapeHTML(posM[1])}</div>` : ''}
+            ${shellM ? `<div style="margin-top:3px;font-size:11px"><span class="pop-meta-lbl">Shells:</span> <code>${escapeHTML(shellM[1].trim())}</code></div>` : ''}
+          </div>
+        </div>
+        <div class="pop-dict-def" style="margin-top:6px;max-height:200px;overflow:auto;line-height:1.5">${escapeHTML(def).replace(/\s+\|\s+/g, '\n')}</div>
+      `,
+    };
+  }
+
+  return null;
+}
+
 function bindExternalRefButtons(root) {
   root?.querySelectorAll('[data-dict-ext]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -415,9 +632,17 @@ async function showSelectionPopover({
     return;
   }
 
-  const words = trimmedSel ? trimmedSel.split(/\s+/) : [];
-  // Support single words AND multi-word entities (e.g. "American Theater Wing", "HM Treasury", "Library of Congress", "et al.")
-  const lookupTerm = (words.length >= 1 && words.length <= 6 && trimmedSel.length <= 64) ? trimmedSel : '';
+  // Scripture Citation Detection: show dedicated World English Bible Scripture Card in Previewer & EPUB Reader!
+  const scRef = looksLikeScriptureRef(trimmedSel);
+  if (scRef) {
+    const shown = await showScriptureCardPopup(scRef, clientX, clientY, toast);
+    if (shown) return;
+  }
+
+  const cleanLookup = trimmedSel.replace(/^[\s"'“”‘’«»„‚‹›()[\]{},;:!?\-—–…]+|[\s"'“”‘’«»„‚‹›()[\]{},;:!?\-—–…]+$/g, '');
+  const words = cleanLookup ? cleanLookup.split(/\s+/) : [];
+  // Support single words AND multi-word entities (e.g. "New York", "Ursa Major", "barium sulphate", "American Theater Wing")
+  const lookupTerm = (words.length >= 1 && words.length <= 6 && cleanLookup.length <= 64) ? cleanLookup : '';
   const singleWord = words.length === 1 ? words[0] : '';
   const langHint = String(lang || '').trim();
 
@@ -452,7 +677,13 @@ async function showSelectionPopover({
                     : '';
         const synHTML = res.entry.synonyms ? `<div class="pop-dict-thes" style="margin-top:5px;font-size:11px"><strong style="color:var(--accent)">Synonyms:</strong> ${escapeHTML(res.entry.synonyms)}</div>` : '';
         const antHTML = res.entry.antonyms ? `<div class="pop-dict-thes" style="margin-top:3px;font-size:11px"><strong style="color:var(--warning,#eab308)">Antonyms:</strong> ${escapeHTML(res.entry.antonyms)}</div>` : '';
-        dictHTML = `
+        const special = renderSpecializedCardBlock(res.entry);
+        dictHTML = special ? `
+          <div class="pop-dict ${special.cardClass}">
+            ${special.bodyHTML}
+            ${renderExternalRefButtonsHTML(res.entry.word || lookupTerm)}
+          </div>
+        ` : `
           <div class="pop-dict">
             <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px">
               <strong>${escapeHTML(res.entry.word)}</strong>
@@ -498,6 +729,13 @@ async function showSelectionPopover({
     `;
     pop.querySelector('.pop-close').addEventListener('click', closeReaderPopovers);
     bindExternalRefButtons(pop);
+    pop.querySelectorAll('[data-pop-thes]').forEach((b) => {
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const target = b.dataset.popThes;
+        if (target) showDictionaryPopup({ word: target, lang: langHint, clientX, clientY, toast });
+      });
+    });
     pop.querySelector('#pop-save-def')?.addEventListener('click', async () => {
       const def = pop.querySelector('#pop-custom-def').value.trim();
       if (!def) return;
@@ -829,6 +1067,13 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
     return;
   }
 
+  // Scripture Citation Detection SECOND: dedicated World English Bible Scripture Card!
+  const scRef = looksLikeScriptureRef(clean);
+  if (scRef) {
+    const shown = await showScriptureCardPopup(scRef, clientX, clientY, toast);
+    if (shown) return;
+  }
+
   const langHint = String(lang || '').trim();
   const mySeq = ++popoverSeq;
   let res = { found: false, entry: { word: clean } };
@@ -865,7 +1110,21 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
         <strong style="color:var(--warning,#eab308)">Ant:</strong>
         ${ants.slice(0, 8).map((aw) => `<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(aw)}" title="Look up antonym “${escapeHTML(aw)}”">${escapeHTML(aw)}</button>`).join('')}
       </div>` : '';
-    pop.innerHTML = `
+    const special = renderSpecializedCardBlock(res.entry);
+    pop.innerHTML = special ? `
+      <div class="pop-header">
+        <span class="pop-badge">${special.headerBadge}</span>
+        <button type="button" class="pop-close" title="Close">×</button>
+      </div>
+      <div class="pop-dict ${special.cardClass}">
+        ${special.bodyHTML}
+        ${renderExternalRefButtonsHTML(res.entry.word || clean)}
+      </div>
+      <div class="pop-footer">
+        <button type="button" class="small-btn" id="pop-copy-def">📋 Copy</button>
+        ${onAddProjectWord ? '<button type="button" class="small-btn" id="pop-add-proj">+ Project Dict</button>' : ''}
+      </div>
+    ` : `
       <div class="pop-header">
         <span class="pop-badge">📖 Dictionary &amp; Thesaurus</span>
         <button type="button" class="pop-close" title="Close">×</button>
@@ -954,9 +1213,58 @@ function detectDOMElementLang(node, doc) {
   return '';
 }
 
-// Attach mouseup selection handler inside an iframe for Dictionary (+ optional 4-Colour Annotations)
+// Decorate inline Bible citations in XHTML/HTML Previewer & EPUB Reader iframes so clicking them opens the Scripture Card!
+function decorateClickableScriptureRefs(doc, iframe, toast) {
+  if (!doc || !doc.body || doc.body.dataset.studioScDecorated === '1') return;
+  doc.body.dataset.studioScDecorated = '1';
+  if (!doc.getElementById('studio-sc-ref-style')) {
+    const st = doc.createElement('style');
+    st.id = 'studio-sc-ref-style';
+    st.textContent = `.studio-sc-ref{border-bottom:1.5px dotted #eab308;cursor:pointer;border-radius:2px;transition:background .12s}.studio-sc-ref:hover{background:rgba(234,179,8,0.18)}`;
+    (doc.head || doc.body).appendChild(st);
+  }
+  const root = doc.getElementById('studio-epub-track') || doc.body;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  let n;
+  while ((n = walker.nextNode())) {
+    if (!n.nodeValue || !n.nodeValue.includes(':')) continue;
+    const p = n.parentElement;
+    if (!p || p.closest('script, style, a, code, pre, .studio-sc-ref')) continue;
+    SCRIPTURE_REF_RE.lastIndex = 0;
+    if (SCRIPTURE_REF_RE.test(n.nodeValue)) nodes.push(n);
+  }
+  for (const tn of nodes.slice(0, 120)) {
+    const text = tn.nodeValue;
+    const frag = doc.createDocumentFragment();
+    let last = 0;
+    SCRIPTURE_REF_RE.lastIndex = 0;
+    let m;
+    while ((m = SCRIPTURE_REF_RE.exec(text)) !== null) {
+      if (m.index > last) frag.appendChild(doc.createTextNode(text.slice(last, m.index)));
+      const sp = doc.createElement('span');
+      sp.className = 'studio-sc-ref';
+      sp.textContent = m[0];
+      sp.title = `Click to open World English Bible Scripture Card for ${m[0]}`;
+      const refVal = m[0].replace(/[–—]/g, '-');
+      sp.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const fr = iframe.getBoundingClientRect();
+        showScriptureCardPopup(refVal, fr.left + ev.clientX, fr.top + ev.clientY, toast);
+      });
+      frag.appendChild(sp);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) frag.appendChild(doc.createTextNode(text.slice(last)));
+    tn.parentNode?.replaceChild(frag, tn);
+  }
+}
+
+// Attach mouseup selection handler inside an iframe for Dictionary (+ optional 4-Colour Annotations) & clickable Scripture Cards
 export function bindSelectionOverlay(doc, iframe, { projectPath = '', fileHref = '', onSaved = null, toast = null, dictionaryOnly = false } = {}) {
   if (!doc) return;
+  decorateClickableScriptureRefs(doc, iframe, toast);
   doc.addEventListener('mousedown', () => closeReaderPopovers());
   const handleSelect = (e) => {
     setTimeout(() => {

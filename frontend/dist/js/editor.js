@@ -157,14 +157,26 @@ function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableI
   let italicDepth = 0;
 
   const highlightEntitiesAndURLs = (s) => {
-    const withURLs = s.replace(
-      /(https?:\/\/[^\s"'<>()]+?)(?=[.,;:!?)]*(?:\s|&lt;|&gt;|&quot;|"|'|$))/g,
-      (u) => `<span class="syn-url" data-url="${u.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${u}</span>`
-    );
-    return withURLs.replace(
-      /&amp;([a-zA-Z][a-zA-Z0-9]{1,31}|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});/g,
-      (full) => `<span class="syn-entity">${full}</span>`
-    );
+    const entityRe = /&amp;([a-zA-Z][a-zA-Z0-9]{1,31}|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});/g;
+    const urlRe = /(https?:\/\/[^\s"'<>()]+?)(?=[.,;:!?)]*(?:\s|&lt;|&gt;|&quot;|"|'|$))/g;
+    // Highlight URLs and entities in a single non-overlapping pass so entity spans NEVER get injected inside data-url attributes!
+    let res = '';
+    let pos = 0;
+    let m;
+    while ((m = urlRe.exec(s)) !== null) {
+      if (m.index > pos) {
+        res += s.slice(pos, m.index).replace(entityRe, (full) => `<span class="syn-entity">${full}</span>`);
+      }
+      const u = m[1];
+      const safeDataUrl = u.replace(/&amp;/g, '&').replace(/"/g, '&quot;');
+      const innerU = u.replace(entityRe, (full) => `<span class="syn-entity">${full}</span>`);
+      res += `<span class="syn-url" data-url="${safeDataUrl}">${innerU}</span>`;
+      pos = m.index + u.length;
+    }
+    if (pos < s.length) {
+      res += s.slice(pos).replace(entityRe, (full) => `<span class="syn-entity">${full}</span>`);
+    }
+    return res;
   };
   const highlightEntities = highlightEntitiesAndURLs;
 

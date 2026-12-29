@@ -53,6 +53,7 @@ const OT_FEATURE_META = {
 const TOGGLEABLE_FEATURES = ['liga', 'dlig', 'smcp', 'c2sc', 'onum', 'lnum', 'tnum', 'pnum', 'frac', 'sups', 'subs', 'swsh', 'salt', 'zero', 'case', 'calt', 'kern'];
 
 const FONT_BOOK_PRESETS = [
+  { id: 'warde-goblet', label: '★ The Crystal Goblet (Beatrice Warde, 1930)', text: 'Printing should be invisible! Type well used is invisible as type, just as the perfect talking voice is the unnoticed vehicle for the transmission of words, ideas.\nImagine that you have before you a flagon of wine. You may choose your own favourite vintage for this imaginary demonstration, so that it be a deep shimmering crimson in colour. You have two goblets before you. One is of solid gold, wrought in the most exquisite patterns. The other is of crystal-clear glass, thin as a bubble, and as transparent. Pour and drink; and according to your choice of goblet, I shall know whether or not you are a connoisseur of wine.' },
   { id: 'pangram', label: 'English Pangram & Primes (5\u20327\u2033)', text: FONT_DEFAULT_SAMPLE },
   { id: 'eo-zamenhof', label: '\u2605 Esperanto Pangram (Zamenhof spicoj / man\u011Da\u0135o)', text: 'La\u016D Ludoviko Zamenhof bongustas fre\u015Da \u0109e\u0125a man\u011Da\u0135o kun spicoj.\nE\u0125o\u015Dan\u011Do \u0109iu\u0135a\u016Dde! \u201C\u0108iurilate bela libro. Stilo vere internacia.\u201D' },
   { id: 'gill-essay', label: 'An Essay on Typography (Eric Gill, 1931)', text: '\u201CLetters are things, not pictures of things.\u201D\n\u201CLegibility, in practice, amounts simply to what one is accustomed to.\u201D \u2014 Eric Gill, An Essay on Typography (1931)' },
@@ -61,6 +62,8 @@ const FONT_BOOK_PRESETS = [
   { id: 'cy-pangram', label: 'Welsh Pangram (Cymraeg)', text: 'Parciais fy jac codi baw hud llawn d\u0175r ger t\u0177 Mabon.' },
   { id: 'fr-pangram', label: 'French Pangram (Fran\u00E7ais)', text: 'Voix ambigu\u00EB d\u2019un c\u0153ur qui, au z\u00E9phyr, pr\u00E9f\u00E8re les jattes de kiwis.' },
   { id: 'de-pangram', label: 'German Pangram (Deutsch)', text: 'Victor jagt zw\u00F6lf Boxk\u00E4mpfer quer \u00FCber den gro\u00DFen Sylter Deich.' },
+  { id: 'el-pangram', label: 'Monotonic Greek Pangram (\u0395\u03BB\u03BB\u03B7\u03BD\u03B9\u03BA\u03AC)', text: '\u039E\u03B5\u03C3\u03BA\u03B5\u03C0\u03AC\u03B6\u03C9 \u03C4\u03B7\u03BD \u03C8\u03C5\u03C7\u03BF\u03C6\u03B8\u03CC\u03C1\u03B1 \u03B2\u03B4\u03B5\u03BB\u03C5\u03B3\u03BC\u03AF\u03B1 \u2014 \u039A\u03B1\u03C3\u03C3\u03B9\u03CC\u03C0\u03B5\u03B9\u03B1, \u039A\u03B7\u03C6\u03B5\u03CD\u03C2, \u03A0\u03C1\u03BF\u03BC\u03B7\u03B8\u03B5\u03CD\u03C2.' },
+  { id: 'la-pangram', label: 'Latin Specimen (Cicero / Vulgate)', text: 'Gallia est omnis divisa in partes tres. Ars longa, vita brevis; veritas vos liberabit.' },
   { id: 'web-gen1', label: '\uD83D\uDCDC Genesis 1:1\u20135 (Offline WEB Bible)', webRef: 'Genesis 1:1-5' },
   { id: 'web-ps23', label: '\uD83D\uDCDC Psalm 23 (Offline WEB Bible)', webRef: 'Psalms 23:1-6' },
   { id: 'web-eccl3', label: '\uD83D\uDCDC Ecclesiastes 3:1\u20138 (Offline WEB Bible)', webRef: 'Ecclesiastes 3:1-8' },
@@ -110,13 +113,14 @@ function decodeBase64ToBytes(dataUrl) {
   return out;
 }
 
-function ensurePersistentHeadFontStyle(fam, srcUrl) {
+function ensurePersistentHeadFontStyle(fam, srcUrl, fmtHint = '') {
   if (typeof document === 'undefined' || !srcUrl) return;
   const id = `studio-font-css-${fam}`;
   if (document.getElementById(id)) return;
   const st = document.createElement('style');
   st.id = id;
-  st.textContent = `@font-face {\n  font-family: "${fam}";\n  src: url("${srcUrl}");\n  font-display: block;\n}`;
+  const fmt = fmtHint ? ` format('${fmtHint}')` : '';
+  st.textContent = `@font-face {\n  font-family: '${fam}';\n  src: url('${srcUrl}')${fmt};\n  font-weight: 100 900;\n  font-style: normal;\n  font-display: block;\n}`;
   document.head.appendChild(st);
 }
 
@@ -154,12 +158,17 @@ function ensureFontLoaded(fi, onReady) {
     return entry;
   }
 
-  const descriptors = fi.isVariable ? { weight: '100 900', style: 'normal' } : {};
+  // Register across weight range 100..900 so headings, bold, and body text ALL render in the exact inspected font file
+  // (never silently falling back to Arial/Georgia when <h1> or <b> asks for weight 700 on a Regular .ttf/.otf!).
+  const descriptors = { weight: '100 900', style: 'normal' };
+  const fmtHint = fontFormatHint(fi);
+  // Always inject persistent @font-face in <head> using Blob URL or /studio-asset/ URL as well
+  ensurePersistentHeadFontStyle(fam, entry.blobUrl || resolveFontAssetURL(fi.url) || fi.dataUrl, fmtHint);
   const tryLoadChain = async () => {
     const attempts = [];
     if (rawBytes) attempts.push(() => new FontFace(fam, rawBytes.buffer.slice(0), descriptors).load());
-    if (entry.blobUrl) attempts.push(() => new FontFace(fam, `url("${entry.blobUrl}")`, descriptors).load());
-    if (fi.url) attempts.push(() => new FontFace(fam, `url("${resolveFontAssetURL(fi.url)}")`, descriptors).load());
+    if (entry.blobUrl) attempts.push(() => new FontFace(fam, `url('${entry.blobUrl}')`, descriptors).load());
+    if (fi.url) attempts.push(() => new FontFace(fam, `url('${resolveFontAssetURL(fi.url)}')`, descriptors).load());
 
     let lastErr = null;
     for (const attempt of attempts) {
@@ -174,8 +183,6 @@ function ensureFontLoaded(fi, onReady) {
         lastErr = err;
       }
     }
-    // Last-resort persistent <head> @font-face rule in case WebView2 prefers CSS loader
-    ensurePersistentHeadFontStyle(fam, entry.blobUrl || resolveFontAssetURL(fi.url));
     entry.status = 'error';
     entry.error = String(lastErr?.message || lastErr || 'Font rejected by browser OpenType Sanitizer');
     notify();
@@ -242,18 +249,19 @@ export function renderFontPreviewTab(container, tab, hooks) {
     }
     // Nudge repaint on live specimen blocks so WebView2 immediately swaps from fallback on frame 1
     container.querySelectorAll('[data-fp-live]').forEach((el) => {
-      el.style.fontFamily = `"${fam}", Georgia, serif`;
+      el.style.fontFamily = `'${fam}', Georgia, serif`;
       void el.offsetHeight;
     });
   });
 
+  // CRITICAL: ALWAYS use single quotes inside style="..." attributes so HTML never truncates font-family/font-feature-settings!
   const previewStyle = (extraFeats = null) => {
     const activeFeats = extraFeats !== null
-      ? extraFeats
-      : Object.entries(fs.features).filter(([, on]) => on).map(([t]) => `"${t}" 1`);
-    const vars = (fi.axes || []).map((a) => `"${a.tag}" ${fs.axisVals[a.tag] ?? a.default}`);
+      ? extraFeats.map((f) => String(f).replace(/"/g, "'"))
+      : Object.entries(fs.features).filter(([, on]) => on).map(([t]) => `'${t}' 1`);
+    const vars = (fi.axes || []).map((a) => `'${a.tag}' ${fs.axisVals[a.tag] ?? a.default}`);
     return [
-      `font-family:"${fam}", Georgia, serif`,
+      `font-family:'${fam}', Georgia, serif`,
       wAxis ? `font-weight:${fs.weight}` : 'font-weight:400',
       'font-style:normal',
       `letter-spacing:${fs.tracking}em`,
@@ -290,6 +298,8 @@ export function renderFontPreviewTab(container, tab, hooks) {
       <div class="fp-book-subhead">On Proportions, Ligatures, and the Rhythm of a Printed Page</div>
       <p class="fp-book-p fp-book-first"><span class="fp-dropcap">A</span><span class="fp-sc">well-made book typeface</span> never shouts across the room; it invites the reader to stay for an evening. Notice how the counters breathe at ${fs.size}px, how ascenders and descenders clear one another across lines, and how fi, fl, ffi, and em-dashes\u2014set without awkward gaps\u2014hold an even grey colour across the measure.</p>
       <p class="fp-book-p">As Eric Gill observed in <i>An Essay on Typography</i> (1931), \u201CLetters are things, not pictures of things.\u201D Even spacing, honest proportions, and unforced serifs matter far more in sustained reading than novelty. Whether setting dialogue (\u201CJosh\u2019s height was 5\u20327\u2033,\u201D she noted), dates such as 14th June 1931, or fractions like 7 1/2 points, a dependable book face serves the text quietly.</p>
+      <blockquote class="fp-book-quote">\u201CPrinting should be invisible! Type well used is invisible as type, just as the perfect talking voice is the unnoticed vehicle for the transmission of words, ideas. Imagine a flagon of deep shimmering crimson wine and two goblets: one of solid gold, the other of crystal-clear glass, thin as a bubble, and as transparent.\u201D</blockquote>
+      <div class="fp-book-attrib">\u2014 Beatrice Warde, <i>The Crystal Goblet, or Printing Should Be Invisible</i> (1930)</div>
       <blockquote class="fp-book-quote">\u201CLegibility, in practice, amounts simply to what one is accustomed to. Even spacing is of more importance typographically than equal length of lines.\u201D</blockquote>
       <div class="fp-book-attrib">\u2014 Eric Gill, <i>An Essay on Typography</i> (1931)</div>
       <p class="fp-book-p">Compare numerals 0123456789, currency \u00A314.99 / \u20AC18.50 / $19.95, and Esperanto\u2019s classic pangram: \u201CLa\u016D Ludoviko Zamenhof bongustas fre\u015Da \u0109e\u0125a man\u011Da\u0135o kun spicoj.\u201D Switch to <b>OpenType</b>, <b>Languages</b>, or <b>Repertoire &amp; Info</b> above for full Hyperglot inspection.</p>

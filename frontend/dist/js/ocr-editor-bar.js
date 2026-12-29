@@ -8,24 +8,26 @@ import { initEditorContextAndDictOverlay } from './editor-context.js';
 import { overlayProofingHTML, showProofingPopup, hideProofingPopup } from './proofing-ui.js';
 
 export const OCR_LANGUAGE_OPTIONS = [
-  ['eng', 'English (eng)'],
-  ['por', 'Portuguese (por)'],
-  ['spa', 'Spanish (spa)'],
-  ['fra', 'French (fra)'],
-  ['deu', 'German (deu)'],
-  ['ita', 'Italian (ita)'],
-  ['epo', 'Esperanto (epo)'],
-  ['grc', 'Koine Greek (grc)'],
-  ['nor', 'Norwegian (nor)'],
-  ['mlt', 'Maltese (mlt)'],
-  ['cym', 'Welsh (cym)'],
-  ['gle', 'Irish (gle)'],
+  ['eng', 'English (en / eng)'],
+  ['por', 'Portuguese (pt / por)'],
+  ['spa', 'Spanish (es / spa)'],
+  ['fra', 'French (fr / fra)'],
+  ['deu', 'German (de / deu)'],
+  ['ita', 'Italian (it / ita)'],
+  ['epo', 'Esperanto (eo / epo)'],
+  ['ell', 'Greek — Monotonic (el / ell)'],
+  ['grc', 'Koine / Polytonic Greek (grc)'],
+  ['lat', 'Latin (la / lat)'],
+  ['nor', 'Norwegian (nb/nn / nor)'],
+  ['mlt', 'Maltese (mt / mlt)'],
+  ['cym', 'Welsh (cy / cym)'],
+  ['gle', 'Irish (ga / gle)'],
 ];
 
 export function ocrLangToProofLocale(ocrLang) {
   const m = {
     eng: 'en-GB', por: 'pt', spa: 'es', fra: 'fr', deu: 'de',
-    ita: 'it', epo: 'eo', grc: 'grc', ell: 'grc',
+    ita: 'it', epo: 'eo', ell: 'el', grc: 'grc', lat: 'la',
   };
   return m[String(ocrLang || 'eng').toLowerCase()] || 'en-GB';
 }
