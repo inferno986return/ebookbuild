@@ -8,6 +8,7 @@
 // swallowed and users can pick & choose which issue to fix next, plus "Different language?" quick-tags!
 
 import { escapeHTML } from './editor.js';
+import { openLanguagePickerDropdown } from './lang-picker.js';
 
 const CAT_META = {
   spelling:  { label: 'Spelling',        color: '#ef4444', icon: '🔴' },
@@ -157,9 +158,12 @@ export function isPointInsideProofingPopup(x, y) {
 }
 
 function renderIssueSectionHTML(issue, idx, { isMarkup, hasAddProj, hasAddCust, hasIgnore, hasOpenBible, hasOpenMap, hasWrapLang, hasSwitchLang }) {
-  const meta = CAT_META[issue.category] || CAT_META.spelling;
+  const isDateIssue = String(issue.code || '').startsWith('DT-');
+  const meta = isDateIssue
+    ? { label: 'Date Range & Context', color: '#eab308', icon: '📅' }
+    : (CAT_META[issue.category] || CAT_META.spelling);
   const suggs = issue.suggestions || [];
-  const isScripture = issue.category === 'scripture';
+  const isScripture = issue.category === 'scripture' && !isDateIssue;
   const isSpelling = issue.category === 'spelling';
   const langSuggs = issue.suggestedLangs || [];
 
@@ -298,15 +302,18 @@ export function showProofingPopup({
   el.querySelectorAll('.proof-lang-other-btn').forEach((btn) => {
     btn.addEventListener('mousedown', (ev) => {
       ev.preventDefault();
+      ev.stopPropagation();
       const it = list[Number(btn.dataset.issueI)];
+      const rect = btn.getBoundingClientRect();
       hideProofingPopup(true);
-      const picked = window.prompt(
-        'Enter ISO 639 / BCP-47 language code to tag this word (e.g. fr, es-ES, de, it, pt, eo, el, grc, la, en-GB, en-US, mt, nb, nn, cy, ga, gd):',
-        it?.suggestedLangs?.[0]?.code || 'fr'
-      );
-      if (it && picked && picked.trim() && onWrapLang) {
-        onWrapLang(it, picked.trim());
-      }
+      if (!it || !onWrapLang) return;
+      openLanguagePickerDropdown({
+        title: `Tag “${String(it.text || '').slice(0, 24)}” with xml:lang`,
+        initialCode: it?.suggestedLangs?.[0]?.code || 'fr',
+        clientX: rect.left,
+        clientY: rect.bottom,
+        onSelect: (code) => onWrapLang(it, code),
+      });
     });
   });
 
@@ -350,7 +357,7 @@ export function openProofingModal({ tabName, report, isMarkup = true, onJump, on
         <button class="ide-se-tab" data-pf="grammar">🟢 Grammar (${report?.grammarCount || 0})</button>
         <button class="ide-se-tab" data-pf="style">🔵 Style (${report?.styleCount || 0})</button>
         <button class="ide-se-tab" data-pf="smart">🟣 Smart Hints (${report?.smartCount || 0})</button>
-        <button class="ide-se-tab" data-pf="scripture">🟡 Scripture (${report?.scriptureCount || 0})</button>
+        <button class="ide-se-tab" data-pf="scripture">🟡 Scripture &amp; Dates (${report?.scriptureCount || 0})</button>
       </div>
       <div class="ide-popup-list" id="pf-list" style="max-height:58vh"></div>
     </div>

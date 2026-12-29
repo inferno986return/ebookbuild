@@ -177,4 +177,87 @@ func TestFictionalEntitiesTHPSFirearmsAcronymsPlaces(t *testing.T) {
 			t.Errorf("job role %q missing [ROLE| prefix", jr)
 		}
 	}
+
+	// 7. International & Regional Literary Prizes
+	for _, pr := range []string{"Nobel Prize in Literature", "Booker Prize", "International Booker Prize", "Bagutta Prize", "Prix Goncourt", "Pulitzer Prize", "Republic of Consciousness Prize", "Nordic Council Literature Prize", "Brage Prize", "National Book Prize of Malta", "Belartaj Konkursoj", "Magnesia Litera", "Hugo Award", "CWA Gold Dagger"} {
+		lp, ok := store.LookupLiteraryPrize(pr)
+		if !ok {
+			t.Errorf("expected literary_prizes match for %q", pr)
+			continue
+		}
+		if !strings.HasPrefix(lp.FormatDictionaryDefinition(), "[PRIZE|") {
+			t.Errorf("literary prize %q missing [PRIZE| prefix", pr)
+		}
+	}
+
+	// 8. Korean Loanwords (Hangeul + Hanja/CJKV + Latin), Cities/Islands (incl. Geoje-do / Gojo / Jeju / Gozo) & Brands
+	for _, kw := range []string{"kimchi", "김치", "gochujang", "고추장", "chaebol", "chaebul", "go-stop", "고스톱", "hangul", "hangeul", "한글", "hanja", "한자", "bibimbap", "soju", "jikji"} {
+		if _, ok := store.LookupWebsterWord(kw); !ok {
+			t.Errorf("expected Korean loanword %q in webster_dict", kw)
+		}
+	}
+	for _, kp := range []string{"서울", "Busan", "부산", "Incheon", "Daegu", "Daejeon", "Gwangju", "Ulsan", "Suwon", "Jeonju", "Gyeongju", "Paju", "Geoje", "Geoje-do", "거제도", "Gojo", "Gozo", "Jeju", "제주도", "Ulleungdo", "Pyongyang", "Kaesong"} {
+		if _, ok := store.LookupPlace(kp); !ok {
+			t.Errorf("expected Korean/island place %q in places_geo", kp)
+		}
+	}
+	for _, kb := range []string{"Naver", "Kakao", "Coupang", "Lotte", "POSCO", "Nongshim", "HiteJinro", "HYBE"} {
+		if _, ok := store.LookupBrand(kb); !ok {
+			t.Errorf("expected Korean brand %q in brands_trademarks", kb)
+		}
+	}
+
+	// 9. Japanese Loanwords (Kanji + Kana + Hepburn), Time Periods & All 47 Prefectures/Cities
+	for _, jw := range []string{"yakuza", "katana", "sai", "bokken", "wakizashi", "ramen", "sushi", "katsu", "gyoza", "koi-koi", "hachi-hachi", "shogi", "arigato", "konnichiwa", "konichiwa", "shogun", "torii", "tsundoku", "heian", "sengoku", "edo", "meiji", "reiwa"} {
+		we, ok := store.LookupWebsterWord(jw)
+		if !ok {
+			t.Errorf("expected Japanese loanword/era %q in webster_dict", jw)
+			continue
+		}
+		if !strings.Contains(we.Definition, "Hepburn:") {
+			t.Errorf("Japanese entry %q missing Hepburn/Kanji/Kana metadata: %s", jw, we.Definition)
+		}
+	}
+	for _, jp := range []string{"東京", "京都", "Hokkaido", "Sapporo", "Yokohama", "Nagoya", "Kobe", "Nara", "Hiroshima", "Nagasaki", "Fukuoka", "Okinawa", "Naha", "Sendai", "Kanazawa", "Himeji", "Tsushima", "Mount Fuji", "Jimbocho"} {
+		if _, ok := store.LookupPlace(jp); !ok {
+			t.Errorf("expected Japanese prefecture/city %q in places_geo", jp)
+		}
+	}
+
+	// 10. Japanese Anime/Otaku/Society, Korean K-Pop/Society & Japanese Brands
+	for _, term := range []string{"otaku", "weeb", "hikikomori", "karoshi", "chunibyo", "isekai", "tsundere", "yandere", "doujinshi", "seiyu", "honne", "tatemae", "k-pop", "maknae", "sasaeng", "aegyo", "daebak", "mukbang", "selca", "lightstick", "fanchant", "gapjil", "suneung"} {
+		if _, ok := store.LookupWebsterWord(term); !ok {
+			t.Errorf("expected anime/K-Pop/society term %q in webster_dict", term)
+		}
+	}
+	for _, jb := range []string{"Sony", "Mitsubishi", "Kyocera", "Kyrocera", "Yamaha", "Kewpie", "Pocky", "Pokki", "Hello Kitty", "Sanrio", "Pokémon", "Pokemon", "Studio Ghibli", "Capcom", "Square Enix", "SEGA", "FromSoftware", "Shueisha", "Kodansha", "Kinokuniya", "Uniqlo", "MUJI", "Rakuten", "Wacom", "Kikkoman", "Nissin", "Suntory", "Shinkansen"} {
+		if _, ok := store.LookupBrand(jb); !ok {
+			t.Errorf("expected Japanese brand %q in brands_trademarks", jb)
+		}
+	}
+
+	// 11. Detailed London: City of London, Boroughs, Rail Termini, Streets & Districts
+	for _, lon := range []string{"City of London", "Westminster", "Camden", "Islington", "Tower Hamlets", "Greenwich", "Southwark", "Kensington and Chelsea", "Richmond upon Thames", "Waltham Forest", "King's Cross", "St Pancras", "Paddington", "Waterloo", "Liverpool Street", "Charing Cross", "Clapham Junction", "Fleet Street", "Paternoster Row", "Charing Cross Road", "Cecil Court", "Bloomsbury", "Baker Street", "Savile Row", "Downing Street", "Brick Lane", "Hampstead", "Highgate", "Kew"} {
+		if _, ok := store.LookupPlace(lon); !ok {
+			t.Errorf("expected London place %q in places_geo", lon)
+		}
+	}
+
+	// 12. Piccadilly Circus Waterstones note + UK Literary Towns & Classic UK/Irish Authors/Playwrights
+	if pc, ok := store.LookupPlace("Piccadilly Circus"); !ok || !strings.Contains(pc.Definition, "Waterstones Piccadilly") {
+		t.Errorf("expected Piccadilly Circus to mention Waterstones Piccadilly, got ok=%v def=%q", ok, pc.Definition)
+	}
+	if wp, ok := store.LookupPlace("Waterstones Piccadilly"); !ok || !strings.Contains(wp.Definition, "largest bookshop in Europe") {
+		t.Errorf("expected Waterstones Piccadilly geo-entry, got ok=%v def=%q", ok, wp.Definition)
+	}
+	for _, town := range []string{"Stratford-upon-Avon", "Cheltenham", "Hay-on-Wye", "Wigtown", "Sedbergh", "Haworth", "Bath", "Chawton", "Norwich", "Nottingham", "Exeter", "Grasmere", "Keswick", "Dorchester", "Rochester", "Canterbury", "St Ives", "Laugharne", "Alnwick", "Lichfield", "Olney", "Knutsford", "Torquay", "Alloway"} {
+		if _, ok := store.LookupPlace(town); !ok {
+			t.Errorf("expected UK literary town %q in places_geo", town)
+		}
+	}
+	for _, author := range []string{"William Shakespeare", "Christopher Marlowe", "Geoffrey Chaucer", "Jane Austen", "Charles Dickens", "Charlotte Brontë", "Emily Brontë", "Thomas Hardy", "Oscar Wilde", "Virginia Woolf", "George Orwell", "Agatha Christie", "J. R. R. Tolkien", "Samuel Taylor Coleridge", "Charles Lamb", "Dylan Thomas", "Robert Burns", "James Joyce", "Samuel Beckett", "Harold Pinter", "Tom Stoppard", "Terry Pratchett", "Hilary Mantel"} {
+		if _, ok := store.LookupWebsterWord(author); !ok {
+			t.Errorf("expected UK/Irish literary author %q in webster_dict", author)
+		}
+	}
 }

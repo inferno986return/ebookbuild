@@ -10,6 +10,15 @@
       var _t = localStorage.getItem('ebs.theme');
       if (_t && !document.documentElement.getAttribute('data-theme')) document.documentElement.setAttribute('data-theme', _t);
     } catch (_) {}
+    window.addEventListener('error', function (ev) {
+      if (!document.getElementById('menubar')?.children?.length && ev && ev.message) {
+        var b = document.getElementById('studio-boot-err') || document.createElement('div');
+        b.id = 'studio-boot-err';
+        b.style.cssText = 'position:fixed;inset:12px auto auto 12px;right:12px;z-index:99999;background:#2a1215;color:#ffd6d6;border:1px solid #ff5555;border-radius:6px;padding:10px 14px;font:12.5px/1.45 Consolas,monospace;box-shadow:0 8px 24px rgba(0,0,0,0.5)';
+        b.textContent = 'Ebookbuild Studio Boot Error: ' + ev.message + (ev.filename ? ' (' + ev.filename + ':' + ev.lineno + ')' : '');
+        (document.body || document.documentElement).appendChild(b);
+      }
+    });
   </script>
   <link rel="stylesheet" href="vendor/leaflet.min.css" />
   <link rel="stylesheet" href="css/studio.css" />

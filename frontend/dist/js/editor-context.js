@@ -7,6 +7,7 @@ import { api } from './api.js';
 import { escapeHTML } from './editor.js';
 import { sortIssuesByPriority } from './proofing-ui.js';
 import { showDictionaryPopup, closeReaderPopovers, inspectXMLEntity } from './reader-overlays.js';
+import { openLanguagePickerDropdown, isLanguagePickerOpen } from './lang-picker.js';
 
 // Outer quote marks, brackets, dashes & surrounding symbols to keep OUTSIDE <span xml:lang="...">
 // and strip when triggering dictionary lookups (while still sending the raw selection with guillemets
@@ -258,8 +259,10 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
   };
   const triggerEditorDictOverlay = (e) => {
     if (!hooks.isEditorDictOverlayEnabled?.()) return;
+    if (activeCtxMenu || isLanguagePickerOpen()) return;
     clearTimeout(selTimer);
     selTimer = setTimeout(() => {
+      if (activeCtxMenu || isLanguagePickerOpen()) return;
       const s = editor.selectionStart;
       const en = editor.selectionEnd;
       if (en <= s || en - s > 64) {
@@ -270,6 +273,8 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       if (key === lastSelKey) return;
       const text = editor.value || '';
       const rawSel = text.slice(s, en).trim();
+      const tabNow = hooks.getActiveTab?.();
+      const isXHTMLNow = /\.(?:xhtml|html|htm|xml)$/i.test(tabNow?.ext || tabNow?.name || '');
       // If user selected or double-clicked an XML/HTML entity (&amp;, &#160;, &mdash;), show Entity Inspector!
       const entDirect = inspectXMLEntity(rawSel) ? rawSel : extractEntityAtOffset(text, s);
       if (entDirect && (rawSel === entDirect || rawSel === entDirect.replace(/^&|;$/g, ''))) {
@@ -297,8 +302,25 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
         clientY: e.clientY || (window.innerHeight / 2),
         toast: hooks.toast,
         onAddProjectWord: hooks.onAddProjectWord,
+        onTagLang: isXHTMLNow ? (px, py) => {
+          closeReaderPopovers();
+          openLanguagePickerDropdown({
+            title: `Wrap “${sel.slice(0, 26)}” in <span xml:lang="…">`,
+            initialCode: inheritedLang || 'it',
+            clientX: px,
+            clientY: py,
+            onSelect: (code) => {
+              const curText = editor.value || '';
+              const trimmed = trimSelectionRangeForLangTag(curText, s, en);
+              if (trimmed.end > trimmed.start && trimmed.inner) {
+                hooks.onReplaceRange?.(trimmed.start, trimmed.end, `<span xml:lang="${code}">${trimmed.inner}</span>`);
+                hooks.toast?.(`Wrapped “${trimmed.inner.slice(0, 28)}” in <span xml:lang="${code}">`);
+              }
+            },
+          });
+        } : null,
       });
-    }, 55);
+    }, 220);
   };
 
   editor.addEventListener('mousedown', () => {
@@ -328,6 +350,7 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     const tab = hooks.getActiveTab?.();
     if (!tab || tab.isBinary) return;
     e.preventDefault();
+    clearTimeout(selTimer);
     closeEditorContextMenu();
     closeReaderPopovers();
 
@@ -372,7 +395,8 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     // Users can pick and choose which issue to fix next instead of Smart Hints swallowing Typos!
     if (issuesAtCaret.length) {
       for (const curIssue of issuesAtCaret) {
-        if (curIssue.category === 'scripture') {
+        const isDateIssue = String(curIssue.code || '').startsWith('DT-');
+        if (curIssue.category === 'scripture' && !isDateIssue) {
           const verseQuote = (curIssue.suggestions && curIssue.suggestions[0]) || '';
           items.push({ header: `🟡 Scripture · ${curIssue.text}` });
           if (verseQuote) {
@@ -385,6 +409,7 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
             grammar: '🟢 Grammar',
             style: '🔵 Style',
             smart: curIssue.code === 'SM-ADDRESS' ? '🟣 Address (Smart Tag)' : '🟣 Smart / Lang Hint',
+            scripture: '🟡 Date Range / Context',
           };
           items.push({ header: `${catLabels[curIssue.category] || '🔵 Proofing'} · ${curIssue.text.slice(0, 34)}` });
           if (curIssue.code === 'SM-ADDRESS') {
@@ -488,14 +513,17 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       items.push({
         label: `🌐 Change <${enclosingLangTag.tag}> Language Code…`,
         act: () => {
-          const picked = window.prompt(
-            `Replace xml:lang="${enclosingLangTag.lang}" with BCP-47 code (e.g. en-GB, en-US, pt-PT, pt-BR, es-ES, es-419, eo, fr, it, de, grc, la):`,
-            detectedLang?.code || enclosingLangTag.lang
-          );
-          if (!picked || !picked.trim()) return;
-          const newOpen = replaceLangAttrInOpenTag(enclosingLangTag.rawOpen, picked.trim());
-          hooks.onReplaceRange?.(enclosingLangTag.openStart, enclosingLangTag.openEnd, newOpen);
-          hooks.toast?.(`Updated <${enclosingLangTag.tag}> language to ${picked.trim()}`);
+          openLanguagePickerDropdown({
+            title: `Replace xml:lang="${enclosingLangTag.lang}" on <${enclosingLangTag.tag}>`,
+            initialCode: detectedLang?.code || enclosingLangTag.lang,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            onSelect: (picked, meta) => {
+              const newOpen = replaceLangAttrInOpenTag(enclosingLangTag.rawOpen, picked);
+              hooks.onReplaceRange?.(enclosingLangTag.openStart, enclosingLangTag.openEnd, newOpen);
+              hooks.toast?.(`Updated <${enclosingLangTag.tag}> language → ${meta?.english || picked} (${picked})`);
+            },
+          });
         },
       });
       items.push({ sep: true });
@@ -519,12 +547,13 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       items.push({
         label: '🌐 Wrap in <span xml:lang="…"> (Choose Language)…',
         act: () => {
-          const code = window.prompt(
-            `ISO 639 / BCP-47 language code for selection:\n${QUICK_LANG_CHOICES.map(([c, n]) => `${c} (${n})`).join(', ')}`,
-            detCode
-          );
-          if (!code || !code.trim()) return;
-          wrapInnerWithLang(code.trim());
+          openLanguagePickerDropdown({
+            title: 'Wrap Selection in <span xml:lang="…">',
+            initialCode: detCode,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            onSelect: (code) => wrapInnerWithLang(code),
+          });
         },
       });
     }
@@ -603,6 +632,7 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       btn.innerHTML = `<span>${escapeHTML(it.label)}</span>${it.kbd ? `<span class="editor-ctx-kbd">${escapeHTML(it.kbd)}</span>` : ''}`;
       btn.addEventListener('mousedown', (ev) => {
         ev.preventDefault();
+        ev.stopPropagation();
         closeEditorContextMenu();
         it.act?.();
       });

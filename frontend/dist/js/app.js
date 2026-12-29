@@ -272,8 +272,8 @@ async function init() {
     const [appInfo, settings] = bootSettings
       ? [await api.getAppInfo(), bootSettings]
       : await Promise.all([api.getAppInfo(), api.getSettings()]);
-    state.appInfo = appInfo;
-    state.settings = settings;
+    state.appInfo = appInfo || {};
+    state.settings = (settings && typeof settings === 'object') ? settings : {};
     syncOverlayPrefsFromSettings(state.settings);
     $('btn-preview-dict')?.classList.toggle('active-btn', isDictionaryOverlayEnabled());
     $('btn-preview-fn')?.classList.toggle('active-btn', isFootnoteOverlayEnabled());
@@ -6874,7 +6874,7 @@ function updateStatusBar() {
   } else {
     $('status-book-stats').textContent = 'No project open';
   }
-  $('status-ai-mode').textContent = state.settings.aiMode === 'agentic' ? 'AI: Agentic' : 'AI: Off';
+  $('status-ai-mode').textContent = state.settings?.aiMode === 'agentic' ? 'AI: Agentic' : 'AI: Off';
   updateFileLocalePill(tab);
 }
 
@@ -9085,6 +9085,7 @@ async function switchActiveFileProofLang(langCode, langName) {
 }
 
 async function wrapSelectionWithLanguageHotkey() {
+  closeReaderPopovers();
   const ed = $('code-input');
   const tab = getActiveTab();
   if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {

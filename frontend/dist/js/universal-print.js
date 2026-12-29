@@ -3,7 +3,7 @@
 // Markdown (rendered typeset or source), XHTML/HTML (rendered book page or source),
 // Source Code (monospace with optional line numbers), Images, Fonts, and Help Handbook!
 
-import { escapeHTML, renderMarkdownHTML } from './editor.js';
+import { escapeHTML, renderMarkdownToHTML } from './editor.js';
 
 // Parse human page/chapter range strings like "1-5, 8, 12-14" into sorted unique 1-based page numbers
 export function parsePageRangeSpec(spec, maxPages) {
@@ -119,7 +119,7 @@ function buildSourceCodeHTML(title, content, { showLineNums, wrapLines, showHead
 }
 
 function buildMarkdownTypesetHTML(title, mdContent, { showHeader, fontSizePt, pageRule }) {
-  const rendered = renderMarkdownHTML(mdContent || '');
+  const rendered = renderMarkdownToHTML(mdContent || '');
   return `<!doctype html>
 <html>
 <head>

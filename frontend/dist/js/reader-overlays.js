@@ -598,6 +598,29 @@ function renderSpecializedCardBlock(entry) {
     };
   }
 
+  // 0b3. International & Regional Literary Prize Card: [PRIZE|scope|region|founded|eligibility|prizeValue] definition
+  const prizeM = def.match(/^\[PRIZE\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (prizeM) {
+    const [, scope, region, founded, elig, value, body] = prizeM;
+    return {
+      headerBadge: `🏆 Literary Prize · ${escapeHTML(scope || 'Award')}`,
+      cardClass: 'pop-card-prize',
+      bodyHTML: `
+        <div class="pop-prize-hero">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
+            ${scope ? `<span class="lib-val-pill clean" style="font-size:10px">${escapeHTML(scope)}</span>` : ''}
+            ${founded ? `<span class="lib-val-pill muted" style="font-size:10px">Est. ${escapeHTML(founded)}</span>` : ''}
+          </div>
+          ${region ? `<div class="mini-card-sub" style="margin-top:3px"><strong>Region / Body:</strong> ${escapeHTML(region)}</div>` : ''}
+          ${value ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Award / Impact:</strong> ${escapeHTML(value)}</div>` : ''}
+        </div>
+        ${elig ? `<div class="pop-nick-box"><span class="pop-meta-lbl">Eligibility:</span> ${escapeHTML(elig)}</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+      `,
+    };
+  }
+
   // 0c. Fictional Entity Card: [FICT|entityType|franchise|rightsHolder|ipStatus|medium|editorialAdvice] definition
   const fictM = def.match(/^\[FICT\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
   if (fictM) {
@@ -838,7 +861,9 @@ async function showSelectionPopover({
   dictionaryOnly = false,
   showDictionary = isDictionaryOverlayEnabled(),
   lang = '',
+  onTagLang = null,
 }) {
+  if (document.querySelector('.lang-picker-pop, .editor-ctx-menu')) return;
   closeReaderPopovers();
   const mySeq = ++popoverSeq;
   const trimmedSel = selectedText.trim();
@@ -941,17 +966,28 @@ async function showSelectionPopover({
 
   if (dictionaryOnly) {
     if (!dictHTML || mySeq !== popoverSeq) return;
+    if (document.querySelector('.lang-picker-pop, .editor-ctx-menu')) return;
     document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
     const pop = document.createElement('div');
     pop.className = 'studio-popover';
     pop.innerHTML = `
       <div class="pop-header">
         <span class="pop-badge">📖 Dictionary</span>
-        <button type="button" class="pop-close" title="Close">×</button>
+        <div style="display:flex;align-items:center;gap:6px">
+          ${onTagLang ? '<button type="button" class="small-btn" id="pop-tag-lang" title="Wrap selected text in &lt;span xml:lang=&quot;…&quot;&gt; using Searchable Language Picker" style="padding:1px 7px;font-size:10.5px">🌐 Tag xml:lang…</button>' : ''}
+          <button type="button" class="pop-close" title="Close">×</button>
+        </div>
       </div>
       ${dictHTML}
     `;
     pop.querySelector('.pop-close').addEventListener('click', closeReaderPopovers);
+    pop.querySelector('#pop-tag-lang')?.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const r = pop.getBoundingClientRect();
+      closeReaderPopovers();
+      onTagLang?.(r.left, r.top);
+    });
     bindExternalRefButtons(pop);
     pop.querySelectorAll('[data-pop-thes]').forEach((b) => {
       b.addEventListener('click', (ev) => {
@@ -1273,9 +1309,10 @@ export function bindPDFFootnoteOverlay(textLayer, pageTextObj) {
 }
 
 // Standalone floating Dictionary & XML Entity Lookup Card (used by Code Editor overlay & Right-Click Context Menu)
-export async function showDictionaryPopup({ word, lang = '', clientX, clientY, toast = null, onAddProjectWord = null }) {
+export async function showDictionaryPopup({ word, lang = '', clientX, clientY, toast = null, onAddProjectWord = null, onTagLang = null }) {
   const clean = String(word || '').trim();
   if (!clean) return;
+  if (document.querySelector('.lang-picker-pop, .editor-ctx-menu')) return;
   closeReaderPopovers();
 
   // Entity Detection FIRST: selecting &amp;, &lt;, &#160;, &#x26;, &mdash;, etc. shows the XML/HTML Entity Standard Card!
@@ -1305,6 +1342,7 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
     res = langHint ? await api.lookupWordInLang(clean, langHint) : await api.lookupWord(clean);
   } catch (_) {}
   if (mySeq !== popoverSeq) return;
+  if (document.querySelector('.lang-picker-pop, .editor-ctx-menu')) return;
   document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
 
   const dictWord = res.entry?.word || clean;
@@ -1335,6 +1373,9 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
         ${ants.slice(0, 8).map((aw) => `<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(aw)}" title="Look up antonym “${escapeHTML(aw)}”">${escapeHTML(aw)}</button>`).join('')}
       </div>` : '';
     const special = renderSpecializedCardBlock(res.entry);
+    const tagLangBtn = onTagLang
+      ? '<button type="button" class="small-btn" id="pop-tag-lang" title="Wrap selected text in &lt;span xml:lang=&quot;…&quot;&gt; using Searchable Language Picker">🌐 Tag xml:lang…</button>'
+      : '';
     pop.innerHTML = special ? `
       <div class="pop-header">
         <span class="pop-badge">${special.headerBadge}</span>
@@ -1345,6 +1386,7 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
         ${renderExternalRefButtonsHTML(res.entry.word || clean)}
       </div>
       <div class="pop-footer">
+        ${tagLangBtn}
         <button type="button" class="small-btn" id="pop-copy-def">📋 Copy</button>
         ${onAddProjectWord ? '<button type="button" class="small-btn" id="pop-add-proj">+ Project Dict</button>' : ''}
       </div>
@@ -1369,11 +1411,15 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
         ${renderExternalRefButtonsHTML(res.entry.word || clean)}
       </div>
       <div class="pop-footer">
+        ${tagLangBtn}
         <button type="button" class="small-btn" id="pop-copy-def">📋 Copy</button>
         ${onAddProjectWord ? '<button type="button" class="small-btn" id="pop-add-proj">+ Project Dict</button>' : ''}
       </div>
     `;
   } else {
+    const tagLangBtn = onTagLang
+      ? '<button type="button" class="small-btn" id="pop-tag-lang" title="Wrap selected text in &lt;span xml:lang=&quot;…&quot;&gt; using Searchable Language Picker">🌐 Tag xml:lang…</button>'
+      : '';
     pop.innerHTML = `
       <div class="pop-header">
         <span class="pop-badge">📖 Dictionary</span>
@@ -1385,13 +1431,23 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
           <input type="text" id="pop-custom-def" placeholder="Add definition to SQLite glossary…" style="flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:11.5px"/>
           <button type="button" class="small-btn" id="pop-save-def">Save</button>
         </div>
-        ${onAddProjectWord ? '<div style="margin-top:6px"><button type="button" class="small-btn" id="pop-add-proj">+ Add Word to Project Dictionary</button></div>' : ''}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          ${tagLangBtn}
+          ${onAddProjectWord ? '<button type="button" class="small-btn" id="pop-add-proj">+ Add Word to Project Dictionary</button>' : ''}
+        </div>
         ${renderExternalRefButtonsHTML(dictWord)}
       </div>
     `;
   }
 
   pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+  pop.querySelector('#pop-tag-lang')?.addEventListener('mousedown', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const r = pop.getBoundingClientRect();
+    closeReaderPopovers();
+    onTagLang?.(r.left, r.top);
+  });
   bindExternalRefButtons(pop);
   pop.querySelectorAll('[data-pop-thes]').forEach((b) => {
     b.addEventListener('click', (ev) => {

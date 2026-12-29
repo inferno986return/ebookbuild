@@ -556,6 +556,26 @@ func lookupJobRoleDirect(store *db.Store, rawWord, cleaned string) (db.Dictionar
 	return db.DictionaryEntry{}, false
 }
 
+func lookupLiteraryPrizeDirect(store *db.Store, rawWord, cleaned string) (db.DictionaryEntry, bool) {
+	if store == nil {
+		return db.DictionaryEntry{}, false
+	}
+	for _, probe := range []string{strings.TrimSpace(rawWord), cleaned} {
+		if probe == "" {
+			continue
+		}
+		if lp, ok := store.LookupLiteraryPrize(probe); ok {
+			return db.DictionaryEntry{
+				Word:         lp.Display,
+				PartOfSpeech: "proper noun (literary prize)",
+				Definition:   lp.FormatDictionaryDefinition(),
+				Source:       lp.SourceBadge(),
+			}, true
+		}
+	}
+	return db.DictionaryEntry{}, false
+}
+
 func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntry, bool) {
 	if langNorm == "en-gb" || langNorm == "en-us" {
 		if m := multiLangByLangWord[langNorm]; m != nil {
@@ -749,6 +769,9 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 			if jr, ok := lookupJobRoleDirect(store, rawTrim, rawLow); ok {
 				return jr, true
 			}
+			if lp, ok := lookupLiteraryPrizeDirect(store, rawTrim, rawLow); ok {
+				return lp, true
+			}
 			if pl, ok := lookupPlaceDirect(store, rawTrim, rawLow); ok {
 				return pl, true
 			}
@@ -895,6 +918,11 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 	// 2g. Dedicated Job Roles & Professions SQLite table (Film/TV, IT, FIRE, Oil & Gas, Logistics, Gambling, Publishing)
 	if jr, ok := lookupJobRoleDirect(store, rawWord, cleaned); ok {
 		return jr, true
+	}
+
+	// 2g2. Dedicated International & Regional Literary Prizes SQLite table
+	if lp, ok := lookupLiteraryPrizeDirect(store, rawWord, cleaned); ok {
+		return lp, true
 	}
 
 	// 2h. Dedicated IT & Legal Acronyms/Initialisms SQLite table (lowercase fallback for unambiguous acronyms like "gdpr", "vlan", "uefi", "sccm")

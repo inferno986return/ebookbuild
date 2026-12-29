@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"embed"
+	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -622,9 +624,12 @@ func CheckDocument(content string, opts Options, store *db.Store) Report {
 			runStyleRules(sp, lang, opts, overlapsMasked, addIssue)
 		}
 
-		// 4. YELLOW (Scripture Verse Detection & World English Bible Cross-Ref)
-		if opts.EnableYellow && store != nil {
-			runScriptureRules(sp, store, overlapsMasked, addIssue)
+		// 4. YELLOW (Scripture Verse Detection + Date Ranges & UK/US Date Ambiguity Check)
+		if opts.EnableYellow {
+			if store != nil {
+				runScriptureRules(sp, store, overlapsMasked, addIssue)
+			}
+			runDateRangeAndAmbiguityRules(sp, overlapsMasked, addIssue)
 		}
 
 		// 5. PURPLE (Smart / Publishing / Typography Hints)
@@ -710,6 +715,185 @@ func runScriptureRules(
 		addIssue(CatScripture, "SC-WEB", "WEB", sp.byteStart+s0, sp.byteStart+e0, rawRef,
 			"📜 "+p.Canonical+" (WEB): “"+preview+"”",
 			[]string{quoteInsert})
+	}
+}
+
+// --- YELLOW WAVY: Date Ranges (Hyphen vs En Dash + Year Span + Era Context) & UK/US Date Ambiguity ---
+
+var (
+	reYearRange   = regexp.MustCompile(`\b((?:1[0-9]{3}|20[0-9]{2}))\s*([-–—])\s*(\d{1,4})\b`)
+	reNumericDate = regexp.MustCompile(`\b(\d{1,2})([/.-])(\d{1,2})([/.-])((?:1[0-9]{3}|20[0-9]{2}))\b`)
+	monthNamesEN  = []string{"", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
+)
+
+func historicalEraLabel(yr int) string {
+	switch {
+	case yr < 1485:
+		return "Medieval"
+	case yr <= 1603:
+		return "Tudor / Renaissance"
+	case yr <= 1714:
+		return "Stuart / Early Modern"
+	case yr <= 1837:
+		return "Georgian / Regency"
+	case yr <= 1901:
+		return "Victorian Era"
+	case yr <= 1913:
+		return "Edwardian Era"
+	case yr <= 1918:
+		return "World War I"
+	case yr <= 1938:
+		return "Interwar Period"
+	case yr <= 1945:
+		return "World War II"
+	case yr <= 1991:
+		return "Cold War / Post-WWII"
+	case yr <= 2000:
+		return "Late 20th Century"
+	default:
+		return "21st Century"
+	}
+}
+
+func formatDateEraContext(startYr, endYr int) string {
+	e1 := historicalEraLabel(startYr)
+	e2 := historicalEraLabel(endYr)
+	if e1 == e2 {
+		return e1
+	}
+	return e1 + " → " + e2
+}
+
+func runDateRangeAndAmbiguityRules(
+	sp proseSpan,
+	overlapsMasked func(int, int) bool,
+	addIssue func(cat, code, lang string, bStart, bEnd int, text, msg string, sugg []string),
+) {
+	// Track numeric date spans so YYYY in DD-MM-YYYY doesn't also trigger year-range rules
+	dateSpans := make([][2]int, 0, 4)
+
+	// 1. Numeric Dates (DD/MM/YYYY vs MM/DD/YYYY ambiguity detector)
+	for _, m := range reNumericDate.FindAllStringSubmatchIndex(sp.text, -1) {
+		s0, e0 := m[0], m[1]
+		if overlapsMasked(sp.byteStart+s0, sp.byteStart+e0) {
+			continue
+		}
+		sep1 := sp.text[m[4]:m[5]]
+		sep2 := sp.text[m[8]:m[9]]
+		if sep1 != sep2 {
+			continue
+		}
+		a, errA := strconv.Atoi(sp.text[m[2]:m[3]])
+		b, errB := strconv.Atoi(sp.text[m[6]:m[7]])
+		yr, errY := strconv.Atoi(sp.text[m[10]:m[11]])
+		if errA != nil || errB != nil || errY != nil || a < 1 || b < 1 || a > 31 || b > 31 {
+			continue
+		}
+		raw := sp.text[s0:e0]
+		dateSpans = append(dateSpans, [2]int{s0, e0})
+
+		if a <= 12 && b <= 12 && a != b {
+			ukStr := fmt.Sprintf("%d %s %d", a, monthNamesEN[b], yr)
+			usStr := fmt.Sprintf("%s %d, %d", monthNamesEN[a], b, yr)
+			isoUK := fmt.Sprintf("%04d-%02d-%02d", yr, b, a)
+			isoUS := fmt.Sprintf("%04d-%02d-%02d", yr, a, b)
+			addIssue(CatScripture, "DT-AMBIGUOUS", "date", sp.byteStart+s0, sp.byteStart+e0, raw,
+				fmt.Sprintf("📅 Ambiguous UK/US numeric date (%s): could mean %s (UK DD/MM) OR %s (US MM/DD)! Spell out the month or use ISO 8601 (YYYY-MM-DD).", historicalEraLabel(yr), ukStr, usStr),
+				[]string{ukStr, usStr, isoUK, isoUS})
+		} else if a > 12 && a <= 31 && b <= 12 {
+			ukStr := fmt.Sprintf("%d %s %d", a, monthNamesEN[b], yr)
+			usStr := fmt.Sprintf("%s %d, %d", monthNamesEN[b], a, yr)
+			iso := fmt.Sprintf("%04d-%02d-%02d", yr, b, a)
+			addIssue(CatScripture, "DT-NUMERIC", "date", sp.byteStart+s0, sp.byteStart+e0, raw,
+				fmt.Sprintf("📅 %s (UK DD/MM/YYYY · %s) — unambiguous, though spelling out the month reads cleaner in published prose.", ukStr, historicalEraLabel(yr)),
+				[]string{ukStr, usStr, iso})
+		} else if b > 12 && b <= 31 && a <= 12 {
+			ukStr := fmt.Sprintf("%d %s %d", b, monthNamesEN[a], yr)
+			usStr := fmt.Sprintf("%s %d, %d", monthNamesEN[a], b, yr)
+			iso := fmt.Sprintf("%04d-%02d-%02d", yr, a, b)
+			addIssue(CatScripture, "DT-NUMERIC", "date", sp.byteStart+s0, sp.byteStart+e0, raw,
+				fmt.Sprintf("📅 %s (US MM/DD/YYYY · %s) — unambiguous, though spelling out the month reads cleaner in published prose.", usStr, historicalEraLabel(yr)),
+				[]string{ukStr, usStr, iso})
+		}
+	}
+
+	// 2. Year Ranges (e.g. 1871-1947, 1871–1947, 1939-45, 1894-5)
+	for _, m := range reYearRange.FindAllStringSubmatchIndex(sp.text, -1) {
+		s0, e0 := m[0], m[1]
+		if overlapsMasked(sp.byteStart+s0, sp.byteStart+e0) {
+			continue
+		}
+		// Skip if inside an ISO date (YYYY-MM-DD), ISBN, or already matched numeric date
+		if s0 > 0 && (sp.text[s0-1] == '-' || sp.text[s0-1] == '/' || strings.HasSuffix(sp.text[:s0], "–")) {
+			continue
+		}
+		if e0 < len(sp.text) && (sp.text[e0] == '-' || sp.text[e0] == '/' || strings.HasPrefix(sp.text[e0:], "–")) {
+			continue
+		}
+		insideDate := false
+		for _, ds := range dateSpans {
+			if s0 < ds[1] && e0 > ds[0] {
+				insideDate = true
+				break
+			}
+		}
+		if insideDate {
+			continue
+		}
+
+		startStr := sp.text[m[2]:m[3]]
+		dashStr := sp.text[m[4]:m[5]]
+		endStr := sp.text[m[6]:m[7]]
+		startYr, err1 := strconv.Atoi(startStr)
+		endRaw, err2 := strconv.Atoi(endStr)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+
+		// Expand elided end year (e.g. 1939-45 -> 1945, 1894-5 -> 1895)
+		endYr := endRaw
+		if len(endStr) == 1 {
+			endYr = (startYr/10)*10 + endRaw
+		} else if len(endStr) == 2 {
+			endYr = (startYr/100)*100 + endRaw
+			if endYr < startYr {
+				endYr += 100
+			}
+		} else if len(endStr) == 3 {
+			continue // Not a valid year range (e.g. 1920-108)
+		}
+
+		span := endYr - startYr
+		if span <= 0 || span > 500 || endYr > 2150 {
+			continue
+		}
+
+		raw := sp.text[s0:e0]
+		eraCtx := formatDateEraContext(startYr, endYr)
+		unit := "years"
+		if span == 1 {
+			unit = "year"
+		}
+		enDashShort := fmt.Sprintf("%s–%s", startStr, endStr)
+		enDashFull := fmt.Sprintf("%d–%d", startYr, endYr)
+
+		if dashStr != "–" {
+			suggs := []string{enDashShort}
+			if enDashFull != enDashShort {
+				suggs = append(suggs, enDashFull)
+			}
+			addIssue(CatScripture, "DT-RANGE-HYPHEN", "date", sp.byteStart+s0, sp.byteStart+e0, raw,
+				fmt.Sprintf("📅 %d–%d (%d %s · %s) — Use a proper typographic en dash (–) rather than a %s for date ranges.", startYr, endYr, span, unit, eraCtx, map[string]string{"-": "hyphen", "—": "em dash"}[dashStr]),
+				suggs)
+		} else {
+			var suggs []string
+			if enDashFull != raw {
+				suggs = []string{enDashFull}
+			}
+			addIssue(CatScripture, "DT-RANGE-INFO", "date", sp.byteStart+s0, sp.byteStart+e0, raw,
+				fmt.Sprintf("📅 %d–%d · Span: %d %s (%s) · Proper en dash (–) verified.", startYr, endYr, span, unit, eraCtx),
+				suggs)
+		}
 	}
 }
 
