@@ -136,6 +136,16 @@ export function overlayProofingHTML(highlightedHTML, issues) {
 // --- Floating MS Word-Style Proofing Hover / Click Card (Multi-Issue + Language Suggestions) ---
 let proofPopupEl = null;
 let proofHideTimer = null;
+let proofPopupPinned = false;
+let proofPopupSig = '';
+
+export function isProofingPopupOpen() {
+  return Boolean(proofPopupEl && document.body.contains(proofPopupEl));
+}
+
+export function isProofingPopupPinned() {
+  return Boolean(proofPopupPinned && isProofingPopupOpen());
+}
 
 export function hideProofingPopup(immediate = false) {
   if (proofHideTimer) { clearTimeout(proofHideTimer); proofHideTimer = null; }
@@ -143,18 +153,23 @@ export function hideProofingPopup(immediate = false) {
   if (immediate) {
     proofPopupEl.remove();
     proofPopupEl = null;
+    proofPopupPinned = false;
+    proofPopupSig = '';
   } else {
+    if (proofPopupPinned) return;
     proofHideTimer = setTimeout(() => {
+      if (proofPopupPinned) return;
       proofPopupEl?.remove();
       proofPopupEl = null;
-    }, 240);
+      proofPopupSig = '';
+    }, 280);
   }
 }
 
 export function isPointInsideProofingPopup(x, y) {
   if (!proofPopupEl) return false;
   const r = proofPopupEl.getBoundingClientRect();
-  return x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8;
+  return x >= r.left - 14 && x <= r.right + 14 && y >= r.top - 14 && y <= r.bottom + 14;
 }
 
 function renderIssueSectionHTML(issue, idx, { isMarkup, hasAddProj, hasAddCust, hasIgnore, hasOpenBible, hasOpenMap, hasWrapLang, hasSwitchLang }) {
@@ -218,6 +233,7 @@ export function showProofingPopup({
   issues,
   anchorRect,
   isMarkup = true,
+  pinned = false,
   onReplace,
   onWrapLang,
   onSwitchFileLang,
@@ -230,12 +246,22 @@ export function showProofingPopup({
   const list = sortIssuesByPriority((issues && issues.length) ? issues : (issue ? [issue] : []));
   if (!list.length || !anchorRect) return;
   if (proofHideTimer) { clearTimeout(proofHideTimer); proofHideTimer = null; }
+
+  const sig = list.map((it) => `${it.start}:${it.end}:${it.code}:${it.text}`).join('|');
+  // If already displaying this exact issue set, don't tear down and rebuild DOM mid-click!
+  if (proofPopupEl && document.body.contains(proofPopupEl) && proofPopupSig === sig) {
+    if (pinned) proofPopupPinned = true;
+    return;
+  }
+
   proofPopupEl?.remove();
+  proofPopupPinned = Boolean(pinned);
+  proofPopupSig = sig;
 
   const primary = list[0];
   const el = document.createElement('div');
   el.id = 'proof-popup';
-  el.className = `proof-popup proof-popup-${primary.category}${list.length > 1 ? ' proof-popup-multi' : ''}`;
+  el.className = `proof-popup proof-popup-${primary.category}${list.length > 1 ? ' proof-popup-multi' : ''}${pinned ? ' is-pinned' : ''}`;
   const multiBanner = list.length > 1
     ? `<div class="proof-multi-banner">${list.length} overlapping proofing items — pick which one to fix next</div>`
     : '';
@@ -266,7 +292,9 @@ export function showProofingPopup({
   el.addEventListener('mouseenter', () => {
     if (proofHideTimer) { clearTimeout(proofHideTimer); proofHideTimer = null; }
   });
-  el.addEventListener('mouseleave', () => hideProofingPopup(false));
+  el.addEventListener('mouseleave', () => {
+    if (!proofPopupPinned) hideProofingPopup(false);
+  });
   el.querySelector('#proof-pop-close')?.addEventListener('click', () => hideProofingPopup(true));
 
   el.querySelectorAll('.proof-sugg-btn').forEach((btn) => {

@@ -210,7 +210,7 @@ export function renderFontPreviewTab(container, tab, hooks) {
     const axisVals = {};
     (fi.axes || []).forEach((a) => { axisVals[a.tag] = a.default; });
     tab.fontState = {
-      sub: 'book',          // book | opentype | languages | repertoire
+      sub: 'book',          // book | opentype | languages | blocks | repertoire
       theme: 'light',       // macOS Font Book Paper default (light | sepia | dark)
       preset: 'pangram',
       size: 17,             // Book body size (px)
@@ -223,6 +223,9 @@ export function renderFontPreviewTab(container, tab, hooks) {
       langStatusFilter: 'all', // all | supported | partial | unsupported
       langScriptFilter: 'all',
       langQuery: '',
+      blockFilter: 'supported', // supported | complete | substantial | partial | none | all
+      blockCat: 'all',
+      blockQuery: '',
       features: { liga: true, kern: true },
       axisVals,
       glyph: 'A',
@@ -435,6 +438,101 @@ export function renderFontPreviewTab(container, tab, hooks) {
     `;
   };
 
+  const unicodeBlocksHTML = () => {
+    const cov = fi.coverage;
+    if (!cov || !cov.blocks || !cov.blocks.length) {
+      return `
+        <div class="mini-card" style="max-width:560px;margin:20px auto;padding:18px">
+          <strong>Unicode Block Coverage Unavailable</strong>
+          <p class="mini-card-sub" style="margin-top:6px">SFNT <code>cmap</code> block inspection supports <code>.ttf</code>, <code>.otf</code>, and <code>.woff</code> fonts (WOFF2 uses Brotli-compressed glyph tables). Open the source <code>.ttf</code> or <code>.otf</code> for full Unicode 15.1 block coverage.</p>
+        </div>
+      `;
+    }
+    const allBlocks = cov.blocks;
+    const cats = Array.from(new Set(allBlocks.map((b) => b.category)));
+    const bf = fs.blockFilter || 'supported';
+    const bcat = fs.blockCat || 'all';
+    const bq = (fs.blockQuery || '').trim().toLowerCase();
+
+    const completeCnt = allBlocks.filter((b) => b.status === 'complete').length;
+    const substantialCnt = allBlocks.filter((b) => b.status === 'substantial').length;
+    const partialCnt = allBlocks.filter((b) => b.status === 'partial').length;
+    const supportedCnt = allBlocks.filter((b) => b.covered > 0).length;
+    const noneCnt = allBlocks.length - supportedCnt;
+
+    const filtered = allBlocks.filter((b) => {
+      if (bf === 'supported' && b.covered <= 0) return false;
+      if (bf === 'complete' && b.status !== 'complete') return false;
+      if (bf === 'substantial' && b.status !== 'substantial') return false;
+      if (bf === 'partial' && b.status !== 'partial') return false;
+      if (bf === 'none' && b.status !== 'none') return false;
+      if (bcat !== 'all' && b.category !== bcat) return false;
+      if (bq && !`${b.name} ${b.category} ${b.startHex} ${b.endHex}`.toLowerCase().includes(bq)) return false;
+      return true;
+    });
+
+    return `
+      <div class="fp-lang-summary">
+        <span class="lib-val-pill clean">\u2713 ${supportedCnt}/${allBlocks.length} Blocks Supported</span>
+        <span class="lib-val-pill clean">\u2605 ${completeCnt} Complete (100%)</span>
+        <span class="lib-val-pill warn">\u25D0 ${substantialCnt} Substantial (70\u201399%)</span>
+        <span class="lib-val-pill muted">${partialCnt} Partial \u00B7 ${noneCnt} Empty</span>
+        <span class="mini-card-sub">${cov.totalMapped.toLocaleString()} mapped codepoints \u00B7 Unicode 15.1</span>
+      </div>
+      <div class="font-controls">
+        <div class="seg-group">
+          ${[
+            ['supported', `Supported (${supportedCnt})`],
+            ['complete', `100% (${completeCnt})`],
+            ['substantial', `70\u201399% (${substantialCnt})`],
+            ['partial', `1\u201369% (${partialCnt})`],
+            ['all', `All (${allBlocks.length})`],
+          ].map(([k, lbl]) => `
+            <button type="button" class="seg-btn ${bf === k ? 'active' : ''}" data-block-filter="${k}">${lbl}</button>
+          `).join('')}
+        </div>
+        <select id="fp-block-cat" class="reader-select">
+          <option value="all" ${bcat === 'all' ? 'selected' : ''}>All Categories</option>
+          ${cats.map((c) => `<option value="${escapeHTML(c)}" ${bcat === c ? 'selected' : ''}>${escapeHTML(c)}</option>`).join('')}
+        </select>
+        <input type="text" id="fp-block-search" value="${escapeHTML(fs.blockQuery || '')}" placeholder="Filter block or hex range (Greek, Cyrillic, Math, U+0100, Dingbats\u2026)" style="flex:1;min-width:210px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 8px;font-size:12px"/>
+      </div>
+      <div class="fp-blocks-grid">
+        ${filtered.map((b) => {
+          const stCls = b.status === 'complete' ? 'is-complete'
+            : b.status === 'substantial' ? 'is-substantial'
+            : b.status === 'partial' ? 'is-partial' : 'is-none';
+          const pillCls = b.status === 'complete' ? 'clean'
+            : b.status === 'substantial' ? 'clean'
+            : b.status === 'partial' ? 'warn' : 'muted';
+          const stLabel = b.status === 'complete' ? 'Complete \u00B7 100%'
+            : b.status === 'substantial' ? `Substantial \u00B7 ${b.pct}%`
+            : b.status === 'partial' ? `Partial \u00B7 ${b.pct}%` : '0%';
+          const sampleChars = b.sample ? Array.from(b.sample) : [];
+          return `
+            <div class="fp-block-card ${stCls}">
+              <div class="fp-ot-head">
+                <span class="fp-block-title"><strong>${escapeHTML(b.name)}</strong></span>
+                <span class="lib-val-pill ${pillCls}" style="font-size:10px;white-space:nowrap">${stLabel}</span>
+              </div>
+              <div class="fp-block-meta">
+                <code class="fp-block-range">${escapeHTML(b.startHex)}\u2013${escapeHTML(b.endHex)}</code>
+                <span class="mini-card-sub">${escapeHTML(b.category)}</span>
+                <span class="fp-block-count">${b.covered.toLocaleString()} / ${b.total.toLocaleString()}</span>
+              </div>
+              <div class="fp-lang-bar fp-block-bar"><i style="width:${b.pct}%"></i></div>
+              ${sampleChars.length ? `
+                <div class="fp-block-sample" data-fp-live="1" style="${previewStyle()}" title="Click any glyph to copy to clipboard">
+                  ${sampleChars.map((ch) => `<button type="button" class="fp-block-glyph" data-copy-glyph="${escapeHTML(ch)}" title="Copy ${escapeHTML(ch)} (U+${(ch.codePointAt(0) || 0).toString(16).toUpperCase().padStart(4, '0')})">${escapeHTML(ch)}</button>`).join('')}
+                </div>
+              ` : '<div class="mini-card-sub" style="opacity:0.6;font-size:11px">No mapped glyphs in this block</div>'}
+            </div>
+          `;
+        }).join('') || '<div class="mini-card-sub" style="padding:12px">No Unicode blocks match the current filter.</div>'}
+      </div>
+    `;
+  };
+
   const metaRows = [
     ['Family', fi.family], ['Style', fi.subfamily], ['Full Name', fi.fullName], ['PostScript Name', fi.postScriptName],
     ['Format', fi.format], ['MIME Type', fi.mimeType], ['Version', fi.version], ['Designer', fi.designer],
@@ -490,6 +588,7 @@ export function renderFontPreviewTab(container, tab, hooks) {
           <button class="seg-btn ${fs.sub === 'book' ? 'active' : ''}" data-fsub="book">Book &amp; Specimen</button>
           <button class="seg-btn ${fs.sub === 'opentype' ? 'active' : ''}" data-fsub="opentype">OpenType (${(fi.features || []).length})</button>
           <button class="seg-btn ${fs.sub === 'languages' ? 'active' : ''}" data-fsub="languages">Languages${fi.coverage ? ` (${fi.coverage.supportedCount})` : ''}</button>
+          <button class="seg-btn ${fs.sub === 'blocks' ? 'active' : ''}" data-fsub="blocks">Unicode Blocks${fi.coverage?.supportedBlocks ? ` (${fi.coverage.supportedBlocks}/${fi.coverage.totalBlocks})` : ''}</button>
           <button class="seg-btn ${fs.sub === 'repertoire' ? 'active' : ''}" data-fsub="repertoire">Repertoire &amp; Info</button>
         </div>
         <select id="fp-theme" class="reader-select" title="Specimen Background">
@@ -505,6 +604,7 @@ export function renderFontPreviewTab(container, tab, hooks) {
       ${fs.sub === 'book' ? bookAndSpecimenHTML()
         : fs.sub === 'opentype' ? opentypeHTML()
         : fs.sub === 'languages' ? languagesHTML()
+        : fs.sub === 'blocks' ? unicodeBlocksHTML()
         : repertoireAndInfoHTML()}
     </div>
   `;
@@ -632,6 +732,30 @@ export function renderFontPreviewTab(container, tab, hooks) {
         fs.text = b.dataset.usePangram || fs.text;
         fs.sub = 'book';
         rerender();
+      });
+    });
+  } else if (fs.sub === 'blocks') {
+    container.querySelectorAll('[data-block-filter]').forEach((b) => {
+      b.addEventListener('click', () => { fs.blockFilter = b.dataset.blockFilter; rerender(); });
+    });
+    container.querySelector('#fp-block-cat')?.addEventListener('change', (e) => {
+      fs.blockCat = e.target.value;
+      rerender();
+    });
+    container.querySelector('#fp-block-search')?.addEventListener('input', (e) => {
+      fs.blockQuery = e.target.value;
+      const pos = e.target.selectionStart || 0;
+      rerender();
+      const inp = container.querySelector('#fp-block-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+    });
+    container.querySelectorAll('[data-copy-glyph]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const ch = b.dataset.copyGlyph || '';
+        if (!ch) return;
+        const cp = (ch.codePointAt(0) || 0).toString(16).toUpperCase().padStart(4, '0');
+        try { await navigator.clipboard.writeText(ch); } catch (_) {}
+        hooks.toast?.(`Copied “${ch}” (U+${cp})`);
       });
     });
   } else if (fs.sub === 'repertoire') {

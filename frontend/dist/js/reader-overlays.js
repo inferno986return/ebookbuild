@@ -1830,10 +1830,188 @@ function decorateClickableScriptureRefs(doc, iframe, toast) {
   }
 }
 
-// Attach mouseup selection handler inside an iframe for Dictionary (+ optional 4-Colour Annotations) & clickable Scripture Cards
+// Kindle-Style Fullscreen Image Lightbox with Smooth Zoom (25%–800%), Pan, Wheel Zoom & Canvas Toggle
+export function openImageZoomLightbox({ src, alt = '', caption = '', darkCanvas = false } = {}) {
+  if (!src) return;
+  document.getElementById('studio-img-lightbox')?.remove();
+
+  let scale = 1;
+  let tx = 0;
+  let ty = 0;
+  let lightCanvas = !darkCanvas;
+  let dragging = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let startTx = 0;
+  let startTy = 0;
+
+  const bd = document.createElement('div');
+  bd.id = 'studio-img-lightbox';
+  bd.className = 'img-lightbox-backdrop';
+  bd.setAttribute('role', 'dialog');
+  bd.setAttribute('aria-modal', 'true');
+  bd.innerHTML = `
+    <div class="img-lightbox-bar">
+      <span class="img-lightbox-title">${escapeHTML(alt || 'Image Viewer')}</span>
+      <div class="img-lightbox-controls">
+        <button type="button" class="small-btn" data-lb="out" title="Zoom Out (−)">−</button>
+        <span class="img-lightbox-pct" id="lb-zoom-pct">100%</span>
+        <button type="button" class="small-btn" data-lb="in" title="Zoom In (+)">+</button>
+        <button type="button" class="small-btn" data-lb="fit" title="Fit to Screen (0)">Fit</button>
+        <button type="button" class="small-btn" data-lb="200" title="Zoom 200%">2×</button>
+        <button type="button" class="small-btn" data-lb="400" title="Zoom 400%">4×</button>
+        <button type="button" class="small-btn" data-lb="bg" title="Toggle White / Dark Paper Backing (useful for SVGs &amp; diagrams)">◐ Canvas</button>
+        <button type="button" class="small-btn" data-lb="close" title="Close (Esc)">✕ Close</button>
+      </div>
+    </div>
+    <div class="img-lightbox-stage ${lightCanvas ? 'is-light-canvas' : ''}" id="lb-stage">
+      <img class="img-lightbox-img" id="lb-img" src="${escapeHTML(src)}" alt="${escapeHTML(alt)}" draggable="false" />
+    </div>
+    ${caption ? `<div class="img-lightbox-caption">${escapeHTML(caption)}</div>` : ''}
+    <div class="img-lightbox-hint">Scroll to zoom · Drag to pan · Double-click to toggle 2.5× zoom · Esc to close</div>
+  `;
+  document.body.appendChild(bd);
+
+  const stage = bd.querySelector('#lb-stage');
+  const img = bd.querySelector('#lb-img');
+  const pctEl = bd.querySelector('#lb-zoom-pct');
+
+  const applyTransform = () => {
+    img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    pctEl.textContent = `${Math.round(scale * 100)}%`;
+    stage.classList.toggle('is-zoomed', scale > 1.01);
+  };
+
+  const setZoom = (nextScale, resetPan = false) => {
+    scale = Math.max(0.25, Math.min(8, Math.round(nextScale * 100) / 100));
+    if (resetPan || scale <= 1.01) {
+      tx = 0;
+      ty = 0;
+    }
+    applyTransform();
+  };
+
+  const close = () => {
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    bd.remove();
+  };
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(scale * 1.25); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(scale / 1.25); }
+    else if (e.key === '0') { e.preventDefault(); setZoom(1, true); }
+  };
+  const onMove = (e) => {
+    if (!dragging) return;
+    tx = startTx + (e.clientX - dragStartX);
+    ty = startTy + (e.clientY - dragStartY);
+    applyTransform();
+  };
+  const onUp = () => {
+    if (!dragging) return;
+    dragging = false;
+    stage.classList.remove('is-dragging');
+  };
+
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+
+  bd.querySelectorAll('[data-lb]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const act = btn.dataset.lb;
+      if (act === 'close') close();
+      else if (act === 'in') setZoom(scale * 1.3);
+      else if (act === 'out') setZoom(scale / 1.3);
+      else if (act === 'fit') setZoom(1, true);
+      else if (act === '200') setZoom(2, false);
+      else if (act === '400') setZoom(4, false);
+      else if (act === 'bg') {
+        lightCanvas = !lightCanvas;
+        stage.classList.toggle('is-light-canvas', lightCanvas);
+      }
+    });
+  });
+
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
+    setZoom(scale * factor);
+  }, { passive: false });
+
+  stage.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target === stage && scale <= 1.01) {
+      close();
+      return;
+    }
+    if (scale > 1.01) {
+      dragging = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      startTx = tx;
+      startTy = ty;
+      stage.classList.add('is-dragging');
+      e.preventDefault();
+    }
+  });
+
+  img.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+    if (scale > 1.2) setZoom(1, true);
+    else setZoom(2.5, true);
+  });
+
+  bd.addEventListener('click', (e) => {
+    if (e.target === bd) close();
+  });
+
+  applyTransform();
+}
+
+// Attach mouseup selection handler inside an iframe for Dictionary (+ optional 4-Colour Annotations),
+// clickable Scripture Cards, and Kindle-style Click-to-Zoom Image Lightbox!
 export function bindSelectionOverlay(doc, iframe, { projectPath = '', fileHref = '', onSaved = null, toast = null, dictionaryOnly = false } = {}) {
   if (!doc) return;
   decorateClickableScriptureRefs(doc, iframe, toast);
+  // Kindle-style image zoom on click inside EPUB Reader, Live Book Tester & XHTML/Markdown Previewer
+  try {
+    doc.querySelectorAll('img').forEach((im) => {
+      if (im.dataset.studioZoomBound === '1') return;
+      const w = im.naturalWidth || im.width || 0;
+      const h = im.naturalHeight || im.height || 0;
+      if ((w > 0 && w < 32) && (h > 0 && h < 32)) return;
+      im.dataset.studioZoomBound = '1';
+      im.style.cursor = 'zoom-in';
+      if (!im.title) im.title = 'Click to open & zoom image (Kindle-style)';
+    });
+    doc.addEventListener('click', (ev) => {
+      if (ev.ctrlKey || ev.metaKey) return;
+      const im = ev.target && ev.target.closest ? ev.target.closest('img') : null;
+      if (!im || !im.src) return;
+      // Don't hijack tiny inline symbol icons (< 28px) or images inside links
+      if (im.closest('a[href]')) return;
+      const rect = im.getBoundingClientRect();
+      if (rect.width < 28 && rect.height < 28) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const fig = im.closest('figure');
+      const capEl = fig ? fig.querySelector('figcaption') : null;
+      const nextCap = (!capEl && im.parentElement?.nextElementSibling?.classList?.contains('caption'))
+        ? im.parentElement.nextElementSibling
+        : null;
+      const capText = (capEl?.textContent || nextCap?.textContent || im.alt || '').trim();
+      openImageZoomLightbox({
+        src: im.currentSrc || im.src,
+        alt: im.alt || 'Book Illustration',
+        caption: capText,
+      });
+    });
+  } catch (_) {}
   doc.addEventListener('mousedown', () => closeReaderPopovers());
   const handleSelect = (e) => {
     setTimeout(() => {

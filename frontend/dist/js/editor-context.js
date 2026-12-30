@@ -5,7 +5,7 @@
 
 import { api } from './api.js';
 import { escapeHTML } from './editor.js';
-import { sortIssuesByPriority } from './proofing-ui.js';
+import { sortIssuesByPriority, isProofingPopupOpen, isProofingPopupPinned } from './proofing-ui.js';
 import { showDictionaryPopup, closeReaderPopovers, inspectXMLEntity } from './reader-overlays.js';
 import { openLanguagePickerDropdown, isLanguagePickerOpen } from './lang-picker.js';
 
@@ -259,14 +259,19 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
   };
   const triggerEditorDictOverlay = (e) => {
     if (!hooks.isEditorDictOverlayEnabled?.()) return;
-    if (activeCtxMenu || isLanguagePickerOpen()) return;
+    if (activeCtxMenu || isLanguagePickerOpen() || isProofingPopupPinned()) return;
     clearTimeout(selTimer);
     selTimer = setTimeout(() => {
-      if (activeCtxMenu || isLanguagePickerOpen()) return;
+      if (activeCtxMenu || isLanguagePickerOpen() || isProofingPopupPinned()) return;
       const s = editor.selectionStart;
       const en = editor.selectionEnd;
       if (en <= s || en - s > 64) {
         lastSelKey = '';
+        return;
+      }
+      // If user clicked/double-clicked a red spelling typo while a proofing card is open, don't let placename/dict cards jump over it!
+      const tabPre = hooks.getActiveTab?.();
+      if (isProofingPopupOpen() && findProofIssuesAtOffset(tabPre, s).some((it) => it.category === 'spelling')) {
         return;
       }
       const key = `${s}:${en}`;

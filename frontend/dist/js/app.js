@@ -68,9 +68,11 @@ import {
 } from './ide-features.js';
 import {
   overlayProofingHTML,
+  sortIssuesByPriority,
   showProofingPopup,
   hideProofingPopup,
   isPointInsideProofingPopup,
+  isProofingPopupPinned,
   openProofingModal,
 } from './proofing-ui.js';
 import { renderHelpCenterTab, HELP_SECTIONS } from './help-center.js';
@@ -85,6 +87,14 @@ import { openTableGridPicker, buildVisualTableCode, detectEmptyOrEnclosingTable 
 import { showOrnamentsGalleryModal } from './ornaments-picker.js';
 import { renderSigilToolsTab, showQuickClipsModal } from './sigil-tools.js';
 import { renderVellumStudioTab } from './vellum-studio.js';
+import {
+  computeAutoRenameTagEdit,
+  removeBlankLinesInEditor,
+  sortLinesNumericallyInEditor,
+  openWrapLinesModal,
+  createMacroRecorder,
+  renderPowerPluginsTab,
+} from './power-plugins.js';
 import { createStudioShell } from './studio-shell.js';
 import { loadCustomThemesFromSettings, applyCustomThemeObject, clearCustomThemeVars, openCustomThemesModal } from './custom-themes.js';
 import { lookupEPUBTag, extractTagNameAtCursor, showXHTMLTagDocCard } from './help-tags.js';
@@ -287,6 +297,7 @@ const state = {
   showIndentGuides: true,
   showWhitespaceInTags: false, // Hide grey space dots & tab arrows inside <...> HTML/XML tags by default (VS Code style)
   editorInlineStyles: true, // Render <b>/<strong>/<i>/<em> as bold & italic inside editor
+  autoRenameTag: true,      // VS Code Auto Rename Tag for paired XHTML/XML/HTML tags
   stickyScroll: true,       // JetBrains / VS Code Sticky Scroll Scope Header
   truncateTabs: true,       // Truncate long tab filenames with ellipsis by default (configurable in Settings)
   tabMaxWidth: 168,         // Max pixel width of each editor tab when truncation is enabled (96–320px)
@@ -562,6 +573,7 @@ function applyWordWrap(enabled, persist = true) {
   if (wrapEl) wrapEl.classList.toggle('word-wrap', state.wordWrap);
   const statusWrap = $('status-wrap');
   if (statusWrap) statusWrap.textContent = state.wordWrap ? 'Wrap: On' : 'Wrap: Off';
+  requestAnimationFrame(() => syncEditorScroll());
   if (persist) {
     api.setSetting('editorWordWrap', state.wordWrap ? 'on' : 'off').catch(() => {});
   }
@@ -1002,6 +1014,52 @@ function scheduleProofingForTab(tab, delay = 420) {
   proofTimer = setTimeout(() => runProofingForTab(tab), delay);
 }
 
+function shiftProofingIssuesForEdit(tab, editStart, editEnd, insertedText) {
+  const rep = tab?._proofReport;
+  if (!rep || !Array.isArray(rep.issues) || !rep.issues.length) return;
+  const oldLen = Math.max(0, editEnd - editStart);
+  const newLen = String(insertedText || '').length;
+  const delta = newLen - oldLen;
+  const next = [];
+  for (let i = 0; i < rep.issues.length; i++) {
+    const it = rep.issues[i];
+    if (!it) continue;
+    // Drop any issue overlapping the edited range so replaced/typed words never linger with stale underlines!
+    if (it.end > editStart && it.start < editEnd) continue;
+    if (editStart === editEnd && it.start <= editStart && it.end >= editStart) continue;
+    if (it.start >= editEnd) {
+      next.push({ ...it, start: it.start + delta, end: it.end + delta });
+    } else {
+      next.push(it);
+    }
+  }
+  rep.issues = next;
+}
+
+function shiftProofingIssuesByTextDiff(tab, oldText, newText) {
+  const rep = tab?._proofReport;
+  if (!rep || !Array.isArray(rep.issues) || !rep.issues.length) return;
+  const a = String(oldText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const b = String(newText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (a === b) return;
+  let prefix = 0;
+  const minLen = Math.min(a.length, b.length);
+  while (prefix < minLen && a.charCodeAt(prefix) === b.charCodeAt(prefix)) prefix++;
+  let suffix = 0;
+  const maxSuffix = minLen - prefix;
+  while (suffix < maxSuffix && a.charCodeAt(a.length - 1 - suffix) === b.charCodeAt(b.length - 1 - suffix)) suffix++;
+  shiftProofingIssuesForEdit(tab, prefix, a.length - suffix, b.slice(prefix, b.length - suffix));
+}
+
+function removeProofingWordFromReport(tab, word) {
+  const rep = tab?._proofReport;
+  const target = String(word || '').trim().toLowerCase();
+  if (!rep || !Array.isArray(rep.issues) || !target) return;
+  rep.issues = rep.issues.filter((it) => String(it?.text || '').trim().toLowerCase() !== target);
+  updateCodeHighlight(tab);
+  updateProofingStatusPill(tab);
+}
+
 function applyProofingReplacement(issue, repl) {
   const editor = $('code-input');
   const tab = getActiveTab();
@@ -1038,10 +1096,15 @@ function applyProofingReplacement(issue, repl) {
       return;
     }
   }
-  replaceTextareaRange(editor, start, end, repl, start, start + repl.length);
-  editor.dispatchEvent(new Event('input'));
+  const replStr = String(repl ?? '');
+  const caretPos = start + replStr.length;
+  // Collapse caret cleanly at end of replacement (not leaving word selected!) and avoid double-dispatching input
+  const firedInput = replaceTextareaRange(editor, start, end, replStr, caretPos, caretPos, { preserveScroll: true });
+  if (!firedInput) {
+    editor.dispatchEvent(new Event('input'));
+  }
   scheduleProofingForTab(tab, 120);
-  toast(`Replaced “${issue.text}” → “${repl}” (Ctrl+Z to undo)`);
+  toast(`Replaced “${issue.text}” → “${replStr}” (Ctrl+Z to undo)`);
 }
 
 async function addProofWordToProjectDict(word) {
@@ -1054,7 +1117,10 @@ async function addProofWordToProjectDict(word) {
     await api.saveProjectWord(state.project.path, clean, 'term', 'Added from Spelling & Grammar Proofing');
     toast(`Added “${clean}” to Project Dictionary`);
     const tab = getActiveTab();
-    if (tab) runProofingForTab(tab);
+    if (tab) {
+      removeProofingWordFromReport(tab, clean);
+      runProofingForTab(tab);
+    }
   } catch (err) {
     toast(`Could not add word: ${err}`);
   }
@@ -1067,7 +1133,10 @@ async function addProofWordToCustomDict(word) {
     await api.saveCustomWord(clean, 'term', 'Added from Spelling & Grammar Proofing');
     toast(`Added “${clean}” to Studio Custom Dictionary`);
     const tab = getActiveTab();
-    if (tab) runProofingForTab(tab);
+    if (tab) {
+      removeProofingWordFromReport(tab, clean);
+      runProofingForTab(tab);
+    }
   } catch (err) {
     toast(`Could not add word: ${err}`);
   }
@@ -1078,7 +1147,10 @@ function ignoreProofWord(word) {
   if (!lw) return;
   if (!state.proofIgnored.includes(lw)) state.proofIgnored.push(lw);
   const tab = getActiveTab();
-  if (tab) runProofingForTab(tab);
+  if (tab) {
+    removeProofingWordFromReport(tab, lw);
+    runProofingForTab(tab);
+  }
   toast(`Ignored “${word}” for this session`);
 }
 
@@ -2066,6 +2138,55 @@ const openVellumStudioTab = (initialSub = 'styles') => {
   if (tab && !tab.vellumState) tab.initialSub = initialSub;
   return tab;
 };
+const openPowerPluginsTab = (initialSub = 'todos') => {
+  const existing = state.openTabs.find((t) => t.path === 'studio::power-plugins');
+  if (existing && existing.pluginState && initialSub) {
+    existing.pluginState.sub = initialSub;
+    if (initialSub === 'todos') existing.pluginState.todos = null;
+    if (initialSub === 'a11y') existing.pluginState.a11y = null;
+    if (initialSub === 'proofqueue') existing.pluginState.proofQueue = null;
+  }
+  const tab = openSpecialSingletonTab('studio::power-plugins', 'power-plugins', 'Power Plugins Hub', '.plugins');
+  if (tab && !tab.pluginState) tab.pluginState = { sub: initialSub, todos: null, todoFilter: 'ALL', a11y: null, altDrafts: {}, tm: { scope: 'all', tagName: 'span', classFilter: '', action: 'unwrap', newTag: 'em', newClass: '', res: null }, xpathQuery: `//img[not(@alt) or @alt='']`, xpathHits: null, typ: { scope: 'all', initialsNbsp: true, siUnitsNbsp: true, smartQuotes: true, dashesEllipsis: true, collapseSpaces: true, res: null }, proofQueue: null, proofFilter: 'all' };
+  return tab;
+};
+
+let studioMacroRecorder = null;
+function getMacroRecorder() {
+  if (!studioMacroRecorder) {
+    studioMacroRecorder = createMacroRecorder({
+      toast,
+      runAction: (name) => {
+        const ed = $('code-input');
+        if (!ed) return;
+        if (name === 'delete-line') deleteSelectedLines(ed);
+        else if (name === 'dup-line') duplicateSelectedLines(ed);
+        else if (name === 'trim-ws') trimTrailingWhitespace(ed);
+      },
+    });
+  }
+  return studioMacroRecorder;
+}
+
+async function formatActiveXMLInEditor(linearize = false) {
+  const ed = $('code-input');
+  const tab = getActiveTab();
+  if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML/HTML/XML file first');
+    return;
+  }
+  try {
+    const formatted = await api.formatXMLPrettyOrLinear(ed.value || '', linearize);
+    if (formatted && formatted !== ed.value) {
+      replaceTextareaRange(ed, 0, ed.value.length, formatted, 0, 0);
+      toast(linearize ? 'Linearized XML/XHTML to single line (Ctrl+Z to undo)' : 'Pretty-printed XML/XHTML (Ctrl+Z to undo)');
+    } else {
+      toast('Already formatted');
+    }
+  } catch (err) {
+    toast(`XML format failed: ${err}`);
+  }
+}
 const openBusinessCRMTab = () => openSpecialSingletonTab('studio::business-crm', 'business-crm', 'Business & ITILv5 CRM', '.bizcrm', 'bizState');
 
 function openHelpCenterTab(sectionId = '') {
@@ -2178,6 +2299,9 @@ function serializeTabContentForDisk(tab) {
 async function saveActiveTab() {
   const tab = getActiveTab();
   if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
+  if (tab.isScratch) {
+    return saveActiveTabAs();
+  }
   try {
     const stats = await api.saveFile(tab.path, serializeTabContentForDisk(tab));
     tab.savedContent = tab.content;
@@ -2204,6 +2328,173 @@ async function saveActiveTab() {
   } catch (err) {
     toast(`Save failed: ${err}`);
   }
+}
+
+async function saveActiveTabAs() {
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
+  try {
+    const savedPath = await api.saveFileAsDialog(tab.name || 'Untitled.txt', serializeTabContentForDisk(tab));
+    if (!savedPath) return;
+    const oldPath = tab.path;
+    const norm = savedPath.replace(/\\/g, '/');
+    const newName = norm.split('/').pop() || tab.name;
+    const dot = newName.lastIndexOf('.');
+    const newExt = dot >= 0 ? newName.slice(dot).toLowerCase() : (tab.ext || '.txt');
+    tab.path = savedPath;
+    tab.name = newName;
+    tab.ext = newExt;
+    tab.isScratch = false;
+    tab.savedContent = tab.content;
+    tab.dirty = false;
+    if (state.activeTabPath === oldPath) state.activeTabPath = savedPath;
+    state.lastCodeTabPath = savedPath;
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+    toast(`Saved as ${newName}`);
+    appendLog(`Saved file to ${savedPath}`);
+  } catch (err) {
+    toast(`Save As failed: ${err}`);
+  }
+}
+
+let scratchSeq = 0;
+
+function createAdHocScratchFile(ext = '.txt', initialContent = '') {
+  scratchSeq += 1;
+  const cleanExt = ext.startsWith('.') ? ext.toLowerCase() : `.${String(ext || 'txt').toLowerCase()}`;
+  const name = `Untitled-${scratchSeq}${cleanExt}`;
+  const path = `scratch::${name}`;
+  const tab = {
+    path,
+    name,
+    ext: cleanExt,
+    content: initialContent || '',
+    savedContent: '',
+    dirty: Boolean(initialContent),
+    isBinary: false,
+    isScratch: true,
+    eol: 'LF',
+    wordCount: countEditorWords(initialContent || '', cleanExt),
+    kind: 'file',
+  };
+  state.openTabs.push(tab);
+  state.activeTabPath = path;
+  state.lastCodeTabPath = path;
+  renderTabs();
+  renderActiveEditor();
+  updateStatusBar();
+  $('code-input')?.focus();
+  toast(`Created casual scratch file ${name} — click "${detectLanguageLabel(cleanExt)}" in status bar to switch syntax highlighting`);
+}
+
+const SYNTAX_MODE_OPTIONS = [
+  { ext: '.txt',   label: 'Plain Text',        hint: '.txt' },
+  { ext: '.xhtml', label: 'XHTML (EPUB 3)',    hint: '.xhtml' },
+  { ext: '.html',  label: 'HTML',              hint: '.html' },
+  { ext: '.md',    label: 'Markdown',          hint: '.md' },
+  { ext: '.css',   label: 'CSS',               hint: '.css' },
+  { ext: '.js',    label: 'JavaScript',        hint: '.js' },
+  { ext: '.json',  label: 'JSON / Bibis-Go',   hint: '.json' },
+  { ext: '.xml',   label: 'XML / OPF / NCX',   hint: '.xml' },
+  { ext: '.svg',   label: 'SVG Vector',        hint: '.svg' },
+  { ext: '.go',    label: 'Go',                hint: '.go' },
+  { ext: '.py',    label: 'Python',            hint: '.py' },
+  { ext: '.pl',    label: 'Perl',              hint: '.pl' },
+  { ext: '.php',   label: 'PHP / WordPress',   hint: '.php' },
+  { ext: '.tex',   label: 'LaTeX',             hint: '.tex' },
+  { ext: '.sql',   label: 'SQL',               hint: '.sql' },
+  { ext: '.yaml',  label: 'YAML',              hint: '.yaml' },
+  { ext: '.sh',    label: 'Shell / Bash',      hint: '.sh' },
+  { ext: '.bat',   label: 'Windows Batch',     hint: '.bat' },
+  { ext: '.vba',   label: 'VBA / Macro',       hint: '.vba' },
+  { ext: '.nfo',   label: 'NFO / ASCII Art',   hint: '.nfo' },
+];
+
+function openStatusLanguageModePicker() {
+  document.querySelectorAll('.lang-mode-pop').forEach((el) => el.remove());
+  const tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    createAdHocScratchFile('.txt', '');
+    return;
+  }
+
+  const pop = document.createElement('div');
+  pop.className = 'lang-mode-pop';
+  let query = '';
+
+  const renderPop = () => {
+    const q = query.trim().toLowerCase();
+    const list = SYNTAX_MODE_OPTIONS.filter((m) => !q || m.label.toLowerCase().includes(q) || m.ext.includes(q));
+    pop.innerHTML = `
+      <div class="lang-mode-head">
+        <input type="text" id="lm-filter" value="${escapeHTML(query)}" placeholder="Select Syntax Highlighting Mode…"/>
+      </div>
+      <div class="lang-mode-list">
+        ${list.map((m) => `
+          <button type="button" class="lang-mode-item ${(tab.ext || '').toLowerCase() === m.ext ? 'active' : ''}" data-lm-ext="${m.ext}">
+            <span>${escapeHTML(m.label)}</span>
+            <span class="mini-card-sub" style="font-family:monospace">${escapeHTML(m.hint)}</span>
+          </button>
+        `).join('') || '<div class="mini-card-sub" style="padding:8px">No matching language mode.</div>'}
+      </div>
+      <div class="lang-mode-foot">
+        <span class="mini-card-sub">Changes highlighting live</span>
+        <button type="button" class="small-btn" id="lm-font-studio">Font Studio…</button>
+      </div>
+    `;
+    const inp = pop.querySelector('#lm-filter');
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      inp.addEventListener('input', (e) => { query = e.target.value; renderPop(); });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') pop.remove();
+        if (e.key === 'Enter' && list.length) {
+          applySyntaxModeToTab(tab, list[0].ext);
+          pop.remove();
+        }
+      });
+    }
+    pop.querySelectorAll('[data-lm-ext]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applySyntaxModeToTab(tab, btn.dataset.lmExt);
+        pop.remove();
+      });
+    });
+    pop.querySelector('#lm-font-studio')?.addEventListener('click', () => {
+      pop.remove();
+      openFontStudioTab();
+    });
+  };
+
+  renderPop();
+  document.body.appendChild(pop);
+
+  const onOutside = (ev) => {
+    if (!pop.contains(ev.target) && ev.target !== $('status-language')) {
+      pop.remove();
+      document.removeEventListener('mousedown', onOutside, true);
+    }
+  };
+  setTimeout(() => document.addEventListener('mousedown', onOutside, true), 0);
+}
+
+function applySyntaxModeToTab(tab, newExt) {
+  if (!tab || !newExt) return;
+  tab.ext = newExt.toLowerCase();
+  if (tab.isScratch) {
+    const stem = tab.name.replace(/\.[^.]+$/, '');
+    tab.name = `${stem}${tab.ext}`;
+  }
+  updateCodeHighlight(tab);
+  renderTabs();
+  updateStatusBar();
+  if (isPreviewableTab(tab)) {
+    if (state.previewVisible) renderLivePreview();
+  }
+  toast(`Syntax highlighting set to ${detectLanguageLabel(tab.ext)} (${tab.ext})`);
 }
 
 function closeTab(relPath) {
@@ -2802,7 +3093,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'sigil-tools' || tab.kind === 'vellum-studio' || tab.kind === 'business-crm' || tab.kind === 'help' || tab.kind === 'compare') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'sigil-tools' || tab.kind === 'vellum-studio' || tab.kind === 'power-plugins' || tab.kind === 'business-crm' || tab.kind === 'help' || tab.kind === 'compare') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
@@ -2833,6 +3124,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
       'onix': 'Studio › ONIX for Books 3.0 Generator',
       'sigil-tools': 'Studio › Sigil Book Tools (Reports, Saved Searches, Clips, Auto-TOC, Split & Merge)',
       'vellum-studio': 'Studio › Vellum Book Style Studio (Named Styles, Front/Back Matter, Special Blocks & Store Profiles)',
+      'power-plugins': 'Studio › Native Power Plugins Hub (TODO Tree, Access-Aide, TagMechanic, XPath, Typogrify, Proofing Queue)',
       'business-crm': 'Studio › Business Management (1-Page Marketing, ITILv5, Cyber Essentials & ISO 9001)',
       'help': 'Studio › Comprehensive Help & Micropublisher Handbook',
     };
@@ -3052,6 +3344,14 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
       refreshProject: () => refreshWorkspaceInBackground(),
       insertBlockXHTML: (name, xhtml) => applyStudioClipToEditor({ name, template: xhtml }),
     });
+    else if (tab.kind === 'power-plugins') renderPowerPluginsTab(specialView, tab, {
+      ...hooks,
+      openFile: (rel, line = 1, col = 1) => openFile(rel, line, col),
+      refreshProject: () => refreshWorkspaceInBackground(),
+      getActiveCodePath: () => state.lastCodeTabPath || '',
+      getProofingLang: () => state.proofingLang || 'auto',
+      formatActiveXML: (lin) => formatActiveXMLInEditor(lin),
+    });
     else if (tab.kind === 'business-crm') renderBusinessCRMTab(specialView, tab, hooks);
     else if (tab.kind === 'help') renderHelpCenterTab(specialView, tab, hooks);
     else if (tab.kind === 'image-preview') renderImagePreviewTab(specialView, tab, hooks);
@@ -3199,6 +3499,8 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
 
   const isPreviewable = isPreviewableTab(tab);
   togglePreviewPane(state.previewVisible && isPreviewable);
+  // Re-lock <pre id="code-highlight"> width after preview pane show/hide changes #code-input clientWidth!
+  requestAnimationFrame(() => syncEditorScroll());
   if (state.previewVisible && isPreviewable) {
     schedulePreview();
   }
@@ -3357,10 +3659,38 @@ function syncEditorScroll() {
 
 function bindEditorEvents() {
   const input = $('code-input');
+
+  // Keep <pre id="code-highlight"> pixel-locked to <textarea id="code-input"> across ANY window resize,
+  // splitter drag, or Preview/Sidebar/Scripture/Map/Sources/Bottom Panel toggle (eliminates line-by-line wrap drift!)
+  if (typeof ResizeObserver !== 'undefined' && input) {
+    const editorRO = new ResizeObserver(() => syncEditorScroll());
+    editorRO.observe(input);
+    const wrapEl = $('code-editor-wrap');
+    if (wrapEl) editorRO.observe(wrapEl);
+  }
+  window.addEventListener('resize', () => syncEditorScroll());
+
+  let autoRenameGuard = false;
   input.addEventListener('input', () => {
     const tab = getActiveTab();
     if (!tab) return;
+    const prevContent = tab.content;
+    // VS Code-style Auto Rename Tag: editing <p> -> <div> automatically renames its matching </p> -> </div>!
+    if (state.autoRenameTag && !autoRenameGuard) {
+      const ar = computeAutoRenameTagEdit(prevContent, input.value, input.selectionStart || 0, tab.ext);
+      if (ar && ar.text !== input.value) {
+        autoRenameGuard = true;
+        const stScroll = input.scrollTop;
+        input.value = ar.text;
+        input.setSelectionRange(ar.nextCursor, ar.nextCursor);
+        input.scrollTop = stScroll;
+        autoRenameGuard = false;
+      }
+    }
     tab.content = input.value;
+    // Synchronously delta-shift remaining proofing underline offsets in 0ms so line-by-line fixes never shift underlines sideways!
+    shiftProofingIssuesByTextDiff(tab, prevContent, tab.content);
+    hideProofingPopup(true);
     tab.dirty = tab.content !== tab.savedContent;
     tab.wordCount = countEditorWords(tab.content, tab.ext);
     updateCodeHighlight(tab);
@@ -3379,31 +3709,97 @@ function bindEditorEvents() {
     findReplaceCtrl?.refreshIfOpen();
   });
 
-  input.addEventListener('scroll', syncEditorScroll);
+  input.addEventListener('scroll', () => {
+    hideProofingPopup(true);
+    syncEditorScroll();
+  });
   input.addEventListener('keyup', updateCursorPosition);
+
+  const openProofingCardForHit = (pHit, pinned = false) => {
+    const tab = getActiveTab();
+    const isMarkup = /\.(?:xhtml|html|htm|xml)$/i.test(tab?.ext || tab?.name || '');
+    showProofingPopup({
+      issue: pHit.issue,
+      issues: pHit.issues,
+      anchorRect: pHit.rect,
+      isMarkup,
+      pinned,
+      onReplace: applyProofingReplacement,
+      onWrapLang: wrapProofIssueWithLang,
+      onSwitchFileLang: switchActiveFileProofLang,
+      onAddProjectWord: addProofWordToProjectDict,
+      onAddCustomWord: addProofWordToCustomDict,
+      onIgnore: ignoreProofWord,
+      onOpenBibleRef: (ref) => openScripturePanel(ref),
+      onOpenMap: (addr) => openMapPanel(addr),
+    });
+  };
+
+  const findProofHitAtCaret = (tab, offset, clientX, clientY) => {
+    if (!state.proofingEnabled || !tab?._proofReport?.issues?.length) return null;
+    const all = tab._proofReport.issues;
+    const matchedIndices = [];
+    const matched = [];
+    for (let i = 0; i < all.length; i++) {
+      const it = all[i];
+      if (it && offset >= it.start && offset <= it.end) {
+        matchedIndices.push(i);
+        matched.push(it);
+      }
+    }
+    if (!matched.length) return null;
+    const ordered = sortIssuesByPriority(matched);
+    // Find the visible <span class="proof-mark"> rect closest to the click, falling back cleanly to click coords
+    let bestRect = null;
+    let bestDist = Infinity;
+    const hl = $('code-highlight');
+    const hlBox = hl ? hl.getBoundingClientRect() : null;
+    if (hl && hlBox) {
+      const marks = hl.querySelectorAll('span.proof-mark[data-proof-idx]');
+      for (let i = 0; i < marks.length; i++) {
+        const sp = marks[i];
+        const rawIdxs = (sp.dataset.proofIdxs || sp.dataset.proofIdx || '').split(',').map(Number);
+        if (!rawIdxs.some((idx) => matchedIndices.includes(idx))) continue;
+        const rects = sp.getClientRects();
+        for (let j = 0; j < rects.length; j++) {
+          const r = rects[j];
+          if (r.width <= 0 || r.height <= 0) continue;
+          if (r.bottom < hlBox.top || r.top > hlBox.bottom) continue;
+          const cx = (r.left + r.right) / 2;
+          const cy = (r.top + r.bottom) / 2;
+          const dist = Math.hypot(cx - clientX, cy - clientY);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestRect = r;
+          }
+        }
+      }
+    }
+    const rect = (bestRect && bestDist < 120)
+      ? bestRect
+      : { left: clientX, right: clientX + 1, top: clientY - 10, bottom: clientY + 12 };
+    return { issue: ordered[0], issues: ordered, rect };
+  };
+
   input.addEventListener('click', (e) => {
     resetSmartSelection();
     updateCursorPosition();
-    // MS Word-style: clicking any wavy-underlined word opens the Proofing Fix Popup immediately!
-    if (e.ctrlKey || e.metaKey || input.selectionEnd > input.selectionStart) return;
-    const pHit = hitTestProofMark(e.clientX, e.clientY);
+    if (proofHoverTimer) { clearTimeout(proofHoverTimer); proofHoverTimer = null; }
+    // MS Word-style: clicking any wavy-underlined word opens a pinned Proofing Fix Popup immediately!
+    if (e.ctrlKey || e.metaKey || input.selectionEnd > input.selectionStart) {
+      hideProofingPopup(true);
+      return;
+    }
+    const tab = getActiveTab();
+    // Primary lookup uses the browser's exact caret offset (100% immune to any pixel/wrap/line drift!),
+    // with viewport-clipped span hit-testing as a secondary fallback for clicking just below the baseline.
+    const pHit = findProofHitAtCaret(tab, input.selectionStart || 0, e.clientX, e.clientY)
+      || hitTestProofMark(e.clientX, e.clientY);
     if (pHit) {
-      const tab = getActiveTab();
-      const isMarkup = /\.(?:xhtml|html|htm|xml)$/i.test(tab?.ext || tab?.name || '');
-      showProofingPopup({
-        issue: pHit.issue,
-        issues: pHit.issues,
-        anchorRect: pHit.rect,
-        isMarkup,
-        onReplace: applyProofingReplacement,
-        onWrapLang: wrapProofIssueWithLang,
-        onSwitchFileLang: switchActiveFileProofLang,
-        onAddProjectWord: addProofWordToProjectDict,
-        onAddCustomWord: addProofWordToCustomDict,
-        onIgnore: ignoreProofWord,
-        onOpenBibleRef: (ref) => openScripturePanel(ref),
-        onOpenMap: (addr) => openMapPanel(addr),
-      });
+      closeReaderPopovers();
+      openProofingCardForHit(pHit, true);
+    } else {
+      hideProofingPopup(true);
     }
   });
 
@@ -3415,6 +3811,46 @@ function bindEditorEvents() {
   };
   input.addEventListener('copy', recordClipboardSelection);
   input.addEventListener('cut', recordClipboardSelection);
+
+  // VS Code Paste Image: pasting a clipboard screenshot saves directly into images/ & inserts <img> / ![]()!
+  input.addEventListener('paste', (e) => {
+    const items = e.clipboardData?.items;
+    if (!items || !items.length) return;
+    let imgItem = null;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type && items[i].type.startsWith('image/')) {
+        imgItem = items[i];
+        break;
+      }
+    }
+    if (!imgItem) return;
+    const tab = getActiveTab();
+    if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
+    e.preventDefault();
+    const blob = imgItem.getAsFile();
+    if (!blob) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const defaultExt = (imgItem.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        const suggested = `figure-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${defaultExt}`;
+        const fname = window.prompt('Save pasted image into project images/ as:', suggested);
+        if (fname === null) return;
+        const rel = await api.savePastedClipboardImage(fname.trim() || suggested, String(reader.result || ''));
+        if (!rel) return;
+        const isMd = ['.md', '.markdown'].includes((tab.ext || '').toLowerCase());
+        const snippet = isMd ? `![](${rel})` : `<img src="${rel}" alt="" />`;
+        const s = input.selectionStart || 0;
+        const en = input.selectionEnd || s;
+        replaceTextareaRange(input, s, en, snippet, s + snippet.length, s + snippet.length);
+        refreshWorkspaceInBackground();
+        toast(`Saved clipboard image → ${rel}`);
+      } catch (err) {
+        toast(`Paste image failed: ${err}`);
+      }
+    };
+    reader.readAsDataURL(blob);
+  });
 
   $('editor-lightbulb')?.addEventListener('mousedown', (e) => {
     e.preventDefault();
@@ -3434,6 +3870,22 @@ function bindEditorEvents() {
   });
 
   input.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
+      e.preventDefault();
+      getMacroRecorder().toggle();
+      return;
+    }
+    if (e.key === 'Escape') {
+      hideProofingPopup(true);
+    }
+    // Record keystrokes into Notepad++-style Macro Recorder when active
+    const mr = getMacroRecorder();
+    if (mr.isRecording() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Backspace') mr.recordStep({ type: 'backspace' });
+      else if (e.key === 'Enter') mr.recordStep({ type: 'enter' });
+      else if (e.key === 'ArrowDown') mr.recordStep({ type: 'down-line' });
+      else if (e.key.length === 1) mr.recordStep({ type: 'insert', text: e.key });
+    }
     const tab = getActiveTab();
     const handled = handleEditorKeydown(e, input, {
       ext: tab ? tab.ext : '',
@@ -3484,13 +3936,15 @@ function bindEditorEvents() {
   };
 
   // Pixel-exact hover hit-testing for MS Word 5-colour wavy Spelling/Grammar/Style/Smart marks
-  // Reads data-proof-idxs so overlapping issues (e.g. a typo inside a smart hint/link) are ALL returned!
+  // Clipped strictly to #code-highlight's visible viewport so off-screen scrolled marks never misfire!
   let proofHoverTimer = null;
   const hitTestProofMark = (clientX, clientY) => {
     const tab = getActiveTab();
     if (!state.proofingEnabled || !tab?._proofReport?.issues?.length) return null;
     const hl = $('code-highlight');
     if (!hl) return null;
+    const vp = hl.getBoundingClientRect();
+    if (clientX < vp.left || clientX > vp.right || clientY < vp.top || clientY > vp.bottom) return null;
     const marks = hl.querySelectorAll('span.proof-mark[data-proof-idx]');
     for (let i = 0; i < marks.length; i++) {
       const sp = marks[i];
@@ -3498,6 +3952,7 @@ function bindEditorEvents() {
       for (let j = 0; j < rects.length; j++) {
         const r = rects[j];
         if (r.width <= 0 || r.height <= 0) continue;
+        if (r.bottom < vp.top || r.top > vp.bottom) continue;
         if (clientX >= r.left - 2 && clientX <= r.right + 2 && clientY >= r.top - 2 && clientY <= r.bottom + 3) {
           const rawIdxs = sp.dataset.proofIdxs || sp.dataset.proofIdx || '';
           const issues = rawIdxs
@@ -3582,26 +4037,14 @@ function bindEditorEvents() {
     if (!isPointInsideCSSHoverOverlay(e.clientX, e.clientY)) hideCSSHoverOverlay(false);
 
     if (!pHit) {
-      if (!isPointInsideProofingPopup(e.clientX, e.clientY)) hideProofingPopup(false);
+      if (!isProofingPopupPinned() && !isPointInsideProofingPopup(e.clientX, e.clientY)) hideProofingPopup(false);
       return;
     }
-    const activeTab = getActiveTab();
-    const isMarkup = /\.(?:xhtml|html|htm|xml)$/i.test(activeTab?.ext || activeTab?.name || '');
+    // When user clicked a mistake word (pinned popup), don't let hover timers replace or steal focus from it!
+    if (isProofingPopupPinned()) return;
     proofHoverTimer = setTimeout(() => {
-      showProofingPopup({
-        issue: pHit.issue,
-        issues: pHit.issues,
-        anchorRect: pHit.rect,
-        isMarkup,
-        onReplace: applyProofingReplacement,
-        onWrapLang: wrapProofIssueWithLang,
-        onSwitchFileLang: switchActiveFileProofLang,
-        onAddProjectWord: addProofWordToProjectDict,
-        onAddCustomWord: addProofWordToCustomDict,
-        onIgnore: ignoreProofWord,
-        onOpenBibleRef: (ref) => openScripturePanel(ref),
-        onOpenMap: (addr) => openMapPanel(addr),
-      });
+      if (isProofingPopupPinned()) return;
+      openProofingCardForHit(pHit, false);
     }, 180);
   });
 
@@ -4327,6 +4770,7 @@ function renderWelcome() {
           <div class="welcome-action-list">
             <button class="welcome-btn" id="welcome-new"><span>New Book Project…</span><small>5×8" Starter</small></button>
             <button class="welcome-btn" id="welcome-open-file"><span>Open Any File…</span><small>Ctrl+Shift+O</small></button>
+            <button class="welcome-btn" id="welcome-scratch"><span>📝 New Casual / Scratch File (No Project)</span><small>Ctrl+Alt+N</small></button>
             <button class="welcome-btn" id="welcome-open"><span>Open Project Folder…</span><small>metadata.json</small></button>
             <button class="welcome-btn" id="welcome-import-epub"><span>Import .epub Archive into Project…</span><small>Unpack &amp; Fix</small></button>
             ${sampleBtn}
@@ -4348,6 +4792,7 @@ function renderWelcome() {
   `;
 
   $('welcome-new')?.addEventListener('click', showNewProjectModal);
+  $('welcome-scratch')?.addEventListener('click', () => createAdHocScratchFile('.txt', ''));
   $('welcome-open-file')?.addEventListener('click', handleOpenAnyFileDialog);
   $('welcome-open')?.addEventListener('click', handleOpenProjectDialog);
   $('welcome-import-epub')?.addEventListener('click', handleImportEPUBProject);
@@ -7545,11 +7990,17 @@ function buildFontStack(family) {
 function applyEditorTypography(family, size, weight, lineHeight, ligatures) {
   const root = document.documentElement.style;
   const stack = buildFontStack(family);
+  const fsPx = Number(size) || 13.5;
+  const lhNum = Number(lineHeight) || 1.55;
+  // Use an exact integer pixel line-height so <textarea>, <pre id="code-highlight">, and <pre id="gutter-nums">
+  // never suffer cumulative fractional-pixel vertical drift down long documents!
+  const lhPx = Math.max(14, Math.round(fsPx * lhNum));
   root.setProperty('--editor-font-family', stack);
-  root.setProperty('--editor-font-size', `${Number(size) || 13.5}px`);
+  root.setProperty('--editor-font-size', `${fsPx}px`);
   root.setProperty('--editor-font-weight', String(Number(weight) || 400));
-  root.setProperty('--editor-line-height', String(Number(lineHeight) || 1.55));
+  root.setProperty('--editor-line-height', `${lhPx}px`);
   root.setProperty('--editor-ligatures', ligatures === 'off' ? 'none' : 'normal');
+  requestAnimationFrame(() => syncEditorScroll());
 }
 
 function applyEditorTypographyFromSettings() {
@@ -8157,6 +8608,30 @@ function buildChromeContext() {
       applyInlineStyleSetting(!state.editorInlineStyles, true);
       toast(`Editor <b>/<strong>/<i>/<em> styling ${state.editorInlineStyles ? 'enabled' : 'disabled'}`);
     },
+    isAutoRenameTagEnabled: () => state.autoRenameTag,
+    toggleAutoRenameTag: () => {
+      state.autoRenameTag = !state.autoRenameTag;
+      toast(`Auto Rename Tag ${state.autoRenameTag ? 'enabled' : 'disabled'}`);
+    },
+    openWrapLines: () => openWrapLinesModal($('code-input'), { toast }),
+    removeBlankLines: () => {
+      const n = removeBlankLinesInEditor($('code-input'));
+      toast(n ? `Removed ${n} blank line(s)` : 'No blank lines to remove');
+    },
+    sortLinesNumeric: () => {
+      const ok = sortLinesNumericallyInEditor($('code-input'), false);
+      toast(ok ? 'Sorted lines numerically (Ctrl+Z to undo)' : 'Lines already sorted numerically');
+    },
+    formatXMLPretty: () => formatActiveXMLInEditor(false),
+    formatXMLLinear: () => formatActiveXMLInEditor(true),
+    isMacroRecording: () => getMacroRecorder().isRecording(),
+    toggleMacroRecording: () => getMacroRecorder().toggle(),
+    replayMacro: (n = 1) => getMacroRecorder().replay($('code-input'), n),
+    replayMacroMulti: () => {
+      const raw = window.prompt('Replay last recorded macro how many times? (1–200):', '5');
+      if (raw) getMacroRecorder().replay($('code-input'), Number(raw) || 1);
+    },
+    openPowerPluginsTab: (sub) => openPowerPluginsTab(sub || 'todos'),
     isStickyScrollEnabled: () => state.stickyScroll,
     toggleStickyScroll: () => {
       applyStickyScrollSetting(!state.stickyScroll, true);
@@ -8229,6 +8704,7 @@ function buildChromeContext() {
     getToolbarMode: () => state.toolbarMode,
     getTheme: () => document.documentElement.getAttribute('data-theme') || 'motley-dark',
 
+    newScratchFile: (ext) => createAdHocScratchFile(ext || '.txt', ''),
     newProject: () => showNewProjectModal(),
     newFile: (kind) => showNewFileModal(kind || 'xhtml'),
     openAnyFileDialog: () => handleOpenAnyFileDialog(),
@@ -8276,7 +8752,9 @@ function buildChromeContext() {
     openSample: () => handleOpenSample(),
     openFile: (rel) => openFile(rel),
     saveActive: () => saveActiveTab(),
+    saveActiveAs: () => saveActiveTabAs(),
     saveAll: () => saveAllTabs(),
+    openSyntaxModePicker: () => openStatusLanguageModePicker(),
     closeActiveTab: () => { if (state.activeTabPath) closeTab(state.activeTabPath); },
     openImport: () => showImportModal(),
     importEPUBProject: () => handleImportEPUBProject(),
@@ -8559,7 +9037,7 @@ function bindTopBar() {
     toast(`Word Wrap ${state.wordWrap ? 'enabled' : 'disabled'}`);
   });
 
-  $('status-language')?.addEventListener('click', openFontStudioTab);
+  $('status-language')?.addEventListener('click', openStatusLanguageModePicker);
   $('status-inline-bi')?.addEventListener('click', () => {
     applyInlineStyleSetting(!state.editorInlineStyles, true);
     toast(`Editor <b>/<strong>/<i>/<em> styling ${state.editorInlineStyles ? 'enabled' : 'disabled'}`);
@@ -8742,6 +9220,9 @@ function buildCommandPaletteCommands() {
     { label: 'Tools: Editor Font Studio (Monospace)', kbd: '', run: () => ctx.showFontPicker() },
     { label: 'Tools: Library (EPUB & PDF)', kbd: '', run: () => ctx.openLibraryTab() },
     { label: 'Tools: Studio Notes (OneNote-Style)', kbd: '', run: () => ctx.openNotesTab() },
+    { label: 'File: New Casual / Ad-Hoc Scratch File (No Project Needed)', kbd: 'Ctrl+Alt+N', run: () => ctx.newScratchFile('.txt') },
+    { label: 'File: Save Active File As…', kbd: 'Ctrl+Shift+Alt+S', run: () => ctx.saveActiveAs() },
+    { label: 'Editor: Change File Type / Syntax Highlighting Mode…', kbd: '', run: () => ctx.openSyntaxModePicker() },
     { label: 'Tools: ONIX for Books 3.0 Feed Generator', kbd: '', run: () => ctx.openONIXTab() },
     { label: 'Sigil: Book Reports Dashboard (Words, CSS, Images, Chars, Links)', kbd: '', run: () => ctx.openSigilToolsTab('reports') },
     { label: 'Sigil: Saved Regex Searches & Chained Cleanup Pipelines', kbd: '', run: () => ctx.openSigilToolsTab('searches') },
@@ -8977,6 +9458,18 @@ function bindKeyboardShortcuts() {
     if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
       e.preventDefault();
       openQuickClipsPalette();
+      return;
+    }
+    // Casual / Ad-Hoc Scratch File (Ctrl+Alt+N)
+    if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      createAdHocScratchFile('.txt', '');
+      return;
+    }
+    // Save As... (Ctrl+Shift+Alt+S)
+    if ((e.ctrlKey || e.metaKey) && e.altKey && e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveActiveTabAs();
       return;
     }
     // JetBrains Smart Selection Expand / Shrink (Alt+Shift+Right / Left)

@@ -1,30 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" role="img" aria-label="Flags of the Netherlands, Belgium, and South Africa (Dutch and Afrikaans language regions)">
-  <rect width="640" height="160" rx="8" fill="#1b1f27"/>
-  <!-- Netherlands -->
-  <g transform="translate(36,22)">
-    <rect width="168" height="36" fill="#AE1C28"/>
-    <rect y="36" width="168" height="36" fill="#FFFFFF"/>
-    <rect y="72" width="168" height="36" fill="#21468B"/>
-    <rect width="168" height="108" fill="none" stroke="#444c56" stroke-width="1"/>
-    <text x="84" y="126" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">Netherlands (nl-NL)</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 164" width="640" height="164" role="img" aria-label="Flags of the Netherlands, Belgium, and South Africa (Dutch and Afrikaans language regions)">
+  <defs>
+    <clipPath id="nl-clip"><rect width="162" height="108" rx="2"/></clipPath>
+    <clipPath id="be-clip"><rect width="162" height="108" rx="2"/></clipPath>
+    <clipPath id="za-clip"><rect width="162" height="108" rx="2"/></clipPath>
+  </defs>
+  <rect width="640" height="164" rx="8" fill="#1b1f27"/>
+  <!-- Netherlands (3:2 = 162x108) -->
+  <g transform="translate(38,20)">
+    <g clip-path="url(#nl-clip)">
+      <rect width="162" height="36" fill="#AE1C28"/>
+      <rect y="36" width="162" height="36" fill="#FFFFFF"/>
+      <rect y="72" width="162" height="36" fill="#21468B"/>
+    </g>
+    <rect width="162" height="108" rx="2" fill="none" stroke="#444c56" stroke-width="1"/>
+    <text x="81" y="128" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">Netherlands (nl-NL)</text>
   </g>
-  <!-- Belgium (Flanders) -->
-  <g transform="translate(236,22)">
-    <rect width="56" height="108" fill="#000000"/>
-    <rect x="56" width="56" height="108" fill="#FDDA24"/>
-    <rect x="112" width="56" height="108" fill="#EF3340"/>
-    <rect width="168" height="108" fill="none" stroke="#444c56" stroke-width="1"/>
-    <text x="84" y="126" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">Belgium / Flanders (nl-BE)</text>
+  <!-- Belgium / Flanders (162x108 framed) -->
+  <g transform="translate(239,20)">
+    <g clip-path="url(#be-clip)">
+      <rect width="54" height="108" fill="#000000"/>
+      <rect x="54" width="54" height="108" fill="#FDDA24"/>
+      <rect x="108" width="54" height="108" fill="#EF3340"/>
+    </g>
+    <rect width="162" height="108" rx="2" fill="none" stroke="#444c56" stroke-width="1"/>
+    <text x="81" y="128" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">Belgium / Flanders (nl-BE)</text>
   </g>
-  <!-- South Africa -->
-  <g transform="translate(436,22)">
-    <rect width="168" height="54" fill="#E03C31"/>
-    <rect y="54" width="168" height="54" fill="#001489"/>
-    <polygon points="0,0 74,54 0,108" fill="#000000"/>
-    <path d="M0,12 L58,54 L0,96" fill="none" stroke="#FFB81C" stroke-width="10"/>
-    <path d="M0,0 L74,54 L168,54 M0,108 L74,54" fill="none" stroke="#FFFFFF" stroke-width="24"/>
-    <path d="M0,0 L74,54 L168,54 M0,108 L74,54" fill="none" stroke="#007749" stroke-width="16"/>
-    <rect width="168" height="108" fill="none" stroke="#444c56" stroke-width="1"/>
-    <text x="84" y="126" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">South Africa / Namibia (af-ZA)</text>
+  <!-- South Africa (official 3:2 = 162x108, cleanly clipped!) -->
+  <g transform="translate(440,20)">
+    <g clip-path="url(#za-clip)">
+      <rect width="162" height="54" fill="#E03C31"/>
+      <rect y="54" width="162" height="54" fill="#001489"/>
+      <path d="M0,0 L72,54 L0,108" fill="#000000"/>
+      <path d="M0,0 L72,54 L162,54 M0,108 L72,54" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linejoin="miter"/>
+      <path d="M0,0 L72,54 L0,108" fill="#000000" stroke="#FFB81C" stroke-width="12" stroke-linejoin="miter"/>
+      <path d="M0,0 L72,54 L162,54 M0,108 L72,54" fill="none" stroke="#007749" stroke-width="17" stroke-linejoin="miter"/>
+    </g>
+    <rect width="162" height="108" rx="2" fill="none" stroke="#444c56" stroke-width="1"/>
+    <text x="81" y="128" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">South Africa / Namibia (af-ZA)</text>
   </g>
 </svg>

@@ -1,7 +1,7 @@
 // Dedicated Deep Publishing Niche Pages (100% table-free, list-first)
 // Imported by help-center.js so every niche has its own full-depth chapter + Publisher Profiles list.
 
-export function renderExtraNicheSection(id, { kvList, callout }) {
+export function renderExtraNicheSection(id, { kvList, callout, docFigure } = {}) {
   switch (id) {
     case 'niche-classics':
       return `
@@ -398,14 +398,25 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
         </div>
       `;
 
-    case 'niche-norwegian':
+    case 'niche-norwegian': {
+      const NO_ALPHA_29 = [
+        ['A a','a'],['B b','b'],['C c','s / k'],['D d','d'],['E e','e'],['F f','f'],
+        ['G g','g'],['H h','h'],['I i','i'],['J j','y'],['K k','k'],['L l','l'],
+        ['M m','m'],['N n','n'],['O o','o / u'],['P p','p'],['Q q','k'],['R r','r'],
+        ['S s','s'],['T t','t'],['U u','u'],['V v','v'],['W w','v'],['X x','ks'],
+        ['Y y','y (rounded)'],['Z z','s'],['Æ æ','ae (as in cat)'],['Ø ø','ø (as in bird)'],['Å å','å (as in awe)'],
+      ];
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">Niche: Norwegian Publishing — Bokmål (<code>nb</code>) &amp; Nynorsk (<code>nn</code>)</h3>
+            <h3 style="margin:0">🇳🇴 Niche: Norwegian Publishing — Bokmål (<code>nb</code>) &amp; Nynorsk (<code>nn</code>)</h3>
             <span class="lib-val-pill clean">World-Leading Per-Capita Reading Market</span>
           </div>
           <p class="help-p">Norway (<strong>~5.64–5.65 million residents</strong> in 2026) punches far above its demographic weight in global publishing, consistently ranking among Earth’s highest per-capita readers and book buyers. Having spent over four centuries in union with Denmark (1380–1814), Norway forged a uniquely vibrant dual-standard literary ecosystem governed by <strong>Bokmål</strong> (<code>nb</code>) and <strong>Nynorsk</strong> (<code>nn</code>), reinforced by state library purchasing and fixed launch pricing.</p>
+          <h4 style="margin:10px 0 6px;font-size:12.5px;color:var(--accent)">Complete 29-Letter Norwegian Alphabet (Det norske alfabetet · A–Å)</h4>
+          <div class="jp-char-grid" style="margin-bottom:10px">
+            ${NO_ALPHA_29.map(([g, p]) => `<div class="jp-char-chip"><span class="jp-glyph" style="font-size:17px">${g}</span><span class="jp-rom">${p}</span></div>`).join('')}
+          </div>
           ${kvList([
             { title: 'Bokmål (~85–90%) vs. Nynorsk (~10–15%) — Two Official Written Standards', badge: 'nb · nn · (Riksmål)', badgeClass: 'clean', body: 'Bokmål (“book tongue”) and Nynorsk (“new Norwegian”) are <strong>written standards, not spoken dialects</strong> — Norwegians speak their local regional dialects while learning both written norms in school (<em>hovedmål</em> + <em>sidemål</em>), and state bodies must publish ≥25% in Nynorsk. <strong>Bokmål (<code>nb</code>)</strong> evolved from urban Dano-Norwegian (reformed in 1907 &amp; 1917); <strong>Nynorsk (<code>nn</code>)</strong> was crafted in the mid-19th century by linguist-poet <strong>Ivar Aasen</strong> (1813–1896) from rural Western/Central dialects (originally <em>Landsmål</em>). A third unofficial traditionalist norm, <em>Riksmål</em>, is maintained by the Norwegian Academy (favoured by André Bjerke &amp; Arnulf Øverland).' },
             { title: 'Key Bokmål vs. Nynorsk Differences at a Glance', badge: 'Quick Linguistic Guide', body: '• <strong>Pronouns (“I / we / they”):</strong> Bokmål <code>jeg / vi / de</code> vs. Nynorsk <code>eg / vi (me) / dei</code><br/>• <strong>Question words (“what / who / why”):</strong> Bokmål <code>hva / hvem / hvorfor</code> vs. Nynorsk <code>kva / kven / kvifor</code><br/>• <strong>Indefinite articles (M / F / N):</strong> Bokmål <code>en / ei (or en) / et</code> vs. Nynorsk <code>ein / ei / eit</code><br/>• <strong>Old Norse diphthongs:</strong> Bokmål <code>stein/sten, bein/ben</code> vs. Nynorsk <code>stein, bein</code> (retained!)<br/>• <strong>Definite plurals (“the boys, the houses”):</strong> Bokmål <code>guttene, husene</code> vs. Nynorsk <code>gutane, husa</code><br/>• <strong>Negation (“not”):</strong> Bokmål <code>ikke</code> vs. Nynorsk <code>ikkje</code>' },
@@ -455,6 +466,42 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
         </div>
 
         <div class="mini-card help-card">
+          <h3>🎵 Classic Short Specimen — Bjørnstjerne Bjørnson’s <em>Ja, vi elsker dette landet</em> (1859, Public Domain)</h3>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Norwegian Original (Bjørnstjerne Bjørnson · 1903 Nobel)</div>
+              <p class="poem-stanza" lang="nb">
+                <span class="poem-line"><em>Ja, vi elsker dette landet,</em></span>
+                <span class="poem-line"><em>som det stiger frem,</em></span>
+                <span class="poem-line"><em>furet, værbitt over vannet,</em></span>
+                <span class="poem-line"><em>med de tusen hjem.</em></span>
+              </p>
+              <p class="poem-stanza" lang="nb">
+                <span class="poem-line"><em>Elsker, elsker det og tenker</em></span>
+                <span class="poem-line"><em>på vår far og mor</em></span>
+                <span class="poem-line"><em>og den saganatt som senker</em></span>
+                <span class="poem-line"><em>drømme på vår jord.</em></span>
+              </p>
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">English Translation</div>
+              <p class="poem-stanza">
+                <span class="poem-line">Yes, we love this country</span>
+                <span class="poem-line">As it rises forth,</span>
+                <span class="poem-line">Furrowed, weathered, above the sea,</span>
+                <span class="poem-line">With its thousand homes.</span>
+              </p>
+              <p class="poem-stanza">
+                <span class="poem-line">Love it, love it, and think</span>
+                <span class="poem-line">Of our father and mother,</span>
+                <span class="poem-line">And the saga night that lowers</span>
+                <span class="poem-line">Dreams upon our earth.</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
           <h3>Notable Norwegian Publisher Profiles (Bokmål &amp; Nynorsk)</h3>
           ${kvList([
             { title: 'Cappelen Damm', badge: 'Norway #1 Giant · ~250–300 Staff', body: '<strong>Premises:</strong> Akersgata 47/49, Oslo · <strong>Revenue:</strong> ~1.5B+ NOK/yr (~£115M+) · <strong>Focus:</strong> Norway’s largest trade, schoolbook, and audiobook house (co-owner of Storytel Norway / Tanum).' },
@@ -466,20 +513,91 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
           ])}
         </div>
       `;
+    }
 
-    case 'niche-maltese':
+    case 'niche-maltese': {
+      const MT_ALPHA_30 = [
+        ['A a','a'],['B b','b'],['Ċ ċ','ch'],['D d','d'],['E e','e'],['F f','f'],
+        ['Ġ ġ','j'],['G g','g (hard)'],['GĦ għ','silent / lengthens'],['H h','silent / ħ'],['Ħ ħ','hard h'],['I i','i'],
+        ['IE ie','ee / ie'],['J j','y'],['K k','k'],['L l','l'],['M m','m'],['N n','n'],
+        ['O o','o'],['P p','p'],['Q q','glottal stop ʔ'],['R r','r'],['S s','s'],['T t','t'],
+        ['U u','u'],['V v','v'],['W w','w'],['X x','sh'],['Ż ż','z'],['Z z','ts'],
+      ];
+      const KANTILENA_STANZAS = [
+        [
+          ['Xidew il-qada, ja ġirieni, talli nħadditkom,', 'Witness my predicament, my neighbours, as I relate it to you,'],
+          ['Ma nsab fil-weri u la nsab f’għomorkom.', 'Such as was found neither in the past nor in your lifetime.'],
+          ['Qalb m’għandha ħakem, sultan u la mula,', 'An ungoverned heart, without ruler, king, or lord,'],
+          ['Bir imgħammiq irmietni, b’turġien muħsula,', 'Has cast me into a deep well with broken stairs,'],
+          ['Fejn ħajran għall-għarqa, ninżel f’taraġ minżeli,', 'Where, longing to drown, I descend the steps of my downfall,'],
+          ['Nitla’ u nerġa’ ninżel dejjem fil-baħar il-għoli.', 'Rising and falling ever again in the stormy deep.'],
+        ],
+        [
+          ['Waqgħet hi, imrammti, l’ili żmien nibni,', 'It has collapsed, my house, which I spent so long building,'],
+          ['Ma ħtatlix mgħallmin, ’mma qatagħli tafal merħi;', 'The master-builders were not at fault, but loose clay gave way;'],
+          ['Fejn tmajt insib il-ġebel, sibt tafal merħi,', 'Where I had hoped to find solid rock, I found loose clay,'],
+          ['Waqgħet hi, imrammti!', 'It has fallen down, my house!'],
+        ],
+        [
+          ['Waqgħet hi, imrammti! Niżlet hi lis-sisien.', 'My house has collapsed! It sank down to its very foundations.'],
+          ['Ma ħtatlix il-mgħallmin, ma qatatx li ġebel,', 'The workmen were not to blame, nor did the stone fail,'],
+          ['Fejn tumajt insib il-ġebel, sibt tafal merħi.', 'Where I hoped to find rock, I found loose clay.'],
+          ['Waqgħet hi, imrammti, l’ili żmien nibni!', 'It has fallen, my house, which I built for so long!'],
+        ],
+        [
+          ['Hekk waqgħet hi, imrammti, u erġa’ ibniha,', 'Thus my house fell — now build it up anew,'],
+          ['Biddlilha int il-post li jagħtiha.', 'Change for it the site that harms it.'],
+          ['Min ibiddel il-post ibiddel il-vintura,', 'Whoever changes his place changes his fortune;'],
+          ['Għaliex l-artijiet għal kull xiber sura:', 'For the earth varies in every span of land:'],
+          ['Hemm art bajda u hemm art sewda u ħamra.', 'There is white soil, and there is black soil and red.'],
+          ['Aktar minn hekk, hemm trid minnha t-tamar.', 'Beyond all this, there you must seek its fruit.'],
+        ],
+      ];
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">Niche: Maltese Publishing (<code>mt</code>) — The EU’s Only Semitic Official Language</h3>
+            <h3 style="margin:0">🇲🇹 Niche: Maltese Publishing (<code>mt</code> · Malti) — The EU’s Only Semitic Official Language</h3>
             <span class="lib-val-pill clean">Distinctive Mediterranean Micro-Niche</span>
           </div>
           <p class="help-p"><strong>Maltese (<em>Malti</em> · <code>xml:lang="mt"</code>)</strong> is one of Europe’s rarest linguistic jewels: the <strong>only Semitic language written natively in the Latin alphabet</strong> and the <strong>only Semitic official language of the European Union</strong>. Shaped by bilingualism (Maltese &amp; English) and the century-long <strong><em>Il-Kwistjoni tal-Lingwa</em></strong> (Language Question — Italian vs. English vs. Maltese), it anchors a fiercely resilient micro-publishing scene serving <strong>~549,000 island residents</strong> and ~500,000–520,000 native speakers globally (including vibrant diaspora communities in Australia, Canada, and the UK).</p>
+          ${docFigure?.('assets/docs/Flag_of_Malta.svg', 'Flag of Malta featuring the George Cross', '<strong>Flag of Malta</strong>: white and red bicolour bearing the <strong>George Cross</strong> (outlined in red in the upper hoist canton), awarded collectively to the entire island of Malta by King George VI on 15 April 1942 in recognition of the Maltese people’s extraordinary gallantry during the WWII Axis siege.', 'Source: Wikimedia Commons (File:Flag_of_Malta.svg) · Licence: Public Domain.', true, '120px') || ''}
+          ${docFigure?.('assets/docs/Maltese_Cross_St_John.svg', 'Maltese Cross (Cross of St. John / Knights Hospitaller)', '<strong>The Maltese Cross (Cross of St. John · ✠)</strong>: the famous eight-pointed cross of the Knights Hospitaller (Order of St. John), formed by four V-shaped arrowheads meeting at the centre (symbolising the eight Beatitudes and the eight <em>langues</em> of the Order; featured on Malta’s civil ensign, €1/€2 coins, and St John Ambulance).', 'Source: Wikimedia Commons (File:Cross_of_the_Knights_Hospitaller.svg) · Licence: Public Domain.', false, '120px') || ''}
+          ${callout('warn', 'Heraldic &amp; Copy-Editing Distinction: Three Commonly Confused Crosses!', '• <strong>Maltese Cross (Cross of St. John):</strong> Deeply V-notched <strong>8-pointed cross</strong> (4 arrowhead arms meeting at the centre) — associated with Malta, the Knights Hospitaller, and St John Ambulance.<br/>• <strong>George Cross vs. St. George’s Cross:</strong> The emblem on Malta’s national flag is the <strong>George Cross</strong> (a silver WWII gallantry medal with St. George slaying the dragon in the centre medallion), <em>not</em> the plain red-on-white <strong>Cross of St. George</strong> (flag of England/Genoa) and <em>not</em> the Maltese Cross!<br/>• <strong>Cross Pattée (<em>Croix Pattée</em>):</strong> Flared arms with <strong>flat or gently curved outer ends</strong> (no V-shaped notches — e.g. the Knights Templar cross, Iron Cross, and Victoria Cross). Editors frequently mislabel a Cross Pattée as a “Maltese Cross” — keep all three distinct in historical &amp; Melitensia editions!')}
+          ${docFigure?.('assets/docs/Coat_of_arms_of_Malta.svg', 'Coat of Arms of Malta', '<strong>Coat of Arms of the Republic of Malta</strong> (1988): heraldic white-and-red shield crowned by the mural crown of Fort St. Elmo / Valletta’s fortifications, flanked by olive and palm branches of peace and victory, with the George Cross in the canton.', 'Source: Wikimedia Commons (File:Coat_of_arms_of_Malta.svg) · Licence: Public Domain.', true, '135px') || ''}
           ${kvList([
-            { title: 'Unique Maltese Orthography &amp; Unicode Craft', badge: 'Ċ · Ġ · Ħ · Ż · Għ · Ie', badgeClass: 'clean', body: 'Maltese uses 4 distinctive accented letters — <strong><code>Ċ ċ</code></strong> (<em>ch</em>), <strong><code>Ġ ġ</code></strong> (<em>j</em>), <strong><code>Ħ ħ</code></strong> (voiceless pharyngeal <em>h</em> — the iconic Maltese barred-H!), and <strong><code>Ż ż</code></strong> (<em>z</em>; plain <code>z</code> sounds like <em>ts</em>!) — plus digraphs <strong><code>Għ għ</code></strong> and <strong><code>Ie ie</code></strong>. Verify <code>Ħ ħ</code> in Hyperglot — Studio’s bundled <strong>Literata</strong>, <strong>Charis SIL</strong> &amp; <strong>Roboto</strong> cover every Maltese glyph crisply!' },
+            { title: 'Unique Maltese Orthography &amp; Unicode Craft', badge: '30 Letters · Ċ · Ġ · Ħ · Ż · Għ · Ie', badgeClass: 'clean', body: 'Maltese has <strong>30 official letters</strong> (no <code>C</code> or <code>Y</code>!), featuring 4 distinctive accented letters — <strong><code>Ċ ċ</code></strong> (<em>ch</em>), <strong><code>Ġ ġ</code></strong> (<em>j</em>), <strong><code>Ħ ħ</code></strong> (voiceless pharyngeal <em>h</em> — the iconic Maltese barred-H!), and <strong><code>Ż ż</code></strong> (<em>z</em>; plain <code>z</code> sounds like <em>ts</em>!) — plus two official digraph letters <strong><code>Għ għ</code></strong> and <strong><code>Ie ie</code></strong>. Verify <code>Ħ ħ</code> in Hyperglot — Studio’s bundled <strong>Literata</strong>, <strong>Charis SIL</strong> &amp; <strong>Roboto</strong> cover every Maltese glyph crisply!' },
+            { title: 'Semitic 3-Consonant Root System in Latin Script (Shared with Arabic!)', badge: 'k-t-b · ħ-b-b · q-r-ʾ · f-t-ħ', badgeClass: 'clean', body: 'Just like Arabic’s triliteral <em>jidr</em>, Maltese derives core verbs, nouns, and adjectives by slotting vowels around a <strong>3-consonant Semitic root</strong>:<br/>• <strong><code>k-t-b</code> (writing):</strong> <em>kiteb</em> (he wrote), <em>ktieb</em> (book), <em>kotba</em> (books), <em>kittieb</em> (author), <em>miktub</em> (written), <em>kitba</em> (writing).<br/>• <strong><code>ħ-b-b</code> (love/friendship):</strong> <em>ħabb</em> (he loved), <em>ħabib</em> (friend), <em>ħbieb</em> (friends), <em>imħabba</em> (love).<br/>• <strong><code>q-r-ʾ</code> (reading):</strong> <em>qara</em> (he read), <em>qari</em> (reading), <em>qarrej</em> (reader).<br/>• <strong><code>f-t-ħ</code> (opening):</strong> <em>fetaħ</em> (he opened), <em>miftuħ</em> (open), <em>muftieħ</em> (key).<br/>These Semitic roots weave seamlessly with Sicilian/Italian and English vocabulary!' },
             { title: 'Industry Scale, Print Runs &amp; Institutional Backing', badge: '~€8M–€15M/yr · 300–1,500 Runs', badgeClass: 'clean', body: '<strong>Annual Output:</strong> ~400–600 new Maltese ISBNs/yr with naturally compact print runs (300–1,500 copies — textbook micropublishing!). Strongly supported by the <strong>National Book Council (<em>Kunsill Nazzjonali tal-Ktieb</em>)</strong>, the flagship <strong>Malta Book Festival</strong>, the <strong>National Book Prize</strong>, Public Lending Rights, and translation grants.' },
             { title: 'Storefront Reality &amp; Niche Headwinds', badge: 'Not on KDP Whitelist!', badgeClass: 'warn', body: '<strong>KDP Block:</strong> Like Esperanto, Maltese (<code>mt</code>) is NOT on Amazon KDP’s approved e-book language list — distribute EPUB 3 files via <strong>Google Play Books</strong>, <strong>Kobo</strong>, <strong>Apple Books</strong>, direct DRM-free shops, and local retailers (Agenda Bookshop, BDL). <strong>Commercial Reality:</strong> Because Maltese readers are fluent in English and buy genre fiction/non-fiction in English, Maltese-language publishing leans heavily toward literary fiction, poetry, Melitensia history, folklore, and children’s books — making institutional grants and careful low-overhead digital production vital.' },
           ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">Ċ · Ġ · Ħ · Ż — The Complete 30-Letter Maltese Alphabet (<em>L-Alfabet Malti</em>)</h3>
+            <span class="lib-val-pill clean">Official 1924 / Akkademja tal-Malti Order</span>
+          </div>
+          <div class="jp-char-grid">
+            ${MT_ALPHA_30.map(([g, p]) => `<div class="jp-char-chip"><span class="jp-glyph" style="font-size:17px">${g}</span><span class="jp-rom">${p}</span></div>`).join('')}
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">📜 <em>Il-Kantilena</em> (c. 1470–1485) by Pietru Caxaro — Complete Side-by-Side Text</h3>
+            <span class="lib-val-pill clean">Oldest Surviving Literary Text in Maltese · Public Domain</span>
+          </div>
+          <p class="help-p">Rediscovered in the late 1960s by Godfrey Wettinger and Mikiel Fsadni inside a 1530s Valletta notarial register, <strong><em>Il-Kantilena</em></strong> (“The Song”, incipit <em>Xidew il-qada</em>) by philosopher-poet <strong>Pietru Caxaro</strong> (c. 1400–1485) is a moving 20-line allegory of a house collapsing on loose clay — remarkably written almost entirely in pure Semitic Maltese roots (only <em>vintura</em> is Romance!):</p>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Modern Maltese (<em>Malti</em>)</div>
+              ${KANTILENA_STANZAS.map((stanza) => `<p class="poem-stanza" lang="mt">${stanza.map(([mt]) => `<span class="poem-line"><em>${mt}</em></span>`).join('')}</p>`).join('')}
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">English Translation</div>
+              ${KANTILENA_STANZAS.map((stanza) => `<p class="poem-stanza">${stanza.map(([, en]) => `<span class="poem-line">${en}</span>`).join('')}</p>`).join('')}
+            </div>
+          </div>
         </div>
 
         <div class="mini-card help-card">
@@ -532,6 +650,7 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
           ])}
         </div>
       `;
+    }
 
     case 'niche-brythonic':
       return `
@@ -581,6 +700,30 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
                 <li><strong>PD (≤1955):</strong> <em>Catholicon</em> (Jehan Lagadeuc, 1499 — first trilingual Breton–French–Latin dictionary!), <strong>Hersart de la Villemarqué</strong> (<em>Barzaz Breiz</em>, 1839), WWI poet <strong>Yann-Ber Kalloc’h</strong> (1888–1917, <em>Ar en Deulin</em>), <strong>Jakez Riou</strong> (d. 1937), <strong>Tangi Malmanche</strong> (d. 1953)</li>
                 <li><strong>In Copyright:</strong> <strong>Roparz Hemon</strong> (d. 1978, founder of <em>Gwalarn</em>), <strong>Anjela Duval</strong> (d. 1981, beloved farmer-poet), <strong>Maodez Glanndour</strong> (d. 1986), <strong>Per-Jakez Helias</strong> (d. 1995, <em>Marh ar Lorh / Le Cheval d’orgueil</em>), <strong>Youenn Gwernig</strong>, <strong>Goulc’han Kervella</strong>, <strong>Riwal Huon</strong></li>
               </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>🐉 Classic Short Specimen — Evan James’s <em>Hen Wlad Fy Nhadau</em> (1856, Welsh National Anthem · PD)</h3>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Welsh Original (<em>Cymraeg</em>)</div>
+              <p class="poem-stanza" lang="cy">
+                <span class="poem-line"><em>Mae hen wlad fy nhadau yn annwyl i mi,</em></span>
+                <span class="poem-line"><em>Gwlad beirdd a chantorion, enwogion o fri;</em></span>
+                <span class="poem-line"><em>Ei gwrol ryfelwyr, gwladgarwyr tra mâd,</em></span>
+                <span class="poem-line"><em>Dros ryddid collasant eu gwaed.</em></span>
+              </p>
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">English Translation</div>
+              <p class="poem-stanza">
+                <span class="poem-line">This old land of my fathers is dear unto me,</span>
+                <span class="poem-line">A land of bards and singers, famed men of renown;</span>
+                <span class="poem-line">Her brave warriors, patriots most noble,</span>
+                <span class="poem-line">For freedom they shed their blood.</span>
+              </p>
             </div>
           </div>
         </div>
@@ -648,6 +791,34 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
         </div>
 
         <div class="mini-card help-card">
+          <h3>☘️ Classic Short Specimen — Pádraig Pearse’s <em>Mise Éire</em> (1912, Irish Classic · PD)</h3>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Irish Original (<em>Gaeilge</em>)</div>
+              <p class="poem-stanza" lang="ga">
+                <span class="poem-line"><em>Mise Éire:</em></span>
+                <span class="poem-line"><em>Sine mé ná an Chailleach Bhéarra.</em></span>
+              </p>
+              <p class="poem-stanza" lang="ga">
+                <span class="poem-line"><em>Mór mo ghlóir:</em></span>
+                <span class="poem-line"><em>Mé a rug Cú Chulainn cróga.</em></span>
+              </p>
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">English Translation</div>
+              <p class="poem-stanza">
+                <span class="poem-line">I am Ireland:</span>
+                <span class="poem-line">I am older than the Old Woman of Beare.</span>
+              </p>
+              <p class="poem-stanza">
+                <span class="poem-line">Great my glory:</span>
+                <span class="poem-line">I that bore Cú Chulainn the valiant.</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
           <h3>Notable Goidelic Publishers &amp; Niche Challenges</h3>
           ${kvList([
             { title: 'Irish Houses: Cló Iar-Chonnacht, Leabhar Breac, An Gúm, Futa Fata &amp; Éabhlóid', badge: 'Ireland · Lean Specialist Presses', badgeClass: 'clean', body: '<strong>Cló Iar-Chonnacht</strong> (Indreabhán, Connemara — flagship Irish literature &amp; audio), <strong>Leabhar Breac</strong> (literary fiction &amp; world classics translated into Irish), <strong>Futa Fata</strong> (children’s books), <strong>Éabhlóid</strong> (Donegal), and <strong>An Gúm</strong> (state educational &amp; reference publisher since 1926).' },
@@ -666,10 +837,34 @@ export function renderExtraNicheSection(id, { kvList, callout }) {
           ${callout('best', 'The Historic Script Divide: Roman Catholicism → Latin Alphabet · Eastern Orthodoxy → Cyrillic Script', 'Whether a Slavic country uses the <strong>Latin alphabet</strong> or the <strong>Cyrillic alphabet</strong> was largely determined a millennium ago by which branch of Christianity it adopted after the 1054 East–West Schism:<br/>• <strong>Historically Catholic (and later Protestant-influenced) Slavic lands → Latin script:</strong> Poland (<code>pl</code>), Czechia (<code>cs</code>), Slovakia (<code>sk</code>), Croatia (<code>hr</code>), Slovenia (<code>sl</code>), and Lusatian Sorbia.<br/>• <strong>Historically Eastern Orthodox Slavic lands → Cyrillic script:</strong> Russia (<code>ru</code>), Ukraine (<code>uk</code>), Belarus (<code>be</code>), Bulgaria (<code>bg</code>), North Macedonia (<code>mk</code>), and Serbia (<code>sr</code>) — descended from the 9th-century mission of Saints Cyril &amp; Methodius (Glagolitic) and the First Bulgarian Empire’s Preslav Literary School (Early Cyrillic).<br/>• <strong>Bridge / Digraphia Zone:</strong> Serbian, Bosnian, and Montenegrin stand across the fault line: Serbian officially uses Cyrillic while everyday publishing and web media freely use both Cyrillic and Gaj’s Latin (<em>latinica</em>); Bosnian and Croatian primarily use Latin.')}
           ${kvList([
             { title: 'Polish (język polski · ISO 639-1: pl / 639-2: pol)', badge: '~40M+ Speakers · Latin Script (Catholic Heritage)', badgeClass: 'clean', body: 'Uses Latin script enriched with 9 distinctive diacritics (<code>ą ć ę ł ń ó ś ź ż</code>) and digraphs (<code>cz sz rz dz dż dź ch</code>). Major book market (~£700M+ annual publishing turnover) anchored by <strong>Znak</strong>, <strong>Wydawnictwo Literackie</strong>, <strong>Czarne</strong>, <strong>Rebis</strong>, and <strong>PIW</strong>. Classic PD canon: Adam Mickiewicz (<em>Pan Tadeusz</em>), Bolesław Prus (<em>Lalka</em>), Henryk Sienkiewicz (1905 Nobel, <em>Quo Vadis</em>). Bible landmarks: <strong>Jakub Wujek Bible (1599, Catholic)</strong>, <strong>Gdańsk Bible (1632, Protestant)</strong>, and <strong>Biblia Tysiąclecia (1965 Millennium Bible)</strong>.' },
-            { title: 'Czech (čeština · ISO 639-1: cs / 639-2: ces) &amp; Slovak (slovenčina · sk / slk)', badge: '~16M Combined · Háček &amp; Acute Latin', badgeClass: 'clean', body: 'Jan Hus’s 15th-century orthographic reform pioneered the <em>háček</em> caron (<code>č š ž ř ě ň ď ť</code>) that later spread across Central Europe and Interslavic! Czech uses unique <code>ř</code> and ring-u <code>ů</code>; Slovak uses distinctive <code>ľ ĺ ŕ ô ä</code>. Exceptionally high per-capita book readership (~15,000+ new titles/year in Czechia alone; major presses <strong>Albatros</strong>, <strong>Argo</strong>, <strong>Host</strong>, <strong>Odeon</strong>, <strong>Ikar</strong>, <strong>Slovart</strong>). Bible landmarks: the <strong>Bible of Kralice (1579–1593)</strong> — the Czech counterpart to the KJV — plus modern <em>Český ekumenický překlad</em> (1979). Notable PD authors: Karel Čapek (<em>R.U.R.</em>, coined “robot”, d. 1938), Jaroslav Hašek (<em>The Good Soldier Švejk</em>, d. 1923), Božena Němcová, Pavol Országh Hviezdoslav.' },
+            { title: 'Czech (čeština · ISO 639-1: cs / 639-2: ces) &amp; Slovak (slovenčina · sk / slk)', badge: '~16M Combined · Háček &amp; Acute Latin', badgeClass: 'clean', body: 'Jan Hus’s 15th-century orthographic reform pioneered the <em>háček</em> caron (<code>č š ž ř ě ň ď ť</code>) that later spread across Central Europe and Interslavic! Czech uses unique <code>ř</code> and ring-u <code>ů</code>; Slovak uses distinctive <code>ľ ĺ ŕ ô ä</code>. Exceptionally high per-capita book readership (~15,000+ new titles/year in Czechia alone; major presses <strong>Albatros</strong>, <strong>Argo</strong>, <strong>Host</strong>, <strong>Odeon</strong>, <strong>Ikar</strong>, <strong>Slovart</strong>). Bible landmarks: the <strong>Bible of Kralice (1579–1593)</strong> — the Czech counterpart to the KJV — plus modern <em>Český ekumenický překlad</em> (1979). Notable PD authors: Karel Čapek (<em>R.U.R.</em>, coined “robot”, d. 1938), Jaroslav Hašek (<em>The Good Soldier Švejk</em>, d. 1923), Božena Němcová, Pavol Országh Hviezdoslav.<br/><strong>Famous Literary Distinction — Franz Kafka (1883–1924):</strong> Although Kafka was born and lived in Prague (Bohemia / Czechoslovakia) and is universally associated with Czech culture, <strong>he wrote all of his masterpieces (<em>Die Verwandlung / The Metamorphosis</em>, <em>Der Prozess / The Trial</em>, <em>Das Schloss / The Castle</em>) in German</strong>, not Czech! Always catalogue Kafka’s originals under <code>xml:lang="de"</code> (and his Czech editions as translations!).' },
             { title: 'East &amp; South Cyrillic Markets (Bulgarian, Serbian, Ukrainian, Russian)', badge: 'Orthodox Cyrillic Heritage · Font Alert', badgeClass: 'warn', body: 'Crucial typography check for EPUB 3: <strong>Bulgarian and Serbian Cyrillic italics differ dramatically from Russian Cyrillic italics</strong> (e.g. upright vs. italic <code>г д и п т</code>)! Always tag <code>xml:lang="bg"</code> or <code>xml:lang="sr"</code> and use a font with OpenType <code>locl</code> Cyrillic localisation (such as Studio’s bundled <strong>Literata</strong> or <strong>Charis SIL</strong>). Historic scripture milestone: the <strong>Ostrog Bible (1581)</strong> — first complete printed Bible in Church Slavonic.' },
             { title: 'Interslavic (Medžuslovjansky / Меджусловјанскы · ISO 639-3: isv)', badge: 'Pan-Slavic Zonal Auxiliary · Dual Script', badgeClass: 'clean', body: 'Developed by linguists Jan van Steenbergen and Vojtěch Merunka (merging Slovianski &amp; Novosloviensky), <strong>Interslavic (<code>isv</code>)</strong> is a naturalistic zonal auxiliary language designed so any Slavic speaker (Polish, Czech, Slovak, Ukrainian, Russian, Serbian, Croatian, Bulgarian) can understand it immediately without prior study — famously featured in the film <em>The Painted Bird</em> (2019). Written seamlessly in both <strong>Latin</strong> (<code>ě č š ž</code>) and <strong>Cyrillic</strong> (<code>ѣ ч ш ж ј љ њ</code>), and now built directly into Studio’s proofing engine alongside Polish, Czech, and Slovak!' },
           ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>🦅 Classic Short Specimen — Adam Mickiewicz’s <em>Pan Tadeusz</em> (1834, Opening Invocation · PD)</h3>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Polish Original (<em>Polski</em>)</div>
+              <p class="poem-stanza" lang="pl">
+                <span class="poem-line"><em>Litwo! Ojczyzno moja! ty jesteś jak zdrowie:</em></span>
+                <span class="poem-line"><em>Ile cię trzeba cenić, ten tylko się dowie,</em></span>
+                <span class="poem-line"><em>Kto cię stracił. Dziś piękność twą w całej ozdobie</em></span>
+                <span class="poem-line"><em>Widzę i opisuję, bo tęsknię po tobie.</em></span>
+              </p>
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">English Translation</div>
+              <p class="poem-stanza">
+                <span class="poem-line">Lithuania, my homeland! You are like good health:</span>
+                <span class="poem-line">How much you must be prized, he only can know</span>
+                <span class="poem-line">Who has lost you. Today your beauty in all its splendour</span>
+                <span class="poem-line">I see and describe, for I long for you.</span>
+              </p>
+            </div>
+          </div>
         </div>
       `;
 

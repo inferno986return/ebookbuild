@@ -9,6 +9,7 @@
 // Recommended Reading & Focus Music, PDFium/OCR/Git/Portable DB, Troubleshooting & Shortcuts.
 
 import { escapeHTML } from './editor.js';
+import { openImageZoomLightbox, showDictionaryPopup, closeReaderPopovers } from './reader-overlays.js';
 import { renderExtraNicheSection } from './help-niches.js';
 import { renderLanguageSection } from './help-languages.js';
 import { renderBibleGuideSection } from './help-bible.js';
@@ -23,6 +24,7 @@ export const HELP_SECTIONS = [
   { id: 'overview',            group: 'Getting Started & E-Books',      num: '01', readMin: 4, icon: '🏠', title: 'Quick Start & Walkthroughs',        sub: '6-step pipeline, replaced tools & tutorials' },
   { id: 'ebook-guide',         group: 'Getting Started & E-Books',      num: '02', readMin: 7, icon: '🧬', title: 'Complete Guide to E-Books',          sub: 'Formats, OCF/OPF, Valid vs Publishable & EPUB 2/3' },
   { id: 'craft',               group: 'Getting Started & E-Books',      num: '03', readMin: 5, icon: '💧', title: 'EPUB Craft & Philosophy',            sub: 'Content is Like Water, Bjarnason source PDFs & DRM-free' },
+  { id: 'standard-ebooks',     group: 'Getting Started & E-Books',      num: '03b', readMin: 9, icon: '📚', title: 'Standard Ebooks & Studio Workflow', sub: 'Mission, popular editions, Standard Blackletter (CC0), se lint & Studio onboarding' },
   // Group 2: Studio Authoring, Pre-Flight & Readers
   { id: 'authoring',           group: 'Authoring, Pre-Flight & Readers', num: '04', readMin: 6, icon: '✍', title: 'Code Editor, JetBrains IDE & CSS',   sub: 'Inline B/I tags, GDocs Table Grid, Shift+Shift, Alt+Enter & CSS' },
   { id: 'epub-tags',           group: 'Authoring, Pre-Flight & Readers', num: '05', readMin: 10, icon: '🏷', title: 'EPUB 2.0.1 & 3+ Tag Reference & Formats', sub: 'HTML vs XHTML, CSS/JS/SVG/WOFF2, every supported tag (W3C × W3Schools)' },
@@ -30,10 +32,14 @@ export const HELP_SECTIONS = [
   { id: 'readers',             group: 'Authoring, Pre-Flight & Readers', num: '07', readMin: 4, icon: '📖', title: 'Readers, E-Ink & Accessibility',     sub: 'Paperwhite mono, crisp 300% zoom, 5×8″ & NVDA audit' },
   // Group 3: Editorial Craft, Languages & Companion Apps
   { id: 'lang-atlas',          group: 'Languages & Writing Systems',    num: '07', readMin: 8,  icon: '🌐', title: 'Language Profiles & Writing Atlas',  sub: 'Speakers, KDP/POD status, scripts, Esperanto Cyrillic polyglot & further reading' },
+  { id: 'lang-chinese',        group: 'Languages & Writing Systems',    num: '07b', readMin: 10, icon: '🇨🇳', title: 'Chinese 101 (zh · Simplified, Trad & Mahjong)', sub: '~1.3B speakers, 60 core Hanzi (Simp/Trad), Mahjong Hanzi, Pinyin/Zhuyin & Li Bai' },
   { id: 'lang-japanese',       group: 'Languages & Writing Systems',    num: '08', readMin: 8,  icon: '🇯🇵', title: 'Japanese 101 (Kanji, Kana & EPUB)',  sub: '~124M speakers, KDP ✓, Kanji/Hiragana/Katakana, Hepburn, vertical-rl & ruby' },
   { id: 'lang-korean',         group: 'Languages & Writing Systems',    num: '09', readMin: 7,  icon: '🇰🇷', title: 'Korean 101 (Hangeul, Hanja & Jikji)', sub: '~81M speakers, KDP caveat, featural Hangeul blocks, Hanja & Korean storefronts' },
   { id: 'lang-dutch-afrikaans', group: 'Languages & Writing Systems',   num: '10', readMin: 7,  icon: '🇳🇱', title: 'Dutch & Afrikaans 101 (nl & af)',     sub: '~25M Dutch & ~7–17M Afrikaans, KDP ✓, Kobo Plus, IJ/’n & DBNL PD goldmine' },
   { id: 'lang-maori',          group: 'Languages & Writing Systems',    num: '10b', readMin: 7, icon: '🇳🇿', title: 'Te Reo Māori 101 (mi · Aotearoa)',    sub: 'Macrons (tohutō), 1837/1868 Te Paipera Tapu, compounding & Ralph Williams NZ books' },
+  { id: 'lang-arabic',         group: 'Languages & Writing Systems',    num: '10c', readMin: 10, icon: '🕌', title: 'Arabic & Persian 101 (ar & fa · RTL)', sub: '4 positional forms, triliteral roots, Kashida, ﷺ glyphs, Swissra & dialects' },
+  { id: 'lang-hebrew',         group: 'Languages & Writing Systems',    num: '10d', readMin: 9, icon: '✡️', title: 'Hebrew & Yiddish 101 (he & yi · RTL)', sub: '22 letters + 5 sofit, Niqqud, YIVO Yiddish, EPUB 2.0.1 vs. EPUB 3 RTL & Yiddish Book Center' },
+  { id: 'lang-turkish',        group: 'Languages & Writing Systems',    num: '10e', readMin: 8, icon: '🇹🇷', title: 'Turkish 101 (tr · Türkçe & Agglutination)', sub: '~88M speakers, 1928 reform, İ/ı trap, vowel harmony, agglutination & Yunus Emre' },
   { id: 'lang-romanisation',   group: 'Languages & Writing Systems',    num: '11', readMin: 8,  icon: '🔤', title: 'Romanisation Standards (or Lack Of)', sub: 'Pinyin vs Wade–Giles, Hepburn vs Kunrei, RR vs M–R, Arabic/Hebrew/Cyrillic & rules' },
   { id: 'greek-scripts',       group: 'Languages & Writing Systems',    num: '12', readMin: 9,  icon: '🏛', title: 'Greek, Cyrillic & World Scripts',    sub: 'Polytonic 101, Minoan/Phaistos Disc, Cyrillic, Hebrew, Arabic & CJKV' },
   { id: 'archival',            group: 'Editorial Craft & Companion Apps', num: '12', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
@@ -41,25 +47,27 @@ export const HELP_SECTIONS = [
   { id: 'external-apps',       group: 'Editorial Craft & Companion Apps', num: '14', readMin: 7, icon: '🧩', title: 'External Apps, Bibis-Go & LaTeX',    sub: 'Bibis-Go (Hal Motley), WordStar, Scrivener, Snowflake, Word, Overleaf & Affinity' },
   { id: 'arts-and-crafts',     group: 'Editorial Craft & Companion Apps', num: '15', readMin: 10, icon: '✒', title: 'Arts & Crafts, Fine Press & Typography', sub: 'Kelmscott, Doves, Ashendene, Golden Cockerel, Morris, Gill, Morison & bespoke type' },
   { id: 'book-design-101',     group: 'Editorial Craft & Companion Apps', num: '16', readMin: 9,  icon: '📐', title: 'Book Design 101, Bleed, Typography & 2015', sub: 'Recto/verso, trim/bleed, serif/sans/mono anatomy, The Mentor & 2015 stack' },
-  // Group 4: Publishing Niches & Imprint Specialisms (Each Niche Has Its Own Dedicated Deep Page + Publisher List!)
-  { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '16', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 16 dedicated imprint niches & craft moats' },
-  { id: 'esperanto',               group: 'Publishing Niches & Specialisms', num: '17', readMin: 16, icon: '★',  title: 'Niche: Esperanto',                        sub: 'Zamenhof 1908, phonology, affixes, Lilio, archival threats & publishers' },
-  { id: 'niche-christianity',      group: 'Publishing Niches & Specialisms', num: '18', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, Oslo Museum & CFP/SLG' },
-  { id: 'bible-guide',             group: 'Publishing Niches & Specialisms', num: '18b', readMin: 14, icon: '📜', title: 'Bible Origins, Tanakh vs. OT & 66-Book Synopsis', sub: 'Manuscripts, Tanakh vs OT order, why WEB, translation origins & every book' },
-  { id: 'niche-judaism',           group: 'Publishing Niches & Specialisms', num: '19', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
-  { id: 'niche-islam',             group: 'Publishing Niches & Specialisms', num: '20', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
-  { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '21', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
-  { id: 'niche-academic',          group: 'Publishing Niches & Specialisms', num: '22', readMin: 6,  icon: '🎓', title: 'Niche: Academic & University Press',      sub: 'Oxford eBooks core, scholarly apparatus, libraries & OUP/CUP/Brill' },
-  { id: 'niche-fiction',           group: 'Publishing Niches & Specialisms', num: '23', readMin: 6,  icon: '🗡', title: 'Niche: Genre Fiction & Designer Trade',   sub: 'BB eBooks core, series read-through, DRM-free & Tor/Baen/Gollancz' },
-  { id: 'niche-technical',         group: 'Publishing Niches & Specialisms', num: '24', readMin: 5,  icon: '💻', title: 'Niche: Technical & Reference Manuals',    sub: 'DRM-free EPUB+PDF bundles, beta books & O’Reilly/No Starch/PragProg' },
-  { id: 'niche-heritage',          group: 'Publishing Niches & Specialisms', num: '25', readMin: 5,  icon: '⚓', title: 'Niche: Regional Heritage & Military',     sub: 'Museums, non-returnable special sales & Osprey/Pen & Sword/Shire' },
-  { id: 'niche-illustrated',       group: 'Publishing Niches & Specialisms', num: '26', readMin: 5,  icon: '🍳', title: 'Niche: Cookbooks & Field Guides',         sub: 'Reflowable kitchen/field EPUB 3, sRGB craft & Phaidon/DK/Cicerone' },
-  { id: 'niche-language-learning', group: 'Publishing Niches & Specialisms', num: '27', readMin: 5,  icon: '🗣', title: 'Niche: Language-Learning & Graded',       sub: 'Popup glosses, CEFR series flywheel & Assimil/Teach Yourself/StoryLearning' },
-  { id: 'niche-norwegian',         group: 'Publishing Niches & Specialisms', num: '28', readMin: 9,  icon: '🇳🇴', title: 'Niche: Norwegian (Bokmål & Nynorsk)',     sub: 'PD vs copyright, Nynorsk canon, 1889–2024 Bibles, Innkjøpsordningen & Samlaget' },
-  { id: 'niche-maltese',           group: 'Publishing Niches & Specialisms', num: '29', readMin: 9,  icon: '🇲🇹', title: 'Niche: Maltese (Semitic EU Language)',    sub: 'PD vs copyright, Vassalli/Camilleri/Saydon/1984 Bibles, Caxaro & Merlin' },
-  { id: 'niche-brythonic',         group: 'Publishing Niches & Specialisms', num: '30', readMin: 10, icon: '🐉', title: 'Niche: Brythonic (Welsh, Cornish & Breton)', sub: 'Cymraeg, Kernewek & Brezhoneg: PD/copyright, Bibles, Eisteddfod & Diwan' },
-  { id: 'niche-gaelic',            group: 'Publishing Niches & Specialisms', num: '31', readMin: 10, icon: '☘',  title: 'Niche: Goidelic / Gaelic (Irish, Scots & Manx)', sub: 'Gaeilge, Gàidhlig & Gaelg: PD/copyright, Bibles, Gaeltacht, Acair & Culture Vannin' },
-  { id: 'niche-slavic',            group: 'Publishing Niches & Specialisms', num: '32', readMin: 9,  icon: '🜲', title: 'Niche: Slavic Languages & Interslavic',          sub: 'Catholic Latin vs Orthodox Cyrillic split, Polish/Czech/Slovak & Medžuslovjansky (isv)' },
+  // Group 4: Religion & Scripture Publishing
+  { id: 'niche-christianity',      group: 'Religion & Scripture Publishing', num: '17', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, Oslo Museum & CFP/SLG' },
+  { id: 'bible-guide',             group: 'Religion & Scripture Publishing', num: '18', readMin: 14, icon: '📜', title: 'Bible Origins, Tanakh vs. OT & 66-Book Synopsis', sub: 'Manuscripts, Tanakh vs OT order, why WEB, translation origins & every book' },
+  { id: 'niche-judaism',           group: 'Religion & Scripture Publishing', num: '19', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
+  { id: 'niche-islam',             group: 'Religion & Scripture Publishing', num: '20', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
+  // Group 5: Language Publishing Niches
+  { id: 'esperanto',               group: 'Language Publishing Niches',      num: '21', readMin: 16, icon: '★',  title: 'Niche: Esperanto (La Espero & Preservation)', sub: 'Zamenhof 1908, agglutination, La Espero, Duolingo/lernu, house clearances & publishers' },
+  { id: 'niche-norwegian',         group: 'Language Publishing Niches',      num: '22', readMin: 10, icon: '🇳🇴', title: 'Niche: Norwegian (Bokmål & Nynorsk)',     sub: '29-letter alphabet, Bjørnson poem, Nynorsk canon, 1889–2024 Bibles & Samlaget' },
+  { id: 'niche-maltese',           group: 'Language Publishing Niches',      num: '23', readMin: 10, icon: '🇲🇹', title: 'Niche: Maltese (Semitic EU Language)',    sub: '30-letter alphabet, triliteral roots, Il-Kantilena, Malta flags, Bibles & Merlin' },
+  { id: 'niche-brythonic',         group: 'Language Publishing Niches',      num: '24', readMin: 10, icon: '🐉', title: 'Niche: Brythonic (Welsh, Cornish & Breton)', sub: 'Cymraeg, Kernewek & Brezhoneg: PD/copyright, Bibles, Eisteddfod & Diwan' },
+  { id: 'niche-gaelic',            group: 'Language Publishing Niches',      num: '25', readMin: 10, icon: '☘',  title: 'Niche: Goidelic / Gaelic (Irish, Scots & Manx)', sub: 'Gaeilge, Gàidhlig & Gaelg: PD/copyright, Bibles, Gaeltacht, Acair & Culture Vannin' },
+  { id: 'niche-slavic',            group: 'Language Publishing Niches',      num: '26', readMin: 9,  icon: '🜲', title: 'Niche: Slavic Languages & Interslavic',          sub: 'Catholic Latin vs Orthodox Cyrillic split, Polish/Czech/Slovak & Medžuslovjansky (isv)' },
+  // Group 6: Publishing Niches & Imprint Specialisms
+  { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '27', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 16 dedicated imprint niches & craft moats' },
+  { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '28', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
+  { id: 'niche-academic',          group: 'Publishing Niches & Specialisms', num: '29', readMin: 6,  icon: '🎓', title: 'Niche: Academic & University Press',      sub: 'Oxford eBooks core, scholarly apparatus, libraries & OUP/CUP/Brill' },
+  { id: 'niche-fiction',           group: 'Publishing Niches & Specialisms', num: '30', readMin: 6,  icon: '🗡', title: 'Niche: Genre Fiction & Designer Trade',   sub: 'BB eBooks core, series read-through, DRM-free & Tor/Baen/Gollancz' },
+  { id: 'niche-technical',         group: 'Publishing Niches & Specialisms', num: '31', readMin: 5,  icon: '💻', title: 'Niche: Technical & Reference Manuals',    sub: 'DRM-free EPUB+PDF bundles, beta books & O’Reilly/No Starch/PragProg' },
+  { id: 'niche-heritage',          group: 'Publishing Niches & Specialisms', num: '32', readMin: 5,  icon: '⚓', title: 'Niche: Regional Heritage & Military',     sub: 'Museums, non-returnable special sales & Osprey/Pen & Sword/Shire' },
+  { id: 'niche-illustrated',       group: 'Publishing Niches & Specialisms', num: '32b', readMin: 5, icon: '🍳', title: 'Niche: Cookbooks & Field Guides',         sub: 'Reflowable kitchen/field EPUB 3, sRGB craft & Phaidon/DK/Cicerone' },
+  { id: 'niche-language-learning', group: 'Publishing Niches & Specialisms', num: '32c', readMin: 5, icon: '🗣', title: 'Niche: Language-Learning & Graded',       sub: 'Popup glosses, CEFR series flywheel & Assimil/Teach Yourself/StoryLearning' },
   // Group 5: Business Strategy, Project Management & ITIL
   { id: 'onix-guide',          group: 'Business, PM, ITIL & Strategy',  num: '33', readMin: 12, icon: '📦', title: 'Nielsen 101 & ONIX for Books 3.0 / 3.1 Guide', sub: 'Nielsen BookData/BookScan, ISBN blocks, EDItEUR Code Lists (not the Pokémon!)' },
   { id: 'dib-marketing',       group: 'Business, PM, ITIL & Strategy',  num: '34', readMin: 14, icon: '📈', title: 'Indie Marketing, Pipeline & Sales Playbook', sub: 'Bibis-Go edition: Pipeline/CAC/Backend, 1-Page Plan, Lean, StoryBrand, SPIN & KDP' },
@@ -95,6 +103,11 @@ function codeBlock(label, lang, code) {
   `;
 }
 
+// Safely render doc titles & badges without double-escaping existing HTML entities like &amp; or &lt;
+function safeDocBadge(str) {
+  return String(str || '').replace(/&(?!amp;|lt;|gt;|quot;|#x?[0-9a-fA-F]+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function callout(kind, title, bodyHTML) {
   const meta = {
     tip:  { icon: '💡', label: 'TIP' },
@@ -104,7 +117,7 @@ function callout(kind, title, bodyHTML) {
   }[kind] || { icon: 'ℹ', label: 'NOTE' };
   return `
     <div class="help-callout kind-${kind}">
-      <div class="help-callout-title">${meta.icon} <span>${meta.label}</span> — ${escapeHTML(title)}</div>
+      <div class="help-callout-title">${meta.icon} <span>${meta.label}</span> — ${title}</div>
       <div class="help-callout-body">${bodyHTML}</div>
     </div>
   `;
@@ -117,7 +130,7 @@ function kvList(items, twoCol = false) {
         <div class="help-kv-item">
           <div class="help-kv-head">
             <strong>${title}</strong>
-            ${badge ? `<span class="lib-val-pill ${badgeClass || 'muted'}">${escapeHTML(badge)}</span>` : ''}
+            ${badge ? `<span class="lib-val-pill ${badgeClass || 'muted'}">${safeDocBadge(badge)}</span>` : ''}
             ${meta ? `<span class="help-kv-meta">${meta}</span>` : ''}
           </div>
           ${body ? `<div class="help-kv-body">${body}</div>` : ''}
@@ -139,11 +152,13 @@ function quoteBlock(quoteHTML, attributionHTML, extraActionsHTML = '') {
   `;
 }
 
-function docFigure(src, alt, captionHTML, creditHTML, darkNative = false) {
+function docFigure(src, alt, captionHTML, creditHTML, darkNative = false, maxHeight = '') {
+  const imgStyle = maxHeight ? ` style="max-height:${escapeHTML(maxHeight)};width:auto"` : '';
   return `
     <figure class="help-figure">
       <div class="help-figure-img-wrap${darkNative ? ' dark-native' : ''}">
-        <img src="${escapeHTML(src)}" alt="${escapeHTML(alt)}" loading="lazy" />
+        <img src="${escapeHTML(src)}" alt="${escapeHTML(alt)}" title="Click to open &amp; zoom (Kindle-style)" class="help-zoomable-img" loading="lazy"${imgStyle} />
+        <button type="button" class="help-fig-zoom-btn" title="Open full-screen zoomable view">🔍 Zoom</button>
       </div>
       <figcaption class="help-figcaption">
         <strong>Figure:</strong> ${captionHTML}
@@ -525,6 +540,7 @@ function renderSectionBody(secId) {
           <h3>04 · Dial-1 Code Editor, Inline Bold/Italic &amp; Commercial-IDE Suite</h3>
           <p class="help-p">Studio’s dedicated <code>code-editor.js</code> and <code>ide-features.js</code> engines combine the best of <strong>JetBrains (IntelliJ / WebStorm), VS Code, Notepad++, Sublime Text, and UltraEdit</strong> directly inside an offline e-book IDE — with full native Undo/Redo safety:</p>
           <ul class="help-list">
+            <li><strong>Casual Ad-Hoc Editing (No Project Needed · <code>Ctrl+Alt+N</code>) &amp; Clickable Status-Bar Syntax Switcher</strong>: Just like Notepad++ and VS Code, you can spin up a scratch file (<code>Untitled-1.txt</code>) via <strong>File → New Ad-Hoc / Scratch File</strong> or open any loose file on disk without committing to an EPUB project — press <code>Ctrl+S</code> whenever you want to Save As anywhere. Click the <strong>File Type / Language</strong> indicator in the bottom status bar (e.g. <code>Plain Text</code>, <code>XHTML</code>, <code>Markdown</code>, <code>CSS</code>, <code>Python</code>, <code>Go</code>) to switch live syntax highlighting and unlock side-by-side Live Preview instantly!</li>
             <li><strong>Live Inline Bold &amp; Italic Tag Preview (Optional)</strong>: Text inside <code>&lt;b&gt;</code>, <code>&lt;strong&gt;</code>, <code>&lt;i&gt;</code>, and <code>&lt;em&gt;</code> (including nested <code>&lt;strong&gt;&lt;em&gt;</code>) renders in crisp bold and italic right inside the code editor with zero caret drift. Toggle anytime via the <strong>B/I: On</strong> status-bar pill, <strong>View → Editor Inline Bold/Italic</strong>, or Settings.</li>
             <li><strong>JetBrains <code>Shift+Shift</code> Search Everywhere</strong>: Double-tap <code>Shift</code> anywhere to fuzzy-search across <em>Files</em>, <em>Chapter Headings</em>, <em>CSS .classes / #ids</em>, <em>Studio Actions</em>, and all <em>20 Handbook Chapters</em> in one tabbed popup.</li>
             <li><strong>JetBrains <code>Alt+Enter</code> Intention Actions &amp; Yellow Lightbulb (💡)</strong>: Contextual quick-fixes right at your cursor — convert <code>&lt;i&gt;</code> ↔ <code>&lt;em&gt;</code> or <code>&lt;b&gt;</code> ↔ <code>&lt;strong&gt;</code>, unwrap tags, promote/demote headings, replace forbidden HTML4 entities (<code>&amp;nbsp;</code>, <code>&amp;mdash;</code>), add missing <code>alt=""</code>, create undefined CSS stubs, convert CSS hex colours to <code>rgb()</code>/<code>hsl()</code>, or extract a selection into a brand-new XHTML chapter!</li>
@@ -975,6 +991,17 @@ function renderSectionBody(secId) {
             { title: 'Core Verbs &amp; Qualities', body: '<code>legi</code> (read) · <code>skribi</code> (write) · <code>eldoni</code> (publish) · <code>korekti</code> (proofread) · <code>presi</code> (print) · <code>bona / malbona</code> (good / bad) · <code>espero</code> (hope) · <code>paco</code> (peace) · <code>stelo</code> (star)' },
           ], true)}
 
+          <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">Interrogatives, <em>Ĉu</em> (“Whether”), <em>tiu / tio / ke</em> &amp; Proximity <em>ĉi</em></h4>
+          <p class="help-p">Esperanto’s question words and demonstratives come from the famously logical 45-word <em>Tabelvortoj</em> (Correlatives) — mastering these few distinctions eliminates 90% of English-speaker mistakes:</p>
+          ${kvList([
+            { title: '<code>Kio</code> &amp; <code>Kion</code> (“What?” — Subject vs. Direct Object)', badge: 'Thing / Concept', badgeClass: 'clean', body: '<strong><code>Kio</code></strong> asks <em>what</em> as subject or predicate: <em>Kio estas tio?</em> (“What is that?”). Add accusative <code>-n</code> for a direct object → <strong><code>Kion</code></strong>: <em>Kion vi legas?</em> (“What are you reading?”).' },
+            { title: '<code>Kiu</code> &amp; <code>Kiun</code> (“Who / Which?” — Subject vs. Object)', badge: 'Person / Specific Item', badgeClass: 'clean', body: '<strong><code>Kiu</code></strong> asks <em>who</em> or <em>which</em>: <em>Kiu verkis ĉi tiun libron?</em> (“Who wrote this book?”). Add <code>-n</code> when it receives the verb → <strong><code>Kiun</code></strong>: <em>Kiun libron vi preferas?</em> (“Which book do you prefer?”), <em>Kiun vi vidis?</em> (“Whom did you see?”).' },
+            { title: '<code>Kiel</code> (“How / Like”) &amp; <code>Kiom</code> (“How Much / How Many”)', badge: 'Manner &amp; Quantity', body: '<strong><code>Kiel</code></strong> = how / as / like: <em>Kiel vi fartas?</em> (“How are you?”), <em>blanka kiel neĝo</em> (“white as snow”). <strong><code>Kiom</code></strong> = how much / how many (paired with <code>da</code> for quantities): <em>Kiom da paĝoj?</em> (“How many pages?”), <em>Kiom kostas?</em> (“How much does it cost?”).' },
+            { title: '<code>Ĉu</code> — Yes/No Question Particle AND “Whether”!', badge: 'Dual Superpower', badgeClass: 'clean', body: '<strong>1. Direct Yes/No Questions:</strong> Place <strong><code>Ĉu</code></strong> at the front of any statement without changing word order: <em>Vi legas</em> (“You read”) → <em><strong>Ĉu</strong> vi legas?</em> (“Do you read?”).<br/><strong>2. Indirect Questions (“Whether / If”):</strong> Inside a sentence, <strong><code>ĉu</code></strong> translates English <em>whether</em>: <em>Mi ne scias, <strong>ĉu</strong> la libro estas preta</em> (“I don’t know <strong>whether</strong> the book is ready”).' },
+            { title: 'The Big English Trap: <code>tiu</code> vs. <code>tio</code> vs. <code>ke</code> (Three Different “That”s!)', badge: 'Must-Know Distinction', badgeClass: 'warn', body: 'English overloads the single word “that” for three completely different grammatical jobs — Esperanto keeps them crystal clear:<br/>• <strong><code>tiu</code></strong> = <em>that</em> specific person or named noun (adjective/pronoun): <em><strong>tiu</strong> libro</em> (“that book”), <em><strong>tiu</strong>, kiu legas</em> (“the one who reads”).<br/>• <strong><code>tio</code></strong> = <em>that</em> whole idea, unnamed thing, or situation (never before a noun!): <em><strong>Tio</strong> estas bona!</em> (“That is good!”), <em>Mi vidis <strong>tion</strong></em> (“I saw that”).<br/>• <strong><code>ke</code></strong> = <em>that</em> as a subordinating conjunction joining clauses: <em>Mi scias, <strong>ke</strong> vi amas librojn</em> (“I know <strong>that</strong> you love books”) — <em>never</em> use <code>tio</code> or <code>tiu</code> here!' },
+            { title: 'Proximity Particle <code>ĉi</code> — Turning “That” Into “This” (<code>ĉi tiu</code> &amp; <code>ĉi tio</code>)', badge: 'Near vs. Far', badgeClass: 'clean', body: 'By itself, <code>ti-</code> means “that / there”. Place <strong><code>ĉi</code></strong> right before or after it to bring it close (“this / here”):<br/>• <strong><code>ĉi tiu</code></strong> (or <code>tiu ĉi</code>) = <em>this</em> specific person/thing: <em>ĉi tiu ĉapitro</em> (“this chapter”); plural <code>ĉi tiuj</code> (“these”).<br/>• <strong><code>ĉi tio</code></strong> (or <code>tio ĉi</code>) = <em>this</em> thing/situation/idea: <em>Ĉi tio estas mirinda!</em> (“This is wonderful!”).<br/>• Also works with place &amp; time: <code>tie</code> (there) → <code>ĉi tie</code> (here); <code>tiam</code> (then) → <code>ĉi-jare</code> (this year).' },
+          ], true)}
+
           <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">ASCII Orthography — X-System vs. Fundamento H-System</h4>
           <p class="help-p">When typing without Esperanto diacritics (<code>ĉ ĝ ĥ ĵ ŝ ŭ</code>), two conventions exist — Studio supports <strong>both</strong> live alongside Unicode:</p>
           ${kvList([
@@ -1097,7 +1124,8 @@ function renderSectionBody(secId) {
             <span class="lib-val-pill clean">La Verda Stelo · Worldwide Diaspora</span>
           </div>
           <p class="help-p"><em>Esperantujo</em> (literally “Esperanto-Land” or “the container of Esperantists”) is the living stateless community of Esperanto speakers, writers, musicians, families, and bookshops spanning 120+ countries — both online and in bricks-and-mortar libraries, castles, museums, and welcoming homes across Europe and the world!</p>
-          ${docFigure('assets/docs/Flag_of_Esperanto.svg', 'Flag of Esperanto (Verda Stelo)', 'The official Esperanto flag (<em>La Verda Flago</em>, adopted at the 1905 Boulogne-sur-Mer Universal Congress): green symbolises hope, the white canton symbolises peace and neutrality, and the five-pointed green star (<em>Verda Stelo</em>) represents the five continents of <em>Esperantujo</em>.', 'Based on Wikimedia Commons (File:Flag_of_Esperanto.svg) · Licence: Public Domain (ineligible for copyright / historic 1905 design). <button type="button" class="small-btn" data-help-url="https://commons.wikimedia.org/wiki/Category:Esperantujo" style="padding:1px 6px;font-size:10px;margin-left:4px">Commons: Esperantujo ↗</button>', true)}
+          ${docFigure('assets/docs/Flag_of_Esperanto.svg', 'Flag of Esperanto (Verda Stelo)', 'The official Esperanto flag (<em>La Verda Flago</em>, adopted at the 1905 Boulogne-sur-Mer Universal Congress): green symbolises hope, the white canton symbolises peace and neutrality, and the five-pointed green star (<em>Verda Stelo</em>) represents the five continents of <em>Esperantujo</em>.', 'Based on Wikimedia Commons (File:Flag_of_Esperanto.svg) · Licence: Public Domain (historic 1905 design).', true, '110px')}
+          ${docFigure('assets/docs/Landaj_Asocioj.svg', 'World Map of Esperantujo — UEA National Associations (Landaj Asocioj)', '<em>Esperantujo</em> across the globe (scalable vector SVG — click to zoom in!): <strong>green</strong> = national association affiliated with the Universal Esperanto Association (UEA), <strong>blue</strong> = World Esperanto Youth Organization (TEJO) only, <strong>cyan</strong> = neither.', 'Author: Jordon Kalilich (2020 update by Hogweard) · Source: Wikimedia Commons (File:Landaj Asocioj.svg) · Licence: Public Domain. <button type="button" class="small-btn" data-help-url="https://commons.wikimedia.org/wiki/File:Landaj_Asocioj.svg" style="padding:1px 6px;font-size:10px;margin-left:4px">Commons SVG ↗</button>', true, '320px')}
           ${kvList([
             { title: 'Barlaston, Staffordshire (England) — Esperanto House &amp; Butler Library', badge: 'UK Hub · EAB', badgeClass: 'clean', body: 'Headquarters of the <strong>Esperanto Association of Britain (EAB)</strong>, situated right near Wedgwood in Staffordshire. Home to the extraordinary <strong>Montagu Butler Library</strong> (over 12,000 books, periodicals, and historic archives), weekend immersion courses, and the British <em>Libroservo</em>!' },
             { title: 'Rotterdam (Netherlands) — UEA <em>Centra Oficejo</em> &amp; <em>Libroservo</em>', badge: 'Global HQ', body: 'Historic headquarters of the <strong>Universal Esperanto Association (UEA)</strong> on Nieuwe Binnenweg, housing the Hector Hodler Library and the world’s largest Esperanto <strong><em>Libroservo</em></strong> (<code>katalogo.uea.org</code> — thousands of original &amp; translated books shipped worldwide and sold at bustling bookstalls at every Congress).' },
@@ -1109,6 +1137,86 @@ function renderSectionBody(secId) {
             { title: '<em>Pasporta Servo</em> (Worldwide Hospitality Network since 1974)', badge: 'Free Hosting · 80+ Countries', badgeClass: 'clean', body: 'Long before Couchsurfing or Airbnb existed, TEJO launched <strong><em>Pasporta Servo</em></strong> (<code>pasportaservo.org</code>): a global network of Esperanto hosts offering <strong>free lodging</strong> to visiting travellers — with one joyful rule: you speak Esperanto together!' },
             { title: '<em>Libroservo</em> (The Esperanto Book Service Ecosystem)', badge: 'Publishing Lifeline', body: 'Alongside UEA’s Rotterdam <em>Libroservo</em>, national book services — including <strong>EAB Libroservo</strong> (UK), <strong>FEL Retbutiko</strong> (Antwerp), <strong>Mondial</strong> (New York), and <strong>KAVA-PECH</strong> (Czechia) — form the dedicated distribution backbone connecting Esperanto micropublishers directly to collectors.' },
           ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">🎵 <em>La Espero</em> (1891) by L. L. Zamenhof — Esperanto Anthem &amp; Sample Poem</h3>
+            <span class="lib-val-pill clean">Public Domain · Side-by-Side Specimen</span>
+          </div>
+          <p class="help-p">Written by <strong>Dr. L. L. Zamenhof</strong> and set to music by Félicien Menu de Ménil (1909), <strong><em>La Espero</em></strong> (“The Hope”) is the traditional anthem of <em>Esperantujo</em> — a crisp showcase of Esperanto’s clear vowel cadence, agglutinative word-building (<em>pacbatalantoj</em>, <em>frateco</em>, <em>malamikeco</em>), and poetic clarity:</p>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Esperanto Original (L. L. Zamenhof)</div>
+              <p class="poem-stanza" lang="eo">
+                <span class="poem-line"><em>En la mondon venis nova sento,</em></span>
+                <span class="poem-line"><em>tra la mondo iras forta voko;</em></span>
+                <span class="poem-line"><em>per flugiloj de facila vento</em></span>
+                <span class="poem-line"><em>nun de loko flugu ĝi al loko.</em></span>
+              </p>
+              <p class="poem-stanza" lang="eo">
+                <span class="poem-line"><em>Ne al glavo sangon soifanta</em></span>
+                <span class="poem-line"><em>ĝi la homan tiras familion:</em></span>
+                <span class="poem-line"><em>al la mond’ eterne militanta</em></span>
+                <span class="poem-line"><em>ĝi promesas sanktan harmonion.</em></span>
+              </p>
+              <p class="poem-stanza" lang="eo">
+                <span class="poem-line"><em>Sub la sankta signo de l’ espero</em></span>
+                <span class="poem-line"><em>kolektiĝas pacaj batalantoj,</em></span>
+                <span class="poem-line"><em>kaj rapide kreskas la afero</em></span>
+                <span class="poem-line"><em>per laboro de la esperantoj.</em></span>
+              </p>
+              <p class="poem-stanza" lang="eo">
+                <span class="poem-line"><em>Forte staras muroj de miljaroj</em></span>
+                <span class="poem-line"><em>inter la popoloj dividitaj;</em></span>
+                <span class="poem-line"><em>sed dissaltos la obstinaj baroj,</em></span>
+                <span class="poem-line"><em>per la sankta amo disbatitaj.</em></span>
+              </p>
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">English Translation</div>
+              <p class="poem-stanza">
+                <span class="poem-line">Into the world has come a new feeling,</span>
+                <span class="poem-line">Through the world goes a mighty call;</span>
+                <span class="poem-line">On wings of a gentle wind</span>
+                <span class="poem-line">Now let it fly from place to place.</span>
+              </p>
+              <p class="poem-stanza">
+                <span class="poem-line">Not to the sword thirsting for blood</span>
+                <span class="poem-line">Does it draw the human family:</span>
+                <span class="poem-line">To the world eternally at war</span>
+                <span class="poem-line">It promises a sacred harmony.</span>
+              </p>
+              <p class="poem-stanza">
+                <span class="poem-line">Beneath the sacred sign of hope</span>
+                <span class="poem-line">Gather peaceful fighters,</span>
+                <span class="poem-line">And swiftly grows the cause</span>
+                <span class="poem-line">Through the labour of the hopeful.</span>
+              </p>
+              <p class="poem-stanza">
+                <span class="poem-line">Strongly stand walls of millennia</span>
+                <span class="poem-line">Between the divided peoples;</span>
+                <span class="poem-line">Yet the stubborn barriers shall shatter,</span>
+                <span class="poem-line">Smashed apart by sacred love.</span>
+              </p>
+            </div>
+          </div>
+          ${callout('best', 'Learning Esperanto Online &amp; Agglutination Bridge', 'Just like <strong>Turkish</strong> (and Hungarian/Japanese), Esperanto is cleanly <strong>agglutinative</strong> — stacking transparent, unchanging morphemes like Lego bricks (<code>mal-san-ul-ej-o</code> = hospital; <code>ĉef-estr-ar-o</code> = chief executive board; <code>pom-arb-ar-o</code> = apple orchard!).<br/><strong>Top Free Online Learning &amp; Community Hubs:</strong><br/>• <strong>Duolingo</strong> (<code>duolingo.com</code> — fast gamified English→Esperanto, Spanish→Esperanto &amp; French→Esperanto courses that brought hundreds of thousands of new learners into <em>Esperantujo</em>!).<br/>• <strong>lernu.net</strong> (<code>lernu.net</code> — the flagship free multilingual Esperanto academy with full graded story course <em>La teorio Nakamura</em>, grammar reference, dictionary &amp; forums).<br/>• <strong>Facebook Groups &amp; Social Communities</strong> — vibrant active groups including <em>Esperanto</em>, <em>Duolingo Esperanto Learners</em>, and regional groups like <em>Esperanto Association of Britain</em> for daily conversation, book recommendations, and Congress meetups! <button type="button" class="small-btn" data-help-jump="lang-turkish" style="margin-left:4px">Compare with Turkish Agglutination →</button>')}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">⚠️ Threats to Esperanto — Aging Demographics, House Clearances &amp; Archival Preservation</h3>
+            <span class="lib-val-pill warn">Cultural Heritage at Risk</span>
+          </div>
+          <p class="help-p">Esperanto has survived banning by both Hitler and Stalin, two World Wars, and a century of indifference from major commercial publishers — yet in the 21<sup>st</sup> century it faces a quieter, deeply urgent crisis that every independent Esperanto publisher and archivist needs to confront:</p>
+          ${kvList([
+            { title: 'Aging Traditional Membership &amp; Shrinking Local Clubs', badge: 'Demographic Shift', badgeClass: 'warn', body: 'While hundreds of thousands of younger learners discover Esperanto online via <em>lernu!</em>, Duolingo, Telegram, and Discord, the historic backbone of physical Esperanto publishing — local town clubs, national association memberships, and physical <em>Libroservo</em> subscribers — skews heavily elderly. As long-time members pass away, club libraries close and print runs shrink further.' },
+            { title: 'House Clearances — The Silent Loss of Irreplaceable Libraries', badge: 'Critical Threat', badgeClass: 'warn', body: 'One of the single greatest unrecorded losses in Esperanto history happens quietly every week during <strong>house clearances</strong>. When a lifelong Esperantist passes away, grieving relatives or probate clearance firms who do not recognise the language frequently assume shelves of yellowing booklets, small-run 1920s–1980s novels, club gazettes, Congress programmes, and handwritten correspondence are worthless foreign paperbacks — and send entire lifetime collections straight to landfill or pulp. Once a 300-copy print run vanishes into a skip, it is gone forever.' },
+            { title: 'Small Print Runs, Acid Paper &amp; Digital Link Rot', badge: 'Double Fragility', body: 'Most original Esperanto books were printed in tiny runs of 200 to 1,500 copies on acidic mid-20th-century paper that is now brittle and browning. Meanwhile, early 1990s–2000s Esperanto web portals, personal sites, and digital magazines disappear silently every year to expired domains and link rot.' },
+            { title: 'How to Rescue &amp; Preserve Esperanto Works (Before It Is Too Late)', badge: '★ Archival Action Plan', badgeClass: 'clean', body: '• <strong>Leave clear instructions in your will or bookshelf note</strong>: tell relatives <em>never</em> to bin Esperanto books — list direct contacts for the <strong>EAB Montagu Butler Library (Barlaston, UK)</strong>, <strong>CDELI (Switzerland)</strong>, <strong>Esperantomuzeo (Vienna)</strong>, or your national <em>Landa Asocio</em>.<br/>• <strong>Digitise fragile &amp; public-domain editions into clean, DRM-free EPUB 3</strong>: scan with Ebookbuild Studio’s OCR &amp; Esperanto Proofing engine, preserve authentic Unicode <em>ĉapeloj</em> (<code>ĉ ĝ ĥ ĵ ŝ ŭ</code>), embed proper <code>xml:lang="eo"</code> metadata, and mirror to open repositories like <strong>Bitoteko</strong> (<code>bitoteko.esperanto.es</code>), <strong>Vikifontaro</strong>, <strong>Project Gutenberg</strong>, and the <strong>Internet Archive</strong>.<br/>• <strong>Never lock Esperanto books behind proprietary DRM</strong>: durable, open XHTML/EPUB 3 files ensure that a novel published in 1918 or 2026 remains readable by <em>samideanoj</em> a hundred years from now!' },
+          ])}
+          ${callout('best', 'Why Archival E-Book Craft Matters in Esperantujo', 'Every clean, well-proofed, DRM-free Esperanto EPUB you build — whether rescuing a forgotten 1910s classic like Edith Alleyne Sinnotte’s <em>Lilio</em> (1918) or publishing a brand-new original work — acts as a permanent lifeboat against house clearances, crumbling paper, and storefront lock-in.')}
         </div>
 
         <div class="mini-card help-card">
@@ -2246,8 +2354,42 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
     case 'book-design-101':
       return renderBookDesignSection({ kvList, callout, codeBlock, quoteBlock, docFigure });
 
+    case 'standard-ebooks':
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">📚 Standard Ebooks — Mission, Craft Standards &amp; Ebookbuild Studio Workflow</h3>
+            <span class="lib-val-pill clean">CC0 Public Domain · Built-In Studio Support ✓</span>
+          </div>
+          <p class="help-p"><strong>Standard Ebooks</strong> (<code>standardebooks.org</code>, founded by Alex Cabal) is a volunteer-driven, not-for-profit project dedicated to producing <strong>meticulously typeset, semantically rich, DRM-free, CC0 public-domain editions</strong> of classic literature. Where raw Project Gutenberg files are often stripped-down plain text or rough automated HTML, Standard Ebooks treats every e-book like a fine-press archival edition — hand-proofed against original page scans, upgraded with modern typography, wrapped in fine-art public-domain covers, and distributed freely in Compatible EPUB, Advanced EPUB 3, Kobo Kepub, and Kindle formats.</p>
+          ${callout('best', 'Standard Ebooks’ Core Mission &amp; Philosophy', '• <strong>100% Free &amp; Uncopyrighted (CC0):</strong> Every typographic improvement, cover design, and semantic markup edit is dedicated straight back into the public domain.<br/>• <strong>Modern Typography &amp; Clean Semantics:</strong> Strict HTML5/XHTML 5 with zero inline <code>style</code> hacks, zero empty spacer paragraphs, genuine curly punctuation, closed em-dashes, small-caps Roman numerals (<code>z3998:roman</code>), and accessible DAISY/EPUB 3 landmarks.<br/>• <strong>Volunteer Peer Review on GitHub:</strong> Every single book lives in its own Git repository and passes automated <code>se lint</code> + human editorial review before release.')}
+          ${kvList([
+            { title: 'Popular &amp; Landmark Standard Ebooks Editions (1,000+ Free Titles!)', badge: 'Benchmark Craft Showcase', badgeClass: 'clean', body: '• <strong><em>The Count of Monte Cristo</em></strong> (Alexandre Dumas) &amp; <strong><em>Les Misérables</em></strong> (Victor Hugo) — monumental multi-volume classics made effortless to navigate.<br/>• <strong><em>Ulysses</em></strong> (James Joyce) &amp; <strong><em>The Great Gatsby</em></strong> (F. Scott Fitzgerald) — celebrated for typographic fidelity and faithful handling of experimental prose.<br/>• <strong><em>Pride and Prejudice</em></strong> (Jane Austen), <strong><em>Dracula</em></strong> (Bram Stoker), <strong><em>Frankenstein</em></strong> (Mary Shelley), <strong><em>Crime and Punishment</em></strong> (Fyodor Dostoevsky), <strong><em>Moby-Dick</em></strong> (Herman Melville), <strong><em>Meditations</em></strong> (Marcus Aurelius), <strong><em>The Republic</em></strong> (Plato), and the complete <strong>Sherlock Holmes</strong> &amp; <strong>H. P. Lovecraft</strong> canons!' },
+            { title: 'Standard Ebooks Typography &amp; Bespoke <em>Standard Blackletter</em> (CC0 — Bundled in Studio!)', badge: '★ CC0 Font Bundled Offline!', badgeClass: 'clean', body: 'Standard Ebooks covers and title pages pair <strong>League Spartan</strong> (bold geometric all-caps sans) with <strong>Sorts Mill Goudy</strong> (classic oldstyle serif) from The League of Moveable Type — and when historical editions call for authentic gothic/blackletter headings (e.g. medieval notices, newspaper mastheads, or Victorian certificates), Standard Ebooks created its own public-domain typeface: <strong><em>Standard Blackletter</em></strong> (designed by David Grigg in 2019 from pre-1924 engrossing manuals like <em>The Zanerian Manual</em>, released under <strong>CC0</strong>).<div class="se-blackletter-specimen">Standard Blackletter — Craft Editions for the Public Domain (1887–2026)</div><div class="mini-card-sub">Rendered live above using <code>frontend/dist/fonts/Standard-Blackletter.otf</code> bundled offline inside Ebookbuild Studio!</div>' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>How Ebookbuild Studio Fits the Official Standard Ebooks Workflow (Step by Step)</h3>
+          <p class="help-p">Traditionally, Standard Ebooks contributors juggle a Python CLI (<code>se</code>), a text editor, Git, Inkscape/GIMP, Java <code>epubcheck</code>, and Kobo/Kindle previewers. <strong>Ebookbuild Studio brings the entire SE production cycle into one offline desktop workbench</strong> (via <strong>Book → 📚 Standard Ebooks Workflow Studio</strong>):</p>
+          ${kvList([
+            { title: 'Step 1 · Scaffold Official SE Repo Layout (<code>se create-draft</code>)', badge: 'Native in Studio ✓', badgeClass: 'clean', body: 'Generates <code>src/epub/text/</code>, <code>src/epub/css/core.css</code>, <code>se.css</code>, <code>local.css</code>, <code>titlepage.xhtml</code>, <code>imprint.xhtml</code>, <code>colophon.xhtml</code>, <code>uncopyright.xhtml</code>, <code>toc.xhtml</code>, and <code>content.opf</code> pre-wired with <code>se:</code> RDFa vocabulary, <code>marc:relators</code>, and EPUB Accessibility 1.1 metadata.' },
+            { title: 'Step 2 · Source Cleanup, Typogrify &amp; TagMechanic', badge: 'Native in Studio ✓', badgeClass: 'clean', body: 'Clean raw Gutenberg/OCR HTML using Studio’s balanced <strong>TagMechanic</strong> (unwrap junk spans), <strong>Saved Regex Pipelines</strong>, and <strong>Standard Ebooks Typogrify Polish</strong> (initials NBSP <code>J.&#160;R.&#160;R.</code>, SI unit NBSP, smart quotes, closed em-dashes, ellipses).' },
+            { title: 'Step 3 · Automated Semantic Tagging (<code>se semanticate</code>) &amp; Lint (<code>se lint</code>)', badge: 'Native in Studio ✓', badgeClass: 'clean', body: 'Auto-wraps Roman numerals (<code>&lt;abbr epub:type="z3998:roman"&gt;</code>), dotted initialisms (<code>z3998:initialism</code>), and semantic <code>&lt;strong&gt;</code>, then runs Studio’s 12-rule <strong><code>se lint</code></strong> pass + full native <strong>EPUBCheck 5.4</strong> + <strong>Access-Aide Accessibility Auditor</strong>!' },
+            { title: 'Step 4 · 1400×2100 Fine-Art Cover &amp; Titlepage SVG (<code>se build-images</code>)', badge: 'Native in Studio ✓', badgeClass: 'clean', body: 'Generates SE’s iconic 1400×2100 translucent-banner cover SVG (League Spartan + gold rule) and matching <code>titlepage.svg</code> directly into <code>src/epub/images/</code>.' },
+            { title: 'Step 5 · Multi-Format Distribution Build (<code>se build</code>) &amp; Git PR', badge: 'Compatible · Advanced · Kobo Kepub', badgeClass: 'clean', body: 'Builds <strong>Compatible EPUB</strong>, <strong>Advanced EPUB 3</strong>, and <strong>Kobo Kepub (<code>.kepub.epub</code> with <code>koboSpan</code> wrapping)</strong> into <code>dist-se/</code>, tests live in <strong>▶ Test Book</strong>, and commits/pushes cleanly via Studio’s built-in <strong>Git Studio</strong>!' },
+          ])}
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="small-btn" data-help-url="https://standardebooks.org/">Standard Ebooks Catalogue ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://standardebooks.org/manual">Standard Ebooks Manual of Style ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://github.com/standardebooks/standard-blackletter">Standard Blackletter (CC0 GitHub) ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://github.com/standardebooks/tools">Official SE Python CLI Tools ↗</button>
+          </div>
+        </div>
+      `;
+
     default:
-      return renderBibleGuideSection(secId, { kvList, callout }) || renderInfraSection(secId, { kvList, callout, codeBlock, quoteBlock, docFigure }) || renderLanguageSection(secId, { kvList, callout, codeBlock, docFigure }) || renderExtraNicheSection(secId, { kvList, callout }) || '';
+      return renderBibleGuideSection(secId, { kvList, callout, docFigure }) || renderInfraSection(secId, { kvList, callout, codeBlock, quoteBlock, docFigure }) || renderLanguageSection(secId, { kvList, callout, codeBlock, docFigure }) || renderExtraNicheSection(secId, { kvList, callout, docFigure }) || '';
   }
 }
 
@@ -2415,4 +2557,61 @@ export function renderHelpCenterTab(container, tab, hooks) {
       } catch (_) {}
     });
   });
+
+  // Kindle-style Click-to-Open & Zoom Lightbox for all handbook figures, diagrams, maps & portraits
+  const openFigZoom = (imgEl) => {
+    if (!imgEl || !imgEl.src) return;
+    const fig = imgEl.closest('figure');
+    const cap = fig?.querySelector('figcaption')?.textContent?.trim() || imgEl.alt || '';
+    const isDarkNative = Boolean(imgEl.closest('.help-figure-img-wrap.dark-native'));
+    openImageZoomLightbox({
+      src: imgEl.currentSrc || imgEl.src,
+      alt: imgEl.alt || 'Documentation Figure',
+      caption: cap,
+      darkCanvas: isDarkNative,
+    });
+  };
+  container.querySelectorAll('.help-figure img, .help-portrait-frame img').forEach((im) => {
+    im.style.cursor = 'zoom-in';
+    im.addEventListener('click', () => openFigZoom(im));
+  });
+  container.querySelectorAll('.help-fig-zoom-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const im = btn.closest('.help-figure-img-wrap')?.querySelector('img');
+      openFigZoom(im);
+    });
+  });
+
+  // Enable highlight-to-copy AND offline Dictionary / Reference Card popups right inside Handbook pages!
+  const helpScroll = container.querySelector('#help-content-scroll');
+  if (helpScroll) {
+    let docSelTimer = null;
+    helpScroll.addEventListener('mousedown', (e) => {
+      if (!e.target.closest?.('.studio-popover')) closeReaderPopovers();
+    });
+    helpScroll.addEventListener('mouseup', (e) => {
+      if (e.button !== 0 || e.target.closest?.('button, input, textarea, select, pre.help-code')) return;
+      clearTimeout(docSelTimer);
+      docSelTimer = setTimeout(() => {
+        const sel = window.getSelection ? window.getSelection() : null;
+        const raw = sel ? sel.toString().trim() : '';
+        if (!raw || raw.length > 64) return;
+        const cleaned = raw.replace(/^[\s"'“”‘’«»„‚()[\]{},;:!?\-—–…*•·]+|[\s"'“”‘’«»„‚()[\]{},;:!?\-—–…*•·]+$/g, '');
+        if (!cleaned || cleaned.split(/\s+/).length > 5 || /[<>{}=/\\]/.test(cleaned)) return;
+        const node = sel.anchorNode;
+        const el = node && (node.nodeType === 1 ? node : node.parentElement);
+        if (!el || !helpScroll.contains(el)) return;
+        const langEl = el.closest?.('[lang]');
+        const langHint = langEl ? (langEl.getAttribute('lang') || '') : '';
+        showDictionaryPopup({
+          word: cleaned,
+          lang: langHint,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          toast: hooks?.toast,
+        });
+      }, 120);
+    });
+  }
 }

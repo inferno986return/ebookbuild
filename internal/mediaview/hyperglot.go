@@ -38,18 +38,22 @@ type LanguageSupportResult struct {
 	Pangram      string `json:"pangram"`
 }
 
-// FontCoverageReport holds exact SFNT cmap codepoint ranges + Hyperglot language support results.
+// FontCoverageReport holds exact SFNT cmap codepoint ranges, Unicode block coverage, + Hyperglot language support results.
 type FontCoverageReport struct {
-	FontName       string                  `json:"fontName"`
-	FilePath       string                  `json:"filePath,omitempty"`
-	FontURL        string                  `json:"fontUrl,omitempty"`
-	TotalGlyphs    int                     `json:"totalGlyphs"`
-	TotalMapped    int                     `json:"totalMapped"`
-	SupportedCount int                     `json:"supportedCount"`
-	PartialCount   int                     `json:"partialCount"`
-	TotalLanguages int                     `json:"totalLanguages"`
-	Ranges         [][2]uint32             `json:"ranges"`
-	Languages      []LanguageSupportResult `json:"languages"`
+	FontName        string                  `json:"fontName"`
+	FilePath        string                  `json:"filePath,omitempty"`
+	FontURL         string                  `json:"fontUrl,omitempty"`
+	TotalGlyphs     int                     `json:"totalGlyphs"`
+	TotalMapped     int                     `json:"totalMapped"`
+	SupportedCount  int                     `json:"supportedCount"`
+	PartialCount    int                     `json:"partialCount"`
+	TotalLanguages  int                     `json:"totalLanguages"`
+	SupportedBlocks int                     `json:"supportedBlocks"`
+	CompleteBlocks  int                     `json:"completeBlocks"`
+	TotalBlocks     int                     `json:"totalBlocks"`
+	Ranges          [][2]uint32             `json:"ranges"`
+	Languages       []LanguageSupportResult `json:"languages"`
+	Blocks          []UnicodeBlockCoverage  `json:"blocks,omitempty"`
 }
 
 const latinBasic = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -337,15 +341,21 @@ func AnalyzeFontCoverageBytes(fontName string, raw []byte) (*FontCoverageReport,
 		})
 	}
 
+	blocks, supportedBlocks, completeBlocks := ComputeUnicodeBlockCoverage(cps)
+
 	return &FontCoverageReport{
-		FontName:       fontName,
-		TotalGlyphs:    glyphCount,
-		TotalMapped:    len(cps),
-		SupportedCount: supportedCnt,
-		PartialCount:   partialCnt,
-		TotalLanguages: len(orthos),
-		Ranges:         compressRanges(cps),
-		Languages:      results,
+		FontName:        fontName,
+		TotalGlyphs:     glyphCount,
+		TotalMapped:     len(cps),
+		SupportedCount:  supportedCnt,
+		PartialCount:    partialCnt,
+		TotalLanguages:  len(orthos),
+		SupportedBlocks: supportedBlocks,
+		CompleteBlocks:  completeBlocks,
+		TotalBlocks:     len(blocks),
+		Ranges:          compressRanges(cps),
+		Languages:       results,
+		Blocks:          blocks,
 	}, nil
 }
 

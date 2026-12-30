@@ -19,7 +19,7 @@ function furtherReadingCard(links) {
 
 export function renderBibleGuideSection(secId, helpers) {
   if (secId !== 'bible-guide') return null;
-  const { callout, kvList } = helpers;
+  const { callout, kvList, docFigure } = helpers;
 
   return `
     <div class="mini-card help-card">
@@ -28,6 +28,7 @@ export function renderBibleGuideSection(secId, helpers) {
         <span class="lib-val-pill clean">66 Protestant · 73 Catholic · 76+ Orthodox · 81 Ethiopian</span>
       </div>
       <p class="help-p">The word <strong>Bible</strong> comes from Ancient Greek <em>τὰ βιβλία</em> (<em>ta biblía</em> — literally <strong>“the books”</strong>, a library of scrolls bound into one codex). Composed over roughly <strong>1,500 years</strong> by around <strong>40 authors</strong> (shepherds, kings, fishermen, tax collectors, prophets, doctors, and scholars) across Asia, Africa, and Europe, it was originally written in three languages: <strong>Biblical Hebrew</strong> (most of the Old Testament), <strong>Aramaic</strong> (parts of Daniel and Ezra), and <strong>Koine Greek</strong> (all 27 New Testament books, plus the pre-Christian Greek Septuagint).</p>
+      ${docFigure?.('assets/docs/Gutenberg_Bible_Lenox.jpg', 'Gutenberg Bible (Lenox Copy, New York Public Library)', 'Johannes Gutenberg’s 42-line Latin Vulgate Bible (Mainz, c. 1455 — Lenox Copy, New York Public Library): the dawn of European movable-type bookmaking and the direct ancestor of every modern book and e-book.', 'Author: NYCWanderer (Kevin Eng) · Source: Wikimedia Commons (File:Gutenberg Bible, Lenox Copy, New York Public Library, 2009. Pic 01.jpg) · Licence: CC BY-SA 2.0.', true, '240px') || ''}
       ${kvList([
         { title: 'Dead Sea Scrolls (Qumran, c. 250 BC – AD 68)', badge: '1,000-Year Leap Back', badgeClass: 'clean', body: 'Discovered in caves beside the Dead Sea starting in 1947, containing fragments of every Hebrew Bible book except Esther — including the complete <strong>Great Isaiah Scroll</strong> (c. 125 BC), demonstrating remarkable textual continuity with medieval Masoretic manuscripts over a millennium later.' },
         { title: 'Septuagint (LXX, Alexandria, c. 250 – 132 BC)', badge: 'Greek Old Testament', body: 'Translated into Koine Greek for Greek-speaking Jews in Alexandria (traditionally attributed to 70/72 scholars). The LXX became the primary Scripture quoted by New Testament authors and shaped the Christian Old Testament book order.' },

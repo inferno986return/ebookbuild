@@ -4430,3 +4430,98 @@ func (a *App) WriteCleanPrintCSS(cssBody string) (string, error) {
 func (a *App) ConvertFootnotesToEndnotes(endnotesFile string) (*epub.EndnoteConvertResult, error) {
 	return epub.ConvertFootnotesToEndnotes(a.projectDir, endnotesFile)
 }
+
+// SaveFileAsDialog opens a native OS Save File dialog so ad-hoc / casual scratch files
+// (or any open text tab) can be saved anywhere on disk without needing an open project.
+func (a *App) SaveFileAsDialog(defaultName, content string) (string, error) {
+	if strings.TrimSpace(defaultName) == "" {
+		defaultName = "Untitled.txt"
+	}
+	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "Save File As",
+		DefaultFilename: filepath.Base(defaultName),
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "All Supported Files", Pattern: "*.xhtml;*.html;*.md;*.txt;*.css;*.js;*.json;*.xml;*.svg;*.py;*.go;*.pl;*.sql;*.yaml;*.tex"},
+			{DisplayName: "XHTML / HTML (*.xhtml;*.html)", Pattern: "*.xhtml;*.html;*.htm"},
+			{DisplayName: "Markdown (*.md)", Pattern: "*.md;*.markdown"},
+			{DisplayName: "Plain Text (*.txt)", Pattern: "*.txt"},
+			{DisplayName: "Stylesheet / Script (*.css;*.js;*.json)", Pattern: "*.css;*.js;*.json"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(dest) == "" {
+		return "", nil
+	}
+	if err := os.WriteFile(dest, []byte(content), 0o644); err != nil {
+		return "", err
+	}
+	if a.store != nil {
+		_, _ = a.store.SaveFileHistorySnapshot(dest, "Saved As", content)
+	}
+	return dest, nil
+}
+
+// =============================================================================
+// Native IDE & E-Book Power Plugins (Todo Tree, TagMechanic, Access-Aide,
+// XPath Query, Typogrify Polish, Project Proofing Queue, XML Tools, Paste Image)
+// =============================================================================
+
+func (a *App) ScanProjectTodos() ([]epub.ProjectTodoItem, error) {
+	return epub.ScanProjectTodos(a.projectDir)
+}
+
+func (a *App) RunTagMechanic(req epub.TagMechanicRequest) (*epub.TagMechanicResult, error) {
+	return epub.RunTagMechanic(a.projectDir, req)
+}
+
+func (a *App) AuditEPUBAccessibility() (*epub.AccessibilityAuditReport, error) {
+	return epub.AuditEPUBAccessibility(a.projectDir)
+}
+
+func (a *App) SaveImageAltTexts(updates []epub.ImageAltUpdate) (int, error) {
+	return epub.SaveImageAltTexts(a.projectDir, updates)
+}
+
+func (a *App) RunProjectXPathQuery(query string) ([]epub.XPathHit, error) {
+	return epub.RunProjectXPathQuery(a.projectDir, query)
+}
+
+func (a *App) RunTypogrifyPolish(req epub.TypogrifyRequest) (*epub.TypogrifyResult, error) {
+	return epub.RunTypogrifyPolish(a.projectDir, req)
+}
+
+func (a *App) ScanProjectProofingQueue(lang string) (*epub.ProjectProofQueueReport, error) {
+	return epub.ScanProjectProofingQueue(a.projectDir, lang, a.store)
+}
+
+func (a *App) FormatXMLPrettyOrLinear(content string, linearize bool) string {
+	return epub.FormatXMLPrettyOrLinear(content, linearize)
+}
+
+func (a *App) SavePastedClipboardImage(preferredName, dataURL string) (string, error) {
+	return epub.SavePastedClipboardImage(a.projectDir, preferredName, dataURL)
+}
+
+// Standard Ebooks Native Workflow Suite (se create-draft, se lint, se semanticate, se build-images, se build)
+func (a *App) ScaffoldStandardEbooksProject(req epub.SEDraftRequest) (string, error) {
+	return epub.ScaffoldStandardEbooksProject(a.projectDir, req)
+}
+
+func (a *App) RunStandardEbooksLint() (*epub.SELintReport, error) {
+	return epub.RunStandardEbooksLint(a.projectDir)
+}
+
+func (a *App) RunStandardEbooksSemanticate(dryRun bool) (*epub.SESemanticateResult, error) {
+	return epub.RunStandardEbooksSemanticate(a.projectDir, dryRun)
+}
+
+func (a *App) BuildStandardEbooksCoverSVG(title, author, subtitle, artDataURL string, saveToProject bool) (*epub.SECoverResult, error) {
+	return epub.BuildStandardEbooksCoverSVG(a.projectDir, title, author, subtitle, artDataURL, saveToProject)
+}
+
+func (a *App) BuildStandardEbooksMultiFormat() (*epub.SEMultiBuildResult, error) {
+	return epub.BuildStandardEbooksMultiFormat(a.projectDir)
+}

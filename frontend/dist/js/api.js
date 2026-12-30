@@ -344,4 +344,24 @@ export const api = {
   getChapterPacingStats: () => backend().GetChapterPacingStats(),
   writeCleanPrintCSS: (cssBody) => backend().WriteCleanPrintCSS(cssBody || ''),
   convertFootnotesToEndnotes: (endnotesFile = 'endnotes.xhtml') => backend().ConvertFootnotesToEndnotes(endnotesFile || 'endnotes.xhtml'),
+  saveFileAsDialog: (defaultName, content) => backend().SaveFileAsDialog(defaultName || 'Untitled.txt', content || ''),
+
+  // Native IDE & E-Book Power Plugins
+  scanProjectTodos: () => backend().ScanProjectTodos(),
+  runTagMechanic: (req) => backend().RunTagMechanic(req),
+  auditEPUBAccessibility: () => backend().AuditEPUBAccessibility(),
+  saveImageAltTexts: (updates) => backend().SaveImageAltTexts(updates || []),
+  runProjectXPathQuery: (query) => backend().RunProjectXPathQuery(query || ''),
+  runTypogrifyPolish: (req) => backend().RunTypogrifyPolish(req),
+  scanProjectProofingQueue: (lang = 'auto') => backend().ScanProjectProofingQueue(lang || 'auto'),
+  formatXMLPrettyOrLinear: (content, linearize = false) => backend().FormatXMLPrettyOrLinear(content || '', Boolean(linearize)),
+  savePastedClipboardImage: (preferredName, dataURL) => backend().SavePastedClipboardImage(preferredName || '', dataURL || ''),
+
+  // Standard Ebooks Native Workflow Suite
+  scaffoldStandardEbooksProject: (req) => backend().ScaffoldStandardEbooksProject(req),
+  runStandardEbooksLint: () => backend().RunStandardEbooksLint(),
+  runStandardEbooksSemanticate: (dryRun = true) => backend().RunStandardEbooksSemanticate(Boolean(dryRun)),
+  buildStandardEbooksCoverSVG: (title, author, subtitle = '', artDataURL = '', saveToProject = false) =>
+    backend().BuildStandardEbooksCoverSVG(title || '', author || '', subtitle || '', artDataURL || '', Boolean(saveToProject)),
+  buildStandardEbooksMultiFormat: () => backend().BuildStandardEbooksMultiFormat(),
 };

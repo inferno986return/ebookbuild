@@ -202,7 +202,14 @@ function highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, enableI
       emitText(safe.slice(lastIdx, m.index));
     }
     if (m[1]) {
-      out += `<span class="syn-comment">${highlightEntities(m[1])}</span>`;
+      // Better Comments colour-coding inside XHTML comments (TODO / FIXME / ! / ? / NOTE / EDITORIAL)
+      const cText = m[1];
+      let cCls = 'syn-comment';
+      if (/&lt;!--\s*(?:FIXME|XXX|!)\b/i.test(cText)) cCls = 'syn-comment syn-comment-alert';
+      else if (/&lt;!--\s*(?:TODO|CHECK)\b/i.test(cText)) cCls = 'syn-comment syn-comment-todo';
+      else if (/&lt;!--\s*(?:NOTE|EDITORIAL)\b/i.test(cText)) cCls = 'syn-comment syn-comment-note';
+      else if (/&lt;!--\s*\?/.test(cText)) cCls = 'syn-comment syn-comment-query';
+      out += `<span class="${cCls}">${highlightEntities(cText)}</span>`;
     } else {
       const open = m[2];
       const attrs = m[3] || '';
