@@ -622,7 +622,7 @@ html.tategaki {
         ['۰۱۲۳۴۵۶۷۸۹','U+06F0–F9','Persian / Urdu Digits'],
       ];
       const renderArGrid = (list, isSpecial = false) => `
-        <div class="jp-char-grid ${isSpecial ? 'jp-kanji-grid' : ''}" dir="rtl">
+        <div class="jp-char-grid ${isSpecial ? 'jp-kanji-grid' : 'ar-char-grid'}" dir="rtl">
           ${list.map((it) => isSpecial
             ? `<div class="jp-char-chip jp-kanji-chip" dir="ltr"><span class="jp-glyph" dir="rtl" style="font-size:20px">${it[0]}</span><span class="jp-rom">${it[1]}</span><span class="jp-gloss">${it[2]}</span></div>`
             : `<div class="jp-char-chip ar-forms-chip" dir="ltr" title="Isolated · Beginning · Middle · End"><div class="ar-pos-row" dir="rtl"><span>${it[0]}</span><span>${it[1]}</span><span>${it[2]}</span><span>${it[3]}</span></div><span class="jp-rom">${it[4]}</span></div>`
@@ -932,6 +932,186 @@ blockquote {
           { title: 'TDK — Türk Dil Kurumu (Turkish Language Association)', desc: 'Official Turkish dictionary, spelling guide (Yazım Kılavuzu), and agglutination orthography reference.', url: 'https://sozluk.gov.tr/' },
           { title: 'Turkish Dotted &amp; Dotless I — W3C Internationalization Guide', desc: 'Essential technical explanation of lang="tr" case-folding in HTML/CSS/EPUB 3.', url: 'https://www.w3.org/International/questions/qa-lang-why' },
           { title: 'Omniglot — Turkish Alphabet, Pronunciation &amp; Language', desc: 'Clear primer on Turkish phonology, vowel harmony, and historical Ottoman→Latin script transition.', url: 'https://www.omniglot.com/writing/turkish.htm' },
+        ])}
+      `;
+    }
+
+    case 'lang-greek': {
+      const GR_24 = [
+        ['Α α', 'Alpha · a'], ['Β β', 'Beta · v / b'], ['Γ γ', 'Gamma · gh / g'], ['Δ δ', 'Delta · dh / d'],
+        ['Ε ε', 'Epsilon · e'], ['Ζ ζ', 'Zeta · z'], ['Η η', 'Eta · i / ē'], ['Θ θ', 'Theta · th'],
+        ['Ι ι', 'Iota · i'], ['Κ κ', 'Kappa · k'], ['Λ λ', 'Lambda · l'], ['Μ μ', 'Mu · m'],
+        ['Ν ν', 'Nu · n'], ['Ξ ξ', 'Xi · ks'], ['Ο ο', 'Omicron · o'], ['Π π', 'Pi · p'],
+        ['Ρ ρ', 'Rho · r'], ['Σ σ ς', 'Sigma · s (final ς)'], ['Τ τ', 'Tau · t'], ['Υ υ', 'Upsilon · i / u'],
+        ['Φ φ', 'Phi · f / ph'], ['Χ χ', 'Chi · kh / ch'], ['Ψ ψ', 'Psi · ps'], ['Ω ω', 'Omega · o / ō'],
+      ];
+      return `
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">🇬🇷 Greek 101 (<code>el</code> &amp; <code>grc</code> · Ελληνικά) — Monotonic, Polytonic, Koine &amp; Coptic</h3>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="small-btn" data-help-act="charmap">Ω Character Map</button>
+              <button type="button" class="small-btn" data-help-act="koine">☧ Koine Lexicon</button>
+              <button type="button" class="small-btn" data-help-act="coptic">Ⲁ Coptic Lexicon</button>
+            </div>
+          </div>
+          <p class="help-p"><strong>Greek (<em>Ελληνικά</em>)</strong> boasts the longest continuous documented history of any Indo-European language (~3,400+ years from Mycenaean Linear B through Classical Attic, New Testament Koine, Byzantine Medieval Greek, and Modern Demotic). For more than 2,000 years, Greek was written in <strong>polytonic</strong> orthography — invented by Alexandrian scholars (traditionally <strong>Aristophanes of Byzantium</strong>, c. 200 BCE) to preserve the pitch contours and aspiration of Classical Greek. In <strong>1982</strong> (Presidential Decree 297/1982), Greece adopted <strong>monotonic Greek (<code>xml:lang="el"</code>)</strong> for modern publishing, while <strong>polytonic (<code>xml:lang="grc"</code>)</strong> remains essential for Homer, Plato, the Septuagint (LXX), the Greek New Testament, the Greek Orthodox Church, and historic Athens daily <strong><em>Estia</em></strong> (<em>Εστία</em>). Ebookbuild Studio ships native offline spellchecking and SQLite lexicons for <em>both</em>!</p>
+          ${callout('best', 'Polytonic as Musical Notation — Consistent Phonology', 'Think of polytonic Greek diacritics like <strong>musical notation printed above the vowels</strong>: whereas modern English uses stress loudness, Ancient Greek had a genuine <em>musical pitch accent</em> (high, low, and rising-falling tones) plus explicit aspiration. Removing polytonic marks collapses real grammatical distinctions (<code>ἦν</code> vs. <code>ἥν</code>, <code>εἰς</code> vs. <code>εἷς</code>, <code>αὐτῇ</code> vs. <code>αὕτη</code>)!')}
+          ${kvList([
+            { title: 'Sigma Has Two Lowercase Forms: <code>σ</code> vs. Final <code>ς</code>', badge: 'U+03C3 vs U+03C2', body: 'Lowercase sigma is written <strong><code>σ</code></strong> at the beginning or middle of a word and <strong><code>ς</code></strong> (<em>teliko sigma</em>) at the end of a word — e.g. <strong><code>κόσμος</code></strong> (<em>kósmos</em>, “world”) or <strong><code>λόγος</code></strong> (<em>lógos</em>, “word”). Never let OCR leave a regular <code>σ</code> at the end of a Greek word!' },
+            { title: 'Unicode Greek Blocks &amp; E-Reader Font Coverage (Literata · Bookerly · Apple NY)', badge: 'NFC Precomposed Critical!', badgeClass: 'warn', body: '<strong>Blocks:</strong> <strong>Greek and Coptic</strong> (<code>U+0370–U+03FF</code>), <strong>Greek Extended</strong> (<code>U+1F00–U+1FFF</code> — NFC precomposed polytonic breathings/accents), <strong>Ancient Greek Numbers</strong> (<code>U+10140–U+1018F</code>), <strong>Linear B</strong> (<code>U+10000–U+100FF</code>), <strong>Phaistos Disc</strong> (<code>U+101D0–U+101FF</code>), and <strong>Linear A</strong> (<code>U+10600–U+1077F</code>).<br/><strong>Fonts:</strong> Studio’s bundled <strong>Literata</strong>, <strong>Libertinus Serif</strong>, and <strong>Garamontio</strong> (plus Amazon Kindle’s <strong>Bookerly</strong> and SIL <strong>Gentium Plus</strong>) cover full Polytonic Greek cleanly; verify Apple Books New York in Studio’s Font Previewer and ALWAYS save XHTML in <strong>UTF-8 NFC</strong> so older e-ink readers never scatter combining marks!' },
+            { title: 'Storefronts &amp; Notable Greek Literature', badge: 'Play Books / Apple / Kobo / Politeia / Ianos', body: '<strong>Storefronts:</strong> Distribute Modern Greek via <strong>Google Play Books, Apple Books, Kobo, Smashwords</strong>, and Greek bookstores (<strong>Politeia, Ianos, Public.gr, Psichogios, Patakis</strong>); bilingual Classical/Koine editions with English facing text sell briskly on <strong>KDP</strong>.<br/><strong>Key Works:</strong> <strong>Homer</strong> (<em>Iliad</em>, <em>Odyssey</em>), <strong>Sophocles / Euripides / Aeschylus</strong>, <strong>Plato &amp; Aristotle</strong>, the <strong>Greek New Testament (NA28 / SBLGNT / Textus Receptus)</strong>, <strong>C. P. Cavafy</strong> (d. 1933 — Public Domain!), <strong>Nikos Kazantzakis</strong> (<em>Zorba the Greek</em>), Nobel laureates <strong>Giorgos Seferis</strong> &amp; <strong>Odysseas Elytis</strong>.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">Α–Ω — Complete 24-Letter Greek Alphabet (Ελληνικό Αλφάβητο)</h3>
+            <span class="lib-val-pill clean">Modern Pronunciation / Classical Erasmian Reference</span>
+          </div>
+          <div class="jp-char-grid jp-kanji-grid">
+            ${GR_24.map(([g, p]) => `<div class="jp-char-chip"><span class="jp-glyph" style="font-size:17px">${g}</span><span class="jp-rom">${p}</span></div>`).join('')}
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>🎼 Polytonic Marks 101 — Complete 7-Symbol Field Guide</h3>
+          ${kvList([
+            { title: '1. Smooth Breathing — Psilī (ψιλή · <code>᾽</code> · <code>ἀ ἐ ἠ ἰ ὀ ὐ ὠ</code>)', badge: 'No /h/ sound', body: 'Placed over an initial vowel (or second vowel of an initial diphthong) to indicate a clean, unaspirated vowel onset — e.g. <code>ἀρχή</code> (<em>arkhē</em>, “beginning”).' },
+            { title: '2. Rough Breathing — Daseîa (δασεῖα · <code>῾</code> · <code>ἁ ἑ ἡ ἱ ὁ ὑ ὡ ῥ</code>)', badge: 'Initial /h/', body: 'Indicates an aspirated <code>/h/</code> before the vowel (and on initial rho <code>ῥ</code>, giving English <code>rh-</code>!). Source of English <em>h-</em> in <code>ἱστορία</code> (history), <code>ἁρμονία</code> (harmony), <code>ῥυθμός</code> (rhythm), <code>ὕδωρ</code> (hydro-).' },
+            { title: '3. Acute Accent — Oxeîa (ὀξεῖα · <code>´</code> · <code>ά έ ή ί ό ύ ώ</code>)', badge: 'Rising Pitch', body: 'High musical note: raised pitch on one of the last three syllables (e.g. <code>λόγος</code>, <em>lógos</em>). Combines cleanly with breathings on one precomposed letter (<code>ἄ</code>, <code>ἅ</code>).' },
+            { title: '4. Grave Accent — Bareîa (βαρεῖα · <code>&#96;</code> · <code>ὰ ὲ ὴ ὶ ὸ ὺ ὼ</code>)', badge: 'Lowered Pitch', body: 'Replaces a final-syllable acute when another accented word immediately follows in connected speech (e.g. <code>πρὸς τὸν θεόν</code>).' },
+            { title: '5. Circumflex — Perispōménē (περισπωμένη · <code>῀</code> · <code>ᾶ ῆ ῖ ῦ ῶ</code>)', badge: 'Rise–Fall Slur', body: 'Occurs ONLY on long vowels or diphthongs on the last two syllables: the voice rises and falls within a single long vowel like a two-note musical slur (e.g. <code>ἦν</code>, <code>φῶς</code>, <code>αὐτοῦ</code>).' },
+            { title: '6. Iota Subscript (<code>ᾳ ῃ ῳ</code>) &amp; Iota Adscript (<code>ᾼ ῌ ῼ</code>)', badge: 'Grammar Marker', body: 'A small historical iota tucked underneath long vowels <code>α, η, ω</code> (written beside capitals as adscript) marking dative singulars and subjunctive verbs (e.g. <code>ἐν ἀρχῇ</code>, “in [the] beginning”).' },
+            { title: '7. Diaeresis — Dialytiká (διαλυτικά · <code>¨</code> · <code>ϊ ϋ ΐ ΰ</code>)', badge: 'Vowel Split', body: 'Shared by both polytonic and monotonic Greek: tells the reader to pronounce two adjacent vowels separately rather than as a diphthong (e.g. <code>Μωϋσῆς</code>, <em>Mō-y-sēs</em>).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>🏺 Eras of Greek &amp; Pre-Greek Aegean Scripts (Minoan, Linear A/B &amp; the Phaistos Disc)</h3>
+          ${kvList([
+            { title: 'Pre-Greek Aegean: Minoan Cretan Hieroglyphs &amp; Linear A (<code>U+10600–U+1077F</code>)', badge: 'Undeciphered · Pre-Greek', badgeClass: 'warn', body: 'Used by the Bronze Age Minoan civilisation on Crete (c. 1800–1450 BCE). Linear A records a non-Greek Minoan language and remains undeciphered.' },
+            { title: 'The Mysterious Phaistos Disc (<code>U+101D0–U+101FF</code>)', badge: 'Undeciphered · Earliest Stamped Type!', badgeClass: 'warn', body: 'Discovered in 1908 at Phaistos on Crete (c. 1700 BCE): a fired clay disc stamped on both sides in a spiral with 45 unique signs impressed via pre-formed punches — arguably humanity’s earliest surviving movable-type stamp artifact!' },
+            { title: 'Mycenaean Linear B (<code>U+10000–U+100FF</code>) &amp; Cypriot Syllabary (<code>U+10800–U+1083F</code>)', badge: 'Earliest Greek · 1952 Decipherment', badgeClass: 'clean', body: 'Deciphered by Michael Ventris &amp; John Chadwick in 1952, proving Linear B tablets (c. 1450–1200 BCE) were written in archaic syllabic Greek five centuries before Homer.' },
+            { title: 'Archaic &amp; Classical Unaccented Alphabet (c. 800–200 BCE)', badge: 'Pre-Polytonic Era', body: 'Adapted from Phoenician — earliest inscriptions ran right-to-left or <em>boustrophedon</em> (“as the ox ploughs”, alternating line direction), written in ALL-CAPS with no accents, breathings, or word spaces.' },
+            { title: 'Alexandrian / Koine / Byzantine Polytonic Era (c. 200 BCE – 1982 CE)', badge: 'Polytonic Orthography', badgeClass: 'clean', body: 'Aristophanes of Byzantium introduced breathings and pitch accents; Byzantine minuscule scribes unified lowercase letters with full polytonic marks (preserved today in <em>Estia</em>, the Orthodox liturgy, and all Ancient/Koine editions).' },
+            { title: 'Modern Monotonic Era (1982 Reform · <code>xml:lang="el"</code>)', badge: 'Tonos Only', body: 'After decades of debate between archaising <em>Katharevousa</em> and spoken <em>Dimotiki</em>, the 1982 reform made monotonic Greek official.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">☧ In-Depth Koine Greek (ἡ κοινὴ διάλεκτος, c. 300 BCE–300 CE)</h3>
+            <button type="button" class="small-btn" data-help-act="koine">☧ Open Koine SQLite Lexicon</button>
+          </div>
+          <p class="help-p"><strong>Koine Greek</strong> (“the common dialect”) was the international lingua franca following Alexander the Great’s conquests — the language of the <strong>Septuagint (LXX)</strong>, the entire <strong>New Testament</strong>, Philo, Josephus, Epictetus, Marcus Aurelius’s <em>Meditations</em>, and the <strong>Oxyrhynchus Papyri</strong>.</p>
+          ${kvList([
+            { title: 'Key Koine Shifts vs. Classical Attic', badge: 'Linguistics', body: 'Replacement of the optative mood with subjunctive, simpler verb forms, compound prepositions, and <strong><em>itacism</em></strong> (vowels/diphthongs <code>η, ι, υ, ει, οι</code> converging toward <code>/i/</code>, explaining why early manuscripts swap <code>εἰ/ἰ</code> or <code>οἱ/ὑ</code>).' },
+            { title: 'Studio’s Built-in SQLite <code>koine_lexicon</code> Table (with Bible Verse Cross-Refs!)', badge: '89+ Terms · SQLite ✓', badgeClass: 'clean', body: 'Stores every term in polytonic Greek (<code>πνεῦμα</code>), accent-stripped Greek (<code>πνευμα</code>), and Latin transliteration (<code>pneuma</code>) with Strong’s numbers (<code>G4151</code>), NT occurrence counts, definitions, and Bible cross-references (<code>John 3:5–8; Rom 8:9–16</code>).' },
+            { title: 'Essential Koine Terms Publishers Encounter Daily', body: '<code>λόγος</code> (<em>logos</em>, word — John 1:1), <code>πνεῦμα</code> (<em>pneuma</em>, spirit — John 3:5–8), <code>ἀγάπη</code> (<em>agape</em>, love — 1 Cor 13), <code>χάρις</code> (<em>charis</em>, grace — Eph 2:8), <code>πίστις</code> (<em>pistis</em>, faith — Heb 11:1), <code>μετάνοια</code> (<em>metanoia</em>, repentance — Matt 3:8), <code>εὐαγγέλιον</code> (<em>euangelion</em>, gospel — Mark 1:1), <code>ἐκκλησία</code> (<em>ekklesia</em>, church — Matt 16:18).' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">Ⲁ Coptic Greek / Coptic Script (Ⲙⲉⲧⲣⲉⲙ̀ⲛⲭⲏⲙⲓ · <code>xml:lang="cop"</code>)</h3>
+            <button type="button" class="small-btn" data-help-act="coptic">Ⲁ Open Coptic SQLite Lexicon</button>
+          </div>
+          <p class="help-p"><strong>Coptic</strong> is the final, vocalised stage of <strong>Ancient Egyptian</strong> — written using the <strong>24-letter Greek uncial alphabet</strong> supplemented by <strong>7 Demotic letters</strong> for Egyptian consonants Greek lacked! It unlocked Champollion’s decipherment of the Rosetta Stone and preserves early Christian scripture and the Nag Hammadi codices.</p>
+          ${kvList([
+            { title: 'The 7 Demotic Letters Added to Greek (<code>U+03E2–U+03EF</code> · Coptic Block <code>U+2C80–U+2CFF</code>)', badge: 'SQLite ✓', badgeClass: 'clean', body: '<code>Ϣ ϣ</code> (<em>shai</em>, /ʃ/), <code>Ϥ ϥ</code> (<em>fai</em>, /f/), <code>Ϧ ϧ</code> (<em>khai</em>, /x/), <code>Ϩ ϩ</code> (<em>hori</em>, /h/), <code>Ϫ ϫ</code> (<em>janja</em>, /dʒ/), <code>Ϭ ϭ</code> (<em>chima</em>, /kʲ/), and <code>Ϯ ϯ</code> (<em>ti</em>). Dialects: <strong>Sahidic</strong> (Upper Egypt, Nag Hammadi) &amp; <strong>Bohairic</strong> (Alexandria, Coptic Orthodox liturgy). Coptic bookbinders also pioneered the leather-sewn bound <strong>codex</strong> (<code>ϫⲱⲱⲙⲉ</code>, <em>jōōme</em>) — ancestor of every modern book! Embed SIL OFL <strong>Antinoou</strong> or <strong>Noto Sans Coptic</strong>.' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>⚔️ Classical Polytonic Specimen — Homer, <em>Iliad</em> I.1–5 (<code>xml:lang="grc"</code>, Public Domain)</h3>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Ancient Greek (Homeric Polytonic)</div>
+              <p class="poem-stanza" lang="grc">
+                <span class="poem-line">Μῆνιν ἄειδε, θεά, Πηληϊάδεω Ἀχιλῆος</span>
+                <span class="poem-line">οὐλομένην, ἣ μυρί’ Ἀχαιοῖς ἄλγε’ ἔθηκε,</span>
+                <span class="poem-line">πολλὰς δ’ ἰφθίμους ψυχὰς Ἄϊδι προΐαψεν</span>
+                <span class="poem-line">ἡρώων, αὐτοὺς δὲ ἑλώρια τεῦχε κύνεσσιν</span>
+                <span class="poem-line">οἰωνοῖσί τε πᾶσι· Διὸς δ’ ἐτελείετο βουλή.</span>
+              </p>
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">English Translation</div>
+              <p class="poem-stanza">
+                <span class="poem-line">Sing, O goddess, the wrath of Achilles, son of Peleus —</span>
+                <span class="poem-line">ruinous wrath, which laid countless woes upon the Achaeans,</span>
+                <span class="poem-line">and hurled many valiant souls of heroes down to Hades,</span>
+                <span class="poem-line">and made themselves prey for the dogs</span>
+                <span class="poem-line">and all the birds; and the will of Zeus was being fulfilled.</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>📜 Koine Greek Specimen — Gospel of John 1:1–4 (<code>xml:lang="grc"</code> · SBLGNT / WEB)</h3>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Koine Greek (Polytonic)</div>
+              <p class="poem-stanza" lang="grc">
+                <span class="poem-line">Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν, καὶ θεὸς ἦν ὁ λόγος.</span>
+                <span class="poem-line">οὗτος ἦν ἐν ἀρχῇ πρὸς τὸν θεόν.</span>
+                <span class="poem-line">πάντα δι’ αὐτοῦ ἐγένετο, καὶ χωρὶς αὐτοῦ ἐγένετο οὐδὲ ἕν ὃ γέγονεν.</span>
+                <span class="poem-line">ἐν αὐτῷ ζωὴ ἦν, καὶ ἡ ζωὴ ἦν τὸ φῶς τῶν ἀνθρώπων.</span>
+              </p>
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">World English Bible (Public Domain)</div>
+              <p class="poem-stanza">
+                <span class="poem-line">In the beginning was the Word, and the Word was with God, and the Word was God.</span>
+                <span class="poem-line">The same was in the beginning with God.</span>
+                <span class="poem-line">All things were made through him. Without him, nothing was made that has been made.</span>
+                <span class="poem-line">In him was life, and the life was the light of men.</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>⛵ Modern Monotonic Specimen — C. P. Cavafy, <em>Ithaka</em> (1911, Public Domain)</h3>
+          <div class="poem-parallel">
+            <div class="poem-col">
+              <div class="poem-col-head">Modern Greek (<code>el</code> · Κ. Π. Καβάφης)</div>
+              <p class="poem-stanza" lang="el">
+                <span class="poem-line">Σα βγεις στον πηγαιμό για την Ιθάκη,</span>
+                <span class="poem-line">να εύχεσαι νάναι μακρύς ο δρόμος,</span>
+                <span class="poem-line">γεμάτος περιπέτειες, γεμάτος γνώσεις.</span>
+              </p>
+            </div>
+            <div class="poem-col">
+              <div class="poem-col-head">English Translation</div>
+              <p class="poem-stanza">
+                <span class="poem-line">As you set out on the voyage to Ithaka,</span>
+                <span class="poem-line">pray that the road be long,</span>
+                <span class="poem-line">full of adventures, full of discoveries.</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>💻 EPUB 3 XHTML + CSS Recipe for Greek (Monotonic &amp; Polytonic)</h3>
+          <pre class="help-code">&lt;html xmlns="http://www.w3.org/1999/xhtml" xml:lang="el" lang="el"&gt;
+&lt;body&gt;
+  &lt;p&gt;Η ελληνική γλώσσα — &lt;span xml:lang="grc" lang="grc" class="polytonic"&gt;Ἐν ἀρχῇ ἦν ὁ λόγος&lt;/span&gt;.&lt;/p&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+
+/* CSS: guarantee Polytonic breathings &amp; circumflexes never tofu-box */
+.polytonic { font-family: "Libertinus Serif", "Gentium Plus", "Garamontio", serif; }</pre>
+        </div>
+
+        ${furtherReadingCard([
+          { title: 'Perseus Digital Library (Tufts University)', desc: 'Free authoritative Classical &amp; Koine Greek texts with morphological word lookup (LSJ lexicon).', url: 'https://www.perseus.tufts.edu/' },
+          { title: 'SBL Greek New Testament (SBLGNT)', desc: 'Freely licensed critical edition of the Greek New Testament with apparatus.', url: 'https://sblgnt.com/' },
+          { title: 'Portal for the Greek Language (Centre for the Greek Language)', desc: 'Official Greek dictionaries, Triantafyllidis lexicon, and Modern/Ancient literature portal.', url: 'https://www.greek-language.gr/' },
+          { title: 'SIL Gentium Plus &amp; Libertinus Serif Fonts (OFL)', desc: 'Gold-standard open-source serif typefaces with 100% Polytonic Greek Extended coverage.', url: 'https://software.sil.org/gentium/' },
         ])}
       `;
     }

@@ -349,6 +349,7 @@ export const api = {
   // Native IDE & E-Book Power Plugins
   scanProjectTodos: () => backend().ScanProjectTodos(),
   runTagMechanic: (req) => backend().RunTagMechanic(req),
+  setProjectXHTMLLang: (langCode, updateMetadata) => backend().SetProjectXHTMLLang(langCode, Boolean(updateMetadata)),
   auditEPUBAccessibility: () => backend().AuditEPUBAccessibility(),
   saveImageAltTexts: (updates) => backend().SaveImageAltTexts(updates || []),
   runProjectXPathQuery: (query) => backend().RunProjectXPathQuery(query || ''),

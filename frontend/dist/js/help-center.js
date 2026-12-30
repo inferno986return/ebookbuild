@@ -40,8 +40,9 @@ export const HELP_SECTIONS = [
   { id: 'lang-arabic',         group: 'Languages & Writing Systems',    num: '10c', readMin: 10, icon: '🕌', title: 'Arabic & Persian 101 (ar & fa · RTL)', sub: '4 positional forms, triliteral roots, Kashida, ﷺ glyphs, Swissra & dialects' },
   { id: 'lang-hebrew',         group: 'Languages & Writing Systems',    num: '10d', readMin: 9, icon: '✡️', title: 'Hebrew & Yiddish 101 (he & yi · RTL)', sub: '22 letters + 5 sofit, Niqqud, YIVO Yiddish, EPUB 2.0.1 vs. EPUB 3 RTL & Yiddish Book Center' },
   { id: 'lang-turkish',        group: 'Languages & Writing Systems',    num: '10e', readMin: 8, icon: '🇹🇷', title: 'Turkish 101 (tr · Türkçe & Agglutination)', sub: '~88M speakers, 1928 reform, İ/ı trap, vowel harmony, agglutination & Yunus Emre' },
+  { id: 'lang-greek',          group: 'Languages & Writing Systems',    num: '10f', readMin: 12, icon: '🇬🇷', title: 'Greek 101 (el & grc · Polytonic, Koine & Coptic)', sub: '24 letters + final ς, Polytonic Marks, Minoan/Linear B, Koine/Coptic lexicons, Homer & John 1:1' },
   { id: 'lang-romanisation',   group: 'Languages & Writing Systems',    num: '11', readMin: 8,  icon: '🔤', title: 'Romanisation Standards (or Lack Of)', sub: 'Pinyin vs Wade–Giles, Hepburn vs Kunrei, RR vs M–R, Arabic/Hebrew/Cyrillic & rules' },
-  { id: 'greek-scripts',       group: 'Languages & Writing Systems',    num: '12', readMin: 9,  icon: '🏛', title: 'Greek, Cyrillic & World Scripts',    sub: 'Polytonic 101, Minoan/Phaistos Disc, Cyrillic, Hebrew, Arabic & CJKV' },
+  { id: 'greek-scripts',       group: 'Languages & Writing Systems',    num: '12', readMin: 8,  icon: '🏛', title: 'Cyrillic & World Scripts Atlas (Unicode)', sub: 'Bulgarian/Serbian/Russian/Mongolian Cyrillic, RTL overview & CJKV cross-script hanzi' },
   { id: 'archival',            group: 'Editorial Craft & Companion Apps', num: '12', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
   { id: 'images',              group: 'Editorial Craft & Companion Apps', num: '13', readMin: 6, icon: '🖼', title: 'Stock Images & Wikimedia Commons',   sub: 'CC0/PD/CC BY TASL credits, Museums, RGB & Quick Edit' },
   { id: 'external-apps',       group: 'Editorial Craft & Companion Apps', num: '14', readMin: 7, icon: '🧩', title: 'External Apps, Bibis-Go & LaTeX',    sub: 'Bibis-Go (Hal Motley), WordStar, Scrivener, Snowflake, Word, Overleaf & Affinity' },
@@ -674,74 +675,13 @@ function renderSectionBody(secId) {
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">07 · Monotonic vs. Polytonic Greek — History, Liturgy &amp; Marks 101</h3>
-            <button type="button" class="small-btn" data-help-act="charmap">Ω Open Character Map &amp; Hyperglot</button>
+            <h3 style="margin:0">🏛 World Scripts Atlas — Cyrillic, RTL &amp; Cross-Script CJKV</h3>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="small-btn" data-help-jump="lang-greek">🇬🇷 Open Greek 101 (Polytonic, Koine, Minoan &amp; Coptic) →</button>
+              <button type="button" class="small-btn" data-help-act="charmap">Ω Character Map &amp; Hyperglot</button>
+            </div>
           </div>
-          <p class="help-p">For more than 2,000 years, Greek was written in <strong>polytonic</strong> orthography — a remarkably consistent phonological notation invented by Alexandrian scholars (traditionally <strong>Aristophanes of Byzantium</strong>, c. 200 BCE) to preserve the exact pitch contours and aspiration of Classical and Hellenistic Greek as spoken Greek evolved.</p>
-          <ul class="help-list">
-            <li><strong>The 1982 Monotonic Reform</strong>: In 1982 (Presidential Decree 297/1982), the Greek state officially replaced polytonic with <strong>monotonic Greek</strong> (<code>xml:lang="el"</code>) for government, schools, and modern everyday publishing. Monotonic stripped away every breathing and pitch distinction, keeping just a single stress mark — the <strong><em>tonos</em></strong> (<code>´</code>, e.g. <code>ά έ ή ί ό ύ ώ</code>) — plus the <em>diaeresis</em> (<code>¨</code>) when two vowels must be pronounced separately.</li>
-            <li><strong>Where Polytonic Lives On Today</strong>: Even after 1982, polytonic was never abandoned! It is faithfully maintained by the <strong>Greek Orthodox Church &amp; liturgical publishing</strong>, traditionalist literary presses, classical scholars, and historic Greek newspapers such as the Athens daily <strong><em>Estia</em></strong> (<em>Εστία</em>), which famously continues printing in polytonic orthography.</li>
-            <li><strong>Why Polytonic Still Matters Enormously for Publishers</strong>: Over two millennia of foundational human literature — Homer, Hesiod, Sophocles, Plato, Aristotle, Thucydides, the <strong>Septuagint (LXX)</strong>, the <strong>Koine Greek New Testament</strong>, the Church Fathers, and Byzantine historians — is documented in <strong>polytonic Greek</strong> (<code>xml:lang="grc"</code>). Removing polytonic marks collapses grammatical distinctions (e.g. <code>ἦν</code> vs <code>ἥν</code>, <code>εἰς</code> vs <code>εἷς</code>, <code>αὐτῇ</code> vs <code>αὕτη</code>)!</li>
-          </ul>
-          ${callout('best', 'Polytonic as Musical Notation — Consistent Phonology', 'Think of polytonic Greek diacritics like <strong>musical notation printed above the vowels</strong>: whereas modern English uses stress loudness, Ancient Greek had a genuine <em>musical pitch accent</em> (high, low, and rising-falling tones) plus explicit aspiration. Once you learn the 6 symbols below, polytonic orthography is extraordinarily logical and consistent.')}
-
-          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Eras of Greek &amp; Pre-Greek Aegean Scripts (Minoan, Linear A/B &amp; the Phaistos Disc)</h4>
-          <p class="help-p">Greek writing spans more than three and a half millennia — and rests atop mysterious <strong>Pre-Greek Aegean scripts</strong> that predate the Greek alphabet by over a thousand years. Note that there are only two diacritic systems for the Greek alphabet (<strong>polytonic</strong> and <strong>monotonic</strong>), yet <em>monotonic / unaccented Greek</em> itself spans distinct historical eras:</p>
-          ${kvList([
-            { title: 'Pre-Greek Aegean: Minoan Cretan Hieroglyphs &amp; Linear A (<code>U+10600–U+1077F</code>)', badge: 'Undeciphered · Pre-Greek', badgeClass: 'warn', body: 'Used by the Bronze Age Minoan civilisation on Crete (c. 1800–1450 BCE). Linear A records a non-Greek Minoan language and remains undeciphered to this day.' },
-            { title: 'The Mysterious Phaistos Disc (<code>U+101D0–U+101FF</code>)', badge: 'Undeciphered · Earliest Stamped Type!', badgeClass: 'warn', body: 'Discovered in 1908 at the Minoan palace of Phaistos on Crete (c. 1700 BCE): a fired clay disc stamped on both sides in a spiral with 45 unique signs impressed via pre-formed punches — arguably humanity’s earliest surviving movable-type stamp artifact! Encoded in Unicode, still undeciphered.' },
-            { title: 'Mycenaean Linear B (<code>U+10000–U+100FF</code>) &amp; Cypriot Syllabary (<code>U+10800–U+1083F</code>)', badge: 'Earliest Greek · 1952 Decipherment', badgeClass: 'clean', body: 'Deciphered by Michael Ventris &amp; John Chadwick in 1952, proving Linear B tablets (c. 1450–1200 BCE) were written in an archaic syllabic form of Greek five centuries before Homer.' },
-            { title: 'Archaic &amp; Classical Unaccented Alphabet (c. 800–200 BCE)', badge: 'Pre-Polytonic Era', body: 'Adapted from Phoenician — earliest inscriptions ran right-to-left or <em>boustrophedon</em> (“as the ox ploughs”, alternating line direction), written in ALL-CAPS with no accents, breathings, or word spaces.' },
-            { title: 'Alexandrian / Koine / Byzantine Polytonic Era (c. 200 BCE – 1982 CE)', badge: 'Polytonic Orthography', badgeClass: 'clean', body: 'Aristophanes of Byzantium introduced breathings and pitch accents like musical notation; later Byzantine minuscule scribes unified lowercase letters with full polytonic marks (preserved today in <em>Estia</em>, the Orthodox liturgy, and all Ancient/Koine editions).' },
-            { title: 'Modern Monotonic Eras (Informal 20th c. → Official 1982 Reform)', badge: 'Monotonic (Tonos Only)', body: 'After decades of debate between archaising <em>Katharevousa</em> and spoken <em>Dimotiki</em>, the 1982 reform made monotonic (<code>xml:lang="el"</code>) official — keeping only the single <em>tonos</em> (<code>´</code>) and diaeresis (<code>¨</code>).' },
-          ])}
-
-          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Unicode Greek Blocks &amp; E-Reader Font Coverage</h4>
-          ${kvList([
-            { title: 'Essential Unicode Blocks for Greek &amp; Aegean Scripts', body: '<strong>Greek and Coptic</strong> (<code>U+0370–U+03FF</code> — monotonic &amp; base alphabet), <strong>Greek Extended</strong> (<code>U+1F00–U+1FFF</code> — NFC precomposed polytonic breathings, pitch accents &amp; iota subscripts), <strong>Ancient Greek Numbers</strong> (<code>U+10140–U+1018F</code>), <strong>Linear B</strong> (<code>U+10000–U+100FF</code>), <strong>Phaistos Disc</strong> (<code>U+101D0–U+101FF</code>), and <strong>Linear A</strong> (<code>U+10600–U+1077F</code>).' },
-            { title: 'Literata (Google Play Books — Bundled in Studio)', badge: 'Polytonic Greek ✓', badgeClass: 'clean', body: 'Supports both monotonic AND full Polytonic Greek Extended cleanly out of the box — Studio’s default bundled serif!' },
-            { title: 'Bookerly (Amazon Kindle)', badge: 'Polytonic Greek ✓', badgeClass: 'clean', body: 'Amazon’s flagship Kindle serif includes remarkably solid Polytonic Greek support — download from Amazon Alexa Developer Typography to proof locally in Studio.' },
-            { title: 'Apple Books New York (macOS / iOS)', badge: 'Verify Polytonic in Hyperglot', badgeClass: 'warn', body: 'Crisp Latin &amp; monotonic Greek, but check exact <strong>Greek Extended (<code>U+1F00–U+1FFF</code>)</strong> coverage on your installed version using Studio’s <strong>Character Map → Check Font File…</strong>; for scholarly Ancient/Koine Greek EPUBs, embed SIL OFL <strong>Literata</strong>, <strong>Gentium Plus</strong>, or <strong>Vollkorn</strong> so every reader renders breathings flawlessly.' },
-          ])}
-
-          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Polytonic Marks 101 — Complete Field Guide</h4>
-          ${kvList([
-            { title: '1. Smooth Breathing — Psilī (ψιλή · <code>᾽</code> · e.g. <code>ἀ ἐ ἠ ἰ ὀ ὐ ὠ</code>)', badge: 'No /h/ sound', body: 'Placed over an initial vowel (or second vowel of an initial diphthong) to indicate a clean, unaspirated vowel onset — e.g. <code>ἀρχή</code> (<em>arkhē</em>, “beginning”).' },
-            { title: '2. Rough Breathing — Daseîa (δασεῖα · <code>῾</code> · e.g. <code>ἁ ἑ ἡ ἱ ὁ ὑ ὡ ῥ</code>)', badge: 'Initial /h/', body: 'Indicates an aspirated <code>/h/</code> before the vowel (and on initial rho <code>ῥ</code>, giving English <code>rh-</code>!). Source of English <em>h-</em> in <code>ἱστορία</code> (history), <code>ἁρμονία</code> (harmony), <code>ῥυθμός</code> (rhythm), <code>ὕδωρ</code> (hydro-).' },
-            { title: '3. Acute Accent — Oxeîa (ὀξεῖα · <code>´</code> · e.g. <code>ά έ ή ί ό ύ ώ</code>)', badge: 'Rising Pitch', body: 'Like a high musical note: raised pitch on one of the last three syllables of a word (e.g. <code>λόγος</code>, <em>lógos</em>). Can combine with a breathing on the same letter (<code>ἄ</code>, <code>ἅ</code>).' },
-            { title: '4. Grave Accent — Bareîa (βαρεῖα · <code>`</code> · e.g. <code>ὰ ὲ ὴ ὶ ὸ ὺ ὼ</code>)', badge: 'Lowered Pitch', body: 'Replaces a final-syllable acute when another accented word immediately follows in connected speech (e.g. <code>πρὸς τὸν θεόν</code> — lowering the pitch smoothly into the next word).' },
-            { title: '5. Circumflex — Perispōménē (περισπωμένη · <code>῀</code> / <code>ˆ</code> · e.g. <code>ᾶ ῆ ῖ ῦ ῶ</code>)', badge: 'Rise–Fall Slur', body: 'Occurs ONLY on long vowels or diphthongs on the last two syllables: the voice rises and falls within a single long vowel like a two-note musical slur (e.g. <code>ἦν</code>, <code>φῶς</code>, <code>αὐτοῦ</code>).' },
-            { title: '6. Iota Subscript (<code>ᾳ ῃ ῳ</code>) &amp; Iota Adscript (<code>ᾼ ῌ ῼ</code>)', badge: 'Grammar Marker', body: 'A small historical iota tucked underneath long vowels <code>α, η, ω</code> (silent in Koine/Byzantine pronunciation, written beside capitals as adscript) that visibly marks dative singulars and subjunctive verbs (e.g. <code>ἐν ἀρχῇ</code>, “in [the] beginning”).' },
-            { title: '7. Diaeresis — Dialytiká (διαλυτικά · <code>¨</code> · e.g. <code>ϊ ϋ ΐ ΰ</code>)', badge: 'Vowel Split', body: 'Shared by both polytonic and monotonic Greek: tells the reader to pronounce two adjacent vowels separately rather than merging them into a single diphthong (e.g. <code>Μωϋσῆς</code>, <em>Mō-y-sēs</em>).' },
-            { title: 'EPUB &amp; Font Tip: Always Use NFC Precomposed Unicode (U+1F00–U+1FFF)', badge: 'Critical for E-Readers', badgeClass: 'warn', body: 'Never stack loose combining diacritics onto base Greek letters — older e-ink readers scatter them across the line! Use precomposed characters from the <strong>Greek Extended</strong> block (<code>U+1F00–U+1FFF</code>) and verify your font in Studio’s <strong>Hyperglot Character Map</strong> (bundled <strong>Literata</strong> supports polytonic Greek beautifully, as do Gentium Plus, Cardo, and Brill).' },
-          ])}
-        </div>
-
-        <div class="mini-card help-card">
-          <div class="mini-card-head">
-            <h3 style="margin:0">In-Depth Koine Greek (ἡ κοινὴ διάλεκτος, c. 300 BCE–300 CE)</h3>
-            <button type="button" class="small-btn" data-help-act="koine">☧ Open Koine SQLite Lexicon</button>
-          </div>
-          <p class="help-p"><strong>Koine Greek</strong> (“the common dialect”) was the international lingua franca of the Mediterranean and Near East following Alexander the Great’s conquests. Simplifying Classical Attic grammar into an extraordinarily clear, direct prose medium, Koine became the language of the <strong>Septuagint (LXX)</strong> (the Greek Old Testament translated in Alexandria, c. 250 BCE), the entire <strong>New Testament</strong>, Philo of Alexandria, Flavius Josephus, Epictetus, Marcus Aurelius’s <em>Meditations</em>, and tens of thousands of everyday letters, receipts, and contracts recovered from the <strong>Oxyrhynchus Papyri</strong>.</p>
-          ${kvList([
-            { title: 'Key Koine Shifts vs. Classical Attic', badge: 'Linguistics', body: 'Replacement of the optative mood with subjunctive, simpler verb forms, abundant compound prepositions, and the phonological shift known as <strong><em>itacism</em></strong> (vowels/diphthongs <code>η, ι, υ, ει, οι</code> gradually converging toward <code>/i/</code>, explaining why many early biblical manuscripts swap <code>εἰ/ἰ</code> or <code>οἱ/ὑ</code>).' },
-            { title: 'Studio’s Built-in SQLite <code>koine_lexicon</code> Table (with Bible Verse Cross-Refs!)', badge: '89+ Terms · SQLite ✓', badgeClass: 'clean', body: 'Stores every term in <strong>polytonic Greek</strong> (<code>πνεῦμα</code>), <strong>accent-stripped Greek</strong> (<code>πνευμα</code>), and <strong>Latin transliteration</strong> (<code>pneuma</code> → “spirit, wind, breath”) alongside its Strong’s number (<code>G4151</code>), NT occurrence count, definition, and a dedicated <code>bible_verses</code> cross-reference column (e.g. <code>John 3:5–8; John 4:24; Rom 8:9–16; Gen 1:2 (LXX)</code>). Works automatically in spellcheck, EPUB/PDF Reader word lookup, and the Dictionaries tab!' },
-            { title: 'Essential Koine Terms Publishers Encounter Daily', body: '<code>λόγος</code> (<em>logos</em>, word/reason — John 1:1), <code>πνεῦμα</code> (<em>pneuma</em>, spirit/breath — John 3:5–8), <code>ἀγάπη</code> (<em>agape</em>, self-giving love — 1 Cor 13), <code>χάρις</code> (<em>charis</em>, grace — Eph 2:8), <code>πίστις</code> (<em>pistis</em>, faith/trust — Heb 11:1), <code>μετάνοια</code> (<em>metanoia</em>, repentance/change of mind — Matt 3:8), <code>εὐαγγέλιον</code> (<em>euangelion</em>, good news/gospel — Mark 1:1), <code>ἐκκλησία</code> (<em>ekklesia</em>, assembly/church — Matt 16:18).' },
-          ])}
-        </div>
-
-        <div class="mini-card help-card">
-          <div class="mini-card-head">
-            <h3 style="margin:0">In-Depth Coptic Greek / Coptic Script (Ⲙⲉⲧⲣⲉⲙ̀ⲛⲭⲏⲙⲓ)</h3>
-            <button type="button" class="small-btn" data-help-act="coptic">Ⲁ Open Coptic SQLite Lexicon</button>
-          </div>
-          <p class="help-p"><strong>Coptic</strong> is the final, vocalised stage of the <strong>Ancient Egyptian language</strong> — descending directly from Hieroglyphs → Hieratic → Demotic — written using the <strong>24-letter Greek uncial alphabet</strong> supplemented by <strong>6 to 7 Demotic letters</strong> for Egyptian consonants that Greek lacked! Because Coptic wrote out vowels for the first time in Egyptian history, it unlocked Champollion’s decipherment of the Rosetta Stone and preserves both early Christian scripture and the Nag Hammadi codices.</p>
-          ${kvList([
-            { title: 'The 7 Demotic Letters Added to the Greek Alphabet', badge: 'U+03E2–U+03EF', badgeClass: 'clean', body: '<code>Ϣ ϣ</code> (<em>shai</em>, /ʃ/ “sh”), <code>Ϥ ϥ</code> (<em>fai</em>, /f/), <code>Ϧ ϧ</code> (<em>khai</em>, /x/ in Bohairic), <code>Ϩ ϩ</code> (<em>hori</em>, /h/), <code>Ϫ ϫ</code> (<em>janja</em>, /dʒ/ or /tʃ/), <code>Ϭ ϭ</code> (<em>chima</em>, /kʲ/ or /tʃ/), and <code>Ϯ ϯ</code> (<em>ti</em>, /ti/ ligature). Core Coptic letters live in Unicode block <strong>Coptic</strong> (<code>U+2C80–U+2CFF</code>, disunified from Greek in Unicode 4.1!).' },
-            { title: 'Two Principal Dialects: Sahidic vs. Bohairic', badge: 'xml:lang="cop"', body: '<strong>Sahidic</strong> (Upper Egypt / Thebes) was the classical literary &amp; monastic dialect of St. Anthony, St. Shenoute, early Coptic Bible translations, and the Nag Hammadi library. <strong>Bohairic</strong> (Nile Delta / Alexandria) became the enduring liturgical language of the <strong>Coptic Orthodox Church</strong>, still chanted across Egypt and the diaspora today.' },
-            { title: 'Pioneers of the Bound Codex (ϫⲱⲱⲙⲉ, jōōme)', badge: 'Book History', body: 'Egyptian Coptic bookbinders invented the leather-sewn multi-quire <strong>codex</strong> (the ancestor of every modern book and EPUB!) — transitioning humanity from fragile papyrus scrolls to flip-open, indexed pages.' },
-            { title: 'Studio’s Built-in SQLite <code>coptic_lexicon</code> Table &amp; Fonts', badge: '48+ Terms · SQLite ✓', badgeClass: 'clean', body: 'Includes native Egyptian vocabulary (<code>ⲛⲟⲩⲧⲉ</code> <em>noute</em> = God, <code>ϣⲁϫⲉ</code> <em>shaje</em> = word, <code>ⲟⲩⲟⲉⲓⲛ</code> <em>ouoein</em> = light, <code>ⲱⲛϩ</code> <em>ōnh</em> = life, <code>ϫⲱⲱⲙⲉ</code> <em>jōōme</em> = book/codex) alongside Greek loanwords adopted directly into Coptic (<code>ⲡⲛⲉⲩⲙⲁ</code> <em>pneuma</em>, <code>ⲗⲟⲅⲟⲥ</code> <em>logos</em>, <code>ⲁⲅⲁⲡⲏ</code> <em>agapē</em>). For Coptic EPUBs, embed SIL OFL <strong>Antinoou</strong> or <strong>Noto Sans Coptic</strong>.' },
-          ])}
+          <p class="help-p">Looking for <strong>Greek (Monotonic vs. Polytonic Marks 101, Minoan Linear A/B, Phaistos Disc, Koine Greek &amp; Coptic Greek)</strong>? All Greek, Koine, Aegean, and Coptic material now lives in its dedicated <button type="button" class="small-btn" data-help-jump="lang-greek" style="padding:1px 6px;font-size:11px">🇬🇷 Chapter 10f · Greek 101</button> profile! This chapter covers <strong>Cyrillic</strong> (Bulgarian, Serbian, Russian, Ukrainian, Mongolian), cross-script Unicode rules, and shared <strong>CJKV Hanzi</strong>.</p>
         </div>
 
         <div class="mini-card help-card">
@@ -2395,53 +2335,204 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
 
 let tagFilterState = { cat: 'all', q: '' };
 
-export function renderHelpCenterTab(container, tab, hooks) {
-  const prevNavScroll = container.querySelector('.help-nav')?.scrollTop || 0;
-  if (!tab.helpState) {
-    tab.helpState = { section: 'overview', query: '' };
-  }
-  const st = tab.helpState;
-  const q = (st.query || '').trim().toLowerCase();
-  const curIdx = Math.max(0, HELP_SECTIONS.findIndex((s) => s.id === st.section));
-  const prevSec = curIdx > 0 ? HELP_SECTIONS[curIdx - 1] : null;
-  const nextSec = curIdx < HELP_SECTIONS.length - 1 ? HELP_SECTIONS[curIdx + 1] : null;
+// =============================================================================
+// INSTANT CACHED HANDBOOK SEARCH INDEX (<1ms per search · Ranked Snippets · In-Chapter Jump)
+// =============================================================================
+let HELP_SEARCH_INDEX = null;
 
-  let bodyHTML = '';
-  if (q) {
-    const matched = [];
-    for (const sec of HELP_SECTIONS) {
-      const html = renderSectionBody(sec.id);
-      const plain = html.replace(/<[^>]+>/g, ' ').toLowerCase();
-      if (plain.includes(q) || sec.title.toLowerCase().includes(q) || sec.sub.toLowerCase().includes(q)) {
-        matched.push({ sec, html });
+function decodeBasicEntities(s) {
+  return String(s || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;|&#160;/g, ' ')
+    .replace(/&mdash;|&#8212;/g, '—')
+    .replace(/&ndash;|&#8211;/g, '–')
+    .replace(/&hellip;|&#8230;/g, '…');
+}
+
+function getHelpSearchIndex() {
+  if (HELP_SEARCH_INDEX) return HELP_SEARCH_INDEX;
+  const savedTagFilter = { ...tagFilterState };
+  tagFilterState = { cat: 'all', q: '' };
+  HELP_SEARCH_INDEX = HELP_SECTIONS.map((sec) => {
+    const html = renderSectionBody(sec.id) || '';
+    // Extract section headings (h2, h3, h4, .kv-title)
+    const headings = [];
+    const seenH = new Set();
+    const hRe = /<(?:h2|h3|h4)\b[^>]*>([\s\S]*?)<\/(?:h2|h3|h4)>|<div class="kv-title">([\s\S]*?)<\/div>/gi;
+    let hm;
+    while ((hm = hRe.exec(html)) !== null) {
+      const txt = decodeBasicEntities((hm[1] || hm[2] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+      if (txt && txt.length >= 2 && txt.length <= 140 && !seenH.has(txt)) {
+        seenH.add(txt);
+        headings.push({ text: txt, lower: txt.toLowerCase() });
       }
     }
-    bodyHTML = matched.length
-      ? `<div class="mini-card-sub" style="margin-bottom:10px">Found matches for <strong>“${escapeHTML(st.query)}”</strong> across ${matched.length} of ${HELP_SECTIONS.length} chapters:</div>` +
-        matched.map(({ sec, html }) => `
-          <div style="margin-bottom:18px">
-            <div class="mini-card-head" style="margin-bottom:6px">
-              <strong>${sec.num} · ${sec.icon} ${escapeHTML(sec.title)}</strong>
-              <button type="button" class="small-btn" data-jump-sec="${escapeHTML(sec.id)}">Open Chapter →</button>
-            </div>
-            ${html}
-          </div>
-        `).join('')
-      : `<div class="empty-state" style="padding:32px">No handbook topics matched “${escapeHTML(st.query)}”. Try <code>gantt</code>, <code>agile</code>, <code>prince2</code>, <code>itil</code>, <code>niche</code>, <code>bibis-go</code>, <code>overleaf</code>, <code>polytonic</code>, or <code>allan dib</code>.</div>`;
-  } else {
-    const sec = HELP_SECTIONS[curIdx];
-    bodyHTML = `
-      <div class="help-chapter-meta">
-        <span>Chapter ${sec.num} of ${String(HELP_SECTIONS.length).padStart(2, '0')} · ${escapeHTML(sec.group)}</span>
-        <span>~${sec.readMin} min read</span>
-      </div>
-      ${renderSectionBody(st.section)}
-      <div class="help-pager">
-        ${prevSec ? `<button type="button" class="btn" data-jump-sec="${escapeHTML(prevSec.id)}">← ${prevSec.num} · ${escapeHTML(prevSec.title)}</button>` : '<span></span>'}
-        ${nextSec ? `<button type="button" class="btn btn-primary" data-jump-sec="${escapeHTML(nextSec.id)}">${nextSec.num} · ${escapeHTML(nextSec.title)} →</button>` : '<span></span>'}
-      </div>
-    `;
+    // Strip inline <style>, <script>, <svg> markup before flattening plain text
+    const stripped = html
+      .replace(/<svg\b[\s\S]*?<\/svg>/gi, ' ')
+      .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ');
+    const plain = decodeBasicEntities(stripped).replace(/\s+/g, ' ').trim();
+    return {
+      sec,
+      titleLower: sec.title.toLowerCase(),
+      subLower: sec.sub.toLowerCase(),
+      groupLower: sec.group.toLowerCase(),
+      headings,
+      plain,
+      plainLower: plain.toLowerCase(),
+    };
+  });
+  tagFilterState = savedTagFilter;
+  return HELP_SEARCH_INDEX;
+}
+
+function highlightQueryTermsHTML(text, tokens) {
+  const safe = escapeHTML(text);
+  if (!tokens.length) return safe;
+  const sorted = [...tokens].sort((a, b) => b.length - a.length);
+  const pat = sorted.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  try {
+    return safe.replace(new RegExp(`(${pat})`, 'gi'), '<mark class="help-hit">$1</mark>');
+  } catch (_) {
+    return safe;
   }
+}
+
+function searchHelpIndex(rawQuery) {
+  const t0 = performance.now();
+  const qNorm = String(rawQuery || '').trim().toLowerCase();
+  if (!qNorm) return { results: [], tokens: [], elapsedMs: 0 };
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
+  const idx = getHelpSearchIndex();
+  const results = [];
+
+  for (const item of idx) {
+    // Require every token to appear somewhere in title, subtitle, group, or plain body
+    let allFound = true;
+    for (const tok of tokens) {
+      if (!item.plainLower.includes(tok) && !item.titleLower.includes(tok) && !item.subLower.includes(tok) && !item.groupLower.includes(tok)) {
+        allFound = false;
+        break;
+      }
+    }
+    if (!allFound) continue;
+
+    let score = 0;
+    if (item.titleLower.includes(qNorm)) score += 140;
+    if (item.subLower.includes(qNorm)) score += 60;
+    if (item.plainLower.includes(qNorm)) score += 35;
+
+    const matchedHeadings = [];
+    for (const h of item.headings) {
+      if (h.lower.includes(qNorm) || tokens.every((tok) => h.lower.includes(tok))) {
+        matchedHeadings.push(h.text);
+        score += 32;
+      } else if (tokens.some((tok) => tok.length >= 3 && h.lower.includes(tok))) {
+        if (matchedHeadings.length < 4) matchedHeadings.push(h.text);
+        score += 10;
+      }
+    }
+
+    for (const tok of tokens) {
+      if (item.titleLower.includes(tok)) score += 45;
+      if (item.subLower.includes(tok)) score += 18;
+    }
+
+    // Count occurrences & extract up to 3 distinct non-overlapping context excerpts
+    const snippets = [];
+    let totalHits = 0;
+    const primaryTok = item.plainLower.includes(qNorm) ? qNorm : tokens[0];
+    let pos = 0;
+    let lastSnipEnd = -1;
+    while (pos < item.plainLower.length) {
+      const hit = item.plainLower.indexOf(primaryTok, pos);
+      if (hit < 0) break;
+      totalHits++;
+      if (snippets.length < 3 && hit >= lastSnipEnd + 40) {
+        const s = Math.max(0, hit - 72);
+        const e = Math.min(item.plain.length, hit + primaryTok.length + 110);
+        const lead = s > 0 ? '…' : '';
+        const trail = e < item.plain.length ? '…' : '';
+        snippets.push(lead + item.plain.slice(s, e).trim() + trail);
+        lastSnipEnd = e;
+      }
+      pos = hit + primaryTok.length;
+      if (totalHits >= 99) break;
+    }
+    score += Math.min(25, totalHits * 2);
+
+    results.push({
+      sec: item.sec,
+      score,
+      totalHits: Math.max(totalHits, matchedHeadings.length || 1),
+      matchedHeadings: matchedHeadings.slice(0, 4),
+      snippets,
+    });
+  }
+
+  results.sort((a, b) => b.score - a.score);
+  return { results, tokens, elapsedMs: Math.max(0.1, performance.now() - t0) };
+}
+
+// Safely highlight search tokens inside a rendered chapter's DOM text nodes (never touching tags/SVGs/buttons)
+function applyInChapterHighlights(rootEl, rawQuery) {
+  if (!rootEl || !rawQuery) return [];
+  const tokens = String(rawQuery).trim().toLowerCase().split(/\s+/).filter((t) => t.length >= 2);
+  if (!tokens.length) return [];
+  const sorted = [...tokens].sort((a, b) => b.length - a.length);
+  const re = new RegExp(`(${sorted.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      const p = node.parentElement;
+      if (!p || p.closest('button, input, textarea, select, svg, script, style, .help-inpage-bar, .help-pager')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return re.test(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+
+  const nodes = [];
+  let n;
+  while ((n = walker.nextNode())) {
+    re.lastIndex = 0;
+    nodes.push(n);
+    if (nodes.length >= 300) break;
+  }
+
+  const marks = [];
+  for (const textNode of nodes) {
+    const val = textNode.nodeValue;
+    re.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    let m;
+    while ((m = re.exec(val)) !== null) {
+      if (m.index > last) frag.appendChild(document.createTextNode(val.slice(last, m.index)));
+      const mk = document.createElement('mark');
+      mk.className = 'help-hit';
+      mk.textContent = m[0];
+      frag.appendChild(mk);
+      marks.push(mk);
+      last = m.index + m[0].length;
+    }
+    if (last < val.length) frag.appendChild(document.createTextNode(val.slice(last)));
+    textNode.parentNode?.replaceChild(frag, textNode);
+  }
+  return marks;
+}
+
+export function renderHelpCenterTab(container, tab, hooks) {
+  if (!tab.helpState) {
+    tab.helpState = { section: 'overview', query: '', activeHighlight: '', lastSearchQuery: '' };
+  }
+  const st = tab.helpState;
 
   const groups = [];
   for (const s of HELP_SECTIONS) {
@@ -2458,107 +2549,39 @@ export function renderHelpCenterTab(container, tab, hooks) {
     <div class="reader-toolbar">
       <div class="reader-tb-group">
         <span class="reader-book-title">❓ Ebookbuild Studio — Comprehensive Help &amp; Micropublisher Handbook</span>
-        <span class="lib-val-pill muted">${HELP_SECTIONS.length} Chapters · List-First · Offline</span>
+        <span class="lib-val-pill muted">${HELP_SECTIONS.length} Chapters · Instant Search · Offline</span>
       </div>
       <div class="reader-tb-group">
-        <input type="text" id="help-search" value="${escapeHTML(st.query)}" placeholder="Search 21 chapters: Niches, Zamenhof, Affixes, KDP, Gantt, PRINCE2, ITIL, Bibis-Go…" style="width:410px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:12px"/>
-        ${st.query ? '<button type="button" class="small-btn" id="help-clear">Clear</button>' : ''}
+        <input type="text" id="help-search" value="${escapeHTML(st.query)}" placeholder="Search ${HELP_SECTIONS.length} chapters (/ or Ctrl+K): Greek, Kashida, ONIX, DRM, Regex, Standard Ebooks…" style="width:420px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:4px 9px;font-size:12px"/>
+        <button type="button" class="small-btn ${st.query ? '' : 'hidden'}" id="help-clear">Clear</button>
       </div>
     </div>
 
     <div class="help-layout">
-      <nav class="help-nav">
+      <nav class="help-nav" id="help-nav-rail">
         ${groups.map((g) => `
           <div class="help-nav-group">${escapeHTML(g.name)}</div>
           ${g.items.map((s) => `
-            <button type="button" class="help-nav-item ${!q && st.section === s.id ? 'active' : ''}" data-help-sec="${escapeHTML(s.id)}">
+            <button type="button" class="help-nav-item" data-help-sec="${escapeHTML(s.id)}">
               <span class="help-nav-num">${s.num}</span>
               <span class="help-nav-text">
                 <strong>${s.icon} ${escapeHTML(s.title)}</strong>
                 <small>${escapeHTML(s.sub)}</small>
               </span>
+              <span class="help-nav-badge hidden" data-nav-badge="${escapeHTML(s.id)}"></span>
             </button>
           `).join('')}
         `).join('')}
       </nav>
-      <div class="help-content" id="help-content-scroll">
-        ${bodyHTML}
-      </div>
+      <div class="help-content" id="help-content-scroll"></div>
     </div>
   `;
 
-  const navEl = container.querySelector('.help-nav');
-  if (navEl && prevNavScroll > 0) navEl.scrollTop = prevNavScroll;
+  const searchInp = container.querySelector('#help-search');
+  const clearBtn = container.querySelector('#help-clear');
+  const navRail = container.querySelector('#help-nav-rail');
+  const helpScroll = container.querySelector('#help-content-scroll');
 
-  container.querySelectorAll('[data-help-sec], [data-jump-sec]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      st.section = btn.dataset.helpSec || btn.dataset.jumpSec;
-      st.query = '';
-      renderHelpCenterTab(container, tab, hooks);
-      container.querySelector('#help-content-scroll')?.scrollTo(0, 0);
-    });
-  });
-  container.querySelector('#help-search')?.addEventListener('input', (e) => {
-    st.query = e.target.value;
-    renderHelpCenterTab(container, tab, hooks);
-    const inp = container.querySelector('#help-search');
-    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-  });
-  container.querySelector('#help-clear')?.addEventListener('click', () => {
-    st.query = '';
-    renderHelpCenterTab(container, tab, hooks);
-  });
-  container.querySelector('#tag-ref-search')?.addEventListener('input', (e) => {
-    tagFilterState.q = e.target.value;
-    renderHelpCenterTab(container, tab, hooks);
-    const inp = container.querySelector('#tag-ref-search');
-    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-  });
-  container.querySelectorAll('[data-tag-cat]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      tagFilterState.cat = btn.dataset.tagCat || 'all';
-      renderHelpCenterTab(container, tab, hooks);
-    });
-  });
-  container.querySelectorAll('[data-help-act]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (hooks && hooks.runHelpAction) hooks.runHelpAction(btn.dataset.helpAct);
-    });
-  });
-  container.querySelectorAll('[data-help-url]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (hooks && hooks.openExternalURL) hooks.openExternalURL(btn.dataset.helpUrl);
-    });
-  });
-  container.querySelectorAll('[data-help-jump]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const targetSec = btn.dataset.helpJump;
-      if (targetSec) {
-        st.section = targetSec;
-        st.query = '';
-        renderHelpCenterTab(container, tab, hooks);
-      }
-    });
-  });
-  container.querySelectorAll('[data-help-source]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (hooks && hooks.openSourceDoc) hooks.openSourceDoc(btn.dataset.helpSource);
-    });
-  });
-  container.querySelectorAll('.help-copy-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const txt = btn.dataset.copyCode || '';
-      try {
-        await navigator.clipboard.writeText(txt);
-        const orig = btn.textContent;
-        btn.textContent = 'Copied ✓';
-        setTimeout(() => { btn.textContent = orig; }, 1400);
-        if (hooks && hooks.toast) hooks.toast('Copied code snippet to clipboard');
-      } catch (_) {}
-    });
-  });
-
-  // Kindle-style Click-to-Open & Zoom Lightbox for all handbook figures, diagrams, maps & portraits
   const openFigZoom = (imgEl) => {
     if (!imgEl || !imgEl.src) return;
     const fig = imgEl.closest('figure');
@@ -2571,27 +2594,279 @@ export function renderHelpCenterTab(container, tab, hooks) {
       darkCanvas: isDarkNative,
     });
   };
-  container.querySelectorAll('.help-figure img, .help-portrait-frame img').forEach((im) => {
-    im.style.cursor = 'zoom-in';
-    im.addEventListener('click', () => openFigZoom(im));
-  });
-  container.querySelectorAll('.help-fig-zoom-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const im = btn.closest('.help-figure-img-wrap')?.querySelector('img');
-      openFigZoom(im);
+
+  const updateNavHighlights = (matchMap = null) => {
+    const q = (st.query || '').trim();
+    navRail?.querySelectorAll('.help-nav-item').forEach((btn) => {
+      const id = btn.dataset.helpSec;
+      const badge = btn.querySelector('[data-nav-badge]');
+      if (matchMap && q) {
+        const cnt = matchMap.get(id) || 0;
+        btn.classList.toggle('active', false);
+        btn.classList.toggle('is-dimmed', cnt === 0);
+        if (badge) {
+          badge.textContent = cnt >= 99 ? '99+' : String(cnt);
+          badge.classList.toggle('hidden', cnt === 0);
+        }
+      } else {
+        btn.classList.toggle('active', st.section === id);
+        btn.classList.remove('is-dimmed');
+        if (badge) badge.classList.add('hidden');
+      }
+    });
+  };
+
+  const bindContentEvents = (marks = []) => {
+    let curMarkIdx = 0;
+    const focusMark = (idx) => {
+      if (!marks.length) return;
+      curMarkIdx = ((idx % marks.length) + marks.length) % marks.length;
+      marks.forEach((m, i) => m.classList.toggle('help-hit-cur', i === curMarkIdx));
+      const target = marks[curMarkIdx];
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const ctr = helpScroll.querySelector('#help-inpage-counter');
+      if (ctr) ctr.textContent = `${curMarkIdx + 1} / ${marks.length}`;
+    };
+
+    if (marks.length) {
+      setTimeout(() => focusMark(0), 20);
+      helpScroll.querySelector('#help-inpage-prev')?.addEventListener('click', () => focusMark(curMarkIdx - 1));
+      helpScroll.querySelector('#help-inpage-next')?.addEventListener('click', () => focusMark(curMarkIdx + 1));
+    }
+    helpScroll.querySelector('#help-inpage-back')?.addEventListener('click', () => {
+      st.query = st.lastSearchQuery || st.activeHighlight || '';
+      st.activeHighlight = '';
+      if (searchInp) searchInp.value = st.query;
+      clearBtn?.classList.toggle('hidden', !st.query);
+      renderContent(false);
+    });
+    helpScroll.querySelector('#help-inpage-clear')?.addEventListener('click', () => {
+      st.activeHighlight = '';
+      renderContent(false);
+    });
+
+    helpScroll.querySelectorAll('[data-jump-sec], [data-help-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetSec = btn.dataset.jumpSec || btn.dataset.helpJump;
+        const keepHighlight = btn.dataset.jumpHighlight || '';
+        if (!targetSec) return;
+        st.section = targetSec;
+        if (keepHighlight) {
+          st.lastSearchQuery = st.query;
+          st.activeHighlight = keepHighlight;
+          st.query = '';
+          if (searchInp) searchInp.value = '';
+          clearBtn?.classList.add('hidden');
+        } else {
+          st.query = '';
+          st.activeHighlight = '';
+          if (searchInp) searchInp.value = '';
+          clearBtn?.classList.add('hidden');
+        }
+        renderContent(true);
+      });
+    });
+
+    helpScroll.querySelector('#tag-ref-search')?.addEventListener('input', (e) => {
+      tagFilterState.q = e.target.value;
+      renderContent(false);
+      const inp = helpScroll.querySelector('#tag-ref-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+    helpScroll.querySelectorAll('[data-tag-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tagFilterState.cat = btn.dataset.tagCat || 'all';
+        renderContent(false);
+      });
+    });
+    helpScroll.querySelectorAll('[data-help-act]').forEach((btn) => {
+      btn.addEventListener('click', () => hooks?.runHelpAction?.(btn.dataset.helpAct));
+    });
+    helpScroll.querySelectorAll('[data-help-url]').forEach((btn) => {
+      btn.addEventListener('click', () => hooks?.openExternalURL?.(btn.dataset.helpUrl));
+    });
+    helpScroll.querySelectorAll('[data-help-source]').forEach((btn) => {
+      btn.addEventListener('click', () => hooks?.openSourceDoc?.(btn.dataset.helpSource));
+    });
+    helpScroll.querySelectorAll('.help-copy-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const txt = btn.dataset.copyCode || '';
+        try {
+          await navigator.clipboard.writeText(txt);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+          hooks?.toast?.('Copied code snippet to clipboard');
+        } catch (_) {}
+      });
+    });
+    helpScroll.querySelectorAll('.help-figure img, .help-portrait-frame img').forEach((im) => {
+      im.style.cursor = 'zoom-in';
+      im.addEventListener('click', () => openFigZoom(im));
+    });
+    helpScroll.querySelectorAll('.help-fig-zoom-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const im = btn.closest('.help-figure-img-wrap')?.querySelector('img');
+        openFigZoom(im);
+      });
+    });
+  };
+
+  const renderContent = (scrollTop = false) => {
+    const q = (st.query || '').trim();
+    clearBtn?.classList.toggle('hidden', !q);
+
+    if (q) {
+      const { results, tokens, elapsedMs } = searchHelpIndex(q);
+      const matchMap = new Map(results.map((r) => [r.sec.id, r.totalHits]));
+      updateNavHighlights(matchMap);
+
+      if (!results.length) {
+        helpScroll.innerHTML = `
+          <div class="empty-state" style="padding:36px 24px">
+            <div style="font-size:26px;margin-bottom:8px">🔎</div>
+            <strong>No handbook chapters matched “${escapeHTML(q)}”</strong>
+            <div class="mini-card-sub" style="margin-top:6px">Try shorter or multi-word queries like <code>greek polytonic</code>, <code>arabic kashida</code>, <code>onix</code>, <code>standard ebooks</code>, <code>drm</code>, <code>regex</code>, <code>esperanto</code>, or <code>raid</code>.</div>
+          </div>
+        `;
+      } else {
+        helpScroll.innerHTML = `
+          <div class="help-sr-header">
+            <span>Found <strong>${results.length}</strong> chapter${results.length === 1 ? '' : 's'} matching <strong>“${escapeHTML(q)}”</strong> <span class="mini-card-sub">(${elapsedMs.toFixed(1)} ms · ranked by relevance)</span></span>
+            <span class="mini-card-sub">Click any result to jump straight to the highlighted match</span>
+          </div>
+          <div class="help-sr-list">
+            ${results.map((r) => `
+              <div class="help-sr-card" data-jump-sec="${escapeHTML(r.sec.id)}" data-jump-highlight="${escapeHTML(q)}" role="button" tabindex="0">
+                <div class="help-sr-top">
+                  <span class="help-nav-num">${escapeHTML(r.sec.num)}</span>
+                  <strong class="help-sr-title">${r.sec.icon} ${highlightQueryTermsHTML(r.sec.title, tokens)}</strong>
+                  <span class="lib-val-pill muted" style="font-size:10px">${escapeHTML(r.sec.group)}</span>
+                  <span class="lib-val-pill clean" style="margin-left:auto;font-size:10px">${r.totalHits >= 99 ? '99+' : r.totalHits} hit${r.totalHits === 1 ? '' : 's'} →</span>
+                </div>
+                <div class="help-sr-sub">${highlightQueryTermsHTML(r.sec.sub, tokens)}</div>
+                ${r.matchedHeadings.length ? `
+                  <div class="help-sr-headings">
+                    ${r.matchedHeadings.map((h) => `<span class="help-sr-hchip">§ ${highlightQueryTermsHTML(h, tokens)}</span>`).join('')}
+                  </div>
+                ` : ''}
+                ${r.snippets.length ? `
+                  <div class="help-sr-snips">
+                    ${r.snippets.map((sn) => `<div class="help-sr-snip">${highlightQueryTermsHTML(sn, tokens)}</div>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+      bindContentEvents([]);
+      if (scrollTop) helpScroll.scrollTop = 0;
+      return;
+    }
+
+    updateNavHighlights(null);
+    const curIdx = Math.max(0, HELP_SECTIONS.findIndex((s) => s.id === st.section));
+    const sec = HELP_SECTIONS[curIdx];
+    const prevSec = curIdx > 0 ? HELP_SECTIONS[curIdx - 1] : null;
+    const nextSec = curIdx < HELP_SECTIONS.length - 1 ? HELP_SECTIONS[curIdx + 1] : null;
+    const hlBanner = st.activeHighlight ? `
+      <div class="help-inpage-bar">
+        <span>🔍 Highlighting <strong>“${escapeHTML(st.activeHighlight)}”</strong></span>
+        <span class="lib-val-pill muted" id="help-inpage-counter">0 / 0</span>
+        <button type="button" class="small-btn" id="help-inpage-prev">↑ Prev</button>
+        <button type="button" class="small-btn" id="help-inpage-next">↓ Next</button>
+        <button type="button" class="small-btn" id="help-inpage-back" style="margin-left:auto">← Back to Search Results</button>
+        <button type="button" class="small-btn" id="help-inpage-clear">✕ Clear</button>
+      </div>
+    ` : '';
+
+    helpScroll.innerHTML = `
+      ${hlBanner}
+      <div class="help-chapter-meta">
+        <span>Chapter ${sec.num} of ${String(HELP_SECTIONS.length).padStart(2, '0')} · ${escapeHTML(sec.group)}</span>
+        <span>~${sec.readMin} min read</span>
+      </div>
+      ${renderSectionBody(st.section)}
+      <div class="help-pager">
+        ${prevSec ? `<button type="button" class="btn" data-jump-sec="${escapeHTML(prevSec.id)}">← ${prevSec.num} · ${escapeHTML(prevSec.title)}</button>` : '<span></span>'}
+        ${nextSec ? `<button type="button" class="btn btn-primary" data-jump-sec="${escapeHTML(nextSec.id)}">${nextSec.num} · ${escapeHTML(nextSec.title)} →</button>` : '<span></span>'}
+      </div>
+    `;
+
+    const marks = st.activeHighlight ? applyInChapterHighlights(helpScroll, st.activeHighlight) : [];
+    bindContentEvents(marks);
+    if (scrollTop && !marks.length) helpScroll.scrollTop = 0;
+  };
+
+  // Sidebar navigation clicks (never rebuilds the shell!)
+  navRail?.querySelectorAll('[data-help-sec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.dataset.helpSec;
+      const hadQuery = (st.query || '').trim();
+      st.section = targetId;
+      if (hadQuery) {
+        st.lastSearchQuery = hadQuery;
+        st.activeHighlight = hadQuery;
+        st.query = '';
+        if (searchInp) searchInp.value = '';
+      } else {
+        st.activeHighlight = '';
+      }
+      renderContent(true);
     });
   });
 
+  // Instant debounced search (keeps input focus 100% steady — zero DOM teardown!)
+  let searchTimer = null;
+  searchInp?.addEventListener('input', (e) => {
+    st.query = e.target.value;
+    st.activeHighlight = '';
+    clearBtn?.classList.toggle('hidden', !st.query.trim());
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => renderContent(true), 60);
+  });
+  searchInp?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      renderContent(true);
+      // If user presses Enter on results, jump into top hit immediately!
+      const firstCard = helpScroll.querySelector('.help-sr-card');
+      if (firstCard && st.query.trim()) firstCard.click();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      st.query = '';
+      st.activeHighlight = '';
+      searchInp.value = '';
+      renderContent(false);
+    }
+  });
+  clearBtn?.addEventListener('click', () => {
+    st.query = '';
+    st.activeHighlight = '';
+    if (searchInp) { searchInp.value = ''; searchInp.focus(); }
+    renderContent(false);
+  });
+
+  // Quick `/` or `Ctrl+K` inside Help focuses search
+  container.addEventListener('keydown', (e) => {
+    if ((e.key === '/' && !e.target.closest('input, textarea')) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+      e.preventDefault();
+      searchInp?.focus();
+      searchInp?.select();
+    }
+  });
+
   // Enable highlight-to-copy AND offline Dictionary / Reference Card popups right inside Handbook pages!
-  const helpScroll = container.querySelector('#help-content-scroll');
   if (helpScroll) {
     let docSelTimer = null;
     helpScroll.addEventListener('mousedown', (e) => {
       if (!e.target.closest?.('.studio-popover')) closeReaderPopovers();
     });
     helpScroll.addEventListener('mouseup', (e) => {
-      if (e.button !== 0 || e.target.closest?.('button, input, textarea, select, pre.help-code')) return;
+      if (e.button !== 0 || e.target.closest?.('button, input, textarea, select, pre.help-code, .help-sr-card')) return;
       clearTimeout(docSelTimer);
       docSelTimer = setTimeout(() => {
         const sel = window.getSelection ? window.getSelection() : null;
@@ -2614,4 +2889,6 @@ export function renderHelpCenterTab(container, tab, hooks) {
       }, 120);
     });
   }
+
+  renderContent(false);
 }

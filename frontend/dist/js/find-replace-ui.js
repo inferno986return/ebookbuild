@@ -374,21 +374,24 @@ export function createFindReplaceController({
     }
     ui.isReplacing = true;
     try {
-      let m = state.findMatches[state.findIndex];
+      const idx = state.findIndex;
+      let m = state.findMatches[idx];
       if (!m || editor.value.slice(m.start, m.end) !== m.text) {
         runSearch(0);
         m = state.findMatches[state.findIndex];
         if (!m || editor.value.slice(m.start, m.end) !== m.text) return;
       }
+      const curIdx = state.findIndex;
       pushFindHistory('find', findEl.value);
       pushFindHistory('replace', replEl.value);
 
       const baseRepl = typeof m.replaced === 'string' ? m.replaced : replEl.value;
       const replText = ui.preserveCase ? applyPreserveCase(m.text, baseRepl) : baseRepl;
+      const delta = replText.length - m.text.length;
       const nextPos = m.start + replText.length;
 
       if (ui.inSelection && ui.selRange) {
-        ui.selRange.end += (replText.length - m.text.length);
+        ui.selRange.end += delta;
       }
 
       const fired = replaceTextareaRange(editor, m.start, m.end, replText, nextPos, nextPos, {
@@ -398,7 +401,46 @@ export function createFindReplaceController({
       if (!fired) editor.dispatchEvent(new Event('input', { bubbles: true }));
       tab.content = editor.value;
       tab.dirty = tab.content !== tab.savedContent;
-      runSearch(0, nextPos);
+
+      // Fast O(K) in-place match-list splice for single-line literal/simple replacements!
+      // Avoids re-scanning the whole file & re-running syntax highlighting multiple times.
+      const patRaw = ui.mode === 'extended' ? unescapeExtended(findEl.value) : findEl.value;
+      const canFastSplice =
+        !m.text.includes('\n') &&
+        !replText.includes('\n') &&
+        (ui.mode !== 'regex' || (!/[\\^$.*+?()[\]{}|]/.test(findEl.value))) &&
+        !(patRaw && replText.toLowerCase().includes(patRaw.toLowerCase()));
+
+      if (canFastSplice) {
+        const removedLine = m.line;
+        state.findMatches.splice(curIdx, 1);
+        if (delta !== 0) {
+          for (let i = curIdx; i < state.findMatches.length; i++) {
+            const item = state.findMatches[i];
+            item.start += delta;
+            item.end += delta;
+            if (item.line === removedLine) {
+              item.column += delta;
+              if (typeof item.endColumn === 'number') item.endColumn += delta;
+            }
+          }
+        }
+        if (!state.findMatches.length) {
+          state.findIndex = -1;
+          statusEl.className = 'fw-status-msg';
+          statusEl.textContent = 'Replaced last match';
+          focusMatch(tab, false);
+        } else {
+          if (curIdx < state.findMatches.length) {
+            state.findIndex = curIdx;
+          } else {
+            state.findIndex = ui.wrapAround ? 0 : state.findMatches.length - 1;
+          }
+          focusMatch(tab, true);
+        }
+      } else {
+        runSearch(0, nextPos);
+      }
     } finally {
       ui.isReplacing = false;
     }
@@ -701,6 +743,7 @@ export function createFindReplaceController({
     open,
     close,
     isOpen,
+    isReplacing: () => ui.isReplacing,
     step: (dir) => runSearch(dir),
     refreshIfOpen: () => { if (isOpen() && !ui.isReplacing) runSearch(0); },
   };

@@ -810,6 +810,58 @@ function renderSpecializedCardBlock(entry) {
     };
   }
 
+  // 0e. The Elder Scrolls Lore Card: [TES|category|region|era|title|ipNote] definition
+  const tesM = def.match(/^\[TES\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (tesM) {
+    const [, category, region, era, title, ipNote, body] = tesM;
+    return {
+      headerBadge: `🐉 The Elder Scrolls · ${escapeHTML(category || 'Tamriel Lore')}`,
+      cardClass: 'pop-card-tes',
+      bodyHTML: `
+        <div class="pop-tes-hero">
+          <div class="pop-tes-crest" title="Imperial Dragon Emblem — Tamriel / Nirn">🐉</div>
+          <div class="pop-chem-meta">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
+              ${era ? `<span class="lib-val-pill muted" style="font-size:10px">${escapeHTML(era)}</span>` : ''}
+              ${category ? `<span class="lib-val-pill warn" style="font-size:10px">${escapeHTML(category)}</span>` : ''}
+            </div>
+            ${region ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Region / Realm:</strong> ${escapeHTML(region)}</div>` : ''}
+            ${title ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Games / Sources:</strong> ${escapeHTML(title)}</div>` : ''}
+          </div>
+        </div>
+        ${ipNote ? `<div class="pop-nick-box"><span class="pop-meta-lbl">IP &amp; Editorial Note:</span> ${escapeHTML(ipNote)} — nominative reference in commentary/essays is lawful; fictional proper nouns belong to the rights holder.</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 0f. Fallout Wasteland Card: [FALLOUT|category|region|debut|faction|ipNote] definition
+  const foM = def.match(/^\[FALLOUT\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (foM) {
+    const [, category, region, debut, faction, ipNote, body] = foM;
+    return {
+      headerBadge: `☢️ Fallout · ${escapeHTML(category || 'Wasteland Lore')}`,
+      cardClass: 'pop-card-fallout',
+      bodyHTML: `
+        <div class="pop-fallout-hero">
+          <div class="pop-fallout-crest" title="Pip-Boy / Vault-Tec Wasteland Dossier">☢️</div>
+          <div class="pop-chem-meta">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
+              ${category ? `<span class="lib-val-pill clean" style="font-size:10px">${escapeHTML(category)}</span>` : ''}
+              ${faction ? `<span class="lib-val-pill muted" style="font-size:10px">${escapeHTML(faction)}</span>` : ''}
+            </div>
+            ${region ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Location / Scope:</strong> ${escapeHTML(region)}</div>` : ''}
+            ${debut ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Debut / Title:</strong> ${escapeHTML(debut)}</div>` : ''}
+          </div>
+        </div>
+        ${ipNote ? `<div class="pop-nick-box"><span class="pop-meta-lbl">IP &amp; Editorial Note:</span> ${escapeHTML(ipNote)} — trademarked fictional universe; nominative reference in commentary is lawful.</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
+      `,
+    };
+  }
+
   // 1. Chemistry, WHO Essential Medicines (EML / EMLc) & Narcotics Card:
   //    [CHEM|formula|empirical|elements|class|molarMass(|nicknames)]
   const chemM = def.match(/^\[CHEM\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)(?:\|([^\]]*))?\]\s*([\s\S]*)$/);

@@ -660,19 +660,97 @@ function updateFileLocalePill(tab) {
   }
 }
 
+function patchHTMLTagLangInSource(src, lang) {
+  if (typeof src !== 'string' || !lang || !/<html\b[^>]*>/i.test(src)) return src;
+  return src.replace(/<html\b([^>]*)>/i, (full, attrs) => {
+    let a = attrs;
+    if (/\bxml:lang\s*=\s*["'][^"']*["']/i.test(a)) {
+      a = a.replace(/\bxml:lang\s*=\s*["'][^"']*["']/i, `xml:lang="${lang}"`);
+    } else {
+      a += ` xml:lang="${lang}"`;
+    }
+    if (/\blang\s*=\s*["'][^"']*["']/i.test(a)) {
+      a = a.replace(/\blang\s*=\s*["'][^"']*["']/i, `lang="${lang}"`);
+    } else {
+      a += ` lang="${lang}"`;
+    }
+    return `<html${a}>`;
+  });
+}
+
+async function applyProjectXMLLang(langCode, updateMetadata = true) {
+  const lang = String(langCode || '').trim();
+  if (!lang || lang === 'auto') return null;
+  if (!state.project?.path) {
+    toast('Open a book project first to set xml:lang across all XHTML files');
+    return null;
+  }
+  const res = await api.setProjectXHTMLLang(lang, updateMetadata);
+  const updatedSet = new Set((res?.updatedFiles || []).map((p) => String(p).replace(/\\/g, '/')));
+
+  // Sync EVERY open XHTML/HTML tab in memory — both clean tabs and dirty unsaved tabs!
+  for (const t of state.openTabs) {
+    if (!t || t.isBinary || (t.kind && t.kind !== 'file')) continue;
+    const norm = String(t.path || '').replace(/\\/g, '/').replace(/^\.\//, '');
+    const isHTML = /\.(?:xhtml|html|htm)$/i.test(norm);
+    if (!isHTML && !updatedSet.has(norm)) continue;
+    if (!t.dirty && updatedSet.has(norm)) {
+      try {
+        const fresh = await api.readFile(t.path);
+        if (typeof fresh === 'string') {
+          t.content = fresh;
+          t.savedContent = fresh;
+        }
+      } catch (_) {}
+    } else if (isHTML && typeof t.content === 'string') {
+      const patched = patchHTMLTagLangInSource(t.content, lang);
+      if (patched !== t.content) {
+        t.content = patched;
+        t.savedContent = patchHTMLTagLangInSource(t.savedContent || '', lang);
+      }
+    }
+  }
+
+  if (updateMetadata && state.project?.metadata) {
+    state.project.metadata.language = lang;
+  }
+
+  const cur = getActiveTab();
+  if (cur && !cur.isBinary && (!cur.kind || cur.kind === 'file')) {
+    const ed = $('code-input');
+    if (ed && ed.value !== cur.content) {
+      ed.value = cur.content;
+      updateCodeHighlight(cur);
+    }
+    updateFileLocalePill(cur);
+    if (isProofableTab(cur)) runProofingForTab(cur);
+  }
+  renderSidebar();
+  renderTabs();
+  toast(res?.summary || `Set xml:lang="${lang}" across all XHTML files`);
+  appendLog(res?.summary || `Set project-wide xml:lang="${lang}"`, 'ok');
+  return res;
+}
+
 function showFileLocaleModal(relPath) {
   if (!relPath) {
-    toast('Open or right-click a file first to set its per-file locale');
+    if (state.project?.path) {
+      openProjectXMLLangModal();
+      return;
+    }
+    toast('Open or right-click a file first to set its language');
     return;
   }
   const norm = String(relPath).replace(/\\/g, '/').replace(/^\.\//, '');
   const openTab = state.openTabs.find((t) => String(t.path || '').replace(/\\/g, '/').replace(/^\.\//, '') === norm);
-  const current = state.fileLocales?.[norm] || detectHTMLTagLang(openTab?.content) || 'auto';
+  const current = state.fileLocales?.[norm] || detectHTMLTagLang(openTab?.content) || state.project?.metadata?.language || 'auto';
   const isXHTML = /\.(?:xhtml|html|htm)$/i.test(norm);
+  const hasProject = Boolean(state.project?.path);
   const locales = [
     ['auto', 'Auto (Detect / Project Default)'],
-    ['en-GB', 'English — UK / British (en-GB) · e.g. commentaries, UK editions'],
-    ['en-US', 'English — US / American (en-US) · e.g. US stories, US editions'],
+    ['en-GB', 'English — UK / British (en-GB)'],
+    ['en-US', 'English — US / American (en-US)'],
+    ['en', 'English — Generic (en)'],
     ['eo', 'Esperanto (eo) · Full Vortaro + Agglutination'],
     ['fr', 'French — Français (fr)'],
     ['es-ES', 'Spanish — Castilian / Spain (es-ES)'],
@@ -681,76 +759,112 @@ function showFileLocaleModal(relPath) {
     ['it', 'Italian — Italiano (it)'],
     ['de', 'German — Deutsch (de)'],
     ['pt-PT', 'Portuguese — European (pt-PT)'],
-    ['pt-BR', 'Portuguese — Brazilian (pt-BR / por)'],
-    ['pt', 'Portuguese — Português (pt / por)'],
-    ['el', 'Greek — Monotonic (el / ell)'],
-    ['grc', 'Koine / Polytonic Greek (grc)'],
-    ['la', 'Latin — Lingua Latina (la / lat)'],
-    ['pl', 'Polish — Polski (pl / pol)'],
-    ['cs', 'Czech — Čeština (cs / ces)'],
-    ['sk', 'Slovak — Slovenčina (sk / slk)'],
+    ['pt-BR', 'Portuguese — Brazilian (pt-BR)'],
+    ['pt', 'Portuguese — Português (pt)'],
+    ['nl', 'Dutch — Nederlands (nl)'],
+    ['af', 'Afrikaans (af)'],
+    ['el', 'Greek — Modern Monotonic (el)'],
+    ['grc', 'Ancient / Koine Greek — Polytonic (grc)'],
+    ['la', 'Latin — Lingua Latina (la)'],
+    ['ja', 'Japanese — 日本語 (ja)'],
+    ['ko', 'Korean — 한국어 (ko)'],
+    ['zh-Hans', 'Chinese — Simplified (zh-Hans)'],
+    ['zh-Hant', 'Chinese — Traditional (zh-Hant)'],
+    ['ar', 'Arabic — العربية (ar · RTL)'],
+    ['fa', 'Persian — فارسی (fa · RTL)'],
+    ['he', 'Hebrew — עברית (he · RTL)'],
+    ['yi', 'Yiddish — ייִדיש (yi · RTL)'],
+    ['tr', 'Turkish — Türkçe (tr)'],
+    ['nb', 'Norwegian Bokmål (nb)'],
+    ['nn', 'Norwegian Nynorsk (nn)'],
+    ['mt', 'Maltese — Malti (mt)'],
+    ['mi', 'Te Reo Māori (mi)'],
+    ['cy', 'Welsh — Cymraeg (cy)'],
+    ['ga', 'Irish — Gaeilge (ga)'],
+    ['gd', 'Scottish Gaelic — Gàidhlig (gd)'],
+    ['pl', 'Polish — Polski (pl)'],
+    ['cs', 'Czech — Čeština (cs)'],
+    ['sk', 'Slovak — Slovenčina (sk)'],
+    ['ru', 'Russian — Русский (ru)'],
     ['isv', 'Interslavic — Medžuslovjansky (isv)'],
   ];
+  const presetMatch = locales.some(([v]) => v.toLowerCase() === current.toLowerCase());
   openModal(`
-    <h3>🌐 Per-File Localisation</h3>
-    <p class="mini-card-sub" style="margin-bottom:10px">Set an independent spelling &amp; localisation locale for <strong><code>${escapeHTML(norm)}</code></strong> — ideal for mixed-locale books (e.g. <code>en-US</code> stories alongside <code>en-GB</code> editor’s notes!).</p>
+    <h3>🌐 Document &amp; Project Language (<code>xml:lang</code>)</h3>
+    <p class="mini-card-sub" style="margin-bottom:10px">Set the language for <strong><code>${escapeHTML(norm)}</code></strong> alone, or automatically apply <code>&lt;html xml:lang="…" lang="…"&gt;</code> across <strong>every XHTML file in the entire project</strong> at once.</p>
     <form id="modal-file-locale-form">
+      ${hasProject ? `
+        <div class="field" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;padding:8px 10px;border-radius:6px;background:var(--bg-workbench);border:1px solid var(--border)">
+          <label class="check-row" style="margin:0"><input type="radio" name="localeScope" value="project" checked/> <strong>Entire Project (All XHTML files)</strong> — automatically set <code>&lt;html xml:lang="…" lang="…"&gt;</code> on every XHTML file + <code>content.opf</code> &amp; <code>metadata.json</code></label>
+          <label class="check-row" style="margin:0"><input type="radio" name="localeScope" value="file"/> <strong>This file only</strong> (<code>${escapeHTML(norm)}</code>) — per-file override for mixed-language books</label>
+        </div>
+      ` : ''}
       <div class="field">
-        <label>File Locale</label>
+        <label>Language Preset</label>
         <select id="m-file-locale-sel">
           ${locales.map(([v, lbl]) => `<option value="${v}" ${current.toLowerCase() === v.toLowerCase() ? 'selected' : ''}>${escapeHTML(lbl)}</option>`).join('')}
         </select>
       </div>
-      ${isXHTML ? `<label class="check-row" style="margin-top:8px"><input type="checkbox" id="m-file-locale-sync-html" checked/> Also update <code>&lt;html xml:lang="…" lang="…"&gt;</code> in this XHTML file</label>` : ''}
+      <div class="field">
+        <label>BCP-47 Language Code (auto-filled or type custom)</label>
+        <input type="text" id="m-file-locale-code" value="${escapeHTML(presetMatch ? current : current)}" placeholder="e.g. en-GB, en-US, eo, el, grc, fr, ja, ar"/>
+      </div>
+      ${isXHTML ? `<label class="check-row" id="m-file-locale-sync-row" style="margin-top:6px;${hasProject ? 'display:none' : ''}"><input type="checkbox" id="m-file-locale-sync-html" checked/> Also update <code>&lt;html xml:lang="…" lang="…"&gt;</code> in this XHTML file</label>` : ''}
       <div class="modal-actions">
         <button type="button" class="btn" id="m-cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary">Apply Locale</button>
+        <button type="submit" class="btn btn-primary" id="m-locale-submit">${hasProject ? 'Apply to All XHTML Files' : 'Apply Locale'}</button>
       </div>
     </form>
   `);
+  const selEl = $('m-file-locale-sel');
+  const codeEl = $('m-file-locale-code');
+  const submitBtn = $('m-locale-submit');
+  const syncRow = $('m-file-locale-sync-row');
+  selEl?.addEventListener('change', () => {
+    if (codeEl) codeEl.value = selEl.value;
+  });
+  $('modal-file-locale-form')?.querySelectorAll('input[name="localeScope"]').forEach((r) => {
+    r.addEventListener('change', () => {
+      const isProj = r.value === 'project' && r.checked;
+      if (submitBtn) submitBtn.textContent = isProj ? 'Apply to All XHTML Files' : 'Apply to This File';
+      if (syncRow) syncRow.style.display = isProj ? 'none' : '';
+    });
+  });
   $('m-cancel')?.addEventListener('click', closeModal);
   $('modal-file-locale-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const chosen = $('m-file-locale-sel')?.value || 'auto';
+    const scope = $('modal-file-locale-form')?.querySelector('input[name="localeScope"]:checked')?.value || 'file';
+    const chosen = (codeEl?.value || selEl?.value || 'auto').trim();
     const syncHTML = $('m-file-locale-sync-html')?.checked;
     closeModal();
     try {
+      if (scope === 'project' && hasProject) {
+        if (!chosen || chosen === 'auto') {
+          toast('Choose a specific language code (e.g. en-GB, en-US, eo, el) to apply across all XHTML files');
+          return;
+        }
+        await applyProjectXMLLang(chosen, true);
+        return;
+      }
       if (state.project?.path) {
         state.fileLocales = await api.setFileLocale(norm, chosen);
       } else {
         if (chosen === 'auto') delete state.fileLocales[norm];
         else state.fileLocales[norm] = chosen;
       }
-      // Optionally update <html xml:lang="..." lang="..."> inside the open XHTML file
       if (syncHTML && isXHTML && chosen !== 'auto') {
         const targetTab = openTab || (getActiveTab()?.path === norm ? getActiveTab() : null);
         if (targetTab && typeof targetTab.content === 'string') {
-          let next = targetTab.content;
-          if (/<html\b[^>]*>/i.test(next)) {
-            next = next.replace(/<html\b([^>]*)>/i, (full, attrs) => {
-              let a = attrs;
-              if (/\bxml:lang\s*=\s*["'][^"']*["']/i.test(a)) {
-                a = a.replace(/\bxml:lang\s*=\s*["'][^"']*["']/i, `xml:lang="${chosen}"`);
-              } else {
-                a += ` xml:lang="${chosen}"`;
-              }
-              if (/\blang\s*=\s*["'][^"']*["']/i.test(a)) {
-                a = a.replace(/\blang\s*=\s*["'][^"']*["']/i, `lang="${chosen}"`);
-              } else {
-                a += ` lang="${chosen}"`;
-              }
-              return `<html${a}>`;
-            });
-            if (next !== targetTab.content) {
-              targetTab.content = next;
-              targetTab.dirty = true;
-              if (getActiveTab()?.path === targetTab.path) {
-                const ed = $('code-input');
-                if (ed) ed.value = next;
-                updateCodeHighlight(targetTab);
-              }
-              renderTabs();
+          const next = patchHTMLTagLangInSource(targetTab.content, chosen);
+          if (next !== targetTab.content) {
+            targetTab.content = next;
+            targetTab.dirty = true;
+            if (getActiveTab()?.path === targetTab.path) {
+              const ed = $('code-input');
+              if (ed) ed.value = next;
+              updateCodeHighlight(targetTab);
             }
+            renderTabs();
           }
         }
       }
@@ -762,7 +876,7 @@ function showFileLocaleModal(relPath) {
       }
       toast(chosen === 'auto' ? `Reset locale for ${norm} to Auto` : `Set ${norm} locale to ${chosen} (Proofing updated!)`);
     } catch (err) {
-      toast(`Failed to set file locale: ${err}`);
+      toast(`Failed to set language: ${err}`);
     }
   });
 }
@@ -1183,20 +1297,135 @@ async function triggerProofingReviewModal() {
     tabName: tab.name,
     report: tab._proofReport || { detectedLanguage: state.proofingLang, issues: [] },
     isMarkup: /\.(?:xhtml|html|htm|xml)$/i.test(tab.ext || tab.name || ''),
-    onJump: (issue) => {
+    getText: () => $('code-input')?.value || tab.content || '',
+    onRefreshReport: async () => {
+      const cur = getActiveTab();
+      if (!cur) return { detectedLanguage: state.proofingLang, issues: [] };
+      await runProofingForTab(cur);
+      return cur._proofReport || { detectedLanguage: state.proofingLang, issues: [] };
+    },
+    onJump: (issue, opts = {}) => {
       const ed = $('code-input');
-      if (!ed) return;
+      if (!ed || !issue) return;
       jumpToEditorLine(issue.line);
       setTimeout(() => {
-        ed.focus();
-        ed.setSelectionRange(issue.start, issue.end);
-      }, 40);
+        if (!opts.keepModal) ed.focus();
+        try { ed.setSelectionRange(issue.start, issue.end); } catch (_) {}
+      }, 30);
     },
-    onReplace: applyProofingReplacement,
+    onReplace: (issue, repl) => {
+      applyProofingReplacement(issue, repl);
+    },
+    onReplaceAll: (issue, repl) => {
+      const ed = $('code-input');
+      const cur = getActiveTab();
+      if (!ed || !cur || !issue?.text) return;
+      const needle = String(issue.text);
+      const replStr = String(repl ?? '');
+      const src = ed.value || '';
+      const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const isWord = /^[A-Za-zÀ-ÖØ-öø-ÿ’'-]+$/.test(needle);
+      const re = new RegExp(isWord ? `(?<![\\p{L}\\p{N}_])${esc}(?![\\p{L}\\p{N}_])` : esc, 'gu');
+      let count = 0;
+      const next = src.replace(re, () => { count++; return replStr; });
+      if (count > 0 && next !== src) {
+        const fired = replaceTextareaRange(ed, 0, src.length, next, ed.selectionStart || 0, ed.selectionStart || 0, { preserveScroll: true });
+        if (!fired) ed.dispatchEvent(new Event('input', { bubbles: true }));
+        toast(`Changed all ${count} occurrence(s) of “${needle}” → “${replStr}” (Ctrl+Z to undo)`);
+      } else {
+        applyProofingReplacement(issue, replStr);
+      }
+    },
     onWrapLang: wrapProofIssueWithLang,
     onAddProjectWord: addProofWordToProjectDict,
     onAddCustomWord: addProofWordToCustomDict,
     onIgnore: ignoreProofWord,
+  });
+}
+
+async function openProjectXMLLangModal() {
+  if (!state.project?.path) {
+    toast('Open a book project first to set xml:lang across all XHTML files');
+    return;
+  }
+  const active = getActiveTab();
+  const guessed = detectHTMLLangFromContent(active?.content || '') || state.project?.language || 'en-GB';
+  const presets = [
+    ['en-GB', 'English (United Kingdom) — en-GB'],
+    ['en-US', 'English (United States) — en-US'],
+    ['en', 'English (Generic) — en'],
+    ['eo', 'Esperanto — eo'],
+    ['fr', 'French (Français) — fr'],
+    ['de', 'German (Deutsch) — de'],
+    ['es', 'Spanish (Español) — es'],
+    ['it', 'Italian (Italiano) — it'],
+    ['pt', 'Portuguese (Português) — pt'],
+    ['nl', 'Dutch (Nederlands) — nl'],
+    ['af', 'Afrikaans — af'],
+    ['el', 'Greek (Modern Monotonic) — el'],
+    ['grc', 'Ancient / Koine Greek (Polytonic) — grc'],
+    ['la', 'Latin — la'],
+    ['ja', 'Japanese (日本語) — ja'],
+    ['ko', 'Korean (한국어) — ko'],
+    ['zh-Hans', 'Chinese (Simplified) — zh-Hans'],
+    ['zh-Hant', 'Chinese (Traditional) — zh-Hant'],
+    ['ar', 'Arabic (العربية) — ar'],
+    ['fa', 'Persian (فارسی) — fa'],
+    ['he', 'Hebrew (עברית) — he'],
+    ['yi', 'Yiddish (ייִדיש) — yi'],
+    ['tr', 'Turkish (Türkçe) — tr'],
+    ['nb', 'Norwegian Bokmål — nb'],
+    ['nn', 'Norwegian Nynorsk — nn'],
+    ['mt', 'Maltese (Malti) — mt'],
+    ['mi', 'Te Reo Māori — mi'],
+    ['cy', 'Welsh (Cymraeg) — cy'],
+    ['ga', 'Irish (Gaeilge) — ga'],
+    ['gd', 'Scottish Gaelic (Gàidhlig) — gd'],
+    ['pl', 'Polish (Polski) — pl'],
+    ['cs', 'Czech (Čeština) — cs'],
+    ['ru', 'Russian (Русский) — ru'],
+  ];
+  openModal(`
+    <h3>🌐 Set Project-Wide <code>xml:lang</code> for All XHTML Files</h3>
+    <p class="mini-card-sub" style="margin-bottom:10px">Updates <code>&lt;html xml:lang="…" lang="…"&gt;</code> across <strong>every <code>.xhtml</code> / <code>.html</code> file</strong> in <code>${escapeHTML(state.project.name || state.project.path)}</code> in one click.</p>
+    <form id="modal-proj-xmllang-form">
+      <div class="field">
+        <label>Preset Language</label>
+        <select id="m-proj-lang-preset">
+          ${presets.map(([code, lbl]) => `<option value="${code}" ${guessed.toLowerCase() === code.toLowerCase() ? 'selected' : ''}>${escapeHTML(lbl)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Or Enter Any BCP 47 / ISO 639 Language Tag</label>
+        <input type="text" id="m-proj-lang-code" value="${escapeHTML(guessed)}" placeholder="e.g. en-GB, en-US, eo, el, grc, fr, ja, ar" required />
+      </div>
+      <label class="check-row" style="margin-top:8px">
+        <input type="checkbox" id="m-proj-lang-meta" checked />
+        Also update <code>&lt;dc:language&gt;</code> in <code>content.opf</code> and <code>"language"</code> in <code>metadata.json</code>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="m-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Apply to All XHTML Files</button>
+      </div>
+    </form>
+  `);
+  const presetEl = $('m-proj-lang-preset');
+  const codeEl = $('m-proj-lang-code');
+  presetEl?.addEventListener('change', () => {
+    if (codeEl) codeEl.value = presetEl.value;
+  });
+  $('m-cancel')?.addEventListener('click', closeModal);
+  $('modal-proj-xmllang-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const lang = (codeEl?.value || '').trim();
+    const updateMeta = Boolean($('m-proj-lang-meta')?.checked);
+    if (!lang) return;
+    closeModal();
+    try {
+      await applyProjectXMLLang(lang, updateMeta);
+    } catch (err) {
+      toast(`Set project xml:lang failed: ${err}`);
+    }
   });
 }
 
@@ -1282,7 +1511,8 @@ function getIntentionContext() {
       if (!rawName || !rawName.trim()) return;
       const rel = rawName.trim().endsWith('.xhtml') ? rawName.trim() : `${rawName.trim()}.xhtml`;
       const title = rel.split('/').pop().replace(/\.xhtml$/i, '').replace(/[-_]+/g, ' ');
-      const xhtml = `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">\n<head>\n\t<title>${title}</title>\n\t<link rel="stylesheet" type="text/css" href="styles/zstylesheet.css" />\n</head>\n<body>\n\t<h1>${title}</h1>\n\t${selText}\n</body>\n</html>\n`;
+      const projLang = state.project?.metadata?.language || detectHTMLTagLang(tab?.content) || 'en';
+      const xhtml = `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${projLang}" lang="${projLang}">\n<head>\n\t<title>${title}</title>\n\t<link rel="stylesheet" type="text/css" href="styles/zstylesheet.css" />\n</head>\n<body>\n\t<h1>${title}</h1>\n\t${selText}\n</body>\n</html>\n`;
       try {
         await api.saveFile(rel, xhtml);
         const refreshed = await api.refreshProject();
@@ -3693,10 +3923,12 @@ function bindEditorEvents() {
     hideProofingPopup(true);
     tab.dirty = tab.content !== tab.savedContent;
     tab.wordCount = countEditorWords(tab.content, tab.ext);
-    updateCodeHighlight(tab);
-    renderTabs();
-    updateStatusBar();
-    updateCursorPosition();
+    if (!findReplaceCtrl?.isReplacing?.()) {
+      updateCodeHighlight(tab);
+      renderTabs();
+      updateStatusBar();
+      updateCursorPosition();
+    }
     if (state.previewVisible && isPreviewableTab(tab)) {
       schedulePreview();
     }
@@ -6153,8 +6385,11 @@ function renderMetadataView(body) {
       <div class="field-row">
         <div class="field"><label>Subject / Category</label><input type="text" name="subject" value="${escapeHTML(m.subject || '')}" placeholder="e.g. Fiction, Esperanto"/></div>
         <div class="field">
-          <label>Language (BCP-47)</label>
-          <input type="text" name="language" list="bcp47-lang-list" value="${escapeHTML(m.language || 'en')}" placeholder="e.g. en-GB, pt-PT, pt-BR, eo"/>
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:4px">
+            <span>Language (BCP-47)</span>
+            <button type="button" class="small-btn" id="btn-meta-sync-all-lang" title="Immediately set &lt;html xml:lang=&quot;…&quot; lang=&quot;…&quot;&gt; across ALL XHTML files in this project" style="padding:1px 6px;font-size:10px">🌐 Apply to All XHTML</button>
+          </label>
+          <input type="text" name="language" id="meta-lang-input" list="bcp47-lang-list" value="${escapeHTML(m.language || 'en')}" placeholder="e.g. en-GB, pt-PT, pt-BR, eo"/>
           <datalist id="bcp47-lang-list">
             <option value="en-GB">English (UK)</option>
             <option value="en-US">English (US)</option>
@@ -6180,6 +6415,7 @@ function renderMetadataView(body) {
           </datalist>
         </div>
       </div>
+      <label class="check-row" style="margin:-2px 0 8px"><input type="checkbox" name="syncAllXHTMLLang" checked/> Automatically sync <code>&lt;html xml:lang="…" lang="…"&gt;</code> on all XHTML files when saving</label>
       <div class="field"><label>Book Description / Blurb</label><textarea name="description" rows="4" placeholder="Catalog &amp; ONIX blurb…">${escapeHTML(m.description || '')}</textarea></div>
       <div class="field"><label>Rights / Licence</label><input type="text" name="rights" value="${escapeHTML(m.rights || '')}"/></div>
       <div class="field"><label>Copyright / PD Territory Notes</label><textarea name="copyrightNotes" rows="2" placeholder="e.g. UK Crown copyright for KJV/BCP, Mexico life+100...">${escapeHTML(m.copyrightNotes || '')}</textarea></div>
@@ -6249,6 +6485,11 @@ function renderMetadataView(body) {
   $('btn-open-raw-meta')?.addEventListener('click', () => openFile('metadata.json'));
   $('btn-open-onix-meta')?.addEventListener('click', () => openONIXTab());
   $('btn-browse-marc')?.addEventListener('click', () => openMARCRelatorsModal());
+  $('btn-meta-sync-all-lang')?.addEventListener('click', async () => {
+    const langVal = ($('meta-lang-input')?.value || '').trim();
+    if (!langVal) { toast('Enter a BCP-47 language code first (e.g. en-GB, en-US, eo, el)'); return; }
+    try { await applyProjectXMLLang(langVal, true); } catch (err) { toast(`Failed to set project xml:lang: ${err}`); }
+  });
   body.querySelectorAll('[data-pick-marc]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -6313,9 +6554,19 @@ function renderMetadataView(body) {
     };
     try {
       state.project = await api.saveMetadata(updated);
-      renderSidebar();
+      const shouldSyncLang = fd.get('syncAllXHTMLLang') === 'on';
+      const newLang = String(updated.language || '').trim();
+      if (shouldSyncLang && newLang) {
+        try {
+          await applyProjectXMLLang(newLang, false);
+        } catch (_) {}
+      } else {
+        renderSidebar();
+      }
       updateStatusBar();
-      toast('Saved metadata.json and updated SQLite catalog');
+      toast(shouldSyncLang && newLang
+        ? `Saved metadata.json & synced xml:lang="${newLang}" to all XHTML files`
+        : 'Saved metadata.json and updated SQLite catalog');
       appendLog('Updated metadata.json & print specs.', 'ok');
     } catch (err) {
       toast(`Failed to save metadata: ${err}`);
@@ -8667,6 +8918,7 @@ function buildChromeContext() {
       toast(`Live Spelling & Grammar Wavy Lines ${state.proofingEnabled ? 'enabled' : 'disabled'}`);
     },
     openProofingReview: () => triggerProofingReviewModal(),
+    openProjectXMLLangModal: () => openProjectXMLLangModal(),
     openSearchEverywhere: () => triggerSearchEverywhere(),
     openRecentFiles: () => triggerRecentFiles(),
     openFileStructure: () => triggerFileStructure(),

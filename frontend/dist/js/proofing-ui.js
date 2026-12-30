@@ -362,45 +362,267 @@ export function showProofingPopup({
   });
 }
 
-// --- F7 MS Word-Style Spelling & Grammar Review Dialog ---
-export function openProofingModal({ tabName, report, isMarkup = true, onJump, onReplace, onWrapLang, onAddProjectWord, onAddCustomWord, onIgnore }) {
+// --- F7 / ABC Status Pill MS Word-Style Sequential Spelling & Grammar Review Dialog ---
+export function openProofingModal({
+  tabName,
+  report,
+  isMarkup = true,
+  getText,
+  onRefreshReport,
+  onJump,
+  onReplace,
+  onReplaceAll,
+  onWrapLang,
+  onAddProjectWord,
+  onAddCustomWord,
+  onIgnore,
+}) {
   hideProofingPopup(true);
   document.getElementById('ide-popup-backdrop')?.remove();
 
-  const issues = report?.issues || [];
+  let currentReport = report || { detectedLanguage: 'auto', issues: [] };
   let activeFilter = 'all';
+  let viewMode = 'sequential'; // 'sequential' (MS Word step-by-step) | 'list' (All Issues)
+  let seqIdx = 0;
+  const skippedOnce = new Set();
 
   const bd = document.createElement('div');
   bd.id = 'ide-popup-backdrop';
   bd.className = 'ide-popup-backdrop';
   bd.innerHTML = `
-    <div class="ide-popup-card ide-popup-wide">
+    <div class="ide-popup-card ide-popup-wide" id="pf-card">
       <div class="ide-popup-head">
-        <span class="ide-popup-title">✓ Spelling &amp; Grammar Review — ${escapeHTML(tabName || 'Active File')} <span class="ide-popup-badge">${escapeHTML(report?.detectedLanguage || 'auto')}</span></span>
-        <button class="btn btn-sm" id="pf-close">Close (Esc)</button>
+        <span class="ide-popup-title">✓ Spelling &amp; Grammar Check — ${escapeHTML(tabName || 'Active File')} <span class="ide-popup-badge" id="pf-lang-badge">${escapeHTML(currentReport?.detectedLanguage || 'auto')}</span></span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div class="fw-mode-seg" title="Switch between MS Word Sequential Walkthrough and All Issues List">
+            <button type="button" class="fw-mode-btn active" data-pf-mode="sequential">▶ Step-by-Step</button>
+            <button type="button" class="fw-mode-btn" data-pf-mode="list">☰ All Issues</button>
+          </div>
+          <button class="btn btn-sm" id="pf-close">Close (Esc)</button>
+        </div>
       </div>
-      <div class="ide-se-tabs" id="pf-tabs">
-        <button class="ide-se-tab active" data-pf="all">All (${issues.length})</button>
-        <button class="ide-se-tab" data-pf="spelling">🔴 Spelling (${report?.spellingCount || 0})</button>
-        <button class="ide-se-tab" data-pf="grammar">🟢 Grammar (${report?.grammarCount || 0})</button>
-        <button class="ide-se-tab" data-pf="style">🔵 Style (${report?.styleCount || 0})</button>
-        <button class="ide-se-tab" data-pf="smart">🟣 Smart Hints (${report?.smartCount || 0})</button>
-        <button class="ide-se-tab" data-pf="scripture">🟡 Scripture &amp; Dates (${report?.scriptureCount || 0})</button>
-      </div>
-      <div class="ide-popup-list" id="pf-list" style="max-height:58vh"></div>
+      <div class="ide-se-tabs" id="pf-tabs"></div>
+      <div id="pf-body" style="max-height:62vh;overflow-y:auto"></div>
     </div>
   `;
   document.body.appendChild(bd);
 
+  const issueKey = (it) => `${it.start}:${it.end}:${it.code}:${it.text}`;
+
+  const getFilteredIssues = () => {
+    const all = (currentReport?.issues || []).filter((it) => !skippedOnce.has(issueKey(it)));
+    if (activeFilter === 'all') return all;
+    return all.filter((it) => it.category === activeFilter);
+  };
+
+  const renderContextExcerpt = (issue) => {
+    const src = typeof getText === 'function' ? String(getText() || '') : '';
+    if (!src || !issue) return `<code>${escapeHTML(issue?.text || '')}</code>`;
+    const s = Math.max(0, Math.min(src.length, Number(issue.start) || 0));
+    const e = Math.max(s, Math.min(src.length, Number(issue.end) || s));
+    const ctxBeforeStart = Math.max(0, s - 90);
+    const ctxAfterEnd = Math.min(src.length, e + 90);
+    const before = src.slice(ctxBeforeStart, s).replace(/\s+/g, ' ');
+    const target = src.slice(s, e) || String(issue.text || '');
+    const after = src.slice(e, ctxAfterEnd).replace(/\s+/g, ' ');
+    const lead = ctxBeforeStart > 0 ? '…' : '';
+    const trail = ctxAfterEnd < src.length ? '…' : '';
+    return `${lead}${escapeHTML(before)}<mark class="proof-seq-mark proof-seq-${escapeHTML(issue.category || 'spelling')}">${escapeHTML(target)}</mark>${escapeHTML(after)}${trail}`;
+  };
+
+  const refreshLive = async (keepIndex = seqIdx) => {
+    if (typeof onRefreshReport === 'function') {
+      try {
+        const fresh = await onRefreshReport();
+        if (fresh) currentReport = fresh;
+      } catch (_) {}
+    }
+    const list = getFilteredIssues();
+    seqIdx = list.length ? Math.max(0, Math.min(keepIndex, list.length - 1)) : 0;
+    render();
+  };
+
+  const renderTabs = () => {
+    const all = (currentReport?.issues || []).filter((it) => !skippedOnce.has(issueKey(it)));
+    const countCat = (c) => all.filter((it) => it.category === c).length;
+    const tabsEl = bd.querySelector('#pf-tabs');
+    if (!tabsEl) return;
+    tabsEl.innerHTML = `
+      <button class="ide-se-tab ${activeFilter === 'all' ? 'active' : ''}" data-pf="all">All (${all.length})</button>
+      <button class="ide-se-tab ${activeFilter === 'spelling' ? 'active' : ''}" data-pf="spelling">🔴 Spelling (${countCat('spelling')})</button>
+      <button class="ide-se-tab ${activeFilter === 'grammar' ? 'active' : ''}" data-pf="grammar">🟢 Grammar (${countCat('grammar')})</button>
+      <button class="ide-se-tab ${activeFilter === 'style' ? 'active' : ''}" data-pf="style">🔵 Style (${countCat('style')})</button>
+      <button class="ide-se-tab ${activeFilter === 'smart' ? 'active' : ''}" data-pf="smart">🟣 Smart Hints (${countCat('smart')})</button>
+      <button class="ide-se-tab ${activeFilter === 'scripture' ? 'active' : ''}" data-pf="scripture">🟡 Scripture &amp; Dates (${countCat('scripture')})</button>
+    `;
+    tabsEl.querySelectorAll('.ide-se-tab').forEach((b) => {
+      b.addEventListener('click', () => {
+        activeFilter = b.dataset.pf;
+        seqIdx = 0;
+        render();
+      });
+    });
+    const langBadge = bd.querySelector('#pf-lang-badge');
+    if (langBadge) langBadge.textContent = currentReport?.detectedLanguage || 'auto';
+  };
+
   const render = () => {
-    bd.querySelectorAll('.ide-se-tab').forEach((b) => b.classList.toggle('active', b.dataset.pf === activeFilter));
-    const list = bd.querySelector('#pf-list');
-    const filtered = activeFilter === 'all' ? issues : issues.filter((it) => it.category === activeFilter);
+    renderTabs();
+    bd.querySelectorAll('[data-pf-mode]').forEach((b) => b.classList.toggle('active', b.dataset.pfMode === viewMode));
+    const body = bd.querySelector('#pf-body');
+    const filtered = getFilteredIssues();
+
     if (!filtered.length) {
-      list.innerHTML = `<div class="ide-popup-empty">✨ Clean! Zero ${activeFilter === 'all' ? '' : activeFilter + ' '}proofing issues found in ${escapeHTML(tabName || 'this file')}.</div>`;
+      body.innerHTML = `
+        <div class="ide-popup-empty" style="padding:26px 18px">
+          <div style="font-size:24px;margin-bottom:6px">✨</div>
+          <strong>Proofing Complete!</strong>
+          <div style="margin-top:4px;opacity:.85">Zero remaining ${activeFilter === 'all' ? '' : activeFilter + ' '}proofing issues in ${escapeHTML(tabName || 'this file')}.</div>
+        </div>
+      `;
       return;
     }
-    list.innerHTML = filtered.map((it, i) => {
+
+    if (viewMode === 'sequential') {
+      if (seqIdx >= filtered.length) seqIdx = filtered.length - 1;
+      if (seqIdx < 0) seqIdx = 0;
+      const it = filtered[seqIdx];
+      const m = CAT_META[it.category] || CAT_META.spelling;
+      const suggs = it.suggestions || [];
+      const langBtns = (it.category === 'spelling' && isMarkup && onWrapLang && it.suggestedLangs?.length)
+        ? it.suggestedLangs.map((ls) =>
+          `<button type="button" class="proof-lang-btn" data-seq-lang="${escapeHTML(ls.code)}">🌐 Tag ${escapeHTML(ls.name)} (${escapeHTML(ls.code)})</button>`
+        ).join('')
+        : '';
+
+      // Jump editor in background so user sees the highlighted issue live!
+      if (onJump) onJump(it, { keepModal: true });
+
+      body.innerHTML = `
+        <div class="proof-seq-panel">
+          <div class="proof-seq-bar">
+            <span class="proof-badge proof-badge-${escapeHTML(it.category)}">${m.icon} ${escapeHTML(m.label)}</span>
+            <span class="proof-meta-tag">Issue <strong>${seqIdx + 1}</strong> of <strong>${filtered.length}</strong> · Ln ${it.line}, Col ${it.column} · ${escapeHTML(it.language || '')} · ${escapeHTML(it.code || '')}</span>
+            <div style="margin-left:auto;display:flex;gap:4px">
+              <button type="button" class="small-btn" id="pf-prev" ${seqIdx <= 0 ? 'disabled' : ''} title="Previous Issue (Alt+←)">← Prev</button>
+              <button type="button" class="small-btn" id="pf-next" ${seqIdx >= filtered.length - 1 ? 'disabled' : ''} title="Next Issue (Alt+→)">Next →</button>
+            </div>
+          </div>
+
+          <div class="proof-seq-context" title="Live excerpt from document">${renderContextExcerpt(it)}</div>
+          <div class="proof-review-msg" style="margin:6px 0 8px">${escapeHTML(it.message)}</div>
+
+          <div class="proof-seq-edit-row">
+            <label class="mini-card-sub" for="pf-custom-repl" style="white-space:nowrap">Replace with:</label>
+            <input type="text" id="pf-custom-repl" class="input" value="${escapeHTML(suggs[0] ?? it.text)}" placeholder="Edit replacement text…" />
+            <button type="button" class="btn btn-sm btn-primary" id="pf-apply-custom" title="Replace this occurrence and advance to the next issue">Change</button>
+            ${onReplaceAll && it.category !== 'scripture' ? `<button type="button" class="btn btn-sm" id="pf-apply-all" title="Replace every matching occurrence of “${escapeHTML(it.text)}” in this file">Change All</button>` : ''}
+          </div>
+
+          ${suggs.length ? `
+            <div class="proof-seq-sugg-wrap">
+              <span class="mini-card-sub" style="margin-right:4px">Suggestions (click to change &amp; advance):</span>
+              ${suggs.slice(0, 8).map((s, si) => `<button type="button" class="proof-sugg-btn" data-seq-sugg="${si}">${escapeHTML(s)}</button>`).join('')}
+            </div>
+          ` : `<div class="proof-no-sugg" style="margin:4px 0 8px">No automatic dictionary suggestions — edit above or ignore/add to dictionary.</div>`}
+
+          ${(langBtns || (it.category === 'spelling' && isMarkup && onWrapLang)) ? `
+            <div class="proof-lang-row" style="margin-top:6px">
+              <span class="proof-lang-label">🌐 Language tag:</span>
+              ${langBtns}
+              ${isMarkup && onWrapLang ? `<button type="button" class="proof-act-btn" id="pf-seq-other-lang">Other xml:lang…</button>` : ''}
+            </div>
+          ` : ''}
+
+          <div class="proof-seq-footer">
+            <button type="button" class="proof-act-btn" id="pf-ignore-once" title="Skip just this occurrence and move to next">Ignore Once →</button>
+            <button type="button" class="proof-act-btn" id="pf-ignore-all" title="Ignore “${escapeHTML(it.text)}” for this session">Ignore All</button>
+            ${it.category === 'spelling' ? `
+              <button type="button" class="proof-act-btn" id="pf-add-proj">+ Project Dict</button>
+              <button type="button" class="proof-act-btn" id="pf-add-cust">+ Custom Dict</button>
+            ` : ''}
+            <button type="button" class="small-btn" id="pf-jump-close" style="margin-left:auto">Jump &amp; Close</button>
+          </div>
+        </div>
+      `;
+
+      const customInput = body.querySelector('#pf-custom-repl');
+      body.querySelector('#pf-prev')?.addEventListener('click', () => { seqIdx = Math.max(0, seqIdx - 1); render(); });
+      body.querySelector('#pf-next')?.addEventListener('click', () => { seqIdx = Math.min(filtered.length - 1, seqIdx + 1); render(); });
+
+      body.querySelector('#pf-apply-custom')?.addEventListener('click', async () => {
+        const val = customInput?.value ?? '';
+        if (onReplace) await onReplace(it, val);
+        await refreshLive(seqIdx);
+      });
+      customInput?.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (onReplace) await onReplace(it, customInput.value);
+          await refreshLive(seqIdx);
+        }
+      });
+      body.querySelector('#pf-apply-all')?.addEventListener('click', async () => {
+        const val = customInput?.value ?? '';
+        if (onReplaceAll) await onReplaceAll(it, val);
+        await refreshLive(seqIdx);
+      });
+
+      body.querySelectorAll('[data-seq-sugg]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const repl = suggs[Number(btn.dataset.seqSugg)];
+          if (repl !== undefined && onReplace) await onReplace(it, repl);
+          await refreshLive(seqIdx);
+        });
+      });
+
+      body.querySelectorAll('[data-seq-lang]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const code = btn.dataset.seqLang;
+          if (code && onWrapLang) await onWrapLang(it, code);
+          await refreshLive(seqIdx);
+        });
+      });
+
+      body.querySelector('#pf-seq-other-lang')?.addEventListener('click', (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        openLanguagePickerDropdown({
+          title: `Tag “${String(it.text || '').slice(0, 24)}” with xml:lang`,
+          initialCode: it?.suggestedLangs?.[0]?.code || 'fr',
+          clientX: rect.left,
+          clientY: rect.bottom,
+          onSelect: async (code) => {
+            if (onWrapLang) await onWrapLang(it, code);
+            await refreshLive(seqIdx);
+          },
+        });
+      });
+
+      body.querySelector('#pf-ignore-once')?.addEventListener('click', () => {
+        skippedOnce.add(issueKey(it));
+        render();
+      });
+      body.querySelector('#pf-ignore-all')?.addEventListener('click', async () => {
+        if (onIgnore) await onIgnore(it.text);
+        await refreshLive(seqIdx);
+      });
+      body.querySelector('#pf-add-proj')?.addEventListener('click', async () => {
+        if (onAddProjectWord) await onAddProjectWord(it.text);
+        await refreshLive(seqIdx);
+      });
+      body.querySelector('#pf-add-cust')?.addEventListener('click', async () => {
+        if (onAddCustomWord) await onAddCustomWord(it.text);
+        await refreshLive(seqIdx);
+      });
+      body.querySelector('#pf-jump-close')?.addEventListener('click', () => {
+        bd.remove();
+        if (onJump) onJump(it, { keepModal: false });
+      });
+      return;
+    }
+
+    // --- All Issues List View ---
+    body.innerHTML = `<div class="ide-popup-list">` + filtered.map((it, i) => {
       const m = CAT_META[it.category] || CAT_META.spelling;
       const suggBtns = (it.suggestions || []).slice(0, 4).map((s, si) =>
         `<button type="button" class="proof-sugg-btn" data-fi="${i}" data-si="${si}">${escapeHTML(s)}</button>`
@@ -416,7 +638,8 @@ export function openProofingModal({ tabName, report, isMarkup = true, onJump, on
             <span class="proof-badge proof-badge-${escapeHTML(it.category)}">${m.icon} ${escapeHTML(m.label)}</span>
             <code class="proof-review-word">${escapeHTML(it.text)}</code>
             <span class="proof-meta-tag">Ln ${it.line}, Col ${it.column} · ${escapeHTML(it.language)}</span>
-            <button type="button" class="small-btn" style="margin-left:auto" data-jump-fi="${i}">Jump →</button>
+            <button type="button" class="small-btn" style="margin-left:auto" data-step-fi="${i}" title="Inspect this issue in Step-by-Step mode">Step ▶</button>
+            <button type="button" class="small-btn" data-jump-fi="${i}">Jump →</button>
           </div>
           <div class="proof-review-msg">${escapeHTML(it.message)}</div>
           <div class="proof-review-acts">
@@ -427,58 +650,86 @@ export function openProofingModal({ tabName, report, isMarkup = true, onJump, on
           </div>
         </div>
       `;
-    }).join('');
+    }).join('') + `</div>`;
 
-    list.querySelectorAll('[data-jump-fi]').forEach((btn) => {
+    body.querySelectorAll('[data-step-fi]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        seqIdx = Number(btn.dataset.stepFi);
+        viewMode = 'sequential';
+        render();
+      });
+    });
+    body.querySelectorAll('[data-jump-fi]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const it = filtered[Number(btn.dataset.jumpFi)];
         bd.remove();
-        if (it && onJump) onJump(it);
+        if (it && onJump) onJump(it, { keepModal: false });
       });
     });
-    list.querySelectorAll('.proof-sugg-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    body.querySelectorAll('.proof-sugg-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
         const it = filtered[Number(btn.dataset.fi)];
         const repl = it?.suggestions?.[Number(btn.dataset.si)];
-        bd.remove();
-        if (it && repl !== undefined && onReplace) onReplace(it, repl);
+        if (it && repl !== undefined && onReplace) await onReplace(it, repl);
+        await refreshLive(seqIdx);
       });
     });
-    list.querySelectorAll('[data-lang-fi]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    body.querySelectorAll('[data-lang-fi]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
         const it = filtered[Number(btn.dataset.langFi)];
         const code = btn.dataset.langCode;
-        bd.remove();
-        if (it && code && onWrapLang) onWrapLang(it, code);
+        if (it && code && onWrapLang) await onWrapLang(it, code);
+        await refreshLive(seqIdx);
       });
     });
-    list.querySelectorAll('[data-proj-fi]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    body.querySelectorAll('[data-proj-fi]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
         const it = filtered[Number(btn.dataset.projFi)];
-        bd.remove();
-        if (it && onAddProjectWord) onAddProjectWord(it.text);
+        if (it && onAddProjectWord) await onAddProjectWord(it.text);
+        await refreshLive(seqIdx);
       });
     });
-    list.querySelectorAll('[data-cust-fi]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    body.querySelectorAll('[data-cust-fi]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
         const it = filtered[Number(btn.dataset.custFi)];
-        bd.remove();
-        if (it && onAddCustomWord) onAddCustomWord(it.text);
+        if (it && onAddCustomWord) await onAddCustomWord(it.text);
+        await refreshLive(seqIdx);
       });
     });
-    list.querySelectorAll('[data-ign-fi]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    body.querySelectorAll('[data-ign-fi]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
         const it = filtered[Number(btn.dataset.ignFi)];
-        bd.remove();
-        if (it && onIgnore) onIgnore(it.text);
+        if (it && onIgnore) await onIgnore(it.text);
+        await refreshLive(seqIdx);
       });
     });
   };
 
-  render();
-  bd.querySelectorAll('.ide-se-tab').forEach((b) => {
-    b.addEventListener('click', () => { activeFilter = b.dataset.pf; render(); });
+  const onKeyDown = (e) => {
+    if (!document.body.contains(bd)) {
+      window.removeEventListener('keydown', onKeyDown);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      bd.remove();
+      window.removeEventListener('keydown', onKeyDown);
+    } else if (viewMode === 'sequential' && e.altKey && e.key === 'ArrowRight') {
+      e.preventDefault();
+      const filtered = getFilteredIssues();
+      if (seqIdx < filtered.length - 1) { seqIdx++; render(); }
+    } else if (viewMode === 'sequential' && e.altKey && e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (seqIdx > 0) { seqIdx--; render(); }
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+
+  bd.querySelectorAll('[data-pf-mode]').forEach((b) => {
+    b.addEventListener('click', () => { viewMode = b.dataset.pfMode; render(); });
   });
-  bd.querySelector('#pf-close')?.addEventListener('click', () => bd.remove());
-  bd.addEventListener('click', (e) => { if (e.target === bd) bd.remove(); });
+  bd.querySelector('#pf-close')?.addEventListener('click', () => { bd.remove(); window.removeEventListener('keydown', onKeyDown); });
+  bd.addEventListener('click', (e) => { if (e.target === bd) { bd.remove(); window.removeEventListener('keydown', onKeyDown); } });
+
+  render();
 }

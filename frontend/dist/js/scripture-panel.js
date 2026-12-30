@@ -13,17 +13,19 @@ const DICT_CATEGORIES = [
   { id: 'chem',     label: '⚛ Chem',       hint: 'Chemistry terms, formulas & compounds', featured: ['exothermic', 'endothermic', 'island of stability', 'mass number', 'atomic number', 'BaSO4', 'H2SO4', 'covalent bond', 'catalyst', 'redox'] },
   { id: 'elements', label: '🧪 Elements',   hint: '118 IUPAC Periodic Table elements',     featured: ['Aluminium', 'Barium', 'Carbon', 'Copper', 'Gold', 'Hydrogen', 'Iron', 'Mercury', 'Oxygen', 'Uranium'] },
   { id: 'pharma',   label: '💊 Medicine',   hint: 'WHO Essential Medicines & Drugs',       featured: ['Adrenaline', 'Amoxicillin', 'Aspirin', 'Diazepam', 'Ibuprofen', 'Insulin', 'Morphine', 'Paracetamol'] },
-  { id: 'pokedex',  label: '🐾 Pokédex',    hint: 'Pokémon & Pokédex cards',               featured: ['Bulbasaur', 'Charizard', 'Charmander', 'Ditto', 'Eevee', 'Gengar', 'Mewtwo', 'Onix', 'Pikachu', 'Squirtle'] },
-  { id: 'astro',    label: '🌌 Astronomy',  hint: 'Constellations, stars & planets',       featured: ['Aldebaran', 'Andromeda', 'Cassiopeia', 'Draco', 'Moon', 'Orion', 'Polaris', 'Sirius', 'Ursa Major', 'Ursa Minor'] },
-  { id: 'brands',   label: '🏢 Brands',     hint: 'Companies, publishers & trademarks',    isBrands: true, featured: ['Brave', 'Deloitte', 'Game Freak', 'Kodak', 'Leica', 'Nintendo', 'Sony', 'Waterstones'] },
-  { id: 'places',   label: '🗺 Places',     hint: 'Cities, counties, states & book towns', featured: ['Cheltenham', 'Connecticut', 'London', 'Monteriggioni', 'New York', 'Piccadilly Circus', 'Seoul', 'Stratford-upon-Avon', 'Tokyo', 'Yorkshire'] },
-  { id: 'acronyms', label: '🔤 Acronyms',   hint: 'Publishing, IT & legal acronyms',       featured: ['DKIM', 'DMARC', 'DNS', 'DRM', 'EPUB', 'GDPR', 'ISBN', 'ITIL', 'ONIX for Books', 'SPF'] },
-  { id: 'lit',      label: '📜 Lit & Food', hint: 'Authors, plays, sauces & studies',      featured: ['Auguste Escoffier', 'Béchamel', 'Gingerbread men', 'Hajime', 'Hamlet', 'Hollandaise', 'Rōmaji', 'Vexillology', 'Waiting for Godot'] },
-  { id: 'firearms', label: '🔫 Firearms',   hint: 'Calibres, makers & models',             featured: ['9mm Parabellum', 'Colt', 'Glock', 'Lee-Enfield', 'Webley', 'Winchester'] },
-  { id: 'gaming',   label: '⚔ Gaming',     hint: 'TES, Fallout, AC & fictional corps',    featured: ['Abstergo', 'Federal Bureau of Control', 'Gadgetron', 'Megacorp', 'Nuka-Cola', 'Skyrim', 'Tamriel', 'Vault-Tec'] },
+  { id: 'pokedex',  label: '🐾 Pokédex',       hint: 'Pokémon & Pokédex cards',                             featured: ['Bulbasaur', 'Charizard', 'Charmander', 'Ditto', 'Eevee', 'Gengar', 'Mewtwo', 'Onix', 'Pikachu', 'Squirtle'] },
+  { id: 'tes',      label: '🐉 Elder Scrolls', hint: 'Nirn, Tamriel, Skyrim Holds, Cities, Lore & Calendar', featured: ['Battlespire', 'Blacklight', 'Cyrodiil', 'Dwarven', 'Eastmarch', 'Hjaalmarch', 'Morrowind', 'Nirn', 'Orsinium', 'Potema', 'Skyrim', 'Solstheim', 'Symmachus', 'Tamriel', 'Tharn', 'Torygg'] },
+  { id: 'fallout',  label: '☢️ Fallout',       hint: 'Vault-Tec, Pip-Boy, Wasteland factions, chems & lore', featured: ['Brotherhood of Steel', 'Deathclaw', 'Diamond City', 'Enclave', 'New Vegas', 'Nuka-Cola', 'Pip-Boy', 'Power Armor', 'Stimpak', 'Vault-Tec'] },
+  { id: 'astro',    label: '🌌 Astronomy',     hint: 'Constellations, stars & planets',                     featured: ['Aldebaran', 'Andromeda', 'Cassiopeia', 'Draco', 'Moon', 'Orion', 'Polaris', 'Sirius', 'Ursa Major', 'Ursa Minor'] },
+  { id: 'brands',   label: '🏢 Brands',        hint: 'Companies, publishers & trademarks',                  isBrands: true, featured: ['Brave', 'Deloitte', 'Game Freak', 'Kodak', 'Leica', 'Nintendo', 'Sony', 'Waterstones'] },
+  { id: 'places',   label: '🗺 Places',        hint: 'Cities, counties, states & book towns',               featured: ['Cheltenham', 'Connecticut', 'London', 'Monteriggioni', 'New York', 'Piccadilly Circus', 'Seoul', 'Stratford-upon-Avon', 'Tokyo', 'Yorkshire'] },
+  { id: 'acronyms', label: '🔤 Acronyms',      hint: 'Publishing, IT & legal acronyms',                     featured: ['DKIM', 'DMARC', 'DNS', 'DRM', 'EPUB', 'GDPR', 'ISBN', 'ITIL', 'ONIX for Books', 'SPF'] },
+  { id: 'lit',      label: '📜 Lit & Food',    hint: 'Authors, plays, sauces & studies',                    featured: ['Auguste Escoffier', 'Béchamel', 'Gingerbread men', 'Hajime', 'Hamlet', 'Hollandaise', 'Rōmaji', 'Vexillology', 'Waiting for Godot'] },
+  { id: 'firearms', label: '🔫 Firearms',      hint: 'Calibres, makers & models',                           featured: ['9mm Parabellum', 'Colt', 'Glock', 'Lee-Enfield', 'Webley', 'Winchester'] },
+  { id: 'gaming',   label: '⚔ Gaming',         hint: 'TES, Fallout, AC & fictional corps',                  featured: ['Abstergo', 'Battlespire', 'Federal Bureau of Control', 'Gadgetron', 'Megacorp', 'Nuka-Cola', 'Skyrim', 'Tamriel', 'Vault-Tec'] },
 ];
 
-const SCOPE_CATEGORY_IDS = new Set(['chem', 'elements', 'pharma', 'pokedex', 'astro', 'places', 'brands', 'acronyms', 'firearms', 'gaming', 'lit']);
+const SCOPE_CATEGORY_IDS = new Set(['chem', 'elements', 'pharma', 'pokedex', 'tes', 'fallout', 'astro', 'places', 'brands', 'acronyms', 'firearms', 'gaming', 'lit']);
 
 const DICT_LANG_OPTIONS = [
   ['', '🌐 Auto'],
@@ -32,6 +34,8 @@ const DICT_LANG_OPTIONS = [
   ['elements', '🧪 Elements'],
   ['pharma', '💊 Medicine'],
   ['pokedex', '🐾 Pokédex'],
+  ['tes', '🐉 Elder Scrolls'],
+  ['fallout', '☢️ Fallout'],
   ['astro', '🌌 Astronomy'],
   ['places', '🗺 Places'],
   ['brands', '🏢 Brands'],

@@ -1176,3 +1176,156 @@ func SavePastedClipboardImage(projectDir, preferredName, dataURL string) (string
 	rel, _ := filepath.Rel(projectDir, dest)
 	return filepath.ToSlash(rel), nil
 }
+
+// =============================================================================
+// 8. PROJECT-WIDE SET xml:lang / lang ON ALL XHTML FILES (+ OPF & metadata.json)
+// =============================================================================
+
+type SetProjectLangResult struct {
+	Language      string   `json:"language"`
+	FilesScanned  int      `json:"filesScanned"`
+	FilesModified int      `json:"filesModified"`
+	UpdatedFiles  []string `json:"updatedFiles"`
+	OPFUpdated    bool     `json:"opfUpdated"`
+	MetaUpdated   bool     `json:"metaUpdated"`
+	Summary       string   `json:"summary"`
+}
+
+var (
+	reProjectHTMLOpenTag = regexp.MustCompile(`(?i)<html\b([^>]*)>`)
+	reAttrXMLLang        = regexp.MustCompile(`(?i)\bxml:lang\s*=\s*(?:"[^"]*"|'[^']*')`)
+	reAttrLang           = regexp.MustCompile(`(?i)(^|\s)lang\s*=\s*(?:"[^"]*"|'[^']*')`)
+	reDCLangTag          = regexp.MustCompile(`(?i)(<dc:language\b[^>]*>)([^<]*)(</dc:language>)`)
+	reMetaJSONLang       = regexp.MustCompile(`("language"\s*:\s*)"([^"]*)"`)
+	reValidLangCode      = regexp.MustCompile(`^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$`)
+)
+
+// SetProjectXHTMLLang sets xml:lang="..." and lang="..." on the <html> element across every
+// .xhtml / .html / .htm file in the project, and optionally updates content.opf & metadata.json.
+func SetProjectXHTMLLang(projectDir, langCode string, updateMetadata bool) (*SetProjectLangResult, error) {
+	if strings.TrimSpace(projectDir) == "" {
+		return nil, fmt.Errorf("no project open")
+	}
+	lang := strings.TrimSpace(langCode)
+	if !reValidLangCode.MatchString(lang) {
+		return nil, fmt.Errorf("invalid BCP 47 / ISO 639 language tag %q (examples: en, en-GB, en-US, fr, eo, el, grc, ja, ar)", lang)
+	}
+	res := &SetProjectLangResult{
+		Language:     lang,
+		UpdatedFiles: make([]string, 0, 32),
+	}
+
+	err := filepath.WalkDir(projectDir, func(path string, d os.DirEntry, werr error) error {
+		if werr != nil {
+			return nil
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if strings.HasPrefix(name, ".") || name == "dist" || name == "dist-stores" || name == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(d.Name()))
+		if ext != ".xhtml" && ext != ".html" && ext != ".htm" {
+			return nil
+		}
+		raw, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return nil
+		}
+		res.FilesScanned++
+		src := string(raw)
+		changed := false
+		updated := reProjectHTMLOpenTag.ReplaceAllStringFunc(src, func(tag string) string {
+			m := reProjectHTMLOpenTag.FindStringSubmatch(tag)
+			if len(m) < 2 {
+				return tag
+			}
+			attrs := m[1]
+			if reAttrXMLLang.MatchString(attrs) {
+				attrs = reAttrXMLLang.ReplaceAllString(attrs, `xml:lang="`+lang+`"`)
+			} else {
+				attrs += ` xml:lang="` + lang + `"`
+			}
+			if reAttrLang.MatchString(attrs) {
+				attrs = reAttrLang.ReplaceAllString(attrs, `${1}lang="`+lang+`"`)
+			} else {
+				attrs += ` lang="` + lang + `"`
+			}
+			next := "<html" + attrs + ">"
+			if next != tag {
+				changed = true
+			}
+			return next
+		})
+		if changed && updated != src {
+			if werr := os.WriteFile(path, []byte(updated), 0o644); werr != nil {
+				return werr
+			}
+			res.FilesModified++
+			rel, _ := filepath.Rel(projectDir, path)
+			res.UpdatedFiles = append(res.UpdatedFiles, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if updateMetadata {
+		// Update content.opf (root or OEBPS/ or EPUB/ or src/epub/)
+		opfCandidates := []string{
+			filepath.Join(projectDir, "content.opf"),
+			filepath.Join(projectDir, "OEBPS", "content.opf"),
+			filepath.Join(projectDir, "EPUB", "content.opf"),
+			filepath.Join(projectDir, "src", "epub", "content.opf"),
+		}
+		for _, opfPath := range opfCandidates {
+			raw, rerr := os.ReadFile(opfPath)
+			if rerr != nil {
+				continue
+			}
+			src := string(raw)
+			if reDCLangTag.MatchString(src) {
+				next := reDCLangTag.ReplaceAllString(src, `${1}`+lang+`${3}`)
+				if next != src {
+					if os.WriteFile(opfPath, []byte(next), 0o644) == nil {
+						res.OPFUpdated = true
+						rel, _ := filepath.Rel(projectDir, opfPath)
+						res.UpdatedFiles = append(res.UpdatedFiles, filepath.ToSlash(rel))
+					}
+				}
+			}
+		}
+		// Update metadata.json if present
+		metaPath := filepath.Join(projectDir, "metadata.json")
+		if raw, rerr := os.ReadFile(metaPath); rerr == nil {
+			src := string(raw)
+			if reMetaJSONLang.MatchString(src) {
+				next := reMetaJSONLang.ReplaceAllString(src, `${1}"`+lang+`"`)
+				if next != src {
+					if os.WriteFile(metaPath, []byte(next), 0o644) == nil {
+						res.MetaUpdated = true
+						res.UpdatedFiles = append(res.UpdatedFiles, "metadata.json")
+					}
+				}
+			}
+		}
+	}
+
+	sort.Strings(res.UpdatedFiles)
+	extras := []string{}
+	if res.OPFUpdated {
+		extras = append(extras, "content.opf")
+	}
+	if res.MetaUpdated {
+		extras = append(extras, "metadata.json")
+	}
+	extraTxt := ""
+	if len(extras) > 0 {
+		extraTxt = " + " + strings.Join(extras, " & ")
+	}
+	res.Summary = fmt.Sprintf("Set xml:lang=%q & lang=%q across %d/%d XHTML/HTML file(s)%s", lang, lang, res.FilesModified, res.FilesScanned, extraTxt)
+	return res, nil
+}

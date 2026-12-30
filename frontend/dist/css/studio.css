@@ -3452,26 +3452,26 @@ body.resizing-tab-width * {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
-/* --- VS Code In-Editor Find & Replace Widget (Sleek Glass Card · Dynamic 100% Width + Optional Drag Sash) --- */
+/* --- VS Code In-Editor Find & Replace Widget (Sleek Compact Glass Card · Dynamic 100% Width + Optional Drag Sash) --- */
 .find-widget {
   position: absolute;
-  top: 8px;
-  left: 10px;
-  right: 10px;
+  top: 6px;
+  left: 8px;
+  right: 8px;
   width: auto;
   z-index: 25;
   background: var(--bg-sidebar);
   border: 1px solid var(--border-strong);
   border-top: 2px solid var(--syn-entity, #BD93F9);
-  border-radius: 8px;
-  padding: 7px 10px 7px 12px;
+  border-radius: 6px;
+  padding: 4px 8px 4px 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  gap: 3px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
   backdrop-filter: blur(8px);
-  min-width: 340px;
-  max-width: calc(100% - 20px);
+  min-width: 320px;
+  max-width: calc(100% - 16px);
   transition: box-shadow 0.14s ease, border-color 0.14s ease;
 }
 
@@ -3673,28 +3673,28 @@ mark.find-hit-cur {
   box-shadow: inset 0 0 0 1.5px #fb923c;
 }
 
-/* Rewritten Find & Replace 2.0 Command Card Styles */
+/* Rewritten Find & Replace 2.0 Command Card Styles (Compact to fit long strings & regexes cleanly) */
 .fw2-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   flex-wrap: wrap;
 }
 .fw2-input-shell {
-  flex: 1 1 220px;
+  flex: 1 1 240px;
   min-width: 170px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   background: var(--bg-input);
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 2px 6px;
+  border-radius: 4px;
+  padding: 1px 5px;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 .fw2-input-shell:focus-within {
   border-color: var(--syn-entity, #BD93F9);
-  box-shadow: 0 0 0 2px rgba(189, 147, 249, 0.18);
+  box-shadow: 0 0 0 1.5px rgba(189, 147, 249, 0.22);
 }
 .fw2-input-shell textarea {
   flex: 1 1 auto;
@@ -3704,23 +3704,23 @@ mark.find-hit-cur {
   border: none;
   outline: none;
   font-family: var(--editor-font-family);
-  font-size: 12.5px;
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 1.32;
   resize: none;
   overflow: hidden;
-  padding: 2px 0;
-  min-height: 22px;
+  padding: 1px 0;
+  min-height: 18px;
 }
 .find-widget.fw-expanded .fw2-input-shell textarea {
-  min-height: 54px;
+  min-height: 46px;
   overflow: auto;
   resize: vertical;
 }
 .fw2-inline-badge {
   font-family: Consolas, monospace;
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 10px;
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 8px;
   background: rgba(250, 204, 21, 0.18);
   color: var(--fg-strong);
   white-space: nowrap;
@@ -3732,12 +3732,12 @@ mark.find-hit-cur {
 }
 .fw2-preview-chip {
   font-family: Consolas, monospace;
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 4px;
+  font-size: 9.5px;
+  padding: 0 5px;
+  border-radius: 3px;
   background: rgba(80, 250, 123, 0.16);
   color: var(--success, #50FA7B);
-  max-width: 140px;
+  max-width: 130px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3748,9 +3748,9 @@ mark.find-hit-cur {
   border: none;
   color: var(--fg-muted);
   cursor: pointer;
-  padding: 1px 4px;
+  padding: 0 3px;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1;
 }
 .fw2-mini-btn:hover {
@@ -3762,24 +3762,35 @@ mark.find-hit-cur {
   gap: 2px;
 }
 .fw2-act-btn {
-  padding: 3px 9px !important;
+  padding: 2px 7px !important;
+  font-size: 11px !important;
   font-weight: 500;
 }
+.find-widget .fw-btn,
+.find-widget .fw-toggle {
+  padding: 2px 5px;
+  font-size: 10.5px;
+  min-height: 20px;
+}
+.find-widget .fw-mode-btn {
+  padding: 2px 5px;
+  font-size: 10px;
+}
 .fw2-close {
-  font-size: 15px !important;
-  padding: 1px 6px !important;
+  font-size: 13px !important;
+  padding: 0 5px !important;
 }
 .fw2-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   padding-top: 2px;
-  border-top: 1px solid rgba(128, 128, 128, 0.16);
+  border-top: 1px solid rgba(128, 128, 128, 0.15);
 }
 .fw2-tools {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   align-items: center;
   flex-wrap: wrap;
 }
@@ -9214,15 +9225,238 @@ html[data-bright-p="1"] .md-reader-viewport {
   user-select: none;
   -webkit-user-select: none;
 }
+.ar-char-grid {
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)) !important;
+  gap: 8px !important;
+}
 .ar-forms-chip {
-  min-width: 116px !important;
-  padding: 6px 8px !important;
+  min-width: 0 !important;
+  padding: 8px 10px !important;
 }
 .ar-pos-row {
   display: flex;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 18px;
+  line-height: 1.45;
+  margin-bottom: 4px;
+  width: 100%;
+}
+
+/* MS Word-Style Sequential Proofing Walkthrough Modal */
+.proof-seq-panel {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.proof-seq-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.proof-seq-context {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg-workbench);
+  border: 1px solid var(--border-strong);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--fg-strong);
+  word-break: break-word;
+}
+.proof-seq-mark {
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-weight: 700;
+  color: inherit;
+}
+.proof-seq-spelling  { background: rgba(239, 68, 68, 0.28); border-bottom: 2px wavy #ef4444; }
+.proof-seq-grammar   { background: rgba(34, 197, 94, 0.24); border-bottom: 2px wavy #22c55e; }
+.proof-seq-style     { background: rgba(59, 130, 246, 0.24); border-bottom: 2px wavy #3b82f6; }
+.proof-seq-smart     { background: rgba(168, 85, 247, 0.24); border-bottom: 2px wavy #a855f7; }
+.proof-seq-scripture { background: rgba(234, 179, 8, 0.26); border-bottom: 2px wavy #eab308; }
+.proof-seq-edit-row {
+  display: flex;
+  align-items: center;
   gap: 6px;
-  font-size: 16px;
-  line-height: 1.3;
-  margin-bottom: 2px;
+  flex-wrap: wrap;
+}
+.proof-seq-edit-row .input {
+  flex: 1 1 200px;
+  min-width: 140px;
+}
+.proof-seq-sugg-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.proof-seq-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Elder Scrolls & Fallout Dedicated Dictionary Cards */
+.pop-card-tes .pop-header {
+  border-bottom-color: rgba(212, 160, 23, 0.4);
+}
+.pop-tes-hero,
+.pop-fallout-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+.pop-tes-hero {
+  background: linear-gradient(135deg, rgba(212, 160, 23, 0.14), rgba(139, 92, 246, 0.08));
+  border: 1px solid rgba(212, 160, 23, 0.35);
+}
+.pop-fallout-hero {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.14), rgba(250, 204, 21, 0.1));
+  border: 1px solid rgba(34, 197, 94, 0.4);
+}
+.pop-tes-crest,
+.pop-fallout-crest {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.pop-tes-crest {
+  background: rgba(212, 160, 23, 0.2);
+  border: 1px solid rgba(212, 160, 23, 0.5);
+}
+.pop-fallout-crest {
+  background: rgba(34, 197, 94, 0.2);
+  border: 1px solid rgba(34, 197, 94, 0.55);
+}
+
+/* Instant Ranked Handbook Documentation Search UI */
+.help-sr-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 2px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+  font-size: 12.5px;
+}
+.help-sr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.help-sr-card {
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.08s ease;
+}
+.help-sr-card:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+  transform: translateY(-1px);
+}
+.help-sr-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+.help-sr-title {
+  font-size: 13.5px;
+  color: var(--fg-strong);
+}
+.help-sr-sub {
+  font-size: 11.5px;
+  color: var(--fg-muted);
+  margin-bottom: 6px;
+}
+.help-sr-headings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.help-sr-hchip {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-workbench);
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+.help-sr-snips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.help-sr-snip {
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: var(--fg);
+  padding: 4px 8px;
+  border-left: 2px solid var(--accent);
+  background: var(--bg-workbench);
+  border-radius: 0 4px 4px 0;
+}
+mark.help-hit {
+  background: rgba(250, 204, 21, 0.36);
+  color: inherit;
+  padding: 0 2px;
+  border-radius: 2px;
+  font-weight: 600;
+}
+mark.help-hit-cur {
+  background: rgba(249, 115, 22, 0.72);
+  color: #fff;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.45);
+}
+.help-nav-item.is-dimmed {
+  opacity: 0.36;
+}
+.help-nav-badge {
+  margin-left: auto;
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--fg-strong);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.help-inpage-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--accent);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
 }

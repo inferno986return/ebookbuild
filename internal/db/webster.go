@@ -25,7 +25,7 @@ type WebsterEntry struct {
 	Antonyms   string `json:"antonyms,omitempty"`
 }
 
-const modernDictSchemaVersion = "oewn2026-v22"
+const modernDictSchemaVersion = "oewn2026-v23"
 
 var (
 	websterSeedMu    sync.Mutex
@@ -196,6 +196,10 @@ func (s *Store) SearchWebsterDict(query string, limit int) ([]WebsterEntry, erro
 			cond = `(LOWER(source) LIKE '%who eml%' OR LOWER(source) LIKE '%pharma%' OR LOWER(pos) LIKE '%drug%' OR LOWER(pos) LIKE '%medicine%')`
 		case "pokedex":
 			cond = `definition LIKE '[POKEDEX|%'`
+		case "tes":
+			cond = `definition LIKE '[TES|%'`
+		case "fallout":
+			cond = `definition LIKE '[FALLOUT|%'`
 		case "astro":
 			cond = `definition LIKE '[ASTRO|%'`
 		case "acronyms":

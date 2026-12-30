@@ -98,4 +98,34 @@ func TestPowerPluginsSuite(t *testing.T) {
 	if !strings.Contains(pretty, "\t<p>One</p>") {
 		t.Fatalf("expected indented pretty XML, got %q", pretty)
 	}
+
+	// 7. Project-Wide Set xml:lang across all XHTML files + OPF & metadata.json
+	if err := os.WriteFile(filepath.Join(dir, "ch2.xhtml"), []byte(`<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>2</title></head><body><p>Hi</p></body></html>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "content.opf"), []byte(`<package><metadata><dc:language>en</dc:language></metadata></package>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "metadata.json"), []byte(`{"title":"Test","language":"en"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	langRes, err := SetProjectXHTMLLang(dir, "en-GB", true)
+	if err != nil {
+		t.Fatalf("SetProjectXHTMLLang failed: %v", err)
+	}
+	if langRes.FilesModified < 2 || !langRes.OPFUpdated || !langRes.MetaUpdated {
+		t.Fatalf("unexpected SetProjectXHTMLLang result: %+v", langRes)
+	}
+	ch2After, _ := os.ReadFile(filepath.Join(dir, "ch2.xhtml"))
+	if !strings.Contains(string(ch2After), `xml:lang="en-GB"`) || !strings.Contains(string(ch2After), `lang="en-GB"`) {
+		t.Fatalf("ch2.xhtml missing xml:lang/lang: %s", string(ch2After))
+	}
+	opfAfter, _ := os.ReadFile(filepath.Join(dir, "content.opf"))
+	if !strings.Contains(string(opfAfter), `<dc:language>en-GB</dc:language>`) {
+		t.Fatalf("content.opf not updated: %s", string(opfAfter))
+	}
+	metaAfter, _ := os.ReadFile(filepath.Join(dir, "metadata.json"))
+	if !strings.Contains(string(metaAfter), `"language":"en-GB"`) {
+		t.Fatalf("metadata.json not updated: %s", string(metaAfter))
+	}
 }

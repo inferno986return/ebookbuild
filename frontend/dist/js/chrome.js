@@ -231,6 +231,7 @@ export function createMenuModel(ctx) {
         { label: '🔍 Project-Wide XPath / Tag Query & XML Tools…', action: () => ctx.openPowerPluginsTab('xpath'), enabled: () => Boolean(ctx.getProject()) },
         { label: '✨ Standard Ebooks Typogrify Polish (Initials/SI NBSP & Smart Quotes)…', action: () => ctx.openPowerPluginsTab('typogrify'), enabled: () => Boolean(ctx.getProject()) },
         { label: '✓ Project-Wide 5-Colour Proofing Queue (All Chapters)…', action: () => ctx.openPowerPluginsTab('proofqueue'), enabled: () => Boolean(ctx.getProject()) },
+        { label: '🌐 Set Project-Wide xml:lang for All XHTML Files…', action: () => ctx.openProjectXMLLangModal(), enabled: () => Boolean(ctx.getProject()) },
         { label: '📚 Standard Ebooks Workflow Studio (se create-draft, lint, semanticate, cover & kepub)…', action: () => ctx.openPowerPluginsTab('se'), enabled: () => Boolean(ctx.getProject()) },
         { type: 'sep' },
         { label: 'PDF Toolkit (Merge, Split, Compress, Encrypt, E-Sign)…', action: () => ctx.openPDFToolkitTab() },

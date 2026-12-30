@@ -4477,6 +4477,11 @@ func (a *App) RunTagMechanic(req epub.TagMechanicRequest) (*epub.TagMechanicResu
 	return epub.RunTagMechanic(a.projectDir, req)
 }
 
+// SetProjectXHTMLLang sets xml:lang and lang on <html> across all XHTML/HTML files in the project.
+func (a *App) SetProjectXHTMLLang(langCode string, updateMetadata bool) (*epub.SetProjectLangResult, error) {
+	return epub.SetProjectXHTMLLang(a.projectDir, langCode, updateMetadata)
+}
+
 func (a *App) AuditEPUBAccessibility() (*epub.AccessibilityAuditReport, error) {
 	return epub.AuditEPUBAccessibility(a.projectDir)
 }
