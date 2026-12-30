@@ -76,6 +76,7 @@ export function createMenuModel(ctx) {
         { label: 'Style Guide: Lint Smart Quotes & Ellipses', action: () => ctx.runTypographyLint() },
         { label: 'Style Guide: Auto-Fix Smart Quotes & Ellipses', action: () => ctx.runTypographyFix() },
         { label: 'Typography: Drop Cap (.initial) + 4-Word Small Caps (.sc)', shortcut: 'Ctrl+Alt+D', action: () => ctx.applyDropCapLeadIn(), enabled: () => ctx.isXHTMLActive() },
+        { label: 'Insert Table (Google Docs Visual Grid)…', shortcut: 'Ctrl+Alt+T', action: () => ctx.openTablePicker() },
         { label: 'References: Insert Next Auto-Numbered Citation', shortcut: 'Ctrl+Alt+R', action: () => ctx.insertNextCitation() },
         { label: 'References: Renumber All Citations & References (1…N)', action: () => ctx.renumberReferences() },
         { label: 'Language: Wrap Selection in <span xml:lang="…">', shortcut: 'Ctrl+Alt+L', action: () => ctx.wrapSelectionLang() },
@@ -413,6 +414,7 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
         <button class="tb-btn tb-mono" data-act="bold" title="Bold (XHTML / Markdown)"><strong>B</strong></button>
         <button class="tb-btn tb-mono" data-act="italic" title="Italic (XHTML / Markdown)"><em>I</em></button>
         <button class="tb-btn" data-act="dropcap" title="Insert Motley Press Drop Cap">Drop Cap</button>
+        <button class="tb-btn" data-act="insert-table" title="Insert / Populate Visual Table Grid (Google Docs Style · Ctrl+Alt+T)">⊞ Table</button>
         <button class="tb-btn" data-act="quote" title="Blockquote (XHTML / Markdown)">Quote</button>
         <button class="tb-btn" data-act="md-reader" title="Open Active Markdown in Dedicated Sans-Serif Markdown Reader Tab">MD Reader</button>
         <button class="tb-btn" data-act="md-to-xhtml" title="Convert Active Markdown Draft to EPUB 3 XHTML">MD → XHTML</button>
@@ -494,6 +496,7 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
         buttons: [
           { act: 'section', label: 'Chapter Section' },
           { act: 'p-first', label: 'First Para' },
+          { act: 'insert-table', label: '⊞ Table Grid…' },
           { act: 'quote', label: 'Blockquote' },
           { act: 'hr', label: 'Scene Break' },
         ],
@@ -688,6 +691,7 @@ function bindCommandActions(root, ctx) {
     'bold': () => ctx.formatSmart('bold'),
     'italic': () => ctx.formatSmart('italic'),
     'dropcap': () => ctx.wrapSelection('<span class="initial">', '</span>', 'A'),
+    'insert-table': (ev) => ctx.openTablePicker(ev),
     'loanword': () => ctx.wrapSelection('<em xml:lang="fr">', '</em>', 'loanword'),
     'smallcaps': () => ctx.wrapSelection('<span class="smallcaps">', '</span>', 'Small Caps'),
     'code': () => ctx.formatSmart('code'),

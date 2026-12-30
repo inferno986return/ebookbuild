@@ -2225,6 +2225,7 @@ body.resizing-tab-width * {
 .help-nav-item {
   display: flex;
   align-items: flex-start;
+  flex-shrink: 0;
   gap: 8px;
   text-align: left;
   border: 1px solid transparent;
@@ -7745,4 +7746,301 @@ mark.find-hit-cur {
   color: var(--fg-muted);
   border-top: 1px solid var(--border);
   background: var(--bg-elev);
+}
+
+/* Inline Dictionary Card Links, Disambiguation Bar, Language Switcher, Pokédex Card & Book Reference Panel */
+.pop-inline-link {
+  display: inline;
+  background: none;
+  border: none;
+  border-bottom: 1px dotted var(--accent);
+  color: var(--accent);
+  font: inherit;
+  padding: 0 1px;
+  cursor: pointer;
+}
+.pop-inline-link:hover {
+  background: rgba(189, 147, 249, 0.14);
+  border-bottom-style: solid;
+  border-radius: 2px;
+}
+.pop-disambig-row {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  font-size: 11px;
+}
+.pop-lang-switch-row {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.pop-lang-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-input);
+  color: var(--fg-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.pop-card-pokedex {
+  border-top: 2px solid #ef4444;
+}
+.pop-poke-hero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.16), rgba(15, 23, 42, 0.35));
+  border: 1px solid rgba(239, 68, 68, 0.42);
+}
+.pop-poke-badge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  height: 50px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  border: 1.5px solid #f87171;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.35);
+  flex-shrink: 0;
+}
+.pop-poke-lens {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #bae6fd, #0284c7);
+  border: 1.5px solid #fff;
+  margin-bottom: 3px;
+}
+.pop-poke-num {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.pop-poke-type {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.25);
+}
+.ref-mode-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 6px;
+}
+.ref-dict-card {
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-strong);
+}
+.ref-dict-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+/* Google Docs-Style Visual Table Grid Picker */
+.table-picker-pop {
+  position: fixed;
+  z-index: 10060;
+  width: 266px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  padding: 10px;
+  color: var(--fg);
+}
+.tp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.tp-dim {
+  margin-left: auto;
+  font-family: Consolas, monospace;
+  font-weight: 700;
+  font-size: 11.5px;
+  color: var(--accent);
+}
+.tp-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--bg-workbench);
+  border: 1px solid var(--border);
+}
+.tp-cell {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  background: var(--bg-input);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.06s, border-color 0.06s;
+}
+.tp-cell.active {
+  background: rgba(189, 147, 249, 0.34);
+  border-color: var(--accent);
+}
+.tp-cell.hdr-row {
+  background: rgba(189, 147, 249, 0.62);
+  border-color: var(--accent);
+}
+.tp-opts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  margin-top: 8px;
+  font-size: 10.5px;
+}
+.tp-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--fg);
+}
+.tp-preview {
+  margin: 8px 0 0;
+  padding: 6px;
+  border-radius: 5px;
+  background: var(--bg-workbench);
+  border: 1px solid var(--border);
+  font-family: Consolas, monospace;
+  font-size: 9.5px;
+  line-height: 1.35;
+  max-height: 82px;
+  overflow: auto;
+  color: var(--fg-muted);
+}
+.tp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+/* Japanese 46 Hiragana / 46 Katakana / Top 46 Kanji Responsive Grid (Table-Free) */
+.jp-char-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.jp-kanji-grid {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+.jp-char-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 4px;
+  border-radius: 5px;
+  background: var(--bg-workbench);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+.jp-glyph {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--fg-strong);
+  line-height: 1.25;
+}
+.jp-rom {
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  color: var(--accent);
+}
+.jp-gloss {
+  font-size: 9.5px;
+  color: var(--fg-muted);
+  line-height: 1.2;
+  margin-top: 1px;
+}
+
+/* Editorial Pull-Quotes & Marketing Pipeline Cards (Help Center) */
+.help-quote {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg-workbench);
+  border-radius: 0 6px 6px 0;
+}
+.help-quote-text {
+  margin: 0 0 6px 0;
+  font-style: italic;
+  color: var(--fg-strong);
+  line-height: 1.5;
+  font-size: 12.5px;
+}
+.help-quote-attr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.mkt-pipeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.mkt-stage {
+  background: var(--bg-workbench);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 9px 10px;
+}
+.mkt-stage-num {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+.mkt-stage-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--fg-strong);
+  margin-bottom: 4px;
+}
+.mkt-stage-body {
+  font-size: 11px;
+  color: var(--fg-muted);
+  line-height: 1.45;
 }

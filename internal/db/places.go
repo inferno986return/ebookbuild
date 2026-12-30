@@ -27,7 +27,7 @@ type PlaceEntry struct {
 	Definition  string `json:"definition"`
 }
 
-const placesSchemaVersion = "places-v5"
+const placesSchemaVersion = "places-v6"
 
 var (
 	placesSeedMu   sync.Mutex

@@ -361,15 +361,18 @@ function renderEntityCardHTML(ent) {
   `;
 }
 
-function renderExternalRefButtonsHTML(term) {
+function renderExternalRefButtonsHTML(term, langHint = '') {
   const cleanTerm = String(term || '').trim();
   if (!cleanTerm) return '';
   const enc = encodeURIComponent(cleanTerm);
   const wiktTitle = encodeURIComponent(cleanTerm.toLowerCase().replace(/\s+/g, '_'));
+  const baseLang = String(langHint || '').toLowerCase().split(/[-_]/)[0];
+  const wiktSub = ['fr', 'it', 'es', 'de', 'pt', 'la', 'eo', 'el', 'pl', 'cs', 'sk'].includes(baseLang) ? baseLang : 'en';
+  const wiktLabel = wiktSub === 'en' ? 'Wiktionary ↗' : `Wiktionary (${wiktSub}) ↗`;
   return `
     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border)">
       <button type="button" class="small-btn" data-dict-ext="https://en.wikipedia.org/wiki/Special:Search?search=${enc}" title="Search Wikipedia in web browser">Wikipedia ↗</button>
-      <button type="button" class="small-btn" data-dict-ext="https://en.wiktionary.org/wiki/${wiktTitle}" title="Open Wiktionary entry in web browser">Wiktionary ↗</button>
+      <button type="button" class="small-btn" data-dict-ext="https://${wiktSub}.wiktionary.org/wiki/${wiktTitle}" title="Open Wiktionary entry in web browser">${wiktLabel}</button>
       <button type="button" class="small-btn" data-dict-ext="https://www.oed.com/search/dictionary/?scope=Entries&q=${enc}" title="Search Oxford English Dictionary in web browser">Oxford ↗</button>
       <button type="button" class="small-btn" data-dict-ext="https://www.merriam-webster.com/dictionary/${enc}" title="Open Merriam-Webster entry in web browser">Webster’s ↗</button>
     </div>
@@ -377,16 +380,116 @@ function renderExternalRefButtonsHTML(term) {
 }
 
 // --- Specialized Rich Cards: Scripture (WEB), Chemistry/Drugs, Periodic Elements & Astronomy ---
+// Complete 118 IUPAC Periodic Table symbols -> [Atomic Number, Element Name]
 const PERIODIC_SYM_META = {
   H: [1, 'Hydrogen'], He: [2, 'Helium'], Li: [3, 'Lithium'], Be: [4, 'Beryllium'], B: [5, 'Boron'],
   C: [6, 'Carbon'], N: [7, 'Nitrogen'], O: [8, 'Oxygen'], F: [9, 'Fluorine'], Ne: [10, 'Neon'],
   Na: [11, 'Sodium'], Mg: [12, 'Magnesium'], Al: [13, 'Aluminium'], Si: [14, 'Silicon'], P: [15, 'Phosphorus'],
   S: [16, 'Sulfur'], Cl: [17, 'Chlorine'], Ar: [18, 'Argon'], K: [19, 'Potassium'], Ca: [20, 'Calcium'],
-  Ti: [22, 'Titanium'], Cr: [24, 'Chromium'], Mn: [25, 'Manganese'], Fe: [26, 'Iron'], Co: [27, 'Cobalt'],
-  Ni: [28, 'Nickel'], Cu: [29, 'Copper'], Zn: [30, 'Zinc'], As: [33, 'Arsenic'], Se: [34, 'Selenium'],
-  Br: [35, 'Bromine'], Ag: [47, 'Silver'], Sn: [50, 'Tin'], I: [53, 'Iodine'], Ba: [56, 'Barium'],
-  Pt: [78, 'Platinum'], Au: [79, 'Gold'], Hg: [80, 'Mercury'], Pb: [82, 'Lead'], U: [92, 'Uranium'],
+  Sc: [21, 'Scandium'], Ti: [22, 'Titanium'], V: [23, 'Vanadium'], Cr: [24, 'Chromium'], Mn: [25, 'Manganese'],
+  Fe: [26, 'Iron'], Co: [27, 'Cobalt'], Ni: [28, 'Nickel'], Cu: [29, 'Copper'], Zn: [30, 'Zinc'],
+  Ga: [31, 'Gallium'], Ge: [32, 'Germanium'], As: [33, 'Arsenic'], Se: [34, 'Selenium'], Br: [35, 'Bromine'],
+  Kr: [36, 'Krypton'], Rb: [37, 'Rubidium'], Sr: [38, 'Strontium'], Y: [39, 'Yttrium'], Zr: [40, 'Zirconium'],
+  Nb: [41, 'Niobium'], Mo: [42, 'Molybdenum'], Tc: [43, 'Technetium'], Ru: [44, 'Ruthenium'], Rh: [45, 'Rhodium'],
+  Pd: [46, 'Palladium'], Ag: [47, 'Silver'], Cd: [48, 'Cadmium'], In: [49, 'Indium'], Sn: [50, 'Tin'],
+  Sb: [51, 'Antimony'], Te: [52, 'Tellurium'], I: [53, 'Iodine'], Xe: [54, 'Xenon'], Cs: [55, 'Caesium'],
+  Ba: [56, 'Barium'], La: [57, 'Lanthanum'], Ce: [58, 'Cerium'], Pr: [59, 'Praseodymium'], Nd: [60, 'Neodymium'],
+  Pm: [61, 'Promethium'], Sm: [62, 'Samarium'], Eu: [63, 'Europium'], Gd: [64, 'Gadolinium'], Tb: [65, 'Terbium'],
+  Dy: [66, 'Dysprosium'], Ho: [67, 'Holmium'], Er: [68, 'Erbium'], Tm: [69, 'Thulium'], Yb: [70, 'Ytterbium'],
+  Lu: [71, 'Lutetium'], Hf: [72, 'Hafnium'], Ta: [73, 'Tantalum'], W: [74, 'Tungsten'], Re: [75, 'Rhenium'],
+  Os: [76, 'Osmium'], Ir: [77, 'Iridium'], Pt: [78, 'Platinum'], Au: [79, 'Gold'], Hg: [80, 'Mercury'],
+  Tl: [81, 'Thallium'], Pb: [82, 'Lead'], Bi: [83, 'Bismuth'], Po: [84, 'Polonium'], At: [85, 'Astatine'],
+  Rn: [86, 'Radon'], Fr: [87, 'Francium'], Ra: [88, 'Radium'], Ac: [89, 'Actinium'], Th: [90, 'Thorium'],
+  Pa: [91, 'Protactinium'], U: [92, 'Uranium'], Np: [93, 'Neptunium'], Pu: [94, 'Plutonium'], Am: [95, 'Americium'],
+  Cm: [96, 'Curium'], Bk: [97, 'Berkelium'], Cf: [98, 'Californium'], Es: [99, 'Einsteinium'], Fm: [100, 'Fermium'],
+  Md: [101, 'Mendelevium'], No: [102, 'Nobelium'], Lr: [103, 'Lawrencium'], Rf: [104, 'Rutherfordium'], Db: [105, 'Dubnium'],
+  Sg: [106, 'Seaborgium'], Bh: [107, 'Bohrium'], Hs: [108, 'Hassium'], Mt: [109, 'Meitnerium'], Ds: [110, 'Darmstadtium'],
+  Rg: [111, 'Roentgenium'], Cn: [112, 'Copernicium'], Nh: [113, 'Nihonium'], Fl: [114, 'Flerovium'], Mc: [115, 'Moscovium'],
+  Lv: [116, 'Livermorium'], Ts: [117, 'Tennessine'], Og: [118, 'Oganesson'],
 };
+
+const LOOKUP_LANG_OPTIONS = [
+  ['', '🌐 Auto-detect'],
+  ['en-GB', '🇬🇧 English (UK)'],
+  ['en-US', '🇺🇸 English (US)'],
+  ['fr', '🇫🇷 French'],
+  ['it', '🇮🇹 Italian'],
+  ['es', '🇪🇸 Spanish'],
+  ['de', '🇩🇪 German'],
+  ['pt', '🇵🇹 Portuguese'],
+  ['la', '🏛 Latin'],
+  ['eo', '★ Esperanto'],
+  ['el', '🇬🇷 Monotonic Greek'],
+  ['grc', '📜 Koine Greek'],
+  ['cop', '☥ Coptic'],
+  ['pl', '🇵🇱 Polish'],
+  ['cs', '🇨🇿 Czech'],
+  ['sk', '🇸🇰 Slovak'],
+  ['isv', '🜲 Interslavic'],
+  ['chem', '⚛️ Chemistry / Element'],
+];
+
+// Render [[Term]] or [[Term|Label]] inline clickable cross-links inside any dictionary/card definition.
+function renderLinkedDefHTML(rawText) {
+  const escaped = escapeHTML(String(rawText || ''));
+  return escaped.replace(/\[\[([^|\]]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => {
+    const cleanTarget = String(target || '').trim();
+    const display = String(label || target || '').trim();
+    return `<button type="button" class="pop-inline-link" data-pop-thes="${cleanTarget}" title="Open “${cleanTarget}” in Dictionary Card">${display}</button>`;
+  });
+}
+
+// Match an exact or title-cased 1–2 letter chemical element symbol (e.g. "C", "Ba", "Au", "In", "He", "I")
+function matchChemicalSymbolMeta(rawToken) {
+  const t = String(rawToken || '').trim().replace(/^["'“”‘’(\[]+|["'“”‘’)\],.;:!?]+$/g, '');
+  if (!t || t.length > 2) return null;
+  if (PERIODIC_SYM_META[t]) return { sym: t, z: PERIODIC_SYM_META[t][0], name: PERIODIC_SYM_META[t][1] };
+  const cap = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+  if (PERIODIC_SYM_META[cap]) return { sym: cap, z: PERIODIC_SYM_META[cap][0], name: PERIODIC_SYM_META[cap][1] };
+  return null;
+}
+
+// Render smart disambiguation cross-links inside cards so single-letter symbols, short words,
+// placenames, and element cards never suffer false positives and let you jump between senses in 1 click!
+function renderDisambigBarHTML(rawQuery, entry, langHint = '', special = null) {
+  const chips = [];
+  const q = String(rawQuery || '').trim();
+  const symMeta = matchChemicalSymbolMeta(q);
+  const defStr = String(entry?.definition || '');
+  const isElemCard = Boolean(special && special.headerBadge && special.headerBadge.includes('Periodic Table'));
+  const isPlaceCard = Boolean(special && special.cardClass === 'pop-card-place');
+  const isBrandCard = /Trademark|Service Mark|Standard Mark/i.test(String(entry?.source || ''));
+  const isAcroCard = Boolean(special && special.cardClass === 'pop-card-acro');
+
+  if (symMeta && !isElemCard) {
+    chips.push(`<button type="button" class="pop-elem-chip" data-pop-thes="${escapeHTML(symMeta.name)}" data-pop-lang="chem" title="View Periodic Table Element Card for ${escapeHTML(symMeta.name)} (${escapeHTML(symMeta.sym)}, Z=${symMeta.z})">⚛ Element: ${escapeHTML(symMeta.sym)} · ${escapeHTML(symMeta.name)} (Z=${symMeta.z})</button>`);
+  }
+  if (isElemCard && q && q.length <= 2) {
+    chips.push(`<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(q.toLowerCase())}" data-pop-lang="en-GB" title="Look up “${escapeHTML(q.toLowerCase())}” as an English word/letter instead">📖 English sense: “${escapeHTML(q.toLowerCase())}”</button>`);
+  }
+  if ((isPlaceCard || isBrandCard || isAcroCard) && q && !q.includes(' ') && q.length >= 2) {
+    chips.push(`<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(q.toLowerCase())}" data-pop-lang="en-GB" title="Look up “${escapeHTML(q.toLowerCase())}” in general English dictionary">📖 Also English sense: “${escapeHTML(q.toLowerCase())}”</button>`);
+  }
+  if (!chips.length) return '';
+  return `<div class="pop-disambig-row"><span class="pop-meta-lbl">See also / Disambiguate:</span> ${chips.join(' ')}</div>`;
+}
+
+// Render sleek "Lookup in another language" switcher bar right inside any Dictionary Card
+function renderLangSwitchBarHTML(rawQuery, langHint = '') {
+  const cur = String(langHint || '').trim();
+  const normCur = cur.toLowerCase();
+  return `
+    <div class="pop-lang-switch-row">
+      <label class="pop-meta-lbl" style="white-space:nowrap">🔍 Lookup in:</label>
+      <select class="pop-lang-select" data-pop-lang-switch="${escapeHTML(rawQuery || '')}" title="Re-look up this term in another language dictionary">
+        ${LOOKUP_LANG_OPTIONS.map(([code, lbl]) => {
+          const sel = code.toLowerCase() === normCur || (!normCur && code === '');
+          return `<option value="${escapeHTML(code)}" ${sel ? 'selected' : ''}>${escapeHTML(lbl)}</option>`;
+        }).join('')}
+      </select>
+    </div>
+  `;
+}
 
 function formatChemFormulaHTML(formula) {
   return escapeHTML(String(formula || '')).replace(/(\d+)/g, '<sub>$1</sub>');
@@ -510,7 +613,7 @@ function renderSpecializedCardBlock(entry) {
           <button type="button" class="small-btn" data-dict-ext="${escapeHTML(hereUrl)}" title="Open in HERE WeGo Maps">HERE ↗</button>
           ${(isUK && osUrl) ? `<button type="button" class="small-btn" data-dict-ext="${escapeHTML(osUrl)}" title="Open in Ordnance Survey Maps (UK)">OS Maps ↗</button>` : ''}
         </div>
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -543,7 +646,7 @@ function renderSpecializedCardBlock(entry) {
           </div>
         </div>
         ${note ? `<div class="pop-nick-box"><span class="pop-meta-lbl">Editorial &amp; Usage Note:</span> ${escapeHTML(note)}</div>` : ''}
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -572,7 +675,7 @@ function renderSpecializedCardBlock(entry) {
           ${specs ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Specs / Mark:</strong> <code>${escapeHTML(specs)}</code></div>` : ''}
         </div>
         ${note ? `<div class="pop-nick-box"><span class="pop-meta-lbl">Editorial &amp; Historical Accuracy:</span> ${escapeHTML(note)}</div>` : ''}
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -593,7 +696,7 @@ function renderSpecializedCardBlock(entry) {
           ${dept ? `<div class="mini-card-sub" style="margin-top:3px"><strong>Department:</strong> ${escapeHTML(dept)}</div>` : ''}
           ${aliases ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Aliases / UK–US Equivalents:</strong> ${escapeHTML(aliases)}</div>` : ''}
         </div>
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -616,7 +719,7 @@ function renderSpecializedCardBlock(entry) {
           ${value ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Award / Impact:</strong> ${escapeHTML(value)}</div>` : ''}
         </div>
         ${elig ? `<div class="pop-nick-box"><span class="pop-meta-lbl">Eligibility:</span> ${escapeHTML(elig)}</div>` : ''}
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -644,7 +747,47 @@ function renderSpecializedCardBlock(entry) {
           ${holder ? `<div class="mini-card-sub" style="margin-top:2px"><strong>Rights Holder:</strong> ${escapeHTML(holder)}</div>` : ''}
         </div>
         ${advice ? `<div class="pop-nick-box"><span class="pop-meta-lbl">IP &amp; Editorial Note:</span> ${escapeHTML(advice)}</div>` : ''}
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
+      `,
+    };
+  }
+
+  // 0d. Pokédex Card: [POKEDEX|dexNum|types|region|category|jpName|ipNote] definition
+  const pokeM = def.match(/^\[POKEDEX\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^|\]]*)\|([^\]]*)\]\s*([\s\S]*)$/);
+  if (pokeM) {
+    const [, dexNum, typesRaw, region, category, jpName, ipNote, body] = pokeM;
+    const typeColors = {
+      Electric: '#facc15', Fire: '#f97316', Water: '#38bdf8', Grass: '#4ade80',
+      Psychic: '#f472b6', Ghost: '#a78bfa', Dragon: '#818cf8', Dark: '#94a3b8',
+      Fairy: '#f9a8d4', Steel: '#cbd5e1', Fighting: '#ef4444', Poison: '#c084fc',
+      Ground: '#d97706', Flying: '#93c5fd', Bug: '#a3e635', Rock: '#b45309',
+      Ice: '#67e8f9', Normal: '#d4d4d8',
+    };
+    const typePills = typesRaw.split('/').map((t) => t.trim()).filter(Boolean).map((t) => {
+      const col = typeColors[t] || '#94a3b8';
+      return `<span class="pop-poke-type" style="border-color:${col};color:${col}">${escapeHTML(t)}</span>`;
+    }).join('');
+    const numDisp = dexNum && dexNum !== '—' ? dexNum : 'DEX';
+    return {
+      headerBadge: `🔴 Pokédex · ${escapeHTML(dexNum && dexNum !== '—' ? dexNum : (category || 'Pokémon Lore'))}`,
+      cardClass: 'pop-card-pokedex',
+      bodyHTML: `
+        <div class="pop-poke-hero">
+          <div class="pop-poke-badge">
+            <span class="pop-poke-lens"></span>
+            <span class="pop-poke-num">${escapeHTML(numDisp)}</span>
+          </div>
+          <div class="pop-chem-meta">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(entry.word)}</strong>
+              ${typePills}
+            </div>
+            ${category ? `<div class="mini-card-sub" style="margin-top:2px"><strong>${escapeHTML(category)}</strong>${region ? ` · ${escapeHTML(region)}` : ''}</div>` : (region ? `<div class="mini-card-sub" style="margin-top:2px">${escapeHTML(region)}</div>` : '')}
+            ${jpName ? `<div class="mini-card-sub" style="margin-top:2px"><strong>JP:</strong> ${escapeHTML(jpName)}</div>` : ''}
+          </div>
+        </div>
+        ${ipNote ? `<div class="pop-nick-box"><span class="pop-meta-lbl">Trademark &amp; Editorial Note:</span> ${escapeHTML(ipNote)}</div>` : ''}
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -689,7 +832,7 @@ function renderSpecializedCardBlock(entry) {
         </div>
         ${nickHTML}
         ${elemChips ? `<div class="pop-elem-row"><span class="pop-meta-lbl">Periodic Elements:</span> ${elemChips}</div>` : ''}
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -716,7 +859,7 @@ function renderSpecializedCardBlock(entry) {
           </div>
         </div>
         <div class="pop-elem-row"><span class="pop-meta-lbl">Key Stars:</span> ${chipsHTML}</div>
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -737,7 +880,7 @@ function renderSpecializedCardBlock(entry) {
           </div>
         </div>
         <div class="pop-astro-stats">${escapeHTML(stats)}</div>
-        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(body)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${renderLinkedDefHTML(body)}</div>
       `,
     };
   }
@@ -808,7 +951,7 @@ function renderSpecializedCardBlock(entry) {
           </div>
         </div>
         ${shellChips ? `<div class="pop-elem-row"><span class="pop-meta-lbl">Electron Shells (${escapeHTML(elemData.zNum)}e⁻):</span> ${shellChips}</div>` : ''}
-        <div class="pop-dict-def" style="margin-top:6px;max-height:190px;overflow:auto;white-space:pre-wrap;line-height:1.5">${escapeHTML(otherPart)}</div>
+        <div class="pop-dict-def" style="margin-top:6px;max-height:190px;overflow:auto;white-space:pre-wrap;line-height:1.5">${renderLinkedDefHTML(otherPart)}</div>
       `,
     };
   }
@@ -927,10 +1070,14 @@ async function showSelectionPopover({
         const synHTML = res.entry.synonyms ? `<div class="pop-dict-thes" style="margin-top:5px;font-size:11px"><strong style="color:var(--accent)">Synonyms:</strong> ${escapeHTML(res.entry.synonyms)}</div>` : '';
         const antHTML = res.entry.antonyms ? `<div class="pop-dict-thes" style="margin-top:3px;font-size:11px"><strong style="color:var(--warning,#eab308)">Antonyms:</strong> ${escapeHTML(res.entry.antonyms)}</div>` : '';
         const special = renderSpecializedCardBlock(res.entry);
+        const disambigHTML = renderDisambigBarHTML(lookupTerm, res.entry, langHint, special);
+        const langSwitchHTML = renderLangSwitchBarHTML(lookupTerm, langHint);
         dictHTML = special ? `
           <div class="pop-dict ${special.cardClass}">
             ${special.bodyHTML}
-            ${renderExternalRefButtonsHTML(res.entry.word || lookupTerm)}
+            ${disambigHTML}
+            ${langSwitchHTML}
+            ${renderExternalRefButtonsHTML(res.entry.word || lookupTerm, langHint)}
           </div>
         ` : `
           <div class="pop-dict">
@@ -944,20 +1091,26 @@ async function showSelectionPopover({
               ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted" title="Official 1905 Fundamento Universala Vortaro">🏛 UV 1905</span>' : ''}
               ${(res.entry.category === 'modern' || res.entry.category === 'phrase') ? '<span class="lib-val-pill clean" title="Modern Esperanto / Phrase">💬 Modern</span>' : ''}
             </div>
-            <div class="pop-dict-def" style="white-space:pre-wrap;line-height:1.5">${escapeHTML(res.entry.definition).replace(/\s+(\d+\.\s+\()/g, '\n$1')}</div>
+            <div class="pop-dict-def" style="white-space:pre-wrap;line-height:1.5">${renderLinkedDefHTML(res.entry.definition).replace(/\s+(\d+\.\s+\()/g, '\n$1')}</div>
             ${synHTML}${antHTML}
-            ${renderExternalRefButtonsHTML(res.entry.word || lookupTerm)}
+            ${disambigHTML}
+            ${langSwitchHTML}
+            ${renderExternalRefButtonsHTML(res.entry.word || lookupTerm, langHint)}
           </div>
         `;
       } else {
+        const disambigHTML = renderDisambigBarHTML(lookupTerm, null, langHint, null);
+        const langSwitchHTML = renderLangSwitchBarHTML(lookupTerm, langHint);
         dictHTML = `
           <div class="pop-dict">
             <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px"><strong>${escapeHTML(dictWord)}</strong><span class="pop-dict-src">Not in studio dictionary</span>${langBadge}</div>
+            ${disambigHTML}
+            ${langSwitchHTML}
             <div style="display:flex;gap:4px;margin-top:5px">
               <input type="text" id="pop-custom-def" placeholder="Add custom definition to SQLite glossary…" style="flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:11.5px"/>
               <button type="button" class="small-btn" id="pop-save-def">Save</button>
             </div>
-            ${renderExternalRefButtonsHTML(dictWord)}
+            ${renderExternalRefButtonsHTML(dictWord, langHint)}
           </div>
         `;
       }
@@ -993,7 +1146,15 @@ async function showSelectionPopover({
       b.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const target = b.dataset.popThes;
-        if (target) showDictionaryPopup({ word: target, lang: langHint, clientX, clientY, toast });
+        const targetLang = b.dataset.popLang !== undefined ? b.dataset.popLang : langHint;
+        if (target) showDictionaryPopup({ word: target, lang: targetLang, clientX, clientY, toast, onTagLang });
+      });
+    });
+    pop.querySelectorAll('[data-pop-lang-switch]').forEach((sel) => {
+      sel.addEventListener('change', (ev) => {
+        ev.stopPropagation();
+        const target = sel.dataset.popLangSwitch || lookupTerm;
+        showDictionaryPopup({ word: target, lang: sel.value, clientX, clientY, toast, onTagLang });
       });
     });
     pop.querySelector('#pop-save-def')?.addEventListener('click', async () => {
@@ -1373,6 +1534,8 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
         ${ants.slice(0, 8).map((aw) => `<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(aw)}" title="Look up antonym “${escapeHTML(aw)}”">${escapeHTML(aw)}</button>`).join('')}
       </div>` : '';
     const special = renderSpecializedCardBlock(res.entry);
+    const disambigHTML = renderDisambigBarHTML(clean, res.entry, langHint, special);
+    const langSwitchHTML = renderLangSwitchBarHTML(clean, langHint);
     const tagLangBtn = onTagLang
       ? '<button type="button" class="small-btn" id="pop-tag-lang" title="Wrap selected text in &lt;span xml:lang=&quot;…&quot;&gt; using Searchable Language Picker">🌐 Tag xml:lang…</button>'
       : '';
@@ -1383,7 +1546,9 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
       </div>
       <div class="pop-dict ${special.cardClass}">
         ${special.bodyHTML}
-        ${renderExternalRefButtonsHTML(res.entry.word || clean)}
+        ${disambigHTML}
+        ${langSwitchHTML}
+        ${renderExternalRefButtonsHTML(res.entry.word || clean, langHint)}
       </div>
       <div class="pop-footer">
         ${tagLangBtn}
@@ -1405,10 +1570,12 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
           ${res.entry.unuaLibro ? '<span class="lib-val-pill clean">★ Unua Libro (1887)</span>' : ''}
           ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted">🏛 UV 1905</span>' : ''}
         </div>
-        <div class="pop-dict-def" style="max-height:240px;overflow:auto;white-space:pre-wrap;line-height:1.5">${escapeHTML(res.entry.definition || '').replace(/\s+(\d+\.\s+\()/g, '\n$1').replace(/\s+\|\s+Other senses:\s*/g, '\n\nOther senses:\n')}</div>
+        <div class="pop-dict-def" style="max-height:240px;overflow:auto;white-space:pre-wrap;line-height:1.5">${renderLinkedDefHTML(res.entry.definition || '').replace(/\s+(\d+\.\s+\()/g, '\n$1').replace(/\s+\|\s+Other senses:\s*/g, '\n\nOther senses:\n')}</div>
         ${synRow}
         ${antRow}
-        ${renderExternalRefButtonsHTML(res.entry.word || clean)}
+        ${disambigHTML}
+        ${langSwitchHTML}
+        ${renderExternalRefButtonsHTML(res.entry.word || clean, langHint)}
       </div>
       <div class="pop-footer">
         ${tagLangBtn}
@@ -1417,6 +1584,8 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
       </div>
     `;
   } else {
+    const disambigHTML = renderDisambigBarHTML(clean, null, langHint, null);
+    const langSwitchHTML = renderLangSwitchBarHTML(clean, langHint);
     const tagLangBtn = onTagLang
       ? '<button type="button" class="small-btn" id="pop-tag-lang" title="Wrap selected text in &lt;span xml:lang=&quot;…&quot;&gt; using Searchable Language Picker">🌐 Tag xml:lang…</button>'
       : '';
@@ -1427,6 +1596,8 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
       </div>
       <div class="pop-dict">
         <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px"><strong>${escapeHTML(dictWord)}</strong><span class="pop-dict-src">Not in studio dictionary</span>${langBadge}</div>
+        ${disambigHTML}
+        ${langSwitchHTML}
         <div style="display:flex;gap:4px;margin-top:6px">
           <input type="text" id="pop-custom-def" placeholder="Add definition to SQLite glossary…" style="flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:11.5px"/>
           <button type="button" class="small-btn" id="pop-save-def">Save</button>
@@ -1435,7 +1606,7 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
           ${tagLangBtn}
           ${onAddProjectWord ? '<button type="button" class="small-btn" id="pop-add-proj">+ Add Word to Project Dictionary</button>' : ''}
         </div>
-        ${renderExternalRefButtonsHTML(dictWord)}
+        ${renderExternalRefButtonsHTML(dictWord, langHint)}
       </div>
     `;
   }
@@ -1453,7 +1624,15 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
     b.addEventListener('click', (ev) => {
       ev.stopPropagation();
       const target = b.dataset.popThes;
-      if (target) showDictionaryPopup({ word: target, lang: langHint, clientX, clientY, toast, onAddProjectWord });
+      const targetLang = b.dataset.popLang !== undefined ? b.dataset.popLang : langHint;
+      if (target) showDictionaryPopup({ word: target, lang: targetLang, clientX, clientY, toast, onAddProjectWord, onTagLang });
+    });
+  });
+  pop.querySelectorAll('[data-pop-lang-switch]').forEach((sel) => {
+    sel.addEventListener('change', (ev) => {
+      ev.stopPropagation();
+      const target = sel.dataset.popLangSwitch || clean;
+      showDictionaryPopup({ word: target, lang: sel.value, clientX, clientY, toast, onAddProjectWord, onTagLang });
     });
   });
   pop.querySelector('#pop-copy-def')?.addEventListener('click', () => {
@@ -1475,6 +1654,98 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
 
   activePopover = pop;
   positionPopover(pop, clientX, clientY);
+}
+
+// Reusable inline Rich Dictionary Card renderer (used by the combined Right-Panel Book Reference: Dictionary + Scripture!)
+export function renderEmbeddedDictionaryCardHTML(rawQuery, res, langHint = '') {
+  const clean = String(rawQuery || '').trim();
+  const dictWord = res?.entry?.word || clean;
+  const langBadge = langHint ? `<span class="lib-val-pill muted">🌐 ${escapeHTML(langHint)}</span>` : '';
+  const langSwitchHTML = renderLangSwitchBarHTML(clean, langHint);
+
+  if (res && res.found && res.entry) {
+    const special = renderSpecializedCardBlock(res.entry);
+    const disambigHTML = renderDisambigBarHTML(clean, res.entry, langHint, special);
+    const syns = (res.entry.synonyms || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const ants = (res.entry.antonyms || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const synRow = syns.length ? `
+      <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px">
+        <strong style="color:var(--accent)">Syn:</strong>
+        ${syns.slice(0, 12).map((sw) => `<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(sw)}">${escapeHTML(sw)}</button>`).join('')}
+      </div>` : '';
+    const antRow = ants.length ? `
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px">
+        <strong style="color:var(--warning,#eab308)">Ant:</strong>
+        ${ants.slice(0, 10).map((aw) => `<button type="button" class="sv-chip" data-pop-thes="${escapeHTML(aw)}">${escapeHTML(aw)}</button>`).join('')}
+      </div>` : '';
+
+    if (special) {
+      return `
+        <div class="ref-dict-card ${special.cardClass}">
+          <div class="ref-dict-badge">${special.headerBadge}</div>
+          ${special.bodyHTML}
+          ${disambigHTML}
+          ${langSwitchHTML}
+          ${renderExternalRefButtonsHTML(res.entry.word || clean, langHint)}
+        </div>
+      `;
+    }
+    return `
+      <div class="ref-dict-card">
+        <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px">
+          <strong style="font-size:15px;color:var(--fg-strong)">${escapeHTML(res.entry.word)}</strong>
+          <span class="pop-dict-pos">${escapeHTML(res.entry.partOfSpeech || '')}</span>
+          <span class="pop-dict-src">${escapeHTML(res.entry.source || '')}</span>
+          ${langBadge}
+          ${res.entry.unuaLibro ? '<span class="lib-val-pill clean">★ Unua Libro (1887)</span>' : ''}
+          ${res.entry.universalaVortaro ? '<span class="lib-val-pill muted">🏛 UV 1905</span>' : ''}
+        </div>
+        <div class="pop-dict-def" style="white-space:pre-wrap;line-height:1.55;margin-top:6px">${renderLinkedDefHTML(res.entry.definition || '').replace(/\s+(\d+\.\s+\()/g, '\n$1').replace(/\s+\|\s+Other senses:\s*/g, '\n\nOther senses:\n')}</div>
+        ${synRow}
+        ${antRow}
+        ${disambigHTML}
+        ${langSwitchHTML}
+        ${renderExternalRefButtonsHTML(res.entry.word || clean, langHint)}
+      </div>
+    `;
+  }
+
+  const disambigHTML = renderDisambigBarHTML(clean, null, langHint, null);
+  return `
+    <div class="ref-dict-card">
+      <div class="pop-dict-head" style="flex-wrap:wrap;gap:5px">
+        <strong>${escapeHTML(dictWord)}</strong>
+        <span class="pop-dict-src">Not found in studio dictionary</span>
+        ${langBadge}
+      </div>
+      ${disambigHTML}
+      ${langSwitchHTML}
+      ${renderExternalRefButtonsHTML(dictWord, langHint)}
+    </div>
+  `;
+}
+
+export function bindEmbeddedDictionaryCardEvents(rootEl, { onLookup, onCopy }) {
+  if (!rootEl) return;
+  bindExternalRefButtons(rootEl);
+  rootEl.querySelectorAll('[data-pop-thes]').forEach((b) => {
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const target = b.dataset.popThes;
+      const targetLang = b.dataset.popLang !== undefined ? b.dataset.popLang : '';
+      if (target) onLookup?.(target, targetLang);
+    });
+  });
+  rootEl.querySelectorAll('[data-pop-lang-switch]').forEach((sel) => {
+    sel.addEventListener('change', (ev) => {
+      ev.stopPropagation();
+      const target = sel.dataset.popLangSwitch || '';
+      if (target) onLookup?.(target, sel.value);
+    });
+  });
+  if (onCopy) {
+    rootEl.querySelector('#ref-dict-copy')?.addEventListener('click', onCopy);
+  }
 }
 
 // Walk up DOM ancestors to inherit the innermost xml:lang or lang attribute (falls back to <html>)

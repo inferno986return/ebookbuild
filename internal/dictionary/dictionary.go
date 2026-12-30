@@ -750,6 +750,13 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 		}
 	}
 
+	// Chemical formulas (BaSO4, H2SO4, CuSO4, KCN, Ba(HSO4)2, C22H20O13) & unambiguous exact-case IUPAC element symbols (Ba, Au, Cu, Fe, Pb, Ag, Hg, Na, Cl...)
+	if store != nil && rawTrim != "" {
+		if ce, ok := lookupChemicalFormulaOrSymbol(store, rawTrim, normalizeDictLang(langHint)); ok {
+			return ce, true
+		}
+	}
+
 	// Explicit uppercase/mixed-case IT & Legal Acronyms/Initialisms (e.g. "DNS", "GDPR", "REST", "RAM", "NDA", "DMCA", "OAuth", "NVMe", "CI/CD", "M&A")
 	if store != nil && isLikelyAcronymToken(rawTrim) {
 		if ac, ok := lookupAcronymDirect(store, rawTrim, rawLow); ok {

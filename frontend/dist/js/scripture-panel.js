@@ -1,11 +1,19 @@
-// Right-Panel Scripture Viewer — Offline World English Bible (WEB · Public Domain)
-// Browse by Testament / Apocrypha (OT, NT, DC), Book, Chapter & Verse, search citations or idioms,
-// and insert formatted verses or blockquotes straight into the active editor.
+// Right-Panel Reference Book Viewer — Combined Offline Dictionary & World English Bible (WEB)
+// Under the top-right Book icon: switch smoothly between 📖 Dictionary (with multi-language lookup,
+// chemical symbols, Pokédex, Elements, Places, Plays, Brands & clickable cross-links) and 📜 Scripture (WEB).
 
 import { api } from './api.js';
 import { escapeHTML } from './editor.js';
+import { renderEmbeddedDictionaryCardHTML, bindEmbeddedDictionaryCardEvents } from './reader-overlays.js';
 
 const panelState = {
+  mode: 'dict', // 'dict' | 'scripture'
+  // Dictionary sub-state
+  dictQuery: '',
+  dictLang: '',
+  dictResult: null,
+  dictHistory: [],
+  // Scripture sub-state
   books: [],
   testament: 'ALL', // ALL | OT | NT | DC
   book: 'Genesis',
@@ -18,6 +26,40 @@ const panelState = {
   passageBanner: null,
   loaded: false,
 };
+
+const QUICK_DICT_CHIPS = [
+  { label: 'BaSO₄', q: 'BaSO4', lang: '' },
+  { label: 'Hollandaise', q: 'Hollandaise', lang: '' },
+  { label: 'Escoffier', q: 'Auguste Escoffier', lang: '' },
+  { label: 'Vexillology', q: 'vexillology', lang: '' },
+  { label: 'Pikachu', q: 'Pikachu', lang: '' },
+  { label: 'Cheltenham', q: 'Cheltenham', lang: '' },
+  { label: 'Waiting for Godot', q: 'Waiting for Godot', lang: '' },
+  { label: 'C (Element)', q: 'C', lang: 'chem' },
+];
+
+async function runDictLookup(query, lang = panelState.dictLang) {
+  const q = String(query || '').trim();
+  panelState.dictQuery = q;
+  panelState.dictLang = String(lang || '').trim();
+  if (!q) {
+    panelState.dictResult = null;
+    renderScripturePanel();
+    return;
+  }
+  try {
+    panelState.dictResult = panelState.dictLang
+      ? await api.lookupWordInLang(q, panelState.dictLang)
+      : await api.lookupWord(q);
+  } catch (_) {
+    panelState.dictResult = { found: false, entry: { word: q } };
+  }
+  if (!panelState.dictHistory.includes(q)) {
+    panelState.dictHistory.unshift(q);
+    if (panelState.dictHistory.length > 10) panelState.dictHistory.pop();
+  }
+  renderScripturePanel();
+}
 
 let hostEl = null;
 let panelHooks = {};
@@ -141,14 +183,86 @@ export function renderScripturePanel() {
     DC: panelState.books.filter((b) => b.testament === 'DC').length || 7,
   };
 
+  const isDict = panelState.mode === 'dict';
+  const dictBodyHTML = `
+    <div class="sv-header">
+      <div class="sv-title-row">
+        <span class="preview-title">📖 Reference <span class="sv-pd-badge">Dictionary &amp; Scripture</span></span>
+        <div style="display:flex;gap:4px;align-items:center">
+          <button type="button" class="small-btn" id="sv-open-full" title="Open full Dictionaries &amp; Esperanto tab">⤢ Tab</button>
+          <button type="button" class="small-btn" id="sv-close" title="Close Reference Panel">×</button>
+        </div>
+      </div>
+      <div class="ref-mode-bar">
+        <button type="button" class="sv-tab-btn active" data-ref-mode="dict">📖 Dictionary</button>
+        <button type="button" class="sv-tab-btn" data-ref-mode="scripture">📜 Scripture (WEB)</button>
+      </div>
+      <div class="sv-search-row">
+        <input type="text" id="ref-dict-input" value="${escapeHTML(panelState.dictQuery)}" placeholder="Word, chemical (BaSO4), place, play, Pokémon, chef…" />
+        <button type="button" class="small-btn" id="ref-dict-go" title="Look up">Go</button>
+        ${panelState.dictQuery ? '<button type="button" class="small-btn" id="ref-dict-clr" title="Clear">✕</button>' : ''}
+      </div>
+      <div class="sv-quick-strip">
+        ${QUICK_DICT_CHIPS.map((c) => `<button type="button" class="sv-chip" data-ref-quick="${escapeHTML(c.q)}" data-ref-qlang="${escapeHTML(c.lang)}">${escapeHTML(c.label)}</button>`).join('')}
+      </div>
+    </div>
+    <div class="sv-body" id="sv-body">
+      ${panelState.dictQuery && panelState.dictResult
+        ? renderEmbeddedDictionaryCardHTML(panelState.dictQuery, panelState.dictResult, panelState.dictLang)
+        : `<div class="sv-empty" style="text-align:left;line-height:1.6">
+            <strong>Unified Offline Dictionary &amp; Reference</strong><br/>
+            Search 131,000+ English &amp; multi-language entries, 118 Periodic Elements &amp; chemical symbols (<code>BaSO4</code>, <code>Au</code>, <code>C</code>), US States &amp; UK/Ireland Counties, French Mother Sauces &amp; Escoffier, Plays, Artists, Authors, Acronyms, Firearms, Literary Prizes, and Pokédex Cards.<br/>
+            <span class="mini-card-sub">Switch to <strong>📜 Scripture (WEB)</strong> above anytime for the full offline World English Bible.</span>
+            ${panelState.dictHistory.length ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center"><span class="mini-card-sub">Recent:</span> ${panelState.dictHistory.map((h) => `<button type="button" class="sv-chip" data-ref-quick="${escapeHTML(h)}" data-ref-qlang="">${escapeHTML(h)}</button>`).join('')}</div>` : ''}
+          </div>`
+      }
+    </div>
+  `;
+
+  if (isDict) {
+    hostEl.innerHTML = dictBodyHTML;
+    hostEl.querySelector('#sv-close')?.addEventListener('click', () => panelHooks.onClose?.());
+    hostEl.querySelector('#sv-open-full')?.addEventListener('click', () => {
+      panelHooks.onOpenFullTab?.(panelState.dictQuery || '');
+    });
+    hostEl.querySelectorAll('[data-ref-mode]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        panelState.mode = b.dataset.refMode || 'dict';
+        if (panelState.mode === 'scripture' && !panelState.loaded) await loadCurrentChapter();
+        renderScripturePanel();
+      });
+    });
+    const dInp = hostEl.querySelector('#ref-dict-input');
+    dInp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runDictLookup(dInp.value, panelState.dictLang);
+      }
+    });
+    hostEl.querySelector('#ref-dict-go')?.addEventListener('click', () => runDictLookup(dInp?.value || '', panelState.dictLang));
+    hostEl.querySelector('#ref-dict-clr')?.addEventListener('click', () => runDictLookup('', ''));
+    hostEl.querySelectorAll('[data-ref-quick]').forEach((b) => {
+      b.addEventListener('click', () => runDictLookup(b.dataset.refQuick, b.dataset.refQlang || ''));
+    });
+    bindEmbeddedDictionaryCardEvents(hostEl, {
+      onLookup: (term, lang) => runDictLookup(term, lang),
+    });
+    return;
+  }
+
   hostEl.innerHTML = `
     <div class="sv-header">
       <div class="sv-title-row">
-        <span class="preview-title">📜 Scripture Viewer <span class="sv-pd-badge">WEB · Public Domain</span></span>
+        <span class="preview-title">📖 Reference <span class="sv-pd-badge">WEB · Public Domain</span></span>
         <div style="display:flex;gap:4px;align-items:center">
           <button type="button" class="small-btn" id="sv-open-full" title="Open full-screen WEB Bible tab in Dictionaries">⤢ Tab</button>
-          <button type="button" class="small-btn" id="sv-close" title="Close Scripture Viewer">×</button>
+          <button type="button" class="small-btn" id="sv-close" title="Close Reference Panel">×</button>
         </div>
+      </div>
+
+      <div class="ref-mode-bar">
+        <button type="button" class="sv-tab-btn" data-ref-mode="dict">📖 Dictionary</button>
+        <button type="button" class="sv-tab-btn active" data-ref-mode="scripture">📜 Scripture (WEB)</button>
       </div>
 
       <div class="sv-testament-row">
@@ -244,6 +358,12 @@ export function renderScripturePanel() {
   hostEl.querySelector('#sv-close')?.addEventListener('click', () => panelHooks.onClose?.());
   hostEl.querySelector('#sv-open-full')?.addEventListener('click', () => {
     panelHooks.onOpenFullTab?.(panelState.searchQuery || `${panelState.book} ${panelState.chapter}`);
+  });
+  hostEl.querySelectorAll('[data-ref-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      panelState.mode = b.dataset.refMode || 'scripture';
+      renderScripturePanel();
+    });
   });
 
   hostEl.querySelectorAll('[data-sv-test]').forEach((btn) => {
@@ -379,10 +499,17 @@ export async function initScripturePanel(container, hooks = {}) {
 
 export async function openScripturePanelQuery(refOrQuery) {
   if (!hostEl) return;
+  panelState.mode = 'scripture';
   if (refOrQuery && String(refOrQuery).trim()) {
     await runSearch(String(refOrQuery).trim());
   } else {
     if (!panelState.loaded) await loadCurrentChapter();
     renderScripturePanel();
   }
+}
+
+export async function openDictionaryPanelQuery(word, lang = '') {
+  if (!hostEl) return;
+  panelState.mode = 'dict';
+  await runDictLookup(word, lang);
 }

@@ -81,6 +81,8 @@ import { initEditorContextAndDictOverlay, closeEditorContextMenu, trimSelectionR
 import { openTabContextMenu, renderCompareSplitTab } from './tab-compare.js';
 import { createCodeCommentsController } from './code-comments.js';
 import { openUniversalPrintDialog } from './universal-print.js';
+import { openTableGridPicker, buildVisualTableCode, detectEmptyOrEnclosingTable } from './table-picker.js';
+import { lookupEPUBTag, extractTagNameAtCursor, showXHTMLTagDocCard } from './help-tags.js';
 import {
   renderDictionariesTab,
   renderPDFToolkitTab,
@@ -3579,10 +3581,14 @@ function updateCursorPosition() {
         const label = pair.kind === 'tag'
           ? (atOpen ? `&lt;${escapeHTML(pair.name)}&gt; ↔ &lt;/${escapeHTML(pair.name)}&gt; (Ln ${targetLine})` : `&lt;/${escapeHTML(pair.name)}&gt; ↔ &lt;${escapeHTML(pair.name)}&gt; (Ln ${targetLine})`)
           : `Pair ${escapeHTML(pair.name)} (Ln ${targetLine})`;
+        const isTableTag = pair.kind === 'tag' && pair.name.toLowerCase() === 'table';
+        const tagRefEntry = pair.kind === 'tag' ? lookupEPUBTag(pair.name) : null;
         bc.innerHTML = `
           <span>${escapeHTML(baseText)}</span>
           <span class="bc-css-hint">
             <button type="button" class="bc-link" id="bc-pair-jump" title="Jump to matching partner">${label}</button>
+            ${tagRefEntry ? `<button type="button" class="bc-link" id="bc-tag-ref" title="Show W3C / W3Schools EPUB 2.0.1 &amp; 3+ Reference for &lt;${escapeHTML(pair.name)}&gt; (F1)">🏷 &lt;${escapeHTML(pair.name)}&gt; Ref (F1)</button>` : ''}
+            ${isTableTag ? '<button type="button" class="bc-link" id="bc-table-grid" style="color:var(--accent);font-weight:700" title="Open Google Docs-style Visual Table Grid Picker to populate this &lt;table&gt; (Ctrl+Alt+T)">⊞ Pick Table Grid…</button>' : ''}
           </span>
         `;
         bc.querySelector('#bc-pair-jump')?.addEventListener('click', () => {
@@ -3592,6 +3598,14 @@ function updateCursorPosition() {
           input.scrollTop = Math.max(0, (targetLine - 5) * lineHeight);
           syncEditorScroll();
           updateCursorPosition();
+        });
+        bc.querySelector('#bc-tag-ref')?.addEventListener('click', (ev) => {
+          const r = ev.target.getBoundingClientRect();
+          showXHTMLTagDocCard(pair.name, tagRefEntry, { left: r.left, top: r.bottom + 6 });
+        });
+        bc.querySelector('#bc-table-grid')?.addEventListener('click', (ev) => {
+          const r = ev.target.getBoundingClientRect();
+          triggerTableGridPicker(r.left, r.bottom + 6);
         });
         return;
       }
@@ -7839,6 +7853,10 @@ function buildChromeContext() {
     wrapSelectionLang: () => wrapSelectionWithLanguageHotkey(),
     autoWrapForeignInFile: () => autoWrapForeignPhrasesInActiveFile(),
     applyDropCapLeadIn: () => applyDropCapSmallCapsLeadIn(),
+    openTablePicker: (ev) => {
+      const r = ev?.currentTarget?.getBoundingClientRect?.() || ev?.target?.getBoundingClientRect?.();
+      triggerTableGridPicker(r ? r.left : 320, r ? r.bottom + 6 : 110);
+    },
     isProofingEnabled: () => state.proofingEnabled,
     toggleProofing: () => {
       applyProofingSettings({ enabled: !state.proofingEnabled }, true);
@@ -8123,6 +8141,7 @@ function bindTopBar() {
     onInsertCitation: () => insertNextCitationAtCursor(),
     onRenumberReferences: () => renumberActiveFileReferences(),
     onApplyDropCapLeadIn: () => applyDropCapSmallCapsLeadIn(),
+    onOpenTablePicker: (cx, cy) => triggerTableGridPicker(cx, cy),
     onSaveAsTemplate: () => saveActiveFileAsTemplate(),
     onFindText: (txt) => {
       openFindWidget(false, txt);
@@ -8683,11 +8702,24 @@ function bindKeyboardShortcuts() {
     if (e.key === 'F1') {
       e.preventDefault();
       const input = $('code-input');
+      const tabNow = getActiveTab();
+      const isXHTMLTab = tabNow && /\.(?:xhtml|html|htm|xml)$/i.test(tabNow.ext || tabNow.name || '');
+      if (isXHTMLTab && input) {
+        const tagName = extractTagNameAtCursor(input.value || '', input.selectionStart || 0);
+        const tagEntry = lookupEPUBTag(tagName);
+        if (tagEntry) {
+          const r = input.getBoundingClientRect();
+          showXHTMLTagDocCard(tagName, tagEntry, { left: r.left + 40, top: r.top + 40 });
+          return;
+        }
+      }
       const word = extractCSSWordAtCursor(input?.value || '', input?.selectionStart || 0);
       const entry = lookupCSSProperty(word);
       if (entry && input) {
         const r = input.getBoundingClientRect();
         showCSSDocCard(entry, { left: r.left + 40, top: r.top + 40 });
+      } else if (isXHTMLTab) {
+        openHelpCenterTab('epub-tags');
       } else {
         openCSSRefTab();
       }
@@ -8779,6 +8811,9 @@ function bindKeyboardShortcuts() {
     } else if (k === 'd' && e.altKey && !e.shiftKey) {
       e.preventDefault();
       applyDropCapSmallCapsLeadIn();
+    } else if (k === 't' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      triggerTableGridPicker(340, 140);
     } else if (k === 'b' && !e.shiftKey) {
       e.preventDefault();
       $('btn-toggle-sidebar').click();
@@ -9232,6 +9267,47 @@ function formatDropCapSmallCapsText(raw) {
   const tail = afterGap.slice(endIdx);
   const sep = isSingleCharWord ? trimmedRestLead : (isLeadingSymbolAttached ? '' : '');
   return `${leadWS}<span class="initial">${firstChar}</span>${sep}<span class="sc">${scPart}</span>${tail}`;
+}
+
+function triggerTableGridPicker(clientX = 320, clientY = 130) {
+  const ed = $('code-input');
+  const tab = getActiveTab();
+  if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML, HTML, or Markdown file first to insert a table');
+    return;
+  }
+  const isMarkdown = /\.(?:md|markdown|txt)$/i.test(tab.ext || tab.name || '');
+  const text = ed.value || '';
+  const pos = ed.selectionStart || 0;
+  const existing = !isMarkdown ? detectEmptyOrEnclosingTable(text, pos) : null;
+  const lineStart = text.lastIndexOf('\n', Math.max(0, (existing ? existing.start : pos) - 1)) + 1;
+  const leadIndent = (text.slice(lineStart, existing ? existing.start : pos).match(/^[\t ]*/) || [''])[0];
+
+  openTableGridPicker({
+    clientX,
+    clientY,
+    isMarkdown,
+    replacingExisting: Boolean(existing),
+    onInsert: (opts) => {
+      const code = buildVisualTableCode({
+        ...opts,
+        openTag: existing?.openTag || '<table>',
+        indent: existing ? leadIndent : '',
+      });
+      ed.focus();
+      if (existing) {
+        const repStart = existing.start - (leadIndent && text.slice(lineStart, existing.start) === leadIndent ? leadIndent.length : 0);
+        replaceTextareaRange(ed, repStart, existing.end, code, repStart + code.length, repStart + code.length);
+        toast(`Populated ${opts.cols}×${opts.rows} table inside <table>…</table> (Ctrl+Z to undo)`);
+      } else {
+        const s = ed.selectionStart || 0;
+        const e = ed.selectionEnd || s;
+        replaceTextareaRange(ed, s, e, code, s + code.length, s + code.length);
+        toast(`Inserted ${opts.cols}×${opts.rows} ${isMarkdown ? 'Markdown' : 'XHTML'} table (Ctrl+Z to undo)`);
+      }
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+  });
 }
 
 function applyDropCapSmallCapsLeadIn() {

@@ -77,22 +77,83 @@ export function renderLanguageSection(id, { kvList, callout, codeBlock }) {
         ])}
       `;
 
-    case 'lang-japanese':
+    case 'lang-japanese': {
+      const HIRA_46 = [
+        ['あ','a'],['い','i'],['う','u'],['え','e'],['お','o'],
+        ['か','ka'],['き','ki'],['く','ku'],['け','ke'],['こ','ko'],
+        ['さ','sa'],['し','shi'],['す','su'],['せ','se'],['そ','so'],
+        ['た','ta'],['ち','chi'],['つ','tsu'],['て','te'],['と','to'],
+        ['な','na'],['に','ni'],['ぬ','nu'],['ね','ne'],['の','no'],
+        ['は','ha'],['ひ','hi'],['ふ','fu'],['へ','he'],['ほ','ho'],
+        ['ま','ma'],['み','mi'],['む','mu'],['め','me'],['も','mo'],
+        ['や','ya'],['ゆ','yu'],['よ','yo'],
+        ['ら','ra'],['り','ri'],['る','ru'],['れ','re'],['ろ','ro'],
+        ['わ','wa'],['を','wo'],['ん','n'],
+      ];
+      const KATA_46 = [
+        ['ア','a'],['イ','i'],['ウ','u'],['エ','e'],['オ','o'],
+        ['カ','ka'],['キ','ki'],['ク','ku'],['ケ','ke'],['コ','ko'],
+        ['サ','sa'],['シ','shi'],['ス','su'],['セ','se'],['ソ','so'],
+        ['タ','ta'],['チ','chi'],['ツ','tsu'],['テ','te'],['ト','to'],
+        ['ナ','na'],['ニ','ni'],['ヌ','nu'],['ネ','ne'],['ノ','no'],
+        ['ハ','ha'],['ヒ','hi'],['フ','fu'],['ヘ','he'],['ホ','ho'],
+        ['マ','ma'],['ミ','mi'],['ム','mu'],['メ','me'],['モ','mo'],
+        ['ヤ','ya'],['ユ','yu'],['ヨ','yo'],
+        ['ラ','ra'],['リ','ri'],['ル','ru'],['レ','re'],['ロ','ro'],
+        ['ワ','wa'],['ヲ','wo'],['ン','n'],
+      ];
+      const KANJI_46 = [
+        ['日','nichi / hi','sun, day'],['一','ichi','one'],['国','koku / kuni','country'],['人','jin / hito','person'],
+        ['年','nen / toshi','year'],['大','dai / ō','big'],['十','jū','ten'],['二','ni','two'],
+        ['本','hon / moto','book, origin'],['中','chū / naka','middle, in'],['長','chō / naga','long, chief'],['出','shutsu / de','exit, go out'],
+        ['三','san','three'],['時','ji / toki','time, hour'],['行','kō / i(ku)','go, line'],['見','ken / mi(ru)','see, look'],
+        ['月','getsu / tsuki','moon, month'],['分','bun / fun','part, minute'],['後','go / ato','after, behind'],['前','zen / mae','before, front'],
+        ['生','sei / i(kiru)','life, birth'],['五','go','five'],['間','kan / aida','interval, space'],['上','jō / ue','up, above'],
+        ['東','tō / higashi','east'],['四','shi / yon','four'],['今','kon / ima','now'],['金','kin / kane','gold, money'],
+        ['九','kyū / ku','nine'],['入','nyū / hai(ru)','enter'],['学','gaku / mana(bu)','study, learn'],['高','kō / taka(i)','tall, high'],
+        ['円','en / maru','yen, circle'],['子','shi / ko','child'],['外','gai / soto','outside'],['八','hachi','eight'],
+        ['六','roku','six'],['下','ka / shita','down, below'],['来','rai / ku(ru)','come'],['気','ki','spirit, air'],
+        ['小','shō / chii(sai)','small'],['七','shichi / nana','seven'],['山','san / yama','mountain'],['話','wa / hanashi','talk, story'],
+        ['女','jo / onna','woman'],['書','sho / ka(ku)','write, book'],
+      ];
+      const renderCharGrid = (list, isKanji = false) => `
+        <div class="jp-char-grid ${isKanji ? 'jp-kanji-grid' : ''}">
+          ${list.map((it) => isKanji
+            ? `<div class="jp-char-chip jp-kanji-chip"><span class="jp-glyph">${it[0]}</span><span class="jp-rom">${it[1]}</span><span class="jp-gloss">${it[2]}</span></div>`
+            : `<div class="jp-char-chip"><span class="jp-glyph">${it[0]}</span><span class="jp-rom">${it[1]}</span></div>`
+          ).join('')}
+        </div>
+      `;
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">🇯🇵 Japanese 101 (<code>ja</code> · 日本語) — Writing Systems, Vertical EPUB &amp; Publishing</h3>
+            <h3 style="margin:0">🇯🇵 Japanese 101 (<code>ja</code> · 日本語) — Literature, Homophones, Kanji Lists, Kana &amp; EPUB</h3>
             <span class="lib-val-pill clean">~124M Native · KDP ✓ · Vertical &amp; Ruby EPUB 3</span>
           </div>
-          <p class="help-p">Japan boasts one of the world’s largest, most book-obsessed publishing markets (anchored by Tokyo’s legendary <strong>Jimbōchō</strong> antiquarian book town and billions of manga, bunkobon pocketbooks, and literary monographs annually). Understanding how Japan’s <strong>three interlocking scripts + Modified Hepburn romanisation</strong> work is essential for both Japanese-language editions and English books quoting Japanese history, food, martial arts, or games.</p>
+          <p class="help-p">Japanese literature is remarkably comprehensive and varied — stretching in an unbroken written tradition from modern global <strong>manga</strong>, light novels, and literary fiction all the way back to court masterpieces written <strong>before the 1066 Norman Conquest of England</strong> (such as Murasaki Shikibu’s <em>The Tale of Genji</em>, c. 1008, and Sei Shōnagon’s <em>The Pillow Book</em>, c. 1002!). Today Japan’s book culture — anchored by Tokyo’s legendary <strong>Jimbōchō</strong> antiquarian book town — remains one of the largest publishing markets on earth.</p>
+          ${callout('best', 'Why Japanese Relies on Kanji — Homophones &amp; Untranslatable Word Puns', 'Because Japanese has a compact set of phonetic syllables (morae), <strong>vast numbers of completely unrelated words sound identical</strong>! Kanji instantly disambiguates meaning at a glance without forcing the reader to decode context:<br/>• <strong><code>hashi</code>:</strong> <code>橋</code> (bridge) · <code>箸</code> (chopsticks) · <code>端</code> (edge)<br/>• <strong><code>kami</code>:</strong> <code>神</code> (god/spirit) · <code>紙</code> (paper) · <code>髪</code> (hair)<br/>• <strong><code>kōshō</code>:</strong> 30+ distinct words — <code>交渉</code> (negotiation), <code>高尚</code> (noble), <code>考証</code> (historical research), <code>口承</code> (oral tradition)…<br/>This extraordinary homophone density also powers the famously hard-to-translate <strong>word puns</strong> permeating Japanese media — from classical poetry’s <em>kakekotoba</em> (“pivot words”) to everyday <em>dajare</em> dad-puns, manga, anime, and game naming (like Pokémon’s <em>Fushigidane</em> = “mysterious seed” / “isn’t it strange?”)!')}
           ${kvList([
             { title: 'Speaker Profile &amp; Market Scale', badge: '~124M Native Speakers', badgeClass: 'clean', body: '<strong>Native Speakers:</strong> ~123–125 million (Japan + diaspora in Brazil, US, UK). <strong>Format Culture:</strong> Iconic palm-sized <em>bunkobon</em> (文庫本, A6) paperbacks, <em>tankōbon</em> manga, and huge mobile e-book readership via Kindle JP, Rakuten Kobo, BookWalker, and Comic Seymour.' },
             { title: 'Kindle / KDP &amp; POD Support', badge: 'KDP E-Book ✓ · KDP Print ✓', badgeClass: 'clean', body: 'Amazon KDP fully supports Japanese (<code>ja</code>) for both Kindle e-books (including native vertical text <code>vertical-rl</code>, RTL page progression, and <code>&lt;ruby&gt;</code> furigana!) and KDP Paperback/Hardcover POD. Also distribute via <strong>Rakuten Kobo</strong>, <strong>Apple Books JP</strong>, and <strong>Google Play Books</strong>.' },
-            { title: '1. Kanji (漢字) — Logographic Meaning Blocks', badge: '2,136 Jōyō Kanji', body: 'Characters historically adapted from Chinese representing core nouns, verb stems, and concepts (e.g. <code>刀</code> sword, <code>鳥居</code> torii gate, <code>積ん読</code> tsundoku). Most Kanji carry both <strong>on’yomi</strong> (Sino-Japanese readings used in compounds) and <strong>kun’yomi</strong> (native Japanese readings).' },
-            { title: '2. Hiragana (ひらがな) — Cursive Phonetic Syllabary', badge: '46 Basic Morae', body: 'Flowing phonetic script evolved from cursive Kanji during the Heian period (used famously by court women like Murasaki Shikibu!). Writes grammatical particles (<code>は が を に</code>), verb inflections, native words (<code>ありがとう</code>, <code>こんにちは</code>, <code>こいこい</code>), and <strong>furigana</strong> reading guides over rare Kanji.' },
-            { title: '3. Katakana (カタカナ) — Angular Syllabary for Loanwords &amp; Emphasis', badge: '46 Basic Morae', body: 'Crisp, geometric phonetic script used for foreign loanwords (<code>ラーメン</code> ramen, <code>カツ</code> katsu, <code>ギョーザ</code> gyoza), scientific names, sound-effect onomatopoeia in manga, and italic-style emphasis (e.g. <code>ヤクザ</code> yakuza).' },
-            { title: '4. Rōmaji — Modified Hepburn Romanisation (Editorial Standard)', badge: 'Use Macrons Consistently!', badgeClass: 'clean', body: 'In English-language publishing (Chicago Manual of Style, Oxford, British Library), use <strong>Modified Hepburn</strong>: mark long vowels with macrons (<code>ō ū</code> — <em>shōgun</em>, <em>shōgi</em>, <em>gyōza</em>, <em>arigatō</em>, <em>Tōkyō</em>, <em>Kyōto</em>), write double-n in <code>konnichiwa</code> (こんにちは), and omit macrons on Anglicised English headwords (Tokyo, Kyoto, Osaka, judo, sumo, ramen) per your house style.' },
+            { title: '1. Kanji (漢字) — No Single Unified Source, But Clear Official School &amp; Civic Lists', badge: '1,026 Kyōiku · 2,136 Jōyō · 863 Jinmeiyō', body: 'There is <strong>no single closed master canon of all Kanji</strong> (classical literature, historic names, and regional variants span tens of thousands of characters; Unicode CJK encodes 97,000+!). Instead, modern Japanese education and publishing rely on tiered official lists:<br/>• <strong>Kyōiku Kanji (教育漢字 · 1,026):</strong> taught grade-by-grade across elementary school (Grades 1–6).<br/>• <strong>Jōyō Kanji (常用漢字 · 2,136):</strong> Japan’s official “regular-use” baseline for newspapers, government, and secondary school.<br/>• <strong>Jinmeiyō Kanji (人名用漢字 · 863):</strong> additional characters approved for personal names.<br/>• <strong>Hyōgai Kanji (表外漢字):</strong> rarer/literary Kanji outside the lists, typically given <code>&lt;ruby&gt;</code> <em>furigana</em> glosses in books! Most Kanji carry both <strong>on’yomi</strong> (Sino-Japanese) and <strong>kun’yomi</strong> (native Japanese) readings.' },
+            { title: '2. Hiragana (ひらがな) — 46 Basic Cursive Morae', badge: '46 Basic Characters', body: 'Flowing phonetic script evolved from cursive Kanji during the Heian period (used famously by court women like Murasaki Shikibu!). Writes grammatical particles (<code>は が を に</code>), verb inflections, native words (<code>ありがとう</code>, <code>こんにちは</code>, <code>はじめ</code>), and <strong>furigana</strong> reading guides over rare Kanji.' },
+            { title: '3. Katakana (カタカナ) — 46 Basic Angular Morae', badge: '46 Basic Characters', body: 'Crisp, geometric phonetic script used for foreign loanwords (<code>ラーメン</code> ramen, <code>カツ</code> katsu, <code>ギョーザ</code> gyoza, <code>ローマ字</code> rōmaji), scientific names, sound-effect onomatopoeia in manga, and italic-style emphasis (e.g. <code>ヤクザ</code> yakuza, <code>ハジメ</code> hajime).' },
+            { title: '4. Rōmaji (ローマ字) — Romanisation of Japanese (Modified Hepburn Standard)', badge: 'Use Macrons Consistently!', badgeClass: 'clean', body: '<strong>Rōmaji (ローマ字 / ろーまじ, “Roman letters”)</strong> is the fourth script used daily in Japan — for signage, brand names, keyboard IME input (<em>wāpuro rōmaji</em>), and English publishing! In English books (Chicago Manual of Style, Oxford, British Library), always use <strong>Modified Hepburn</strong>: mark long vowels with macrons (<code>ā ī ū ē ō</code> — <em>rōmaji</em>, <em>shōgun</em>, <em>shōgi</em>, <em>gyōza</em>, <em>arigatō</em>, <em>Tōkyō</em>, <em>Kyōto</em>), write clear syllables like <code>hajime</code> (始め / はじめ / ハジメ), write double-n in <code>konnichiwa</code> (こんにちは), and drop macrons only on fully Anglicised English headwords (Tokyo, Kyoto, Osaka, judo, sumo, ramen, romaji) per your house style.' },
           ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">あ · ア · 日 — Complete 46 Hiragana, 46 Katakana &amp; Top 46 Foundational Kanji</h3>
+            <span class="lib-val-pill clean">The Classic Japanese 46-Character Sets</span>
+          </div>
+          <p class="help-p">Modern Japanese <em>gojūon</em> (“fifty-sound”) kana charts contain exactly <strong>46 basic Hiragana</strong> and <strong>46 basic Katakana</strong> (plus voiced <em>dakuten</em> ゛, <em>handakuten</em> ゜, and palatalised <em>yōon</em> combos) — so we pair both full 46-character syllabaries with the <strong>Top 46 High-Frequency Kanji</strong> you encounter everywhere in Japanese books and publishing:</p>
+          <h4 style="margin:10px 0 6px;font-size:12.5px;color:var(--accent)">All 46 Basic Hiragana (ひらがな)</h4>
+          ${renderCharGrid(HIRA_46, false)}
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">All 46 Basic Katakana (カタカナ)</h4>
+          ${renderCharGrid(KATA_46, false)}
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Top 46 Essential Everyday Kanji (頻度上位46漢字)</h4>
+          ${renderCharGrid(KANJI_46, true)}
         </div>
 
         <div class="mini-card help-card">
@@ -122,6 +183,7 @@ html.tategaki {
           { title: 'Library of Congress ALA-LC Japanese Romanization (Modified Hepburn)', desc: 'Official bibliographic standard for romanising Japanese book titles, authors, and MARC/ONIX records.', url: 'https://www.loc.gov/catdir/cpso/romanization/japanese.pdf' },
         ])}
       `;
+    }
 
     case 'lang-korean':
       return `
@@ -162,7 +224,7 @@ html.tategaki {
           <h3>Script-by-Script Breakdown: Rival Standards &amp; Chaos Zones</h3>
           ${kvList([
             { title: 'Chinese (Mandarin &amp; Cantonese) — Pinyin Won, Wade–Giles Lingers', badge: 'ISO 7098 (Pinyin) vs. Wade–Giles', badgeClass: 'clean', body: '<strong>Hanyu Pinyin</strong> (official UN/ISO/PRC standard since 1982: <code>Beijing</code>, <code>Mao Zedong</code>, <code>Daoism</code>, <code>Qigong</code>) decisively replaced colonial <strong>Wade–Giles</strong> (<code>Peking</code>, <code>Mao Tse-tung</code>, <code>Taoism</code>, <code>Ch’i-kung</code>) and Postal Map spellings (<code>Canton</code>, <code>Nanking</code>). <strong>Caveat:</strong> Taiwan retains legacy names (<code>Taipei</code>, <code>Chiang Kai-shek</code>), and <strong>Cantonese</strong> has NO single lay standard (academic <em>Jyutping</em> vs. <em>Yale</em> vs. Hong Kong spellings: <code>dim sum</code>, <code>char siu</code>, <code>Kwun Tong</code>)!' },
-            { title: 'Japanese — Modified Hepburn vs. Kunrei-shiki', badge: 'Use Modified Hepburn in English Books!', badgeClass: 'clean', body: '<strong>Modified Hepburn</strong> (<code>shōgun</code>, <code>Shinjuku</code>, <code>konnichiwa</code>, <code>tsunami</code>, <code>Fuji</code>) mirrors English pronunciation and is universal across English publishing &amp; ALA-LC libraries. Avoid <strong>Kunrei-shiki / ISO 3602</strong> (<code>syōgun</code>, <code>Sinzyuku</code>, <code>tunami</code>, <code>Huzi</code>) in English prose.' },
+            { title: 'Japanese (Rōmaji · ローマ字) — Modified Hepburn vs. Kunrei-shiki vs. Nihon-shiki vs. Wāpuro', badge: 'Use Modified Hepburn in English Books!', badgeClass: 'clean', body: 'Japanese romanisation (<strong>Rōmaji · ローマ字</strong>) has four main flavours:<br/>• <strong>Modified Hepburn (<em>Hebon-shiki</em>):</strong> mirrors English phonetics (<code>shōgun</code>, <code>Shinjuku</code>, <code>konnichiwa</code>, <code>tsunami</code>, <code>hajime</code>, <code>Fuji</code>) — universal standard for English publishing, train stations, passports &amp; ALA-LC libraries.<br/>• <strong>Kunrei-shiki (ISO 3602) &amp; Nihon-shiki:</strong> systematic kana-table spellings taught in Japanese primary schools (<code>syōgun</code>, <code>Sinzyuku</code>, <code>tunami</code>, <code>Huzi</code>, <code>hazime</code>) — avoid in English trade prose!<br/>• <strong>Wāpuro Rōmaji (IME Keyboard Input):</strong> how Japanese speakers type on QWERTY keyboards (typing <code>ou</code>/<code>oo</code> for <code>ō</code>, <code>nn</code> for <code>ん</code>, <code>du</code> for <code>づ</code>) — never leak raw IME spellings like <em>Toukyou</em> into finished books!' },
             { title: 'Korean — Revised Romanization (2000) vs. McCune–Reischauer (1939)', badge: 'Two Active Rival Standards!', badgeClass: 'warn', body: 'South Korea’s official <strong>Revised Romanization (2000)</strong> avoids breves/apostrophes (<code>Busan</code>, <code>Jeju</code>, <code>Geoje</code>, <code>Joseon</code>, <code>Hangeul</code>, <code>jaebeol</code>), whereas North Korea, US Library of Congress (ALA-LC), and older scholarship still use <strong>McCune–Reischauer</strong> (<code>Pusan</code>, <code>Cheju</code>, <code>Kŏjedo</code>, <code>Chosŏn</code>, <code>Han’gŭl</code>). Meanwhile, surnames &amp; legacy brands follow neither (<code>Kim</code> not <em>Gim</em>, <code>Park</code> not <em>Bak</em>, <code>Lee</code> not <em>I</em>, <code>Samsung</code>, <code>Hyundai</code>, <code>chaebol</code>)!' },
             { title: 'Cyrillic (Russian, Ukrainian &amp; South Slavic) — BGN/PCGN vs. ALA-LC vs. ISO 9', badge: 'Political &amp; Orthographic Shifts', badgeClass: 'warn', body: '<strong>BGN/PCGN</strong> reads naturally in trade English (<code>Yeltsin</code>, <code>Dostoevsky</code>, <code>Tchaikovsky</code>); <strong>ALA-LC</strong> serves libraries (<code>Dostoevskiĭ</code>); <strong>ISO 9</strong> uses lossless 1-to-1 Slavic diacritics (<code>Čehov</code>, <code>Puškin</code>). <strong>Modern Standard:</strong> For Ukraine, use official 2010 Ukrainian romanisation (<code>Kyiv</code>, <code>Odesa</code>, <code>Lviv</code>, <code>Kharkiv</code>) rather than Russian-derived legacy forms (<em>Kiev</em>, <em>Lvov</em>). Note frozen French-style classical spellings (<code>Rachmaninoff</code>, <code>Stravinsky</code>, <code>Czar</code>/<code>Tsar</code>).' },
             { title: 'Arabic &amp; Persian — The Classic “No Universal Trade Standard” Zone', badge: '30+ Spellings of Gaddafi!', badgeClass: 'warn', body: 'Academic works use <strong>IJMES / DIN 31635 / ALA-LC</strong> with macrons, underdots &amp; ayn/hamza half-rings (<code>Muḥammad</code>, <code>Qurʾān</code>, <code>Ḥadīth</code>, <code>al-Qāhirah</code>). Trade journalism &amp; everyday English have NO single standard — producing notorious variants like <code>Quran/Koran</code>, <code>Muhammad/Mohammed/Mohamad</code>, <code>hummus/houmous/hommus</code>, <code>Gaddafi/Qaddafi/Khadafy</code>, and regional dialect splits (Cairo <em>Gamal</em> vs. Levantine <em>Jamal</em>)!' },

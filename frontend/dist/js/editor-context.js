@@ -573,6 +573,7 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     }
     items.push({ label: '📑 Insert Next Auto-Numbered Citation & Reference', kbd: 'Ctrl+Alt+R', act: () => hooks.onInsertCitation?.() });
     items.push({ label: '🔢 Renumber All Citations & References (1…N)', act: () => hooks.onRenumberReferences?.() });
+    items.push({ label: '⊞ Insert / Populate Table (Google Docs Grid)…', kbd: 'Ctrl+Alt+T', act: () => hooks.onOpenTablePicker?.(e.clientX, e.clientY) });
     if (isXHTML) {
       items.push({ label: '✒ Apply Drop Cap (.initial) + 4-Word Small Caps (.sc)', kbd: 'Ctrl+Alt+D', act: () => hooks.onApplyDropCapLeadIn?.() });
     }

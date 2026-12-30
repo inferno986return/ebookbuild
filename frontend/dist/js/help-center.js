@@ -11,6 +11,9 @@
 import { escapeHTML } from './editor.js';
 import { renderExtraNicheSection } from './help-niches.js';
 import { renderLanguageSection } from './help-languages.js';
+import { renderEPUBTagReferenceSection } from './help-tags.js';
+import { renderDRMAndOwnershipSection } from './help-drm.js';
+import { renderMarketingPlaybookSection } from './help-marketing.js';
 
 export const HELP_SECTIONS = [
   // Group 1: Getting Started & The Complete Guide to E-Books
@@ -18,9 +21,10 @@ export const HELP_SECTIONS = [
   { id: 'ebook-guide',         group: 'Getting Started & E-Books',      num: '02', readMin: 7, icon: '🧬', title: 'Complete Guide to E-Books',          sub: 'Formats, OCF/OPF, Valid vs Publishable & EPUB 2/3' },
   { id: 'craft',               group: 'Getting Started & E-Books',      num: '03', readMin: 5, icon: '💧', title: 'EPUB Craft & Philosophy',            sub: 'Content is Like Water, Bjarnason source PDFs & DRM-free' },
   // Group 2: Studio Authoring, Pre-Flight & Readers
-  { id: 'authoring',           group: 'Authoring, Pre-Flight & Readers', num: '04', readMin: 6, icon: '✍', title: 'Code Editor, JetBrains IDE & CSS',   sub: 'Inline B/I tags, Shift+Shift, Alt+Enter, Context Menu & CSS' },
-  { id: 'preflight',           group: 'Authoring, Pre-Flight & Readers', num: '05', readMin: 5, icon: '⚡', title: 'Early Pre-Flight & EPUBCheck',       sub: '27-rule list, Ln/Col flags, F8 jump & preflight-rules.json' },
-  { id: 'readers',             group: 'Authoring, Pre-Flight & Readers', num: '06', readMin: 4, icon: '📖', title: 'Readers, E-Ink & Accessibility',     sub: 'Paperwhite mono, crisp 300% zoom, 5×8″ & NVDA audit' },
+  { id: 'authoring',           group: 'Authoring, Pre-Flight & Readers', num: '04', readMin: 6, icon: '✍', title: 'Code Editor, JetBrains IDE & CSS',   sub: 'Inline B/I tags, GDocs Table Grid, Shift+Shift, Alt+Enter & CSS' },
+  { id: 'epub-tags',           group: 'Authoring, Pre-Flight & Readers', num: '05', readMin: 10, icon: '🏷', title: 'EPUB 2.0.1 & 3+ Tag Reference & Formats', sub: 'HTML vs XHTML, CSS/JS/SVG/WOFF2, every supported tag (W3C × W3Schools)' },
+  { id: 'preflight',           group: 'Authoring, Pre-Flight & Readers', num: '06', readMin: 5, icon: '⚡', title: 'Early Pre-Flight & EPUBCheck',       sub: '27-rule list, Ln/Col flags, F8 jump & preflight-rules.json' },
+  { id: 'readers',             group: 'Authoring, Pre-Flight & Readers', num: '07', readMin: 4, icon: '📖', title: 'Readers, E-Ink & Accessibility',     sub: 'Paperwhite mono, crisp 300% zoom, 5×8″ & NVDA audit' },
   // Group 3: Editorial Craft, Languages & Companion Apps
   { id: 'lang-atlas',          group: 'Languages & Writing Systems',    num: '07', readMin: 8,  icon: '🌐', title: 'Language Profiles & Writing Atlas',  sub: 'Speakers, KDP/POD status, scripts, Esperanto Cyrillic polyglot & further reading' },
   { id: 'lang-japanese',       group: 'Languages & Writing Systems',    num: '08', readMin: 8,  icon: '🇯🇵', title: 'Japanese 101 (Kanji, Kana & EPUB)',  sub: '~124M speakers, KDP ✓, Kanji/Hiragana/Katakana, Hepburn, vertical-rl & ruby' },
@@ -28,41 +32,42 @@ export const HELP_SECTIONS = [
   { id: 'lang-romanisation',   group: 'Languages & Writing Systems',    num: '10', readMin: 8,  icon: '🔤', title: 'Romanisation Standards (or Lack Of)', sub: 'Pinyin vs Wade–Giles, Hepburn vs Kunrei, RR vs M–R, Arabic/Hebrew/Cyrillic & rules' },
   { id: 'greek-scripts',       group: 'Languages & Writing Systems',    num: '11', readMin: 9,  icon: '🏛', title: 'Greek, Cyrillic & World Scripts',    sub: 'Polytonic 101, Minoan/Phaistos Disc, Cyrillic, Hebrew, Arabic & CJKV' },
   { id: 'archival',            group: 'Editorial Craft & Companion Apps', num: '12', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
-  { id: 'images',              group: 'Editorial Craft & Companion Apps', num: '09', readMin: 6, icon: '🖼', title: 'Stock Images & Wikimedia Commons',   sub: 'CC0/PD/CC BY TASL credits, Museums, RGB & Quick Edit' },
-  { id: 'external-apps',       group: 'Editorial Craft & Companion Apps', num: '10', readMin: 7, icon: '🧩', title: 'External Apps, Bibis-Go & LaTeX',    sub: 'Bibis-Go (Hal Motley), WordStar, Scrivener, Snowflake, Word, Overleaf & Affinity' },
-  { id: 'arts-and-crafts',     group: 'Editorial Craft & Companion Apps', num: '11', readMin: 10, icon: '✒', title: 'Arts & Crafts, Fine Press & Typography', sub: 'Kelmscott, Doves, Ashendene, Golden Cockerel, Morris, Gill, Morison & bespoke type' },
+  { id: 'images',              group: 'Editorial Craft & Companion Apps', num: '13', readMin: 6, icon: '🖼', title: 'Stock Images & Wikimedia Commons',   sub: 'CC0/PD/CC BY TASL credits, Museums, RGB & Quick Edit' },
+  { id: 'external-apps',       group: 'Editorial Craft & Companion Apps', num: '14', readMin: 7, icon: '🧩', title: 'External Apps, Bibis-Go & LaTeX',    sub: 'Bibis-Go (Hal Motley), WordStar, Scrivener, Snowflake, Word, Overleaf & Affinity' },
+  { id: 'arts-and-crafts',     group: 'Editorial Craft & Companion Apps', num: '15', readMin: 10, icon: '✒', title: 'Arts & Crafts, Fine Press & Typography', sub: 'Kelmscott, Doves, Ashendene, Golden Cockerel, Morris, Gill, Morison & bespoke type' },
   // Group 4: Publishing Niches & Imprint Specialisms (Each Niche Has Its Own Dedicated Deep Page + Publisher List!)
-  { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '12', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 15 dedicated imprint niches & craft moats' },
-  { id: 'esperanto',               group: 'Publishing Niches & Specialisms', num: '13', readMin: 16, icon: '★',  title: 'Niche: Esperanto',                        sub: 'Zamenhof 1908, phonology, affixes, Lilio, archival threats & publishers' },
-  { id: 'niche-christianity',      group: 'Publishing Niches & Specialisms', num: '14', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, CFP/Anchor/SLG' },
-  { id: 'niche-judaism',           group: 'Publishing Niches & Specialisms', num: '15', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
-  { id: 'niche-islam',             group: 'Publishing Niches & Specialisms', num: '16', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
-  { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '17', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
-  { id: 'niche-academic',          group: 'Publishing Niches & Specialisms', num: '18', readMin: 6,  icon: '🎓', title: 'Niche: Academic & University Press',      sub: 'Oxford eBooks core, scholarly apparatus, libraries & OUP/CUP/Brill' },
-  { id: 'niche-fiction',           group: 'Publishing Niches & Specialisms', num: '19', readMin: 6,  icon: '🗡', title: 'Niche: Genre Fiction & Designer Trade',   sub: 'BB eBooks core, series read-through, DRM-free & Tor/Baen/Gollancz' },
-  { id: 'niche-technical',         group: 'Publishing Niches & Specialisms', num: '20', readMin: 5,  icon: '💻', title: 'Niche: Technical & Reference Manuals',    sub: 'DRM-free EPUB+PDF bundles, beta books & O’Reilly/No Starch/PragProg' },
-  { id: 'niche-heritage',          group: 'Publishing Niches & Specialisms', num: '21', readMin: 5,  icon: '⚓', title: 'Niche: Regional Heritage & Military',     sub: 'Museums, non-returnable special sales & Osprey/Pen & Sword/Shire' },
-  { id: 'niche-illustrated',       group: 'Publishing Niches & Specialisms', num: '22', readMin: 5,  icon: '🍳', title: 'Niche: Cookbooks & Field Guides',         sub: 'Reflowable kitchen/field EPUB 3, sRGB craft & Phaidon/DK/Cicerone' },
-  { id: 'niche-language-learning', group: 'Publishing Niches & Specialisms', num: '23', readMin: 5,  icon: '🗣', title: 'Niche: Language-Learning & Graded',       sub: 'Popup glosses, CEFR series flywheel & Assimil/Teach Yourself/StoryLearning' },
-  { id: 'niche-norwegian',         group: 'Publishing Niches & Specialisms', num: '24', readMin: 9,  icon: '🇳🇴', title: 'Niche: Norwegian (Bokmål & Nynorsk)',     sub: 'PD vs copyright, Nynorsk canon, 1889–2024 Bibles, Innkjøpsordningen & Samlaget' },
-  { id: 'niche-maltese',           group: 'Publishing Niches & Specialisms', num: '25', readMin: 9,  icon: '🇲🇹', title: 'Niche: Maltese (Semitic EU Language)',    sub: 'PD vs copyright, Vassalli/Camilleri/Saydon/1984 Bibles, Caxaro & Merlin' },
-  { id: 'niche-brythonic',         group: 'Publishing Niches & Specialisms', num: '26', readMin: 10, icon: '🐉', title: 'Niche: Brythonic (Welsh, Cornish & Breton)', sub: 'Cymraeg, Kernewek & Brezhoneg: PD/copyright, Bibles, Eisteddfod & Diwan' },
-  { id: 'niche-gaelic',            group: 'Publishing Niches & Specialisms', num: '27', readMin: 10, icon: '☘',  title: 'Niche: Goidelic / Gaelic (Irish, Scots & Manx)', sub: 'Gaeilge, Gàidhlig & Gaelg: PD/copyright, Bibles, Gaeltacht, Acair & Culture Vannin' },
-  { id: 'niche-slavic',            group: 'Publishing Niches & Specialisms', num: '28', readMin: 9,  icon: '🜲', title: 'Niche: Slavic Languages & Interslavic',          sub: 'Catholic Latin vs Orthodox Cyrillic split, Polish/Czech/Slovak & Medžuslovjansky (isv)' },
+  { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '16', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 16 dedicated imprint niches & craft moats' },
+  { id: 'esperanto',               group: 'Publishing Niches & Specialisms', num: '17', readMin: 16, icon: '★',  title: 'Niche: Esperanto',                        sub: 'Zamenhof 1908, phonology, affixes, Lilio, archival threats & publishers' },
+  { id: 'niche-christianity',      group: 'Publishing Niches & Specialisms', num: '18', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, CFP/Anchor/SLG' },
+  { id: 'niche-judaism',           group: 'Publishing Niches & Specialisms', num: '19', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
+  { id: 'niche-islam',             group: 'Publishing Niches & Specialisms', num: '20', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
+  { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '21', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
+  { id: 'niche-academic',          group: 'Publishing Niches & Specialisms', num: '22', readMin: 6,  icon: '🎓', title: 'Niche: Academic & University Press',      sub: 'Oxford eBooks core, scholarly apparatus, libraries & OUP/CUP/Brill' },
+  { id: 'niche-fiction',           group: 'Publishing Niches & Specialisms', num: '23', readMin: 6,  icon: '🗡', title: 'Niche: Genre Fiction & Designer Trade',   sub: 'BB eBooks core, series read-through, DRM-free & Tor/Baen/Gollancz' },
+  { id: 'niche-technical',         group: 'Publishing Niches & Specialisms', num: '24', readMin: 5,  icon: '💻', title: 'Niche: Technical & Reference Manuals',    sub: 'DRM-free EPUB+PDF bundles, beta books & O’Reilly/No Starch/PragProg' },
+  { id: 'niche-heritage',          group: 'Publishing Niches & Specialisms', num: '25', readMin: 5,  icon: '⚓', title: 'Niche: Regional Heritage & Military',     sub: 'Museums, non-returnable special sales & Osprey/Pen & Sword/Shire' },
+  { id: 'niche-illustrated',       group: 'Publishing Niches & Specialisms', num: '26', readMin: 5,  icon: '🍳', title: 'Niche: Cookbooks & Field Guides',         sub: 'Reflowable kitchen/field EPUB 3, sRGB craft & Phaidon/DK/Cicerone' },
+  { id: 'niche-language-learning', group: 'Publishing Niches & Specialisms', num: '27', readMin: 5,  icon: '🗣', title: 'Niche: Language-Learning & Graded',       sub: 'Popup glosses, CEFR series flywheel & Assimil/Teach Yourself/StoryLearning' },
+  { id: 'niche-norwegian',         group: 'Publishing Niches & Specialisms', num: '28', readMin: 9,  icon: '🇳🇴', title: 'Niche: Norwegian (Bokmål & Nynorsk)',     sub: 'PD vs copyright, Nynorsk canon, 1889–2024 Bibles, Innkjøpsordningen & Samlaget' },
+  { id: 'niche-maltese',           group: 'Publishing Niches & Specialisms', num: '29', readMin: 9,  icon: '🇲🇹', title: 'Niche: Maltese (Semitic EU Language)',    sub: 'PD vs copyright, Vassalli/Camilleri/Saydon/1984 Bibles, Caxaro & Merlin' },
+  { id: 'niche-brythonic',         group: 'Publishing Niches & Specialisms', num: '30', readMin: 10, icon: '🐉', title: 'Niche: Brythonic (Welsh, Cornish & Breton)', sub: 'Cymraeg, Kernewek & Brezhoneg: PD/copyright, Bibles, Eisteddfod & Diwan' },
+  { id: 'niche-gaelic',            group: 'Publishing Niches & Specialisms', num: '31', readMin: 10, icon: '☘',  title: 'Niche: Goidelic / Gaelic (Irish, Scots & Manx)', sub: 'Gaeilge, Gàidhlig & Gaelg: PD/copyright, Bibles, Gaeltacht, Acair & Culture Vannin' },
+  { id: 'niche-slavic',            group: 'Publishing Niches & Specialisms', num: '32', readMin: 9,  icon: '🜲', title: 'Niche: Slavic Languages & Interslavic',          sub: 'Catholic Latin vs Orthodox Cyrillic split, Polish/Czech/Slovak & Medžuslovjansky (isv)' },
   // Group 5: Business Strategy, Project Management & ITIL
-  { id: 'onix-guide',          group: 'Business, PM, ITIL & Strategy',  num: '28', readMin: 10, icon: '📦', title: 'ONIX for Books 3.0 / 3.1 Complete Guide', sub: '7 XML blocks, EDItEUR Code Lists, ISO 4217 (33 currencies), EAA List 196 & VCS' },
-  { id: 'dib-marketing',       group: 'Business, PM, ITIL & Strategy',  num: '29', readMin: 11, icon: '📈', title: 'Marketing, Sales, Distribution & KDP', sub: 'StoryBrand, SPIN Selling, Godin, Cialdini, Dib, Positioning, KDP List & ONIX 3.0' },
-  { id: 'project-mgmt',        group: 'Business, PM, ITIL & Strategy',  num: '30', readMin: 10, icon: '📊', title: 'Project Management: Gantt, Agile & PRINCE2', sub: 'Gantt & Critical Path, Theme→Subtask, 7 PRINCE2 Principles, Lean & Shape Up' },
-  { id: 'itil-service-mgmt',   group: 'Business, PM, ITIL & Strategy',  num: '31', readMin: 8,  icon: '⚙', title: 'ITIL 4 / v5: 7 Principles & Core Practices', sub: 'Service Value System, 7 Guiding Principles, Incident/Problem/Change & CSI' },
-  { id: 'publishing-business', group: 'Business, PM, ITIL & Strategy',  num: '32', readMin: 14, icon: '🏛', title: 'Publishing Business: Dunbar, BookBub & M365', sub: 'Dunbar (~150), lean SMEs, BookBub marketing & M365 vs Google Workspace' },
-  { id: 'grc-gdpr-ip',         group: 'Business, PM, ITIL & Strategy',  num: '33', readMin: 13, icon: '⚖', title: 'GRC 101, GDPR / EU / US Laws & IP',  sub: 'Governance/Risk/Compliance, UK/EU GDPR, EAA/GPSR, CCPA/CAN-SPAM & Copyright/TM' },
-  { id: 'rights-royalties',    group: 'Business, PM, ITIL & Strategy',  num: '34', readMin: 11, icon: '📜', title: 'Rights Holders, Estates, Agents & Costs', sub: 'Tracing copyright/estates, literary agents, royalties, orphan works & cost guestimates' },
+  { id: 'onix-guide',          group: 'Business, PM, ITIL & Strategy',  num: '33', readMin: 10, icon: '📦', title: 'ONIX for Books 3.0 / 3.1 Complete Guide', sub: '7 XML blocks, EDItEUR Code Lists, ISO 4217 (33 currencies), EAA List 196 & VCS' },
+  { id: 'dib-marketing',       group: 'Business, PM, ITIL & Strategy',  num: '34', readMin: 14, icon: '📈', title: 'Indie Marketing, Pipeline & Sales Playbook', sub: 'Bibis-Go edition: Pipeline/CAC/Backend, 1-Page Plan, Lean, StoryBrand, SPIN & KDP' },
+  { id: 'project-mgmt',        group: 'Business, PM, ITIL & Strategy',  num: '35', readMin: 10, icon: '📊', title: 'Project Management: Gantt, Agile & PRINCE2', sub: 'Gantt & Critical Path, Theme→Subtask, 7 PRINCE2 Principles, Lean & Shape Up' },
+  { id: 'itil-service-mgmt',   group: 'Business, PM, ITIL & Strategy',  num: '36', readMin: 8,  icon: '⚙', title: 'ITIL 4 / v5: 7 Principles & Core Practices', sub: 'Service Value System, 7 Guiding Principles, Incident/Problem/Change & CSI' },
+  { id: 'publishing-business', group: 'Business, PM, ITIL & Strategy',  num: '37', readMin: 14, icon: '🏛', title: 'Publishing Business: Dunbar, BookBub & M365', sub: 'Dunbar (~150), lean SMEs, BookBub marketing & M365 vs Google Workspace' },
+  { id: 'grc-gdpr-ip',         group: 'Business, PM, ITIL & Strategy',  num: '38', readMin: 13, icon: '⚖', title: 'GRC 101, GDPR / EU / US Laws & IP',  sub: 'Governance/Risk/Compliance, UK/EU GDPR, Fair Use/Dealing, #WTFU & Copyright' },
+  { id: 'drm-ownership',       group: 'Business, PM, ITIL & Strategy',  num: '39', readMin: 12, icon: '🔓', title: 'DRM 101, Shutdowns & Shadow Libraries', sub: 'RMS/FSF/Bjarnason, MS Edge/Kindle 1984, DRM hackability, costs & TorrentFreak' },
+  { id: 'rights-royalties',    group: 'Business, PM, ITIL & Strategy',  num: '40', readMin: 11, icon: '📜', title: 'Rights Holders, Estates, Agents & Costs', sub: 'Tracing copyright/estates, literary agents, royalties, orphan works & cost guestimates' },
   // Group 6: Editorial Craft, Manual of Style & Reference
-  { id: 'manual-of-style',     group: 'Reading, Source Books & Reference', num: '35', readMin: 12, icon: '✒', title: 'Manual of Style (Chicago-Inspired Guide)', sub: 'Citational vs Harvard referencing, abbreviations/initialisms/acronyms, dashes & Spanish' },
-  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '36', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
-  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '37', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
-  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '38', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
-  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '39', readMin: 4, icon: '⌨', title: 'Shortcuts & Go RE2 Regex',           sub: 'All hotkeys (incl. JetBrains suite), regex PDF & copyable recipes' },
+  { id: 'manual-of-style',     group: 'Reading, Source Books & Reference', num: '41', readMin: 12, icon: '✒', title: 'Manual of Style (Chicago-Inspired Guide)', sub: 'Citational vs Harvard referencing, abbreviations/initialisms/acronyms, dashes & Spanish' },
+  { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '42', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
+  { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '43', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
+  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '44', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
+  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '45', readMin: 4, icon: '⌨', title: 'Shortcuts & Regex Dialect Guide',    sub: 'All hotkeys, Go RE2 vs Perl/Python/JS/Notepad++/GDocs & RegExr' },
 ];
 
 function codeBlock(label, lang, code) {
@@ -109,6 +114,18 @@ function kvList(items, twoCol = false) {
         </div>
       `).join('')}
     </div>
+  `;
+}
+
+function quoteBlock(quoteHTML, attributionHTML, extraActionsHTML = '') {
+  return `
+    <blockquote class="help-quote">
+      <p class="help-quote-text">${quoteHTML}</p>
+      <footer class="help-quote-attr">
+        <span>— ${attributionHTML}</span>
+        ${extraActionsHTML ? `<span>${extraActionsHTML}</span>` : ''}
+      </footer>
+    </blockquote>
   `;
 }
 
@@ -253,6 +270,7 @@ function renderSectionBody(secId) {
             <span class="lib-val-pill clean">100% Offline · Pure Go + SQLite · Zero Telemetry</span>
           </div>
           <p class="help-p">Ebookbuild Studio is an all-in-one desktop IDE, EPUB/PDF/CBZ/XPS reader, library, OCR workbench, Esperanto &amp; multilingual dictionary, and micropublisher CRM crafted for traditional and independent houses alike (such as <strong>Motley Press</strong>, <strong>Oxford eBooks</strong>, and literary/academic publishers). Everything lives in one fast native binary and one portable SQLite database (<code>studio.db</code>), supporting both modern <strong>EPUB 3.3</strong> and battle-tested <strong>EPUB 2.0.1</strong> seamlessly.</p>
+          ${callout('note', 'Documentation Ethos — Written in the Style of Tiferet (תִּפְאֶרֶת)', 'Ebookbuild Studio’s handbook intentionally aims to provide a <strong>complete, balanced perspective in the style of <em>Tiferet</em></strong> — uniting technical rigour with human craft, commercial reality with reader freedom, typography with history, and legal pragmatism with intellectual honesty. Rather than offering sterile software manuals in a vacuum, these 46 chapters give independent bookmakers the whole picture: code, languages, law, economics, archival permanence, and critical thinking under one roof.')}
           <div class="help-quick-grid">
             <button type="button" class="btn" data-help-act="library">📚 Open Library</button>
             <button type="button" class="btn" data-help-act="rulelist">⚙ Pre-Flight Rulelist</button>
@@ -451,6 +469,11 @@ function renderSectionBody(secId) {
             <button type="button" class="small-btn" data-help-source="source/Aftermath – notes on the Amazon post.pdf">📄 Open: Aftermath — Notes on Amazon</button>
             <button type="button" class="small-btn" data-help-source="source/ebooks.pdf">📄 Open: source/ebooks.pdf</button>
           </div>
+          ${quoteBlock(
+            '“The publishing and ebook industry is completely in reaction mode… It’s not really about abolishing development but about decoupling it from the writing and publishing process. So no ebook development, just theme, systems, and tools development.”',
+            '<strong>Baldur Bjarnason</strong> — <em>The End of Ebook Development</em> &amp; <em>The Web and Ebooks Have Little in Common</em> (2012)',
+            '<button type="button" class="small-btn" data-help-source="source/The end of ebook development.pdf" style="padding:1px 6px;font-size:10.5px">📖 Open Essay PDF</button>'
+          )}
           <ol class="help-list">
             <li><strong>Strict XML Means Zero Tolerance for Hand-Editing Slip-Ups</strong>: Web browsers hide broken HTML behind massive error-recovery parsers. E-readers parse XHTML as strict XML — one stray <code>&amp;</code> or unclosed tag can fail the entire spine document. That is why Studio catches XML &amp; entity errors live by exact Line and Column.</li>
             <li><strong>Decouple Writing from Production Tag-Goo</strong>: Writing in Word and “converting” afterwards with ad-hoc regexes or InDesign div-soup creates expensive QA loops. Maintain tested house CSS themes (like Penguin’s iconic series grids), draft in clean Markdown or structured XHTML templates, and compile with one click.</li>
@@ -750,6 +773,16 @@ function renderSectionBody(secId) {
           </div>
           <p class="help-p">Modern craft micropublishing — whether printed letterpress on cotton rag or handcrafted in valid EPUB 3 inside Ebookbuild Studio — stands directly on the shoulders of the late-19th-century <strong>Arts &amp; Crafts Private Press Movement</strong>. Revolted by grey, flimsy, spindly Victorian industrial books printed on acidic wood-pulp paper, a handful of artists, calligraphers, and punchcutters returned to 15th-century Venetian incunabula and rebuilt the art of the book from first principles.</p>
           ${callout('best', 'William Morris’s “The Ideal Book” (1893) — Still True for EPUB &amp; Print Today', 'Morris insisted that <strong>the true unit of book design is the two-page opening (spread), never a single isolated page</strong>: margins should progress harmoniously (inner gutter smallest → top → outer thumb-margin → bottom widest), type must carry rich, even typographic colour without loose “rivers” of white space, and ornament must belong organically to the page architecture — never glued on as afterthought.')}
+          ${quoteBlock(
+            '“But tho’ industrialism has now won an almost complete victory, the handicrafts are not killed, &amp; they cannot be quite killed because they meet an inherent, indestructible, permanent need in human nature.”',
+            '<strong>Eric Gill</strong> — <em>An Essay on Typography</em> (Sheed &amp; Ward, 1931)',
+            '<button type="button" class="small-btn" data-help-source="source/Gill_Eric_An_Essay_on_Typography.pdf" style="padding:1px 6px;font-size:10.5px">📖 Open Gill PDF</button>'
+          )}
+          ${quoteBlock(
+            '“Printing should be invisible… Type well used is invisible as type, just as the perfect talking voice is the unnoticed vehicle for the transmission of words, ideas.”',
+            '<strong>Beatrice Warde</strong> — <em>The Crystal Goblet, or Printing Should Be Invisible</em> (1930)',
+            '<button type="button" class="small-btn" data-help-source="source/523734-The Crystal Goblet.pdf" style="padding:1px 6px;font-size:10.5px">📖 Open Crystal Goblet PDF</button>'
+          )}
         </div>
 
         <div class="mini-card help-card">
@@ -1280,7 +1313,8 @@ function renderSectionBody(secId) {
             <h3 style="margin:0">08 · Link Rot, Reference Rot &amp; Permanent Citations</h3>
             <button type="button" class="small-btn" data-help-act="rulelist">⚙ Configure PRE-LINK-004</button>
           </div>
-          <p class="help-p">Books are meant to outlive websites. Empirical studies show that <strong>25%–50%+ of external web URLs suffer “link rot”</strong> (404 errors, expired domains, paywalls, or silent content drift — “reference rot”) within a decade. Every unarchived external link in a non-fiction EPUB is a ticking time bomb for future readers.</p>
+          <p class="help-p">Books are meant to outlive websites. Empirical studies show that <strong>25%–50%+ of external web URLs suffer “link rot”</strong> (404 errors, expired domains, paywalls, or silent content drift — “reference rot”) within a decade. Every unarchived external link in a print book or non-fiction EPUB is a ticking time bomb for future readers.</p>
+          ${callout('note', 'Origin Note — Why Studio Takes Link Rot Personally (2015)', 'The obsession with archival permanence built into Ebookbuild Studio began back in <strong>2015</strong>, when following a cited web URL straight out of a published Christian print-book PDF led straight to a dead page! Once ink hits paper — or an EPUB ships to a reader’s shelf — an unarchived URL freezes broken forever. Pairing every live citation with a permanent archive snapshot ensures your footnotes still work a decade from now.')}
           ${callout('best', 'Automatic Link-Rot Detection Built Into Ebookbuild Studio (PRE-LINK-004)', 'Studio’s separate Pre-Flight Rulelist includes rule <strong><code>PRE-LINK-004</code> (<code>ARCH-001</code>)</strong>, which inspects every external <code>http(s)://</code> citation in your XHTML chapters and flags any link lacking a companion archival snapshot from <strong>Internet Archive</strong> or <strong>archive.today</strong> (including all approved mirrors)! Open <strong>⚙ Rulelist</strong> to promote <code>PRE-LINK-004</code> from <em>Info</em> to <em>Warning</em> or <em>Error</em> on non-fiction and academic titles.')}
         </div>
 
@@ -1445,92 +1479,7 @@ function renderSectionBody(secId) {
       `;
 
     case 'dib-marketing':
-      return `
-        <div class="mini-card help-card">
-          <div class="mini-card-head">
-            <h3 style="margin:0">Marketing, Positioning &amp; Sales Frameworks for Micropublishers</h3>
-            <span class="lib-val-pill clean">StoryBrand · SPIN · Godin · Cialdini · Dib</span>
-          </div>
-          <p class="help-p">Great book marketing doesn’t rely on one guru — it blends <strong>clear narrative positioning</strong> (StoryBrand, Ries &amp; Trout, April Dunford), <strong>ethical B2B &amp; library/institutional sales</strong> (SPIN Selling, Voss), <strong>smallest-viable-audience craft</strong> (Seth Godin), <strong>evidence-based persuasion &amp; availability</strong> (Cialdini, Byron Sharp), and <strong>lean direct-response systems</strong> (Allan Dib, David Gaughran).</p>
-          ${kvList([
-            { title: '1. Building a StoryBrand — Donald Miller (HarperCollins Leadership, 2017; 2.0 ed. 2025)', badge: 'Narrative Positioning · SB7', badgeClass: 'clean', body: '<strong>Core Idea:</strong> Your <em>reader</em> is the Hero; your imprint/book is the <em>Guide</em>! Clarifies blurbs, landing pages, and book pitches into 7 narrative beats (Character → Problem → Guide → Plan → Call to Action → Avoid Failure → Achieve Success). <em>Citation:</em> Miller, D. (2017/2025). <em>Building a StoryBrand</em>. ISBN 978-0-7180-3332-3.<br/><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=Building+a+StoryBrand+Donald+Miller">Amazon ↗</button><button type="button" class="small-btn" data-help-url="https://www.audible.co.uk/search?keywords=Building+a+StoryBrand+Donald+Miller">Audible ↗</button><button type="button" class="small-btn" data-help-url="https://uk.bookshop.org/search?keywords=Building+a+StoryBrand">Bookshop.org ↗</button><button type="button" class="small-btn" data-help-url="https://openlibrary.org/search?q=Building+a+StoryBrand+Donald+Miller">Open Library ↗</button></div>' },
-            { title: '2. SPIN Selling — Neil Rackham (McGraw-Hill, 1988)', badge: 'Consultative B2B &amp; Library Sales', badgeClass: 'clean', body: '<strong>Core Idea:</strong> Based on 35,000+ real sales calls — high-ticket/institutional deals (library catalogues, museum shops, corporate bulk editions, typesetting/EPUB B2B services!) are won not by pushy closing tricks, but by structured <strong>S</strong>ituation, <strong>P</strong>roblem, <strong>I</strong>mplication, and <strong>N</strong>eed-Payoff questions. <em>Citation:</em> Rackham, N. (1988). <em>SPIN Selling</em>. McGraw-Hill. ISBN 978-0-07-051113-2.<br/><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=SPIN+Selling+Neil+Rackham">Amazon ↗</button><button type="button" class="small-btn" data-help-url="https://www.audible.co.uk/search?keywords=SPIN+Selling+Neil+Rackham">Audible ↗</button><button type="button" class="small-btn" data-help-url="https://uk.bookshop.org/search?keywords=SPIN+Selling+Neil+Rackham">Bookshop.org ↗</button><button type="button" class="small-btn" data-help-url="https://openlibrary.org/search?q=SPIN+Selling+Neil+Rackham">Open Library ↗</button></div>' },
-            { title: '3. This Is Marketing &amp; Purple Cow — Seth Godin (Portfolio/Penguin, 2018 / 2003)', badge: 'Smallest Viable Audience', badgeClass: 'clean', body: '<strong>Core Idea:</strong> Stop chasing mass eyeballs — craft remarkable books built specifically for your <strong>Smallest Viable Audience</strong> (e.g. archival Esperanto collectors, heritage readers, or niche literary devotees) who eagerly tell their peers. <em>Citation:</em> Godin, S. (2018). <em>This Is Marketing</em>. Portfolio. ISBN 978-0-525-54083-0.<br/><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=This+Is+Marketing+Seth+Godin">Amazon ↗</button><button type="button" class="small-btn" data-help-url="https://www.audible.co.uk/search?keywords=This+Is+Marketing+Seth+Godin">Audible ↗</button><button type="button" class="small-btn" data-help-url="https://uk.bookshop.org/search?keywords=This+Is+Marketing+Seth+Godin">Bookshop.org ↗</button></div>' },
-            { title: '4. Influence: The Psychology of Persuasion — Robert B. Cialdini (Harper Business, 1984 / Rev. 2021)', badge: '7 Principles of Persuasion', body: '<strong>Core Idea:</strong> Empirical social-psychology classic explaining <strong>Reciprocity</strong> (free sample chapters!), <strong>Social Proof</strong> (honest reviews), <strong>Authority</strong> (scholarly notes/colophons), <strong>Commitment/Consistency</strong>, <strong>Liking</strong>, <strong>Scarcity</strong> (numbered print runs), and <strong>Unity</strong>. <em>Citation:</em> Cialdini, R. B. (2021). <em>Influence, New and Expanded</em>. Harper Business. ISBN 978-0-06-293765-0.<br/><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=Influence+Robert+Cialdini">Amazon ↗</button><button type="button" class="small-btn" data-help-url="https://www.audible.co.uk/search?keywords=Influence+Robert+Cialdini">Audible ↗</button><button type="button" class="small-btn" data-help-url="https://uk.bookshop.org/search?keywords=Influence+Robert+Cialdini">Bookshop.org ↗</button></div>' },
-            { title: '5. Positioning (Ries &amp; Trout, 1981) &amp; Obviously Awesome (April Dunford, 2019)', badge: 'Category Ownership', body: '<strong>Core Idea:</strong> Marketing is a battle of perceptions, not features. Own a clear mental shelf — e.g. “handcrafted DRM-free restorations” rather than “another cheap ebook”. <em>Citations:</em> Ries, A. &amp; Trout, J. (2001). <em>Positioning</em>. McGraw-Hill (ISBN 978-0-07-137358-6); Dunford, A. (2019). <em>Obviously Awesome</em>. Ambient Press (ISBN 978-1-9990230-0-3).<br/><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=Obviously+Awesome+April+Dunford">Amazon (Dunford) ↗</button><button type="button" class="small-btn" data-help-url="https://www.audible.co.uk/search?keywords=Obviously+Awesome+April+Dunford">Audible ↗</button><button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=Positioning+Ries+Trout">Amazon (Ries &amp; Trout) ↗</button></div>' },
-            { title: '6. How Brands Grow (Byron Sharp, OUP 2010) &amp; Never Split the Difference (Chris Voss, 2016)', badge: 'Brand Science &amp; Negotiation', body: '<strong>Core Ideas:</strong> Sharp’s Ehrenberg-Bass research proves growth depends on <strong>Mental Availability</strong> (distinctive house covers!) &amp; <strong>Physical Availability</strong> (being wide across every store/library). Voss brings FBI tactical empathy to rights licensing, literary estate deals, and printer quotes. <em>Citations:</em> Sharp, B. (2010). <em>How Brands Grow</em>. Oxford University Press (ISBN 978-0-19-557356-5); Voss, C. (2016). <em>Never Split the Difference</em>. Harper Business (ISBN 978-0-06-240780-1).<br/><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=How+Brands+Grow+Byron+Sharp">Amazon (Sharp) ↗</button><button type="button" class="small-btn" data-help-url="https://www.audible.co.uk/search?keywords=Never+Split+the+Difference+Chris+Voss">Audible (Voss) ↗</button><button type="button" class="small-btn" data-help-url="https://uk.bookshop.org/search?keywords=Never+Split+the+Difference+Chris+Voss">Bookshop.org ↗</button></div>' },
-            { title: '7. Indie Book Marketing Specialists: Let’s Get Digital (David Gaughran) &amp; $100M Offers (Alex Hormozi)', badge: 'Book Launch &amp; Bundle Offers', body: '<strong>Core Ideas:</strong> Gaughran breaks down Amazon/Kobo/Apple algorithms, BookBub Featured Deals, and backlist email funnels specifically for indie publishers; Hormozi shows how to build irresistible high-value direct bundles (print + DRM-free EPUB + companion notes). <em>Citations:</em> Gaughran, D. (2020). <em>Let’s Get Digital</em> (4th ed., ISBN 978-1-9162041-1-9); Hormozi, A. (2021). <em>$100M Offers</em> (ISBN 978-1-7374757-4-3).<br/><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=Lets+Get+Digital+David+Gaughran">Amazon (Gaughran) ↗</button><button type="button" class="small-btn" data-help-url="https://www.audible.co.uk/search?keywords=100M+Offers+Alex+Hormozi">Audible (Hormozi) ↗</button><button type="button" class="small-btn" data-help-url="https://davidgaughran.com/">David Gaughran Site ↗</button></div>' },
-          ])}
-        </div>
-
-        <div class="mini-card help-card">
-          <div class="mini-card-head">
-            <h3 style="margin:0">8 · Allan Dib — The 1-Page Marketing Plan &amp; Lean Marketing (Direct Response System)</h3>
-            <span class="lib-val-pill muted">9-Square Operational Checklist</span>
-          </div>
-          <p class="help-p"><strong>Allan Dib</strong>’s two direct-response books — <em>The 1-Page Marketing Plan</em> (Successwise, 2016, ISBN 978-1-989025-01-7) and <em>Lean Marketing</em> (2024, ISBN 978-1-77458-420-0) — pair smoothly with StoryBrand &amp; SPIN Selling as a compact 9-square operational checklist inside Studio’s <strong>CRM → Business &amp; ITILv5</strong> tab: <button type="button" class="small-btn" data-help-url="https://www.amazon.co.uk/s?k=1-Page+Marketing+Plan+Allan+Dib" style="padding:1px 6px;font-size:10.5px">Amazon ↗</button> <button type="button" class="small-btn" data-help-url="https://www.audible.co.uk/search?keywords=Allan+Dib+Marketing" style="padding:1px 6px;font-size:10.5px">Audible ↗</button></p>
-
-          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">The 1-Page Marketing Plan — The 9 Squares Applied to Books</h4>
-          <p class="mini-card-sub" style="margin-bottom:6px"><strong>PHASE 1 · BEFORE (Turning Strangers into Prospects)</strong></p>
-          <ol class="help-list">
-            <li><strong>Square 1 · Selecting Your Target Market (Niche &amp; PVP Index)</strong>: Never market a book to “everyone”. Score your niche on Dib’s <strong>PVP Index</strong> — <em>Personal fulfilment</em>, <em>Value to the marketplace</em>, and <em>Profitability</em> (e.g. lovers of literary Esperanto classics, handcrafted theology/philosophy editions, or niche historical reprints).</li>
-            <li><strong>Square 2 · Crafting Your Compelling Message</strong>: Lead with one clear, irresistible hook per book — why this edition matters to <em>this</em> reader, what makes it distinct (e.g. handcrafted typography, fresh commentary, DRM-free ownership), and one clear call to action.</li>
-            <li><strong>Square 3 · Reaching Prospects with Media</strong>: Meet your niche where they already gather — dedicated reader newsletters, BookBub / specialist blogs, podcasts, Esperanto <em>Kongresoj</em>, academic/church groups, and clean Amazon/Google Play metadata + ONIX 3.0 feeds.</li>
-          </ol>
-
-          <p class="mini-card-sub" style="margin:10px 0 6px"><strong>PHASE 2 · DURING (Turning Prospects into Leads &amp; Buyers)</strong></p>
-          <ol class="help-list" start="4">
-            <li><strong>Square 4 · Capturing Leads (Never Sell Cold Traffic!)</strong>: Offer a high-value <strong>Lead Magnet</strong> — a free DRM-free sample chapter, companion short story, Esperanto quick-start booklet, or historical map — in exchange for joining your own email list.</li>
-            <li><strong>Square 5 · Nurturing Leads</strong>: Build genuine trust with an automated, value-first welcome sequence sharing behind-the-scenes book craft, excerpts, and reader stories — turning subscribers into warm fans long before launch day.</li>
-            <li><strong>Square 6 · Sales Conversion</strong>: Make buying effortless and low-risk: crisp cover, honest blurb, clear format options (DRM-free EPUB, 5×8″ paperback, hardback), transparent pricing, and social proof from early ARC readers.</li>
-          </ol>
-
-          <p class="mini-card-sub" style="margin:10px 0 6px"><strong>PHASE 3 · AFTER (Turning Buyers into Lifelong Fans &amp; Referrers)</strong></p>
-          <ol class="help-list" start="7">
-            <li><strong>Square 7 · Delivering a World-Class Experience</strong>: Obsess over craft — clean typography, zero EPUBCheck errors, working nested TOC, Kindle Paperwhite contrast, and a genuine <strong>Hospitality Mindset</strong> so readers immediately notice your house imprint.</li>
-            <li><strong>Square 8 · Increasing Customer Lifetime Value (CLV)</strong>: Your best customer for Book 2 is someone who loved Book 1! Offer omnibus box sets, signed print + DRM-free e-book bundles, companion study guides, or micropublishing services (typesetting, OCR, EPUB production from £50).</li>
-            <li><strong>Square 9 · Orchestrating &amp; Stimulating Referrals</strong>: Don’t leave word-of-mouth to chance — include a polite, memorable back-matter note inviting honest reviews, build a loyal ARC reader street team (tracked with Studio’s ARC checksums), and partner with complementary authors/imprints.</li>
-          </ol>
-
-          <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">Lean Marketing (Allan Dib) — Doing Less, Better</h4>
-          <ul class="help-list">
-            <li><strong>Build Marketing Assets, Not Exhausting Campaigns</strong>: A permanent back-matter newsletter opt-in, an evergreen Esperanto/craft guide, or a well-indexed ONIX catalogue works for you for years — unlike ephemeral social-media posts that vanish in 24 hours.</li>
-            <li><strong>Own Your Audience</strong>: Storefront algorithms change overnight; your direct reader email list and house website are durable assets no platform can take away.</li>
-            <li><strong>Cut the Busywork (80/20 Focus)</strong>: Ruthlessly drop channels that don’t convert; double down on the two or three highest-leverage levers (killer covers, clear positioning, email list nurturing, and backlist read-through).</li>
-            <li><strong>Systems Beat Hustle</strong>: Track every lead, ITILv5 service request (e-book production, scanning/OCR, typesetting), SLA/OLA, Cyber Essentials &amp; ISO 9001 check inside Studio’s SQLite CRM so your press runs calmly and reliably.</li>
-          </ul>
-        </div>
-
-        <div class="mini-card help-card">
-          <div class="mini-card-head">
-            <h3 style="margin:0">Retail Distribution, ONIX 3.0 &amp; Global Copyright Territories</h3>
-            <button type="button" class="small-btn" data-help-act="onix">📦 Open ONIX 3.0 Studio</button>
-          </div>
-          ${kvList([
-            { title: 'Amazon KDP &amp; Kindle Unlimited', meta: 'Largest English-language reach · 70% band ($2.99–$9.99)', body: 'KDP Select (Kindle Unlimited) requires 90-day digital exclusivity and strict public-domain annotation rules; watch delivery fees on oversized image-heavy files.' },
-            { title: 'Google Play Books', meta: 'Global reach · Broad language support · Optional DRM-free', body: 'Excellent EPUB 3 support and ideal partner for Esperanto, European, and international editions.' },
-            { title: 'Apple Books', meta: 'High-craft typography · Global storefronts', body: 'Enforces strict title-case metadata rules and zero-error EPUBCheck compliance.' },
-            { title: 'Kobo Writing Life &amp; IngramSpark', meta: 'Commonwealth e-ink + Bookstore Print-on-Demand', body: 'Assign separate GS1-validated ISBN-13s per format (EPUB, Paperback, Hardback, Audiobook) and export ONIX 3.0 XML from Studio.' },
-            { title: 'Copyright Territories &amp; Font Licences', meta: 'Life+70 (UK/EU/US) · Mexico Life+100 · UK KJV Crown Copyright', body: 'Always verify territory PD status (especially <strong>Mexico Life+100</strong> and <strong>UK indefinite Crown Copyright on KJV &amp; BCP</strong>) and confirm commercial EPUB embedding rights in <strong>CRM → Font Licences</strong> (SIL OFL fonts are free for commercial EPUBs).' },
-          ])}
-        </div>
-
-        <div class="mini-card help-card">
-          <div class="mini-card-head">
-            <h3 style="margin:0">Amazon KDP Approved Languages (as of December 2026) &amp; Who Gets Left Out</h3>
-            <span class="lib-val-pill warn">Only ~48 Languages · 4B+ Readers Excluded</span>
-          </div>
-          <p class="help-p">Amazon KDP strictly enforces a closed whitelist of supported languages: <strong>any e-book uploaded in an unsupported language risks rendering errors, file rejection in Kindle Previewer, or outright removal from sale</strong> — and your Bookshelf language metadata must match the manuscript language. As of <strong>December 2026</strong>, KDP’s entire approved list breaks down as follows:</p>
-          ${kvList([
-            { title: 'Full KDP Support (eBook, Paperback &amp; Hardcover · 36 Languages)', badge: 'Mostly Western European', badgeClass: 'clean', body: 'Afrikaans · Alsatian · Basque · Bokmål Norwegian · Breton · Catalan · Cornish · Corsican · Danish · Dutch/Flemish · Eastern Frisian · English · Finnish · French · Frisian · Galician · German · Hebrew · Icelandic · Irish · Italian · Latin · Luxembourgish · Manx · Northern Frisian · Norwegian · Nynorsk Norwegian · Portuguese · Provençal · Romansh · Scots · Scottish Gaelic · Spanish · Swedish · Welsh.' },
-            { title: 'KDP eBook-Only Languages (Cannot Convert to KDP Paperback · 8 Languages)', badge: 'No KDP Print', badgeClass: 'warn', body: '<strong>Arabic</strong> · <strong>Chinese (Traditional)</strong> · <strong>Gujarati</strong> · <strong>Hindi</strong> · <strong>Malayalam</strong> · <strong>Marathi</strong> · <strong>Persian</strong> · <strong>Tamil</strong>.' },
-            { title: 'KDP Paperback / Hardcover-Only Languages (NO Kindle eBooks! · 3 Languages)', badge: 'No Kindle eBook', badgeClass: 'err', body: '<strong>Polish</strong> (paperback &amp; hardcover only) · <strong>Ukrainian</strong> (paperback &amp; hardcover only) · <strong>Yiddish</strong> (paperback &amp; LTR hardcover only). Content uploaded in a paperback-only language cannot be converted into a Kindle eBook!' },
-            { title: 'KDP eBook + Paperback Only (NO Hardcover · 1 Language)', badge: 'No KDP Hardcover', badgeClass: 'warn', body: '<strong>Japanese</strong> (eBook + paperback only; XDMF available for Japanese publishers). Hardcover publishing is not supported on <code>kdp.amazon.co.jp</code>, and standard-colour distribution for RTL paperbacks is limited to <code>Amazon.co.jp</code>.' },
-            { title: 'KDP PDF Upload Restriction (Only 9 Languages!)', badge: '9 of 48 Only', badgeClass: 'warn', body: 'KDP only accepts PDF manuscript uploads in <strong>English, French, German, Italian, Portuguese, Spanish, Catalan, Galician, and Basque</strong>. All other supported languages must use EPUB (<code>.epub</code>), HTML/Zipped HTML, DOCX/DOC, RTF, or TXT.' },
-          ])}
-          ${callout('warn', 'Over 4 Billion+ Readers Left Out of Amazon KDP — Why Going Wide Is Non-Negotiable', 'Look at the staggering global readership <strong>completely excluded from KDP (or blocked from Kindle eBooks)</strong> as of December 2026 — even while tiny European regional tongues like Cornish, Manx, Alsatian, and Eastern Frisian are approved:<br/>• <strong>East &amp; Southeast Asia (~1.6B+ readers):</strong> Zero <strong>Simplified Chinese</strong> (~1.1B+), zero <strong>Korean</strong> (~80M+), zero <strong>Vietnamese</strong> (~85M+), zero <strong>Indonesian / Malay</strong> (~290M+), zero <strong>Thai</strong> (~70M+), zero <strong>Tagalog / Filipino</strong> (~80M+).<br/>• <strong>South Asia &amp; Africa (~1.0B+ readers):</strong> Zero <strong>Bengali</strong> (~270M+), zero <strong>Urdu</strong> (~230M+), zero <strong>Punjabi</strong> (~150M+), zero <strong>Telugu</strong> (~95M+), zero <strong>Kannada</strong> (~60M+), zero <strong>Swahili</strong> (~200M+), zero <strong>Amharic</strong> (~60M+), zero <strong>Hausa / Yoruba</strong>.<br/>• <strong>Eastern Europe, Mediterranean, Caucasus &amp; Middle East (~600M+ readers):</strong> Zero <strong>Russian</strong> (~250M+), zero <strong>Turkish</strong> (~90M+), zero <strong>Greek</strong> (neither Modern nor Polytonic!), zero <strong>Czech, Slovak, Hungarian, Romanian, Bulgarian, Serbian, Croatian, Lithuanian, Latvian, Estonian, Georgian, Armenian</strong> — plus <strong>zero Kindle eBooks in Polish, Ukrainian, or Yiddish</strong>.<br/>• <strong>International &amp; Constructed Languages:</strong> Zero <strong>Esperanto (<code>eo</code>)</strong> (Kindle Previewer actively rejects <code>&lt;dc:language&gt;eo&lt;/dc:language&gt;</code>!).<br/><br/><strong>Publisher Takeaway:</strong> Never hand Amazon exclusivity (KDP Select) for international, multilingual, scholarly, Greek, Slavic, CJK, or Esperanto books. Publish wide on <strong>Google Play Books</strong> (no language whitelist + Literata/Roboto Unicode coverage), <strong>Kobo Writing Life</strong>, <strong>Apple Books</strong>, <strong>Draft2Digital / IngramSpark</strong>, specialist <em>Libroservoj</em>, and your own <strong>DRM-free direct store</strong>!')}
-        </div>
-      `;
+      return renderMarketingPlaybookSection({ kvList, callout, codeBlock, quoteBlock });
 
     case 'project-mgmt':
       return `
@@ -1787,7 +1736,7 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
           <h3>Intellectual Property (IP) 101 for Book Publishers</h3>
           ${kvList([
             { title: 'Copyright &amp; Berne Convention (Automatic Global Protection)', badge: 'Literary &amp; Artistic Works', badgeClass: 'clean', body: 'Protects original expression (text, illustrations, cover art, translations, annotations, and — in the UK — 25-year typographical arrangement copyright) — never bare ideas, titles, or historical facts. Standard term across UK, EU, US, Australia, Norway &amp; Malta is <strong>life of the author + 70 years</strong> (post-1978 US works; pre-1978 US works follow complex publication/renewal rules — anything published in the US before 1931 is Public Domain as of 2026; Mexico is life + 100!). Always verify copyright in <em>every</em> territory you distribute to.' },
-            { title: 'Fair Dealing (UK/Commonwealth) vs Fair Use (US)', badge: 'Quoting &amp; Criticism', badgeClass: 'warn', body: '<strong>UK Fair Dealing</strong> (CDPA 1988) permits narrow statutory exceptions — notably criticism/review, quotation, and news reporting — with sufficient acknowledgement. <strong>US Fair Use</strong> (17 U.S.C. § 107) weighs four factors (purpose/transformativeness, nature of work, amount taken, market effect). Short prose excerpts for critical commentary are generally defensible; song lyrics and poetry lines are notoriously litigious — always clear permission for in-copyright verse.' },
+            { title: 'Fair Dealing (UK/Commonwealth) vs. Fair Use (US) — What They Actually Mean!', badge: 'Crucial Distinction · Not a Free Pass', badgeClass: 'warn', body: '<strong>1. US Fair Use (17 U.S.C. § 107):</strong> An open-ended, flexible <strong>four-factor balancing test</strong> weighed case-by-case by a federal judge: (a) <em>Purpose &amp; character</em> (commercial vs. non-profit, and especially whether your use is <strong>transformative</strong> — adding new meaning, criticism, or commentary rather than merely republishing), (b) <em>Nature of the source work</em> (factual works get more leeway than unpublished or highly creative fiction/poetry), (c) <em>Amount &amp; substantiality</em> (taking even 300 words can fail if it is the “heart of the work”!), and (d) <em>Market effect</em> (does your book act as a market substitute?). <strong>Hard truth:</strong> Fair Use is an <em>affirmative legal defence</em> decided in court, NOT a magical shield against receiving a cease-and-desist letter!<br/><strong>2. UK &amp; Commonwealth Fair Dealing (CDPA 1988 §§ 29–30A):</strong> Narrower and strictly tied to a <strong>closed statutory list of purposes</strong> — non-commercial research/private study, criticism or review, quotation (post-2014 UK reform), reporting current events, and caricature/parody/pastiche — ALWAYS requiring <strong>sufficient acknowledgement</strong> of author/title and genuine fairness (no commercial substitution). Song lyrics and in-copyright poetry are notoriously litigious under both systems.<br/><strong>3. Cultural Flashpoint — “Where’s the Fair Use?” (#WTFU · Nostalgia Critic / Doug Walker, Feb 2016):</strong> Doug Walker’s landmark 2016 video essay exposed how automated platform enforcement (YouTube’s Content ID and hair-trigger DMCA bots) routinely ignores lawful Fair Use criticism and parody — freezing revenue or deleting work <em>first</em> and forcing small creators to risk legal escalation to appeal. Independent book publishers face the exact same algorithmic asymmetry on Amazon KDP and social platforms, so keep rock-solid provenance records for every quotation!<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px"><button type="button" class="small-btn" data-help-url="https://fairuse.stanford.edu/">🏛 Stanford Copyright &amp; Fair Use Center ↗</button> <button type="button" class="small-btn" data-help-url="https://ogc.harvard.edu/pages/copyright-and-fair-use">🎓 Harvard Copyright &amp; Fair Use Guide ↗</button> <button type="button" class="small-btn" data-help-url="https://www.copyright.gov/fair-use/">⚖ U.S. Copyright Office Fair Use Index ↗</button> <button type="button" class="small-btn" data-help-url="https://www.gov.uk/guidance/exceptions-to-copyright">🇬🇧 UK IPO Exceptions to Copyright ↗</button> <button type="button" class="small-btn" data-help-url="https://en.wikipedia.org/wiki/Where%27s_the_Fair_Use%3F">🎬 Where’s the Fair Use? (#WTFU) ↗</button></div>' },
             { title: 'Trademarks (® / ™ / ℠) &amp; Nominative Fair Use', badge: 'Brands in Prose', badgeClass: 'muted', body: 'Trademarks protect brand identifiers in commerce (registered with UK IPO, USPTO, or EUIPO). Mentioning real brands accurately in fiction or non-fiction (<em>nominative use</em>) is lawful — capitalise them properly (e.g. <em>Kindle</em>, <em>BookBub</em>, <em>Hoover</em>), never imply endorsement, and avoid genericising active marks. Studio’s <code>brands_trademarks</code> dictionary flags mark status automatically!' },
             { title: 'Moral Rights (Paternity &amp; Integrity) &amp; Translations', badge: 'Author Rights', badgeClass: 'muted', body: 'Under UK/European law, authors hold <strong>moral rights</strong> to be identified as author (paternity) and to object to derogatory treatment (integrity). Translations create a <em>separate</em> copyright in the translation itself (e.g. translating 1918 PD <em>Lilio</em> into English creates a brand-new copyright in your English translation!).' },
             { title: 'Font Licences, Stock/Wikimedia Images &amp; Defamation/Libel', badge: 'Hidden Pitfalls', badgeClass: 'warn', body: '<strong>Fonts:</strong> Desktop font licences do NOT automatically permit EPUB embedding — prefer SIL OFL 1.1 fonts (Charis SIL, Literata, Source Serif 4, Gentium) or buy explicit e-book embedding licences.<br/><strong>Images:</strong> Verify CC BY-SA / Public Domain provenance and keep TASL attribution + archive mirrors.<br/><strong>Defamation:</strong> UK libel law is claimant-friendly — verify every factual claim about living individuals with contemporaneous primary sources.' },
@@ -2136,26 +2085,64 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
             { title: '<kbd class="help-kbd">F8</kbd> / <kbd class="help-kbd">Shift+F8</kbd> · Next / Prev Problem (Ln &amp; Col)', body: 'Step directly through Pre-Flight Errors, Warnings &amp; Info by exact line and column.' },
             { title: '<kbd class="help-kbd">Ctrl+F2</kbd> / <kbd class="help-kbd">F2</kbd> / <kbd class="help-kbd">Shift+F2</kbd> · Bookmarks', body: 'Toggle or cycle clickable gutter line bookmarks.' },
             { title: '<kbd class="help-kbd">Ctrl+F</kbd> / <kbd class="help-kbd">Ctrl+H</kbd> / <kbd class="help-kbd">Ctrl+Shift+F</kbd> · Find &amp; Replace', body: 'Go RE2 regex search in active file or across the entire book project.' },
+            { title: '<kbd class="help-kbd">Ctrl+Alt+T</kbd> · Insert / Populate Visual Table Grid (GDocs Style)', body: 'Hover to choose Columns × Rows and insert clean visual XHTML (<code>&lt;tr&gt;&lt;th&gt;Column 1&lt;/th&gt;…&lt;/tr&gt;</code>) or Markdown tables, or populate an existing <code>&lt;table&gt;&lt;/table&gt;</code>.' },
             { title: '<kbd class="help-kbd">Ctrl+Shift+B</kbd> · Build EPUB &amp; Validate', body: 'Compile EPUB 2.0.1/3.3 with ARC checksums and validation.' },
             { title: '<kbd class="help-kbd">Ctrl+Shift+V</kbd> · Toggle Live Preview', body: 'Side-by-side XHTML, Markdown, or SVG live preview.' },
           ], true)}
         </div>
 
         <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">🔎 Regular Expressions (Regex) — Why Investing Time Learning Them Pays Back Forever</h3>
+            <button type="button" class="small-btn" data-help-source="source/regular-expressions-cheat-sheet-v2.pdf">📄 Open Regex Cheat Sheet PDF</button>
+          </div>
+          <p class="help-p"><strong>Regular expressions (regex)</strong> look cryptic for your first afternoon — and then become one of the highest-leverage skills you will ever learn as an editor, micropublisher, archivist, or software engineer. A single 30-character pattern replaces 6 hours of mind-numbing manual editing across 40 book chapters (converting OCR straight quotes, reformatting 200 footnote anchors, indenting continuation paragraphs, stripping Word junk spans, or auditing bare ampersands) in under a second with zero fatigue mistakes.</p>
+          ${callout('best', '10-Minute Regex Starter Ladder (Learn in This Order!)', '<strong>1. Anchors:</strong> <code>^</code> (start of line) &amp; <code>$</code> (end of line) · <strong>2. Character classes:</strong> <code>[0-9]</code> (<code>\\d</code>), <code>[a-zA-Z]</code>, <code>\\s</code> (whitespace), <code>[^&gt;]+</code> (anything except <code>&gt;</code>) · <strong>3. Quantifiers:</strong> <code>?</code> (0–1), <code>*</code> (0+), <code>+</code> (1+), <code>{2,4}</code> (2 to 4) · <strong>4. Lazy vs Greedy:</strong> add <code>?</code> (<code>&lt;i&gt;.+?&lt;/i&gt;</code>) so it stops at the <em>first</em> closing tag instead of swallowing the whole paragraph! · <strong>5. Capture groups &amp; backreferences:</strong> wrap what you want to keep in <code>(…)</code> and reuse it in Replace as <code>$1</code>, <code>$2</code> (or <code>\\1</code> in Python/Notepad++).')}
+
+          <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Regex Engines &amp; Syntax Dialects Compared (Know Which Tool Speaks Which!)</h4>
+          ${kvList([
+            { title: 'Go RE2 (Ebookbuild Studio &amp; Google Docs!)', badge: 'Linear-Time Safe · Zero Freeze', badgeClass: 'clean', body: '<strong>Where:</strong> Ebookbuild Studio’s Find &amp; Replace / Regex Lab AND <strong>Google Docs</strong> (<code>Ctrl+H</code> → ☑ <em>Use regular expressions</em> — yes, Google Docs natively supports RE2 regex for pre-import manuscript cleanup!).<br/><strong>Syntax:</strong> Uses <code>$1</code> / <code>${1}</code> in replacements, inline flags <code>(?i)</code> case-insensitive / <code>(?m)</code> multiline / <code>(?s)</code> dot-all, and rich UTF-8 Unicode classes (<code>\\p{L}</code>, <code>\\p{Greek}</code>).<br/><strong>Key Guardrail:</strong> Deliberately omits search-side backreferences (<code>\\1</code> inside Find) and lookarounds (<code>(?=…)</code> / <code>(?&lt;=…)</code>) to guarantee <code>O(n)</code> linear speed — it can <em>never</em> catastrophically hang on a 500-page book!' },
+            { title: 'Perl &amp; PCRE / PCRE2 (Perl, PHP, Sigil, ripgrep --pcre2)', badge: 'Full Powerhouse', badgeClass: 'clean', body: 'The gold-standard dialect that inspired almost every modern regex engine. Supports full positive/negative <strong>lookaheads</strong> (<code>(?=…)</code>, <code>(?!…)</code>), <strong>lookbehinds</strong> (<code>(?&lt;=…)</code>, <code>(?&lt;!…)</code>), <code>\\K</code> match reset, atomic groups, and recursive patterns. Note: Sigil’s EPUB editor uses PCRE2!' },
+            { title: 'Python (re &amp; third-party regex module)', badge: 'Clean Scripting', body: 'Always write patterns with raw strings <code>r"\\b\\d{4}\\b"</code> so backslashes aren’t eaten by Python string escapes! Uses named capture groups <code>(?P&lt;year&gt;\\d{4})</code> with <code>\\g&lt;year&gt;</code> or <code>\\1</code> in <code>re.sub()</code>, supports <code>re.VERBOSE</code> multi-line commented patterns, and handles full Unicode cleanly in Python 3.' },
+            { title: 'JavaScript / ECMAScript (VS Code, Browsers, Node.js)', badge: 'ES2018+ Modern', body: 'Supports lookbehinds, named groups <code>(?&lt;name&gt;…)</code>, Unicode property escapes <code>\\p{Script=Greek}</code> with <code>/u</code> flag, and <code>$1</code> / <code>$&lt;name&gt;</code> in replacements. <em>VS Code quirk:</em> Single-file Find uses JS/ECMAScript regex, while Workspace Search uses Rust <code>regex</code> (auto-falling back to PCRE2 when lookarounds/backreferences are detected)!' },
+            { title: 'Notepad++ (Boost.Regex / PCRE-Style)', badge: 'Windows Classic · Case Magic!', badgeClass: 'clean', body: 'Beloved by Windows bookmakers! Uses <code>\\1</code> or <code>$1</code> in replacements, distinguishes Windows <code>\\r\\n</code> vs Unix <code>\\n</code> line endings, has a dedicated <em>“. matches newline”</em> checkbox, and shines with <strong>built-in replacement case modifiers</strong>: <code>\\U$1</code> (UPPERCASE), <code>\\L$1</code> (lowercase), and <code>\\u$1</code> (Capitalise First Letter) — brilliant for fixing shouted headings!' },
+            { title: 'POSIX BRE / ERE (grep, sed, awk) &amp; Vim', badge: 'Unix CLI Quirks', body: 'Watch out in terminal scripts: classic <code>grep</code>/<code>sed</code> (BRE) require escaping <code>\\(…\\)</code> and <code>\\+</code> unless you pass <code>grep -E</code> / <code>sed -E</code> (ERE), and lack <code>\\d</code> shortcuts (use <code>[0-9]</code> or <code>[[:digit:]]</code> instead).' },
+          ])}
+
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">
+            <button type="button" class="small-btn btn-primary" data-help-url="https://regexr.com/">⚡ RegExr — Interactive Playground &amp; Learn Regex ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://regex101.com/">🧪 Regex101 Live Debugger (Go/PCRE/Python/JS) ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://regexone.com/">🎓 RegexOne Interactive Lessons ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://github.com/google/re2/wiki/Syntax">📘 Official Go RE2 Syntax Reference ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://www.regular-expressions.info/">📚 Regular-Expressions.info ↗</button>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
           <h3>Copyable Go RE2 E-Book Production Regex Recipes</h3>
-          ${codeBlock('Find Forbidden HTML4 Named Entities in XHTML', 'regex', '&(?!(?:amp|lt|gt|quot|apos);)[a-zA-Z][a-zA-Z0-9]*;')}
-          ${codeBlock('Indent Continuation <p> Tags to 2 Tabs (Motley Press)', 'regex', 'Find:    ^\\t?<p>\\nReplace: \\t\\t<p>')}
-          ${codeBlock('Find Empty Spacer Paragraphs (<p></p> / <p>&#160;</p>)', 'regex', '(?i)<p\\b[^>]*>(?:\\s|&#160;|&nbsp;|<br\\s*/?>)*</p>')}
-          ${codeBlock('Find Bare Unescaped Ampersands in XHTML', 'regex', '&(?:[^#a-zA-Z]|#[xX]?[^0-9a-fA-F;]|[a-zA-Z][a-zA-Z0-9]*[^;a-zA-Z0-9]|$)')}
+          ${codeBlock('Find Forbidden HTML4 Named Entities in XHTML', 'Go RE2 (Studio & GDocs)', '&([a-zA-Z][a-zA-Z0-9]*);  // Tip: Studio Pre-Flight flags non-XML named entities automatically!')}
+          ${codeBlock('Indent Continuation <p> Tags to 2 Tabs (Motley Press)', 'Go RE2', 'Find:    ^\\t?<p>\\nReplace: \\t\\t<p>')}
+          ${codeBlock('Find Empty Spacer Paragraphs (<p></p> / <p>&#160;</p>)', 'Go RE2', '(?i)<p\\b[^>]*>(?:\\s|&#160;|&nbsp;|<br\\s*/?>)*</p>')}
+          ${codeBlock('Swap Hyphenated Year Ranges to En Dash (1871-1947 → 1871–1947)', 'Go RE2', 'Find:    \\b((?:1[0-9]|20)[0-9]{2})-((?:1[0-9]|20)[0-9]{2})\\b\\nReplace: $1–$2')}
+          ${codeBlock('Find Bare Unescaped Ampersands in XHTML', 'Go RE2', '&(?:[^#a-zA-Z]|#[xX]?[^0-9a-fA-F;]|[a-zA-Z][a-zA-Z0-9]*[^;a-zA-Z0-9]|$)')}
         </div>
       `;
 
+    case 'epub-tags':
+      return renderEPUBTagReferenceSection({ kvList, callout }, tagFilterState);
+
+    case 'drm-ownership':
+      return renderDRMAndOwnershipSection({ kvList, callout, quoteBlock });
+
     default:
-      return renderLanguageSection(id, { kvList, callout, codeBlock }) || renderExtraNicheSection(id, { kvList, callout }) || '';
+      return renderLanguageSection(secId, { kvList, callout, codeBlock }) || renderExtraNicheSection(secId, { kvList, callout }) || '';
   }
 }
 
+let tagFilterState = { cat: 'all', q: '' };
+
 export function renderHelpCenterTab(container, tab, hooks) {
+  const prevNavScroll = container.querySelector('.help-nav')?.scrollTop || 0;
   if (!tab.helpState) {
     tab.helpState = { section: 'overview', query: '' };
   }
@@ -2246,6 +2233,9 @@ export function renderHelpCenterTab(container, tab, hooks) {
     </div>
   `;
 
+  const navEl = container.querySelector('.help-nav');
+  if (navEl && prevNavScroll > 0) navEl.scrollTop = prevNavScroll;
+
   container.querySelectorAll('[data-help-sec], [data-jump-sec]').forEach((btn) => {
     btn.addEventListener('click', () => {
       st.section = btn.dataset.helpSec || btn.dataset.jumpSec;
@@ -2263,6 +2253,18 @@ export function renderHelpCenterTab(container, tab, hooks) {
   container.querySelector('#help-clear')?.addEventListener('click', () => {
     st.query = '';
     renderHelpCenterTab(container, tab, hooks);
+  });
+  container.querySelector('#tag-ref-search')?.addEventListener('input', (e) => {
+    tagFilterState.q = e.target.value;
+    renderHelpCenterTab(container, tab, hooks);
+    const inp = container.querySelector('#tag-ref-search');
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  });
+  container.querySelectorAll('[data-tag-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      tagFilterState.cat = btn.dataset.tagCat || 'all';
+      renderHelpCenterTab(container, tab, hooks);
+    });
   });
   container.querySelectorAll('[data-help-act]').forEach((btn) => {
     btn.addEventListener('click', () => {
