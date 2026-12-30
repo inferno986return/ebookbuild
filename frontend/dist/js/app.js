@@ -83,7 +83,10 @@ import { createCodeCommentsController } from './code-comments.js';
 import { openUniversalPrintDialog } from './universal-print.js';
 import { openTableGridPicker, buildVisualTableCode, detectEmptyOrEnclosingTable } from './table-picker.js';
 import { showOrnamentsGalleryModal } from './ornaments-picker.js';
+import { renderSigilToolsTab, showQuickClipsModal } from './sigil-tools.js';
+import { renderVellumStudioTab } from './vellum-studio.js';
 import { createStudioShell } from './studio-shell.js';
+import { loadCustomThemesFromSettings, applyCustomThemeObject, clearCustomThemeVars, openCustomThemesModal } from './custom-themes.js';
 import { lookupEPUBTag, extractTagNameAtCursor, showXHTMLTagDocCard } from './help-tags.js';
 import {
   renderDictionariesTab,
@@ -115,9 +118,9 @@ import {
 } from './reader-overlays.js';
 
 const DARK_THEMES = new Set([
-  'motley-dark', 'dracula', 'solarized-dark', 'catppuccin-mocha', 'nord',
+  'motley-dark', 'dracula', 'dracula-soft', 'solarized-dark', 'catppuccin-mocha', 'nord',
   'gruvbox-dark', 'tokyo-night', 'one-dark', 'monokai', 'rose-pine',
-  'everforest-dark', 'kanagawa', 'dracula-pro-custom',
+  'everforest-dark', 'kanagawa',
 ]);
 
 let studioShellController = null;
@@ -144,6 +147,41 @@ function applyCustomProPalette(rawJson) {
       }
     }
   } catch (_) {}
+}
+
+function applyBrightnessSettings(universalPct, editorPct, previewPct, persist = false) {
+  const clamp = (v, min, max, fallback) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, Math.round(n)));
+  };
+  const u = clamp(universalPct, 50, 125, 100);
+  const e = clamp(editorPct, 50, 130, 100);
+  const p = clamp(previewPct, 50, 130, 100);
+  state.brightnessUniversal = u;
+  state.brightnessEditor = e;
+  state.brightnessPreview = p;
+
+  const root = document.documentElement;
+  root.style.setProperty('--brightness-universal', (u / 100).toFixed(2));
+  root.style.setProperty('--brightness-editor', (e / 100).toFixed(2));
+  root.style.setProperty('--brightness-preview', (p / 100).toFixed(2));
+  if (u !== 100) root.setAttribute('data-bright-u', '1'); else root.removeAttribute('data-bright-u');
+  if (e !== 100) root.setAttribute('data-bright-e', '1'); else root.removeAttribute('data-bright-e');
+  if (p !== 100) root.setAttribute('data-bright-p', '1'); else root.removeAttribute('data-bright-p');
+
+  try {
+    localStorage.setItem('ebs.brightness', JSON.stringify({ u, e, p }));
+  } catch (_) {}
+
+  if (persist) {
+    state.settings.brightnessUniversal = String(u);
+    state.settings.brightnessEditor = String(e);
+    state.settings.brightnessPreview = String(p);
+    api.saveSetting('brightnessUniversal', String(u)).catch(() => {});
+    api.saveSetting('brightnessEditor', String(e)).catch(() => {});
+    api.saveSetting('brightnessPreview', String(p)).catch(() => {});
+  }
 }
 
 const EDITOR_FONT_PRESETS = [
@@ -281,12 +319,17 @@ async function init() {
   bindResizers();
   bindKeyboardShortcuts();
 
-  // Apply cached colour scheme + last workspace layout immediately on frame 0 BEFORE Go IPC returns!
+  // Apply cached colour scheme + brightness + last workspace layout immediately on frame 0 BEFORE Go IPC returns!
   let cachedLayoutSnap = null;
   try {
     const cachedTheme = (window.__STUDIO_BOOT__?.theme) || localStorage.getItem('ebs.theme') || 'motley-dark';
     document.documentElement.setAttribute('data-theme', cachedTheme);
     api.setNativeWindowTheme(DARK_THEMES.has(cachedTheme)).catch(() => {});
+    const cachedBrightRaw = localStorage.getItem('ebs.brightness');
+    if (cachedBrightRaw) {
+      const cb = JSON.parse(cachedBrightRaw);
+      if (cb && typeof cb === 'object') applyBrightnessSettings(cb.u ?? 100, cb.e ?? 100, cb.p ?? 100, false);
+    }
     cachedLayoutSnap = restoreCachedLayoutFrame0();
     initMenuBar($('menubar'), createMenuModel(buildChromeContext()));
     refreshCommandBar();
@@ -315,11 +358,22 @@ async function init() {
     $('btn-preview-fn')?.classList.toggle('active-btn', isFootnoteOverlayEnabled());
     const initialTheme = state.settings.theme || 'motley-dark';
     document.documentElement.setAttribute('data-theme', initialTheme);
-    if (initialTheme === 'dracula-pro-custom' && state.settings.customThemeVars) {
+    let initDark = DARK_THEMES.has(initialTheme);
+    if (initialTheme.startsWith('custom:')) {
+      const cList = loadCustomThemesFromSettings(state.settings);
+      const found = cList.find((t) => `custom:${t.id}` === initialTheme);
+      if (found) initDark = applyCustomThemeObject(found);
+    } else if (initialTheme === 'dracula-pro-custom' && state.settings.customThemeVars) {
       applyCustomProPalette(state.settings.customThemeVars);
     }
     try { localStorage.setItem('ebs.theme', initialTheme); } catch (_) {}
-    api.setNativeWindowTheme(DARK_THEMES.has(initialTheme)).catch(() => {});
+    api.setNativeWindowTheme(initDark).catch(() => {});
+    applyBrightnessSettings(
+      parseInt(state.settings.brightnessUniversal || '100', 10) || 100,
+      parseInt(state.settings.brightnessEditor || '100', 10) || 100,
+      parseInt(state.settings.brightnessPreview || '100', 10) || 100,
+      false,
+    );
     applyEditorTypographyFromSettings();
     applyWordWrap(state.settings.editorWordWrap === 'on', false);
     applyStatusBarSetting((state.settings.statusBarVisible || 'on') !== 'off', false);
@@ -1993,6 +2047,25 @@ const openPDFToolkitTab = () => openSpecialSingletonTab('studio::pdf-tools', 'pd
 const openScanOCRTab = () => openSpecialSingletonTab('studio::scan-ocr', 'scan-ocr', 'Scan & OCR', '.scanocr');
 const openGitTab = () => openSpecialSingletonTab('studio::git', 'git', 'Git & GitHub SCM', '.git', 'gitState');
 const openONIXTab = () => openSpecialSingletonTab('studio::onix', 'onix', 'ONIX for Books 3.0', '.onix');
+const openSigilToolsTab = (initialSub = 'reports') => {
+  const existing = state.openTabs.find((t) => t.path === 'studio::sigil');
+  if (existing && existing.sigilState && initialSub) {
+    existing.sigilState.sub = initialSub;
+    existing.sigilState.loaded = false;
+  }
+  const tab = openSpecialSingletonTab('studio::sigil', 'sigil-tools', 'Sigil Book Tools', '.sigil');
+  if (tab && !tab.sigilState) tab.initialSub = initialSub;
+  return tab;
+};
+const openVellumStudioTab = (initialSub = 'styles') => {
+  const existing = state.openTabs.find((t) => t.path === 'studio::vellum');
+  if (existing && existing.vellumState && initialSub) {
+    existing.vellumState.sub = initialSub;
+  }
+  const tab = openSpecialSingletonTab('studio::vellum', 'vellum-studio', 'Vellum Book Style Studio', '.vellum');
+  if (tab && !tab.vellumState) tab.initialSub = initialSub;
+  return tab;
+};
 const openBusinessCRMTab = () => openSpecialSingletonTab('studio::business-crm', 'business-crm', 'Business & ITILv5 CRM', '.bizcrm', 'bizState');
 
 function openHelpCenterTab(sectionId = '') {
@@ -2729,7 +2802,7 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
 
   welcome.classList.add('hidden');
 
-  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'business-crm' || tab.kind === 'help' || tab.kind === 'compare') {
+  if (tab.kind === 'epub-reader' || tab.kind === 'pdf-reader' || tab.kind === 'cbz-reader' || tab.kind === 'xps-reader' || tab.kind === 'regex-lab' || tab.kind === 'css-ref' || tab.kind === 'md-reader' || tab.kind === 'sqlite' || tab.kind === 'library' || tab.kind === 'font-preview' || tab.kind === 'image-preview' || tab.kind === 'font-studio' || tab.kind === 'charmap' || tab.kind === 'notes' || tab.kind === 'esperanto' || tab.kind === 'pdf-tools' || tab.kind === 'scan-ocr' || tab.kind === 'git' || tab.kind === 'onix' || tab.kind === 'sigil-tools' || tab.kind === 'vellum-studio' || tab.kind === 'business-crm' || tab.kind === 'help' || tab.kind === 'compare') {
     codeWrap.classList.add('hidden');
     binView.classList.add('hidden');
     $('find-widget').classList.add('hidden');
@@ -2758,6 +2831,8 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
       'scan-ocr': 'Studio › Scan & OCR (Acquire & Proof + Tesseract)',
       'git': 'Studio › Git & GitHub Source Control',
       'onix': 'Studio › ONIX for Books 3.0 Generator',
+      'sigil-tools': 'Studio › Sigil Book Tools (Reports, Saved Searches, Clips, Auto-TOC, Split & Merge)',
+      'vellum-studio': 'Studio › Vellum Book Style Studio (Named Styles, Front/Back Matter, Special Blocks & Store Profiles)',
       'business-crm': 'Studio › Business Management (1-Page Marketing, ITILv5, Cyber Essentials & ISO 9001)',
       'help': 'Studio › Comprehensive Help & Micropublisher Handbook',
     };
@@ -2950,6 +3025,33 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
     else if (tab.kind === 'scan-ocr') renderScanOCRTab(specialView, tab, hooks);
     else if (tab.kind === 'git') renderGitTab(specialView, tab, hooks);
     else if (tab.kind === 'onix') renderONIXTab(specialView, tab, hooks);
+    else if (tab.kind === 'sigil-tools') renderSigilToolsTab(specialView, tab, {
+      ...hooks,
+      openFile: (rel) => openFile(rel),
+      refreshProject: () => refreshWorkspaceInBackground(),
+      getLastCodeFilePath: () => state.lastCodeTabPath || '',
+      reloadOpenFiles: async () => {
+        for (const t of state.openTabs) {
+          if (!t.isBinary && (!t.kind || t.kind === 'file')) {
+            const fresh = await api.readFile(t.path).catch(() => null);
+            if (fresh && typeof fresh.content === 'string') {
+              t.content = fresh.content;
+              t.savedContent = fresh.content;
+              t.dirty = false;
+            }
+          }
+        }
+        renderTabs();
+      },
+      applyClipTemplate: (clip) => applyStudioClipToEditor(clip),
+      splitActiveChapter: () => handleSplitChapterAtCursor(),
+    });
+    else if (tab.kind === 'vellum-studio') renderVellumStudioTab(specialView, tab, {
+      ...hooks,
+      openFile: (rel) => openFile(rel),
+      refreshProject: () => refreshWorkspaceInBackground(),
+      insertBlockXHTML: (name, xhtml) => applyStudioClipToEditor({ name, template: xhtml }),
+    });
     else if (tab.kind === 'business-crm') renderBusinessCRMTab(specialView, tab, hooks);
     else if (tab.kind === 'help') renderHelpCenterTab(specialView, tab, hooks);
     else if (tab.kind === 'image-preview') renderImagePreviewTab(specialView, tab, hooks);
@@ -3693,6 +3795,34 @@ function resolveRelativeProjectPath(currentFilePath, rawHref) {
   return { path: parts.join('/'), fragment: frag };
 }
 
+function getPreviewMinHeight() {
+  const mode = $('preview-width')?.value || '5x8';
+  const preset = DEVICE_PRESETS[mode] || DEVICE_PRESETS['5x8'];
+  const stageH = Math.max(360, ($('preview-stage')?.clientHeight || 640) - 32);
+  if (!preset.w) return stageH;
+  return state.previewLandscape ? preset.w : preset.h;
+}
+
+function syncPreviewFrameHeight() {
+  const frame = $('preview-frame');
+  const shell = $('preview-frame-shell');
+  if (!frame || !shell) return;
+  const doc = frame.contentDocument;
+  const minH = getPreviewMinHeight();
+  const scale = (state.previewZoom || 100) / 100;
+  let contentH = minH;
+  if (doc && doc.body) {
+    const bodyRectH = Math.ceil(doc.body.getBoundingClientRect().height || 0);
+    const bodyOffH = doc.body.offsetHeight || 0;
+    const lastEl = doc.body.lastElementChild;
+    const rectBottom = lastEl ? Math.ceil(lastEl.getBoundingClientRect().bottom + 28) : 0;
+    contentH = Math.max(minH, bodyRectH + 16, bodyOffH + 16, rectBottom);
+  }
+  shell.style.height = `${contentH}px`;
+  // Compensate vertical space when CSS transform: scale(...) grows or shrinks the visual box
+  shell.style.marginBottom = scale !== 1 ? `${Math.round(contentH * (scale - 1))}px` : '0px';
+}
+
 function applyPreviewViewportAndZoom() {
   const mode = $('preview-width')?.value || '5x8';
   const preset = DEVICE_PRESETS[mode] || DEVICE_PRESETS['5x8'];
@@ -3709,9 +3839,9 @@ function applyPreviewViewportAndZoom() {
   if (!preset.w) {
     shell.classList.add('fluid-shell');
     shell.style.width = `${100 / scale}%`;
-    shell.style.height = `${100 / scale}%`;
     shell.style.transform = scale === 1 ? '' : `scale(${scale})`;
     if (bar) bar.textContent = `${preset.label} · 100% width · Zoom ${state.previewZoom}%`;
+    syncPreviewFrameHeight();
     return;
   }
 
@@ -3719,10 +3849,10 @@ function applyPreviewViewportAndZoom() {
   const w = state.previewLandscape ? preset.h : preset.w;
   const h = state.previewLandscape ? preset.w : preset.h;
   shell.style.width = `${w}px`;
-  shell.style.height = `${h}px`;
   shell.style.transform = scale === 1 ? '' : `scale(${scale})`;
   const orient = state.previewLandscape ? 'Landscape' : 'Portrait';
   if (bar) bar.textContent = `${preset.label} (${orient}) · ${w} × ${h} px · Zoom ${state.previewZoom}%`;
+  syncPreviewFrameHeight();
 }
 
 async function renderLivePreview() {
@@ -3740,6 +3870,7 @@ async function renderLivePreview() {
       frame.onload = () => {
         const doc = frame.contentDocument;
         if (!doc) return;
+        syncPreviewFrameHeight();
         // Enable optional Dictionary Overlay on SVG <text> selection!
         bindSelectionOverlay(doc, frame, {
           projectPath: state.project?.path || '',
@@ -3754,7 +3885,7 @@ async function renderLivePreview() {
     }
     if (isNFOTab(tab)) {
       if (titleEl) titleEl.textContent = 'NFO ASCII Preview';
-      frame.onload = null;
+      frame.onload = () => syncPreviewFrameHeight();
       frame.srcdoc = renderNFOToHTML(tab.content);
       return;
     }
@@ -3784,7 +3915,7 @@ async function renderLivePreview() {
         } catch (_) {}
       }
       const origin = window.location.origin || '';
-      const fontCSS = `<style data-studio-preview>${bundledFontFaceCSS(origin)}</style>`;
+      const fontCSS = `<style data-studio-preview>${bundledFontFaceCSS(origin)}\nhtml, body { overflow: hidden !important; height: auto !important; min-height: 0 !important; }</style>`;
       if (html.includes('</head>')) html = html.replace('</head>', fontCSS + '</head>');
     } else {
       html = await api.renderPreview(tab.path, tab.content);
@@ -3794,9 +3925,32 @@ async function renderLivePreview() {
       const paperMap = {
         light: 'background: #FFFFFF !important; color: #1A1A1A !important;',
         paperwhite: 'background: #EAE8E1 !important; color: #141414 !important; filter: grayscale(100%) contrast(1.12);',
-        sepia: 'background: #F6EFE2 !important; color: #362B1D !important;',
+        sepia: 'background: #EFE3C8 !important; color: #5B4636 !important;',
         dark: 'background: #1B1C1E !important; color: #DCDCDC !important;',
       };
+      const paperExtraCSS = paper === 'sepia'
+        ? `
+        html, body { background: #EFE3C8 !important; color: #5B4636 !important; }
+        body p, body li, body div, body span, body blockquote, body dd, body dt, body td, body th, body caption, body figcaption { color: #5B4636 !important; }
+        body h1, body h2, body h3, body h4, body h5, body h6, body strong, body b { color: #463222 !important; }
+        body a { color: #8B4513 !important; }
+        body blockquote, body .newspaper, body pre, body code { background: #E5D6B6 !important; border-color: #CBB794 !important; }
+        body hr, body table, body td, body th { border-color: #CBB794 !important; }
+        `
+        : paper === 'dark'
+          ? `
+        body p, body li, body div, body span, body blockquote, body dd, body dt, body td, body th, body caption, body figcaption { color: #DCDCDC !important; }
+        body h1, body h2, body h3, body h4, body h5, body h6 { color: #F2F2F2 !important; }
+        body a { color: #7CC4FF !important; }
+        body blockquote, body .newspaper, body pre, body code { background: #26282C !important; border-color: #3E4148 !important; }
+        `
+          : '';
+
+      // Keep the outer preview desk neutral dark; style only the inner page itself.
+      const stageEl = $('preview-stage');
+      if (stageEl) {
+        stageEl.classList.remove('preview-paper-sepia', 'preview-paper-dark');
+      }
 
       // In "Book CSS + Literata Serif" mode, keep all embedded @font-face fonts (like YoungSerif-Bold,
       // LeagueGothic-Regular, LatinModernMono-Regular) intact, and map generic `serif` fallbacks
@@ -3817,8 +3971,9 @@ async function renderLivePreview() {
       const origin = window.location.origin || '';
       const overrideCSS = `<style data-studio-preview>
         ${bundledFontFaceCSS(origin)}
-        html { font-size: ${prevFS}px !important; }
-        html, body { ${paperMap[paper]} padding: 14px 20px; font-size: ${prevFS}px !important; }
+        html { margin: 0 !important; padding: 0 !important; overflow: hidden !important; height: auto !important; min-height: 0 !important; font-size: ${prevFS}px !important; ${paperMap[paper] || paperMap.light} }
+        body { margin: 0 !important; padding: 18px 24px !important; overflow: hidden !important; height: auto !important; min-height: 0 !important; font-size: ${prevFS}px !important; ${paperMap[paper] || paperMap.light} }
+        ${paperExtraCSS}
         body p, body li, body blockquote, body dd, body dt { font-size: 1em; }
         ${fontOverrideRule}
         img { max-width: 100%; height: auto; }
@@ -3838,6 +3993,28 @@ async function renderLivePreview() {
     frame.onload = async () => {
       const doc = frame.contentDocument;
       if (!doc) return;
+
+      // Expand iframe to full chapter height so ONLY the right-pane #preview-stage scrolls!
+      syncPreviewFrameHeight();
+      setTimeout(syncPreviewFrameHeight, 80);
+      if (doc.fonts && doc.fonts.ready) {
+        doc.fonts.ready.then(() => syncPreviewFrameHeight()).catch(() => {});
+      }
+      doc.querySelectorAll('img').forEach((im) => {
+        if (!im.complete) {
+          im.addEventListener('load', syncPreviewFrameHeight, { once: true });
+          im.addEventListener('error', syncPreviewFrameHeight, { once: true });
+        }
+      });
+
+      const scrollStageToTarget = (target) => {
+        if (!target) return;
+        const stage = $('preview-stage');
+        if (!stage) { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        const scale = (state.previewZoom || 100) / 100;
+        const y = target.getBoundingClientRect().top * scale;
+        stage.scrollTo({ top: Math.max(0, y - 48), behavior: 'smooth' });
+      };
 
       // Bind Ctrl+F / Cmd+F live in-preview Find Bar (XHTML & Markdown Previewers!)
       previewFindCtrl?.bindDocHotkey(doc);
@@ -3871,7 +4048,7 @@ async function renderLivePreview() {
           if (resolved.path === currentFile && resolved.fragment) {
             const target = doc.getElementById(resolved.fragment) || doc.querySelector(`[name="${CSS.escape(resolved.fragment)}"]`);
             if (target) {
-              target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              scrollStageToTarget(target);
               const prevBg = target.style.backgroundColor;
               target.style.backgroundColor = 'rgba(211, 31, 38, 0.22)';
               setTimeout(() => { target.style.backgroundColor = prevBg; }, 900);
@@ -3916,7 +4093,7 @@ async function renderLivePreview() {
         const frag = pendingPreviewAnchor;
         pendingPreviewAnchor = '';
         const target = doc.getElementById(frag) || doc.querySelector(`[name="${CSS.escape(frag)}"]`);
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (target) scrollStageToTarget(target);
       }
     };
 
@@ -6219,8 +6396,8 @@ function renderSettingsView(body) {
         <select id="set-theme">
           <optgroup label="Dark Themes (A–Z)">
             <option value="catppuccin-mocha" ${theme === 'catppuccin-mocha' ? 'selected' : ''}>Catppuccin Mocha</option>
-            <option value="dracula" ${theme === 'dracula' ? 'selected' : ''}>Dracula (Free MIT)</option>
-            ${state.settings.draculaProLicenseKey ? `<option value="dracula-pro-custom" ${theme === 'dracula-pro-custom' ? 'selected' : ''}>Dracula Pro (Licensed Custom Palette)</option>` : ''}
+            <option value="dracula" ${theme === 'dracula' ? 'selected' : ''}>Dracula Classic (Free)</option>
+            <option value="dracula-soft" ${theme === 'dracula-soft' ? 'selected' : ''}>Dracula Soft (Free)</option>
             <option value="everforest-dark" ${theme === 'everforest-dark' ? 'selected' : ''}>Everforest Dark</option>
             <option value="gruvbox-dark" ${theme === 'gruvbox-dark' ? 'selected' : ''}>Gruvbox Dark</option>
             <option value="kanagawa" ${theme === 'kanagawa' ? 'selected' : ''}>Kanagawa Wave</option>
@@ -6233,11 +6410,16 @@ function renderSettingsView(body) {
             <option value="tokyo-night" ${theme === 'tokyo-night' ? 'selected' : ''}>Tokyo Night</option>
           </optgroup>
           <optgroup label="Light Themes (A–Z)">
-            <option value="alucard" ${theme === 'alucard' ? 'selected' : ''}>Alucard (Dracula Light · Free)</option>
+            <option value="alucard" ${theme === 'alucard' ? 'selected' : ''}>Alucard Classic (Free)</option>
             <option value="catppuccin-latte" ${theme === 'catppuccin-latte' ? 'selected' : ''}>Catppuccin Latte</option>
             <option value="motley-light" ${theme === 'motley-light' ? 'selected' : ''}>Motley Press Light</option>
             <option value="solarized-light" ${theme === 'solarized-light' ? 'selected' : ''}>Solarized Light</option>
           </optgroup>
+          ${(() => {
+            const ct = loadCustomThemesFromSettings(state.settings);
+            const opts = ct.map((t) => `<option value="custom:${escapeHTML(t.id)}" ${theme === `custom:${t.id}` ? 'selected' : ''}>${escapeHTML(t.name)} (${t.mode === 'light' ? 'Light' : 'Dark'})</option>`).join('');
+            return `<optgroup label="Custom Themes (Local SQLite)">${opts}<option value="__manage_custom__">🎨 Manage / Import Custom Themes (JSON)…</option></optgroup>`;
+          })()}
         </select>
       </div>
       <div class="field">
@@ -6247,6 +6429,39 @@ function renderSettingsView(body) {
           <option value="ribbon" ${state.toolbarMode === 'ribbon' ? 'selected' : ''}>Tabbed Ribbon UI</option>
           <option value="none" ${state.toolbarMode === 'none' ? 'selected' : ''}>Hidden (Menu Bar Only)</option>
         </select>
+      </div>
+      <div class="brightness-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <strong style="font-size:11.5px;color:var(--fg-strong)">☀ Window, Editor &amp; Previewer Brightness</strong>
+          <button type="button" class="small-btn" id="set-bright-reset" title="Reset all brightness sliders back to 100%">Reset 100%</button>
+        </div>
+        <div class="brightness-row">
+          <div class="brightness-label-row">
+            <span>Universal App Window</span>
+            <span class="brightness-val" id="set-bright-u-val">${state.brightnessUniversal ?? 100}%</span>
+          </div>
+          <input type="range" id="set-bright-u" min="50" max="125" step="5" value="${state.brightnessUniversal ?? 100}" style="width:100%"/>
+        </div>
+        <div class="brightness-row">
+          <div class="brightness-label-row">
+            <span>Code Editor Pane</span>
+            <span class="brightness-val" id="set-bright-e-val">${state.brightnessEditor ?? 100}%</span>
+          </div>
+          <input type="range" id="set-bright-e" min="50" max="130" step="5" value="${state.brightnessEditor ?? 100}" style="width:100%"/>
+        </div>
+        <div class="brightness-row">
+          <div class="brightness-label-row">
+            <span>Previewers &amp; Readers (EPUB / PDF / MD)</span>
+            <span class="brightness-val" id="set-bright-p-val">${state.brightnessPreview ?? 100}%</span>
+          </div>
+          <input type="range" id="set-bright-p" min="50" max="130" step="5" value="${state.brightnessPreview ?? 100}" style="width:100%"/>
+        </div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+          <button type="button" class="small-btn" data-bright-preset="80,95,85">🌙 Night Dim</button>
+          <button type="button" class="small-btn" data-bright-preset="90,100,90">🕯 Soft Reading</button>
+          <button type="button" class="small-btn" data-bright-preset="100,100,100">☀ 100% Standard</button>
+          <button type="button" class="small-btn" data-bright-preset="105,110,105">✨ Crisp Boost</button>
+        </div>
       </div>
     </div>
     <div class="side-section">
@@ -6444,6 +6659,34 @@ function renderSettingsView(body) {
   });
   $('set-toolbar-mode').addEventListener('change', async (e) => {
     await setToolbarMode(e.target.value);
+  });
+  const syncBrightnessUI = (u, e, p, persist = true) => {
+    applyBrightnessSettings(u, e, p, persist);
+    if ($('set-bright-u')) $('set-bright-u').value = String(state.brightnessUniversal);
+    if ($('set-bright-e')) $('set-bright-e').value = String(state.brightnessEditor);
+    if ($('set-bright-p')) $('set-bright-p').value = String(state.brightnessPreview);
+    if ($('set-bright-u-val')) $('set-bright-u-val').textContent = `${state.brightnessUniversal}%`;
+    if ($('set-bright-e-val')) $('set-bright-e-val').textContent = `${state.brightnessEditor}%`;
+    if ($('set-bright-p-val')) $('set-bright-p-val').textContent = `${state.brightnessPreview}%`;
+  };
+  $('set-bright-u')?.addEventListener('input', (ev) => {
+    syncBrightnessUI(Number(ev.target.value), state.brightnessEditor ?? 100, state.brightnessPreview ?? 100, true);
+  });
+  $('set-bright-e')?.addEventListener('input', (ev) => {
+    syncBrightnessUI(state.brightnessUniversal ?? 100, Number(ev.target.value), state.brightnessPreview ?? 100, true);
+  });
+  $('set-bright-p')?.addEventListener('input', (ev) => {
+    syncBrightnessUI(state.brightnessUniversal ?? 100, state.brightnessEditor ?? 100, Number(ev.target.value), true);
+  });
+  $('set-bright-reset')?.addEventListener('click', () => {
+    syncBrightnessUI(100, 100, 100, true);
+    toast('Brightness reset to 100% across Window, Editor & Previewers');
+  });
+  body.querySelectorAll('[data-bright-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [u, e, p] = (btn.dataset.brightPreset || '100,100,100').split(',').map(Number);
+      syncBrightnessUI(u, e, p, true);
+    });
   });
   $('btn-open-font-studio')?.addEventListener('click', openFontStudioTab);
   $('set-indent-style')?.addEventListener('change', (e) => applyIndentSettings(e.target.value, state.indentSize, state.renderWhitespace, true));
@@ -7566,88 +7809,7 @@ body { font-family: "Literata", Georgia, serif; line-height: 1.55; }</pre>
 }
 
 function showDraculaProModal() {
-  const existingKey = state.settings.draculaProLicenseKey || '';
-  const existingVars = state.settings.customThemeVars || '';
-  const samplePalette = JSON.stringify({
-    '--bg-workbench': '#22212C',
-    '--bg-sidebar': '#1B1A23',
-    '--accent': '#9580FF',
-    '--fg': '#F8F8F2',
-    '--syn-tag': '#FF80BF',
-    '--syn-string': '#FFFF80',
-    '--syn-attr': '#8AFF80',
-    '--syn-key': '#80FFEA',
-  }, null, 2);
-
-  openModal(`
-    <h2>🧛 Dracula Pro Unlock &amp; Popular Colour Schemes</h2>
-    <p class="mini-card-sub" style="line-height:1.55;margin-bottom:10px">
-      Ebookbuild Studio ships with <strong>16 free open-source themes</strong> (Motley Dark/Light, Dracula MIT, Alucard, Solarized, Catppuccin Mocha/Latte, Nord, Gruvbox, Tokyo Night, One Dark Pro, Monokai, Rosé Pine, Everforest, Kanagawa).
-      <strong>Dracula Pro</strong> is a commercial theme sold by Zeno Rocha via Gumroad (with a purchase licence key + Pro theme ZIP). Studio never redistributes paid Dracula Pro files — if you already own a legitimate licence, enter your key and paste or import your Pro palette variables below to unlock it locally in SQLite.
-    </p>
-    <div class="mini-card" style="margin-bottom:10px">
-      <div class="mini-card-head">
-        <span>Unlock Dracula Pro (Local Licence Key + Palette Import)</span>
-        <span class="lib-val-pill ${existingKey ? 'clean' : 'muted'}">${existingKey ? 'Unlocked Locally ✓' : 'Not Unlocked'}</span>
-      </div>
-      <div class="field" style="margin-top:8px">
-        <label>Your Dracula Pro / Gumroad Licence Key (stored locally in <code>studio.db</code>)</label>
-        <input type="text" id="dp-license-key" value="${escapeHTML(existingKey)}" placeholder="e.g. XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" spellcheck="false" />
-      </div>
-      <div class="field" style="margin-top:8px">
-        <label>Optional Custom Dracula Pro CSS Variables JSON (from your purchased Blade / Buffy / Lincoln / Morbius / Van Helsing palette)</label>
-        <textarea id="dp-palette-json" rows="5" style="width:100%;font-family:var(--editor-font-family);font-size:11.5px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:6px" placeholder="${escapeHTML(samplePalette)}">${escapeHTML(existingVars)}</textarea>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-        <button type="button" class="small-btn btn-primary" id="btn-save-dracula-pro">🔓 Save Key &amp; Activate Dracula Pro</button>
-        <button type="button" class="small-btn" id="btn-buy-dracula-pro">🌐 Buy Dracula Pro (draculatheme.com/pro) ↗</button>
-        ${existingKey ? '<button type="button" class="small-btn" id="btn-clear-dracula-pro">Clear Key</button>' : ''}
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button type="button" class="btn" id="btn-try-dracula">Dracula (Free MIT)</button>
-      <button type="button" class="btn" id="btn-try-catppuccin">Catppuccin Mocha</button>
-      <button type="button" class="btn" id="btn-try-nord">Nord</button>
-      <button type="button" class="btn btn-primary" id="modal-cancel">Close</button>
-    </div>
-  `);
-  $('modal-cancel').addEventListener('click', closeModal);
-  $('btn-buy-dracula-pro')?.addEventListener('click', () => api.openExternalURL('https://draculatheme.com/pro'));
-  $('btn-save-dracula-pro')?.addEventListener('click', async () => {
-    const key = ($('dp-license-key')?.value || '').trim();
-    const pal = ($('dp-palette-json')?.value || '').trim();
-    if (key.length < 8) {
-      toast('Enter your Dracula Pro / Gumroad licence key (at least 8 characters)');
-      return;
-    }
-    if (pal) {
-      try { JSON.parse(pal); } catch (e) { toast(`Invalid palette JSON: ${e.message}`); return; }
-    }
-    state.settings.draculaProLicenseKey = key;
-    state.settings.customThemeVars = pal;
-    try {
-      await api.setSetting('draculaProLicenseKey', key);
-      await api.setSetting('customThemeVars', pal);
-    } catch (_) {}
-    await setTheme('dracula-pro-custom');
-    closeModal();
-    toast('Dracula Pro licence saved locally & theme activated!');
-  });
-  $('btn-clear-dracula-pro')?.addEventListener('click', async () => {
-    state.settings.draculaProLicenseKey = '';
-    state.settings.customThemeVars = '';
-    applyCustomProPalette('');
-    try {
-      await api.setSetting('draculaProLicenseKey', '');
-      await api.setSetting('customThemeVars', '');
-    } catch (_) {}
-    await setTheme('dracula');
-    closeModal();
-    toast('Cleared local Dracula Pro key');
-  });
-  $('btn-try-dracula').addEventListener('click', async () => { await setTheme('dracula'); closeModal(); toast('Switched to Dracula (Free MIT)'); });
-  $('btn-try-catppuccin').addEventListener('click', async () => { await setTheme('catppuccin-mocha'); closeModal(); toast('Switched to Catppuccin Mocha'); });
-  $('btn-try-nord').addEventListener('click', async () => { await setTheme('nord'); closeModal(); toast('Switched to Nord'); });
+  showCustomThemesModal();
 }
 
 function showImportModal() {
@@ -7896,16 +8058,54 @@ async function setToolbarMode(mode) {
   try { await api.setSetting('toolbarMode', mode); } catch (_) {}
 }
 
+function showCustomThemesModal() {
+  openCustomThemesModal({
+    openModal,
+    closeModal,
+    settings: state.settings,
+    activeThemeId: document.documentElement.getAttribute('data-theme') || 'motley-dark',
+    onSaveList: async (list) => {
+      const json = JSON.stringify(list);
+      state.settings.customThemesJson = json;
+      try { await api.setSetting('customThemesJson', json); } catch (_) {}
+      if (state.activeView === 'settings') renderSidebar();
+    },
+    onActivateTheme: (tid) => setTheme(tid),
+    openExternal: (url) => api.openExternalURL(url),
+    toast,
+  });
+}
+
 async function setTheme(val) {
+  if (val === '__manage_custom__') {
+    showCustomThemesModal();
+    if (state.activeView === 'settings') renderSidebar();
+    return;
+  }
+  if (val === 'alucard-pro-prompt' || (val === 'dracula-pro-custom' && !state.settings.draculaProLicenseKey)) {
+    showCustomThemesModal();
+    if (state.activeView === 'settings') renderSidebar();
+    return;
+  }
   document.documentElement.setAttribute('data-theme', val);
-  if (val === 'dracula-pro-custom' && state.settings.customThemeVars) {
+  let isDark = DARK_THEMES.has(val);
+  if (val.startsWith('custom:')) {
+    const cList = loadCustomThemesFromSettings(state.settings);
+    const found = cList.find((t) => `custom:${t.id}` === val);
+    if (found) {
+      isDark = applyCustomThemeObject(found);
+    } else {
+      clearCustomThemeVars();
+    }
+  } else if (val === 'dracula-pro-custom' && state.settings.customThemeVars) {
     applyCustomProPalette(state.settings.customThemeVars);
   } else {
+    clearCustomThemeVars();
     applyCustomProPalette('');
   }
   try { localStorage.setItem('ebs.theme', val); } catch (_) {}
   state.settings.theme = val;
-  api.setNativeWindowTheme(DARK_THEMES.has(val)).catch(() => {});
+  api.setNativeWindowTheme(isDark).catch(() => {});
   if (state.activeView === 'settings') renderSidebar();
   try { await api.setSetting('theme', val); } catch (_) {}
 }
@@ -8061,6 +8261,10 @@ function buildChromeContext() {
     openScanOCRTab: () => openScanOCRTab(),
     openGitTab: () => openGitTab(),
     openONIXTab: () => openONIXTab(),
+    openSigilToolsTab: (sub) => openSigilToolsTab(sub || 'reports'),
+    openVellumStudioTab: (sub) => openVellumStudioTab(sub || 'styles'),
+    openQuickClips: () => openQuickClipsPalette(),
+    splitChapterAtCursor: () => handleSplitChapterAtCursor(),
     openBusinessCRMTab: () => openBusinessCRMTab(),
     runTypographyLint: () => runTypographyLint(),
     runTypographyFix: () => runTypographyFix(),
@@ -8087,7 +8291,8 @@ function buildChromeContext() {
     insertCSSSnippet: (k) => insertCSSSnippet(k),
     transformCSS: (m) => transformActiveCSS(m),
     formatMotleyXHTML: () => formatMotleyXHTML(),
-    showDraculaProModal: () => showDraculaProModal(),
+    showDraculaProModal: () => showCustomThemesModal(),
+    showCustomThemesModal: () => showCustomThemesModal(),
     openOrnamentsGallery: () => openOrnamentsGallery(),
     showFontPicker: () => openFontStudioTab(),
     toggleWordWrap: () => {
@@ -8538,6 +8743,19 @@ function buildCommandPaletteCommands() {
     { label: 'Tools: Library (EPUB & PDF)', kbd: '', run: () => ctx.openLibraryTab() },
     { label: 'Tools: Studio Notes (OneNote-Style)', kbd: '', run: () => ctx.openNotesTab() },
     { label: 'Tools: ONIX for Books 3.0 Feed Generator', kbd: '', run: () => ctx.openONIXTab() },
+    { label: 'Sigil: Book Reports Dashboard (Words, CSS, Images, Chars, Links)', kbd: '', run: () => ctx.openSigilToolsTab('reports') },
+    { label: 'Sigil: Saved Regex Searches & Chained Cleanup Pipelines', kbd: '', run: () => ctx.openSigilToolsTab('searches') },
+    { label: 'Sigil: Quick Clips Palette (Wrap Selection $1)', kbd: 'Ctrl+Alt+C', run: () => ctx.openQuickClips() },
+    { label: 'Sigil: Auto-Rebuild TOC (nav.xhtml + toc.ncx) & Semantics', kbd: '', run: () => ctx.openSigilToolsTab('toc') },
+    { label: 'Sigil: Split Chapter at Cursor', kbd: 'Ctrl+Enter', run: () => ctx.splitChapterAtCursor() },
+    { label: 'Sigil: Merge Selected Chapters', kbd: '', run: () => ctx.openSigilToolsTab('split-merge') },
+    { label: 'Vellum & Atticus: Book Style Gallery & WYSIWYG Clean CSS Designer', kbd: '', run: () => ctx.openVellumStudioTab('styles') },
+    { label: 'Atticus: Print Interior @page & Two-Page Spread Designer', kbd: '', run: () => ctx.openVellumStudioTab('print') },
+    { label: 'Atticus: Writing Goals, Streaks & Chapter Pacing Chart', kbd: '', run: () => ctx.openVellumStudioTab('goals') },
+    { label: 'Atticus: Footnote → Backmatter Endnotes Converter', kbd: '', run: () => ctx.openVellumStudioTab('endnotes') },
+    { label: 'Vellum: Front & Back Matter Element Wizards', kbd: '', run: () => ctx.openVellumStudioTab('elements') },
+    { label: 'Vellum: Special Content Blocks (SMS, Letters, Newspapers, Callouts)', kbd: '', run: () => ctx.openVellumStudioTab('blocks') },
+    { label: 'Vellum: Store-Specific EPUB Build Profiles (KDP / Apple / Kobo / Direct)', kbd: '', run: () => ctx.openVellumStudioTab('stores') },
     { label: 'Tools: PDF Toolkit', kbd: '', run: () => ctx.openPDFToolkitTab() },
     { label: 'Tools: Scan & OCR', kbd: '', run: () => ctx.openScanOCRTab() },
     { label: 'Tools: Multi-Language Dictionaries', kbd: '', run: () => ctx.openDictionariesTab() },
@@ -8546,8 +8764,8 @@ function buildCommandPaletteCommands() {
     { label: 'Insert: Vellum-Style Drop Caps & Fleuron Gallery', kbd: 'Ctrl+Alt+O', run: () => ctx.openOrnamentsGallery() },
     { label: 'Tools: Focus Music & Recommended Reading Guide', kbd: '', run: () => ctx.openHelpCenterTab('music-reading') },
     { label: 'Theme (Dark): Catppuccin Mocha', kbd: '', run: () => ctx.setTheme('catppuccin-mocha') },
-    { label: 'Theme (Dark): Dracula (Free MIT)', kbd: '', run: () => ctx.setTheme('dracula') },
-    { label: 'Theme (Dark): Dracula Pro (Unlock Key / Custom Palette)…', kbd: '', run: () => ctx.showDraculaProModal() },
+    { label: 'Theme (Dark): Dracula Classic (Free)', kbd: '', run: () => ctx.setTheme('dracula') },
+    { label: 'Theme (Dark): Dracula Soft (Free)', kbd: '', run: () => ctx.setTheme('dracula-soft') },
     { label: 'Theme (Dark): Everforest Dark', kbd: '', run: () => ctx.setTheme('everforest-dark') },
     { label: 'Theme (Dark): Gruvbox Dark', kbd: '', run: () => ctx.setTheme('gruvbox-dark') },
     { label: 'Theme (Dark): Kanagawa Wave', kbd: '', run: () => ctx.setTheme('kanagawa') },
@@ -8558,7 +8776,8 @@ function buildCommandPaletteCommands() {
     { label: 'Theme (Dark): Rosé Pine', kbd: '', run: () => ctx.setTheme('rose-pine') },
     { label: 'Theme (Dark): Solarized Dark', kbd: '', run: () => ctx.setTheme('solarized-dark') },
     { label: 'Theme (Dark): Tokyo Night', kbd: '', run: () => ctx.setTheme('tokyo-night') },
-    { label: 'Theme (Light): Alucard (Dracula Light)', kbd: '', run: () => ctx.setTheme('alucard') },
+    { label: 'Theme (Light): Alucard Classic (Free)', kbd: '', run: () => ctx.setTheme('alucard') },
+    { label: 'Theme (Custom): Custom Themes Studio (Create / Import JSON)…', kbd: '', run: () => ctx.showCustomThemesModal() },
     { label: 'Theme (Light): Catppuccin Latte', kbd: '', run: () => ctx.setTheme('catppuccin-latte') },
     { label: 'Theme (Light): Motley Press Light', kbd: '', run: () => ctx.setTheme('motley-light') },
     { label: 'Theme (Light): Solarized Light', kbd: '', run: () => ctx.setTheme('solarized-light') },
@@ -8742,6 +8961,22 @@ function bindKeyboardShortcuts() {
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'Enter') {
       e.preventDefault();
       triggerIntentionActions();
+      return;
+    }
+    // Sigil Split Chapter at Cursor (Ctrl+Enter in XHTML/HTML editor)
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === 'Enter') {
+      const tab = getActiveTab();
+      const inp = $('code-input');
+      if (tab && (!tab.kind || tab.kind === 'file') && (tab.ext === '.xhtml' || tab.ext === '.html') && document.activeElement === inp) {
+        e.preventDefault();
+        handleSplitChapterAtCursor();
+        return;
+      }
+    }
+    // Sigil Quick Clips Palette (Ctrl+Alt+C)
+    if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      openQuickClipsPalette();
       return;
     }
     // JetBrains Smart Selection Expand / Shrink (Alt+Shift+Right / Left)
@@ -9483,6 +9718,77 @@ function openOrnamentsGallery() {
     openExternal: (url) => api.openExternalURL(url),
     toast,
   });
+}
+
+function applyStudioClipToEditor(clip) {
+  if (!clip || !clip.template) return;
+  let tab = getActiveTab();
+  if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    if (state.lastCodeTabPath) {
+      activateTab(state.lastCodeTabPath);
+      tab = getActiveTab();
+    }
+  }
+  const ed = $('code-input');
+  if (!tab || !ed || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+    toast('Open an XHTML or CSS file first to apply a clip');
+    return;
+  }
+  const s = ed.selectionStart || 0;
+  const e = ed.selectionEnd || 0;
+  const selected = ed.value.slice(s, e);
+  const replaced = clip.template.includes('$1')
+    ? clip.template.replace(/\$1/g, selected)
+    : clip.template + selected;
+  ed.focus();
+  replaceTextareaRange(ed, s, e, replaced, s + replaced.length, s + replaced.length);
+  ed.dispatchEvent(new Event('input', { bubbles: true }));
+  toast(`Applied clip: ${clip.name}`);
+}
+
+function openQuickClipsPalette() {
+  showQuickClipsModal({
+    openModal,
+    closeModal,
+    applyClipTemplate: (clip) => applyStudioClipToEditor(clip),
+    openSigilClipsTab: () => openSigilToolsTab('clips'),
+    toast,
+  });
+}
+
+async function handleSplitChapterAtCursor() {
+  let tab = getActiveTab();
+  if (!tab || (tab.kind && tab.kind !== 'file') || (tab.ext !== '.xhtml' && tab.ext !== '.html')) {
+    if (state.lastCodeTabPath) {
+      activateTab(state.lastCodeTabPath);
+      tab = getActiveTab();
+    }
+  }
+  const ed = $('code-input');
+  if (!tab || !ed || (tab.ext !== '.xhtml' && tab.ext !== '.html')) {
+    toast('Open an XHTML/HTML chapter and place your cursor inside <body> to split');
+    return;
+  }
+  const offset = ed.selectionStart || 0;
+  if (tab.dirty) {
+    await saveActiveTab();
+  }
+  const customName = window.prompt(`Split "${tab.name}" at cursor?\nOptional filename for the new chapter (leave blank for automatic):`, '');
+  if (customName === null) return;
+  try {
+    const res = await api.splitChapterAtCursor(tab.path, offset, customName.trim());
+    toast(`Split into "${res.newRelPath}"${res.updatedMetadata ? ' (spine updated)' : ''}`);
+    const fresh = await api.readFile(res.originalRelPath).catch(() => null);
+    if (fresh && typeof fresh.content === 'string') {
+      tab.content = fresh.content;
+      tab.savedContent = fresh.content;
+      tab.dirty = false;
+    }
+    await refreshWorkspaceInBackground();
+    await openFile(res.newRelPath);
+  } catch (err) {
+    toast(`Split failed: ${err}`);
+  }
 }
 
 function applyDropCapSmallCapsLeadIn() {

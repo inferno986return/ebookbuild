@@ -25,7 +25,7 @@ type WebsterEntry struct {
 	Antonyms   string `json:"antonyms,omitempty"`
 }
 
-const modernDictSchemaVersion = "oewn2026-v18"
+const modernDictSchemaVersion = "oewn2026-v22"
 
 var (
 	websterSeedMu    sync.Mutex
@@ -160,15 +160,66 @@ func (s *Store) SearchWebsterDict(query string, limit int) ([]WebsterEntry, erro
 	if err := s.ensureWebsterSeeded(); err != nil {
 		return nil, err
 	}
-	if limit <= 0 || limit > 150 {
+	if limit <= 0 || limit > 200 {
 		limit = 60
 	}
 	q := strings.ToLower(strings.TrimSpace(query))
 	var rowsQuery string
 	var args []any
 	if q == "" {
-		rowsQuery = `SELECT word, display, pos, source, definition, synonyms, antonyms FROM webster_dict WHERE source = 'OEWN 2026' ORDER BY word LIMIT ?`
+		rowsQuery = `SELECT word, display, pos, source, definition, synonyms, antonyms FROM webster_dict WHERE word GLOB '[a-z]*' ORDER BY word ASC LIMIT ?`
 		args = []any{limit}
+	} else if strings.HasPrefix(q, "alpha:") {
+		letter := strings.TrimSpace(strings.TrimPrefix(q, "alpha:"))
+		if len(letter) > 0 {
+			rowsQuery = `SELECT word, display, pos, source, definition, synonyms, antonyms FROM webster_dict WHERE word LIKE ? ORDER BY word ASC LIMIT ?`
+			args = []any{letter + "%", limit}
+		} else {
+			rowsQuery = `SELECT word, display, pos, source, definition, synonyms, antonyms FROM webster_dict WHERE word GLOB '[a-z]*' ORDER BY word ASC LIMIT ?`
+			args = []any{limit}
+		}
+	} else if strings.HasPrefix(q, "cat:") {
+		rest := strings.TrimPrefix(q, "cat:")
+		cat := rest
+		sub := ""
+		if idx := strings.Index(rest, "|"); idx >= 0 {
+			cat = rest[:idx]
+			sub = strings.TrimSpace(rest[idx+1:])
+		}
+		cond := "1=1"
+		switch cat {
+		case "chem":
+			cond = `(definition LIKE '[CHEM|%' OR LOWER(source) LIKE '%chem%' OR LOWER(source) LIKE '%iupac%')`
+		case "elements":
+			cond = `definition LIKE '[ELEM|%'`
+		case "pharma":
+			cond = `(LOWER(source) LIKE '%who eml%' OR LOWER(source) LIKE '%pharma%' OR LOWER(pos) LIKE '%drug%' OR LOWER(pos) LIKE '%medicine%')`
+		case "pokedex":
+			cond = `definition LIKE '[POKEDEX|%'`
+		case "astro":
+			cond = `definition LIKE '[ASTRO|%'`
+		case "acronyms":
+			cond = `definition LIKE '[ACRONYM|%'`
+		case "firearms":
+			cond = `definition LIKE '[FIREARM|%'`
+		case "gaming":
+			cond = `(definition LIKE '[TES|%' OR definition LIKE '[FALLOUT|%' OR definition LIKE '[FICTION|%' OR LOWER(source) LIKE '%elder scrolls%' OR LOWER(source) LIKE '%fallout%' OR LOWER(source) LIKE '%fictional%')`
+		case "lit":
+			cond = `(LOWER(pos) LIKE '%play%' OR LOWER(pos) LIKE '%author%' OR LOWER(pos) LIKE '%artist%' OR LOWER(source) LIKE '%sauce%' OR LOWER(source) LIKE '%culinary%' OR LOWER(source) LIKE '%loanword%' OR LOWER(source) LIKE '%literature%' OR LOWER(source) LIKE '%japanese%' OR LOWER(source) LIKE '%korean%')`
+		}
+		if sub != "" {
+			if strings.HasPrefix(sub, "alpha:") {
+				l := strings.TrimPrefix(sub, "alpha:")
+				rowsQuery = `SELECT word, display, pos, source, definition, synonyms, antonyms FROM webster_dict WHERE ` + cond + ` AND word LIKE ? ORDER BY word ASC LIMIT ?`
+				args = []any{l + "%", limit}
+			} else {
+				rowsQuery = `SELECT word, display, pos, source, definition, synonyms, antonyms FROM webster_dict WHERE ` + cond + ` AND (word LIKE ? OR LOWER(display) LIKE ?) ORDER BY word ASC LIMIT ?`
+				args = []any{"%" + sub + "%", "%" + sub + "%", limit}
+			}
+		} else {
+			rowsQuery = `SELECT word, display, pos, source, definition, synonyms, antonyms FROM webster_dict WHERE ` + cond + ` ORDER BY word ASC LIMIT ?`
+			args = []any{limit}
+		}
 	} else {
 		rowsQuery = `
 SELECT word, display, pos, source, definition, synonyms, antonyms

@@ -310,4 +310,38 @@ export const api = {
   exportProjectBibTeX: () => backend().ExportProjectBibTeX(),
   runDataURLOCR: (dataURL, lang = 'eng') => backend().RunDataURLOCR(dataURL || '', lang || 'eng'),
   runShellCommand: (cwd, cmdLine) => backend().RunShellCommand(cwd || '', cmdLine || ''),
+
+  // Sigil Power Tools (Saved Searches, Book Reports, Split/Merge, Clips, Auto-TOC & Semantics)
+  listSavedSearches: () => backend().ListSavedSearches(),
+  saveSavedSearch: (s) => backend().SaveSavedSearch(s),
+  deleteSavedSearch: (id) => backend().DeleteSavedSearch(Number(id) || 0),
+  runSavedSearchPipeline: (rules, scope = 'all', activeRel = '', dryRun = true) =>
+    backend().RunSavedSearchPipeline(rules || [], scope || 'all', activeRel || '', Boolean(dryRun)),
+  listStudioClips: () => backend().ListStudioClips(),
+  saveStudioClip: (c) => backend().SaveStudioClip(c),
+  deleteStudioClip: (id) => backend().DeleteStudioClip(Number(id) || 0),
+  generateBookReports: () => backend().GenerateBookReports(),
+  splitChapterAtCursor: (relPath, utf16Offset, newFileName = '') =>
+    backend().SplitChapterAtCursor(relPath || '', Number(utf16Offset) || 0, newFileName || ''),
+  mergeChapters: (relPaths) => backend().MergeChapters(relPaths || []),
+  scanBookHeadings: () => backend().ScanBookHeadings(),
+  rebuildBookTOC: (items, maxDepth = 2, updateMetadata = true) =>
+    backend().RebuildBookTOC(items || [], Number(maxDepth) || 2, Boolean(updateMetadata)),
+  listChapterSemantics: () => backend().ListChapterSemantics(),
+  setChapterSemantic: (fileName, semType) => backend().SetChapterSemantic(fileName || '', semType || ''),
+
+  // Vellum Book Style Studio (Named Book Styles, Front/Back Matter Wizards, Store Export Profiles)
+  applyBookStyleCSS: (cssBody) => backend().ApplyBookStyleCSS(cssBody || ''),
+  scaffoldBookElement: (kind, customFileName = '', addToSpine = true) =>
+    backend().ScaffoldBookElement(kind || '', customFileName || '', Boolean(addToSpine)),
+  buildStoreProfileEPUB: (prof) => backend().BuildStoreProfileEPUB(prof),
+
+  // Atticus Suite (Writing Goals, Chapter Pacing, Clean Print @page CSS & Footnote->Endnote Converter)
+  getWritingGoal: () => backend().GetWritingGoal(),
+  saveWritingGoal: (g) => backend().SaveWritingGoal(g),
+  logWritingSession: (totalWords, wordsWritten = 0) => backend().LogWritingSession(Number(totalWords) || 0, Number(wordsWritten) || 0),
+  listWritingSessions: (limit = 30) => backend().ListWritingSessions(Number(limit) || 30),
+  getChapterPacingStats: () => backend().GetChapterPacingStats(),
+  writeCleanPrintCSS: (cssBody) => backend().WriteCleanPrintCSS(cssBody || ''),
+  convertFootnotesToEndnotes: (endnotesFile = 'endnotes.xhtml') => backend().ConvertFootnotesToEndnotes(endnotesFile || 'endnotes.xhtml'),
 };

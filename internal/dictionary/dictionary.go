@@ -613,7 +613,7 @@ func lookupEnglish(store *db.Store, langNorm, cleaned string) (db.DictionaryEntr
 			return enrichEntryWithBrand(store, cleaned, db.DictionaryEntry{
 				Word:         we.Display,
 				PartOfSpeech: pos,
-				Definition:   we.Definition,
+				Definition:   appendGreekOriginIfPresent(we.Display, we.Definition),
 				Synonyms:     we.Synonyms,
 				Antonyms:     we.Antonyms,
 				Source:       src,
@@ -757,8 +757,8 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 		}
 	}
 
-	// Explicit uppercase/mixed-case IT & Legal Acronyms/Initialisms (e.g. "DNS", "GDPR", "REST", "RAM", "NDA", "DMCA", "OAuth", "NVMe", "CI/CD", "M&A")
-	if store != nil && isLikelyAcronymToken(rawTrim) {
+	// Explicit uppercase/mixed-case IT, Legal & Era Acronyms/Initialisms (e.g. "AD", "BC", "CE", "BCE", "AKA", "DNS", "GDPR", "REST", "RAM")
+	if store != nil && (isLikelyAcronymToken(rawTrim) || rawLow == "aka" || rawLow == "a.k.a." || rawLow == "a.k.a" || rawLow == "a.d." || rawLow == "a.d" || rawLow == "b.c." || rawLow == "b.c" || rawLow == "b.c.e." || rawLow == "c.e.") {
 		if ac, ok := lookupAcronymDirect(store, rawTrim, rawLow); ok {
 			return ac, true
 		}
@@ -792,7 +792,7 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 				return db.DictionaryEntry{
 					Word:         we.Display,
 					PartOfSpeech: we.Pos,
-					Definition:   we.Definition,
+					Definition:   appendGreekOriginIfPresent(we.Display, we.Definition),
 					Synonyms:     we.Synonyms,
 					Antonyms:     we.Antonyms,
 					Source:       we.Source,
@@ -849,7 +849,7 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 		if e, ok := lookupCoptic(store, rawWord, cleaned); ok {
 			return e, true
 		}
-	case "fr", "de", "es", "it", "pt", "la", "pl", "cs", "sk", "isv":
+	case "fr", "de", "es", "it", "pt", "la", "pl", "cs", "sk", "isv", "ru":
 		if e, ok := lookupMultiLang(langNorm, cleaned); ok {
 			return e, true
 		}
@@ -899,7 +899,7 @@ func LookupForProjectInLang(store *db.Store, projectPath, rawWord, langHint stri
 			return enrichEntryWithBrand(store, cleaned, db.DictionaryEntry{
 				Word:         we.Display,
 				PartOfSpeech: pos,
-				Definition:   we.Definition,
+				Definition:   appendGreekOriginIfPresent(we.Display, we.Definition),
 				Synonyms:     we.Synonyms,
 				Antonyms:     we.Antonyms,
 				Source:       src,

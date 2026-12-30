@@ -1,0 +1,18 @@
+[
+  {
+    "id": "motley-midnight-example",
+    "name": "Motley Midnight (Example)",
+    "mode": "dark",
+    "background": "#1A1B24",
+    "comment": "#707894",
+    "selection": "#3A3F58",
+    "foreground": "#ECEFF4",
+    "cyan": "#7DCFFF",
+    "green": "#8CD99B",
+    "orange": "#F5A97F",
+    "pink": "#F28BA8",
+    "purple": "#D31F26",
+    "red": "#F46868",
+    "yellow": "#F2D57E"
+  }
+]

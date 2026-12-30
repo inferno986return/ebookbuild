@@ -591,7 +591,7 @@ export function renderMarkdownToHTML(md, opts = {}) {
   };
   const paperMap = {
     light: { bg: '#FFFFFF', fg: '#1F2328', muted: '#59636E', border: '#D1D9E0', codeBg: '#F6F8FA', link: '#0969DA' },
-    sepia: { bg: '#F7F1E3', fg: '#33281A', muted: '#6E5E49', border: '#DDD3BE', codeBg: '#EFE7D4', link: '#0B57A4' },
+    sepia: { bg: '#EFE3C8', fg: '#5B4636', muted: '#7A624B', border: '#CBB794', codeBg: '#E5D6B6', link: '#8B4513' },
     dark:  { bg: '#1B1C1E', fg: '#E2E4E8', muted: '#9AA0A6', border: '#34373C', codeBg: '#25272B', link: '#58A6FF' },
   };
   const pal = paperMap[paper] || paperMap.light;

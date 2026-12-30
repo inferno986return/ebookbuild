@@ -4295,3 +4295,138 @@ func (a *App) RunShellCommand(cwd, cmdLine string) shell.Result {
 	}
 	return shell.Run(cwd, cmdLine)
 }
+
+// --- Sigil-Inspired Power Tools (Saved Searches, Book Reports, Split/Merge, Clips, Auto-TOC, Semantics) ---
+
+func (a *App) ListSavedSearches() ([]db.SavedSearch, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("database unavailable")
+	}
+	return a.store.ListSavedSearches()
+}
+
+func (a *App) SaveSavedSearch(s db.SavedSearch) (db.SavedSearch, error) {
+	if a.store == nil {
+		return s, fmt.Errorf("database unavailable")
+	}
+	return a.store.SaveSavedSearch(s)
+}
+
+func (a *App) DeleteSavedSearch(id int64) error {
+	if a.store == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	return a.store.DeleteSavedSearch(id)
+}
+
+func (a *App) RunSavedSearchPipeline(rules []epub.PipelineRule, scope, activeRel string, dryRun bool) (*epub.PipelineResult, error) {
+	return epub.RunSavedSearchPipeline(a.projectDir, rules, scope, activeRel, dryRun)
+}
+
+func (a *App) ListStudioClips() ([]db.StudioClip, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("database unavailable")
+	}
+	return a.store.ListStudioClips()
+}
+
+func (a *App) SaveStudioClip(c db.StudioClip) (db.StudioClip, error) {
+	if a.store == nil {
+		return c, fmt.Errorf("database unavailable")
+	}
+	return a.store.SaveStudioClip(c)
+}
+
+func (a *App) DeleteStudioClip(id int64) error {
+	if a.store == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	return a.store.DeleteStudioClip(id)
+}
+
+func (a *App) GenerateBookReports() (*epub.BookReport, error) {
+	return epub.GenerateBookReports(a.projectDir)
+}
+
+func (a *App) SplitChapterAtCursor(relPath string, utf16Offset int, newFileName string) (*epub.SplitResult, error) {
+	return epub.SplitChapterAtCursor(a.projectDir, relPath, utf16Offset, newFileName)
+}
+
+func (a *App) MergeChapters(relPaths []string) (*epub.MergeResult, error) {
+	return epub.MergeChapters(a.projectDir, relPaths)
+}
+
+func (a *App) ScanBookHeadings() ([]epub.TOCHeadingItem, error) {
+	return epub.ScanBookHeadings(a.projectDir)
+}
+
+func (a *App) RebuildBookTOC(items []epub.TOCHeadingItem, maxDepth int, updateMetadata bool) (*epub.TOCRebuildResult, error) {
+	return epub.RebuildBookTOC(a.projectDir, items, maxDepth, updateMetadata)
+}
+
+func (a *App) ListChapterSemantics() ([]epub.ChapterSemantic, error) {
+	return epub.ListChapterSemantics(a.projectDir)
+}
+
+func (a *App) SetChapterSemantic(fileName, semType string) error {
+	return epub.SetChapterSemantic(a.projectDir, fileName, semType)
+}
+
+// --- Vellum-Inspired Book Design Studio (Named Book Styles, Front/Back Matter Wizards & Store Profiles) ---
+
+func (a *App) ApplyBookStyleCSS(cssBody string) (string, error) {
+	return epub.ApplyBookStyleCSS(a.projectDir, cssBody)
+}
+
+func (a *App) ScaffoldBookElement(kind, customFileName string, addToSpine bool) (*epub.ElementScaffoldResult, error) {
+	return epub.ScaffoldBookElement(a.projectDir, kind, customFileName, addToSpine)
+}
+
+func (a *App) BuildStoreProfileEPUB(prof epub.StoreExportProfile) (*epub.StoreBuildResult, error) {
+	return epub.BuildStoreProfileEPUB(a.projectDir, prof)
+}
+
+// --- Atticus-Inspired Suite (Writing Goals, Chapter Pacing, Clean Print @page CSS & Footnote->Endnote Converter) ---
+
+func (a *App) GetWritingGoal() (db.WritingGoal, error) {
+	if a.store == nil {
+		return db.WritingGoal{}, fmt.Errorf("database unavailable")
+	}
+	return a.store.GetWritingGoal(a.projectDir)
+}
+
+func (a *App) SaveWritingGoal(g db.WritingGoal) (db.WritingGoal, error) {
+	if a.store == nil {
+		return g, fmt.Errorf("database unavailable")
+	}
+	if strings.TrimSpace(g.ProjectPath) == "" {
+		g.ProjectPath = a.projectDir
+	}
+	return a.store.SaveWritingGoal(g)
+}
+
+func (a *App) LogWritingSession(totalWords, wordsWritten int) (db.WritingSession, error) {
+	if a.store == nil {
+		return db.WritingSession{}, fmt.Errorf("database unavailable")
+	}
+	return a.store.LogWritingSession(a.projectDir, totalWords, wordsWritten)
+}
+
+func (a *App) ListWritingSessions(limit int) ([]db.WritingSession, error) {
+	if a.store == nil {
+		return nil, fmt.Errorf("database unavailable")
+	}
+	return a.store.ListWritingSessions(a.projectDir, limit)
+}
+
+func (a *App) GetChapterPacingStats() (*epub.PacingReport, error) {
+	return epub.GetChapterPacingStats(a.projectDir)
+}
+
+func (a *App) WriteCleanPrintCSS(cssBody string) (string, error) {
+	return epub.WriteCleanPrintCSS(a.projectDir, cssBody)
+}
+
+func (a *App) ConvertFootnotesToEndnotes(endnotesFile string) (*epub.EndnoteConvertResult, error) {
+	return epub.ConvertFootnotesToEndnotes(a.projectDir, endnotesFile)
+}

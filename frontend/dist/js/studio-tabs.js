@@ -34,10 +34,10 @@ import {
 } from './reader-overlays.js';
 
 const PAPER_STYLES = {
-  light:      { bg: '#FFFFFF', fg: '#1B1B1B', link: '#0000EE', mono: false },
-  paperwhite: { bg: '#EAE8E1', fg: '#141414', link: '#141414', mono: true },
-  sepia:      { bg: '#F5EFE0', fg: '#33281A', link: '#0B4F9C', mono: false },
-  dark:       { bg: '#1A1B1E', fg: '#DCDCDC', link: '#6CB4FF', mono: false },
+  light:      { bg: '#FFFFFF', fg: '#1B1B1B', heading: '#111111', link: '#0000EE', border: '#D8D8D8', surface: '#F6F6F6', mono: false },
+  paperwhite: { bg: '#EAE8E1', fg: '#141414', heading: '#101010', link: '#141414', border: '#C9C6BE', surface: '#DFDDD5', mono: true },
+  sepia:      { bg: '#EFE3C8', fg: '#5B4636', heading: '#463222', link: '#8B4513', border: '#CBB794', surface: '#E5D6B6', mono: false },
+  dark:       { bg: '#1A1B1E', fg: '#DCDCDC', heading: '#F0F0F0', link: '#6CB4FF', border: '#383B42', surface: '#25272C', mono: false },
 };
 
 function resolveRelativeArchiveHref(currentChapterHref, rawHref) {
@@ -627,6 +627,22 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         zoom: ${zScale};
         ${pal.mono ? 'filter: grayscale(100%) contrast(1.12);' : ''}
       }
+      ${(rs.paper === 'sepia' || rs.paper === 'dark') ? `
+      #studio-epub-track, #studio-epub-track p, #studio-epub-track li, #studio-epub-track div, #studio-epub-track span, #studio-epub-track blockquote, #studio-epub-track td, #studio-epub-track th, #studio-epub-track dd, #studio-epub-track dt, #studio-epub-track figcaption, #studio-epub-track caption {
+        color: ${pal.fg} !important;
+      }
+      #studio-epub-track h1, #studio-epub-track h2, #studio-epub-track h3, #studio-epub-track h4, #studio-epub-track h5, #studio-epub-track h6, #studio-epub-track strong, #studio-epub-track b {
+        color: ${pal.heading} !important;
+      }
+      #studio-epub-track a { color: ${pal.link} !important; }
+      #studio-epub-track blockquote, #studio-epub-track pre, #studio-epub-track code, #studio-epub-track .newspaper {
+        background: ${pal.surface} !important;
+        border-color: ${pal.border} !important;
+      }
+      #studio-epub-track hr, #studio-epub-track table, #studio-epub-track td, #studio-epub-track th {
+        border-color: ${pal.border} !important;
+      }
+      ` : ''}
       #studio-epub-viewport {
         width: ${viewW}px !important;
         height: ${innerH}px !important;

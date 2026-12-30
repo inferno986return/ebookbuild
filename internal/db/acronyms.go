@@ -29,7 +29,7 @@ type AcronymEntry struct {
 	Definition    string `json:"definition"`
 }
 
-const acronymsSchemaVersion = "acronyms-v1"
+const acronymsSchemaVersion = "acronyms-v2"
 
 var (
 	acronymsSeedMu   sync.Mutex

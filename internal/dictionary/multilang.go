@@ -234,6 +234,40 @@ var multiLangLexicon = []MultiLangEntry{
 	{Word: "strada", Language: "it", PartOfSpeech: "noun (f)", Definition: "Road, street (Italian; 'cartello stradale' = road sign)."},
 	{Word: "silenzio", Language: "it", PartOfSpeech: "noun (m)", Definition: "Silence, stillness (Italian)."},
 	{Word: "ricerca", Language: "it", PartOfSpeech: "noun (f)", Definition: "Search, quest, research (Italian)."},
+	// Virginia Moriconi Italian quote vocabulary ("Un giorno passai vicino ad un cartello stradale...")
+	{Word: "un", Language: "it", PartOfSpeech: "art (m)", Definition: "A, an (Italian masculine indefinite article; 'un giorno' = one day)."},
+	{Word: "passai", Language: "it", PartOfSpeech: "verb", Definition: "I passed, I went by (Italian: 1st sg. passato remoto of 'passare')."},
+	{Word: "passare", Language: "it", PartOfSpeech: "verb", Definition: "To pass, go by, spend time (Italian; passato remoto: passai, passò)."},
+	{Word: "vicino", Language: "it", PartOfSpeech: "adv/adj", Definition: "Near, close by, neighbouring (Italian; 'vicino a/ad' = near to)."},
+	{Word: "ad", Language: "it", PartOfSpeech: "prep", Definition: "To, at, near (Italian euphonic form of 'a' before a vowel, e.g. 'ad un')."},
+	{Word: "cartello", Language: "it", PartOfSpeech: "noun (m)", Definition: "Sign, signboard, notice, placard (Italian; 'cartello stradale' = road sign)."},
+	{Word: "stradale", Language: "it", PartOfSpeech: "adj", Definition: "Road-, street-, highway- (Italian, from 'strada'; 'cartello stradale' = road sign)."},
+	{Word: "cartello stradale", Language: "it", PartOfSpeech: "noun (m)", Definition: "Road sign, street sign (Italian)."},
+	{Word: "subito", Language: "it", PartOfSpeech: "adv", Definition: "Suddenly, immediately, right away, at once (Italian)."},
+	{Word: "la", Language: "it", PartOfSpeech: "art (f)", Definition: "The (Italian feminine singular definite article; 'la strada' = the road)."},
+	{Word: "finì", Language: "it", PartOfSpeech: "verb", Definition: "Ended, finished, came to an end (Italian: 3rd sg. passato remoto of 'finire')."},
+	{Word: "finire", Language: "it", PartOfSpeech: "verb", Definition: "To finish, end, come to an end (Italian; passato remoto: finì; past part.: finito/finita)."},
+	{Word: "mi", Language: "it", PartOfSpeech: "pron", Definition: "Myself, to me, me (Italian reflexive/object pronoun; 'mi ritrovai' = I found myself)."},
+	{Word: "ritrovai", Language: "it", PartOfSpeech: "verb", Definition: "I found myself, I found again (Italian: 1st sg. passato remoto of 'ritrovarsi' / 'ritrovare')."},
+	{Word: "ritrovare", Language: "it", PartOfSpeech: "verb", Definition: "To find again, rediscover; reflexive 'ritrovarsi' = to find oneself (Italian)."},
+	{Word: "ritrovarsi", Language: "it", PartOfSpeech: "verb (refl)", Definition: "To find oneself (in a place or state), to meet up (Italian; 'mi ritrovai' = I found myself)."},
+	{Word: "in", Language: "it", PartOfSpeech: "prep", Definition: "In, into, within (Italian; 'in un silenzio' = in a silence)."},
+	{Word: "fuori", Language: "it", PartOfSpeech: "adv/prep", Definition: "Outside, out of, beyond (Italian; 'fuori dal tempo' = outside of time, timeless)."},
+	{Word: "fuori dal tempo", Language: "it", PartOfSpeech: "phrase", Definition: "Outside of time, timeless, untouched by time (Italian)."},
+	{Word: "dal", Language: "it", PartOfSpeech: "prep (art)", Definition: "From the, out of the, by the (Italian articulated preposition: da + il)."},
+	{Word: "tempo", Language: "it", PartOfSpeech: "noun (m)", Definition: "Time; weather; musical tempo (Italian; 'fuori dal tempo' = timeless)."},
+	{Word: "fiorito", Language: "it", PartOfSpeech: "adj/part", Definition: "Flowering, blossoming, blooming, flowery (Italian past part. of 'fiorire')."},
+	{Word: "fiorire", Language: "it", PartOfSpeech: "verb", Definition: "To flower, bloom, blossom, flourish (Italian; past part.: fiorito)."},
+	{Word: "pastorale", Language: "it", PartOfSpeech: "adj", Definition: "Pastoral, bucolic, serene and rural (Italian)."},
+	{Word: "il", Language: "it", PartOfSpeech: "art (m)", Definition: "The (Italian masculine singular definite article; 'il mio cuore' = my heart)."},
+	{Word: "mio", Language: "it", PartOfSpeech: "adj (poss)", Definition: "My, mine (Italian masculine singular possessive; 'il mio cuore' = my heart)."},
+	{Word: "sussultò", Language: "it", PartOfSpeech: "verb", Definition: "Leapt, jumped, gave a start, thrilled (Italian: 3rd sg. passato remoto of 'sussultare')."},
+	{Word: "sussultare", Language: "it", PartOfSpeech: "verb", Definition: "To startle, leap, jump or jolt with emotion (Italian; passato remoto: sussultò)."},
+	{Word: "finalmente", Language: "it", PartOfSpeech: "adv", Definition: "Finally, at last (Italian)."},
+	{Word: "era", Language: "it", PartOfSpeech: "verb", Definition: "Was, used to be (Italian: 3rd sg. imperfetto of 'essere'; 'era finita' = was over)."},
+	{Word: "essere", Language: "it", PartOfSpeech: "verb", Definition: "To be (Italian; imperfetto: era)."},
+	{Word: "finita", Language: "it", PartOfSpeech: "adj/part (f)", Definition: "Finished, ended, over (Italian feminine past part. of 'finire'; 'la ricerca era finita')."},
+	{Word: "finito", Language: "it", PartOfSpeech: "adj/part (m)", Definition: "Finished, ended, completed, over (Italian masculine past part. of 'finire')."},
 	{Word: "verde", Language: "it", PartOfSpeech: "adj", Definition: "Green (Italian, Spanish & Portuguese)."},
 	{Word: "rimedio", Language: "it", PartOfSpeech: "noun (m)", Definition: "Remedy, cure (Italian; 'Verde Rimedio' = Green Remedy)."},
 	{Word: "notte", Language: "it", PartOfSpeech: "noun (f)", Definition: "Night (Italian; 'Notte-Luna' = Night-Moon)."},
@@ -589,6 +623,7 @@ var (
 )
 
 func init() {
+	multiLangLexicon = append(multiLangLexicon, russianLexicon...)
 	multiLangByWord = make(map[string]MultiLangEntry, len(multiLangLexicon))
 	multiLangByLangWord = make(map[string]map[string]MultiLangEntry, 12)
 	addLangEntry := func(langKey, wordKey string, e MultiLangEntry) {

@@ -542,6 +542,12 @@ CREATE TABLE IF NOT EXISTS crm_compliance (
 	if err := s.migratePageTemplates(); err != nil {
 		return err
 	}
+	if err := s.migrateSigilStore(); err != nil {
+		return err
+	}
+	if err := s.migrateWritingGoals(); err != nil {
+		return err
+	}
 
 	// Seed default settings and serif fonts mentioned in WISHLIST.md if fresh DB.
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -591,17 +597,36 @@ CREATE TABLE IF NOT EXISTS crm_compliance (
 		}
 	}
 
-	var regexCount int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM regex_catalog`).Scan(&regexCount); err == nil && regexCount == 0 {
-		seedRegex := []RegexCatalogItem{
-			{Name: "Motley 2-Tab Paragraph Indent", Category: "Motley Style", Pattern: `^<p>`, Replacement: `\t\t<p>`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Indents continuation <p> tags with two tabs."},
-			{Name: "Convert <b> to <strong>", Category: "XHTML Cleanup", Pattern: `<b>(.*?)</b>`, Replacement: `<strong>$1</strong>`, FlagsJSON: `{"caseSensitive":false,"dotAll":true}`, Notes: "Upgrades legacy bold tags to EPUB 3 semantic <strong>."},
-			{Name: "Convert <i> to <em>", Category: "XHTML Cleanup", Pattern: `<i>(.*?)</i>`, Replacement: `<em>$1</em>`, FlagsJSON: `{"caseSensitive":false,"dotAll":true}`, Notes: "Upgrades legacy italic tags to EPUB 3 semantic <em>."},
-			{Name: "Three Dots to Ellipsis", Category: "Typography", Pattern: `\.\.\.`, Replacement: `…`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Replaces ASCII triple-dots with proper Unicode horizontal ellipsis."},
-			{Name: "Double Hyphen to Em Dash", Category: "Typography", Pattern: `\s*--\s*`, Replacement: `—`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Converts ASCII double hyphens to tight em dashes."},
-			{Name: "Strip Empty Paragraphs", Category: "XHTML Cleanup", Pattern: `^\s*<p[^>]*>\s*(?:&nbsp;|\x{00A0})?\s*</p>\s*\n?`, Replacement: ``, FlagsJSON: `{"caseSensitive":false,"multiline":true}`, Notes: "Removes blank spacer paragraphs exported from Word."},
-		}
-		for _, r := range seedRegex {
+	seedRegex := []RegexCatalogItem{
+		{Name: "Motley 2-Tab Paragraph Indent", Category: "Motley Style", Pattern: `^<p>`, Replacement: `\t\t<p>`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Indents continuation <p> tags with two tabs."},
+		{Name: "Wrap Bare Capitalised Lines in Indented <p>", Category: "Motley Style", Pattern: `^([A-Z])(.+?)$`, Replacement: `\t\t<p>$1$2</p>`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Wraps bare capitalised prose lines in double-tab <p>...</p> tags."},
+		{Name: "Join Hyphenated Line Breaks", Category: "OCR Line-Break Joining", Pattern: `(\w+)-\r?\n([a-z])`, Replacement: `$1$2`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Rejoins hyphenated words wrapped onto a lowercase continuation line."},
+		{Name: "Join Capitalised Hyphen-End Line", Category: "OCR Line-Break Joining", Pattern: `^([A-Z])(.+?)(\w+)-\r?\n`, Replacement: `$1$2$3`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Joins a capitalised line ending in a hyphen directly onto the next line."},
+		{Name: "Join Broken Line Into Lowercase Continuation", Category: "OCR Line-Break Joining", Pattern: `^(\w+)(.+?)\r?\n^([a-z])(.+?)`, Replacement: `$1$2 $3$4`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Rejoins sentences split across a newline into a lowercase continuation."},
+		{Name: "Join Line Broken After Comma", Category: "OCR Line-Break Joining", Pattern: `^(\w+)(.+?)([a-z]),\r?\n^([a-z])`, Replacement: `$1$2$3, $4`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Rejoins clauses broken across a line right after a comma."},
+		{Name: "Join Wrapped Words Across Newline", Category: "OCR Line-Break Joining", Pattern: `(\w+[a-z])\r?\n([a-z]\w+)`, Replacement: `$1 $2`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Joins two wrapped words separated by a hard line break."},
+		{Name: "Join Wrapped Words After Comma", Category: "OCR Line-Break Joining", Pattern: `(\w+[a-z]),\r?\n([a-z]\w+)`, Replacement: `$1, $2`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Joins comma-separated words across a hard line break."},
+		{Name: "Join Hyphenated Compound Wrap With Space", Category: "OCR Line-Break Joining", Pattern: `(\w+[a-z])-\r?\n([a-z]\w+)`, Replacement: `$1 $2`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Replaces a line-wrapped hyphen between words with a space."},
+		{Name: "Join Tab-Indented Continuation (Word)", Category: "OCR Line-Break Joining", Pattern: `(\w+)\r?\n\t\t([a-z])`, Replacement: `$1 $2`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Merges a double-tab-indented lowercase continuation line onto the previous word."},
+		{Name: "Join Tab-Indented Continuation (Letter)", Category: "OCR Line-Break Joining", Pattern: `([a-z])\r?\n\t\t([a-z])`, Replacement: `$1 $2`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Merges a double-tab-indented lowercase continuation line onto the previous letter."},
+		{Name: "Fix Missing Space After Comma (Indented)", Category: "OCR Line-Break Joining", Pattern: `\t\t([A-Z])(.+?),([a-z])(.+?)$`, Replacement: `\t\t$1$2, $3$4`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Inserts missing space after comma in double-tab-indented lines."},
+		{Name: "Opening Quote After Period (. \")", Category: "Dialogue & Quotes", Pattern: `\. "`, Replacement: `. “`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Curls opening dialogue quote after a full stop."},
+		{Name: "Opening Quote After Comma (, \")", Category: "Dialogue & Quotes", Pattern: `, "`, Replacement: `, “`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Curls opening dialogue quote after a comma."},
+		{Name: "Opening Quote Inside <p>", Category: "Dialogue & Quotes", Pattern: `<p>"`, Replacement: `<p>“`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Curls opening dialogue quote immediately after <p>."},
+		{Name: "Closing Quote Before </p>", Category: "Dialogue & Quotes", Pattern: `"</p>`, Replacement: `”</p>`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Curls closing dialogue quote immediately before </p>."},
+		{Name: "Closing Quote Before Attribution Pronoun", Category: "Dialogue & Quotes", Pattern: `" (I|he|she|it|they)\b`, Replacement: `” $1`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Curls closing quote before dialogue attribution pronouns (I/he/she/it/they)."},
+		{Name: "Sync Backmatter Reference IDs (ref-N ↔ cit-N)", Category: "Cross-Reference Sync", Pattern: `<a id="ref-\d+" href="#cit-\d+">(\d+)\.</a>`, Replacement: `<a id="ref-$1" href="#cit-$1">$1.</a>`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Re-syncs ref-N and #cit-N attributes from the visible reference number."},
+		{Name: "Sync Superscript Citation IDs (cit-N ↔ ref-N)", Category: "Cross-Reference Sync", Pattern: `<a id="cit-\d+" href="#ref-\d+"><sup>(\d+)</sup></a>`, Replacement: `<a id="cit-$1" href="#ref-$1"><sup>$1</sup></a>`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Re-syncs cit-N and #ref-N attributes from the visible superscript number."},
+		{Name: "Sync Figure Caption & List of Illustrations IDs", Category: "Cross-Reference Sync", Pattern: `<p class="caption"><a id="fig-\d+" href="listofillustrations\.xhtml#fig-\d+">Figure (\d+):</a>`, Replacement: `<p class="caption"><a id="fig-$1" href="listofillustrations.xhtml#fig-$1">Figure $1:</a>`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Re-syncs fig-N anchor IDs and listofillustrations.xhtml links from Figure N:."},
+		{Name: "Convert <b> to <strong>", Category: "XHTML Cleanup", Pattern: `<b>(.*?)</b>`, Replacement: `<strong>$1</strong>`, FlagsJSON: `{"caseSensitive":false,"dotAll":true}`, Notes: "Upgrades legacy bold tags to EPUB 3 semantic <strong>."},
+		{Name: "Convert <i> to <em>", Category: "XHTML Cleanup", Pattern: `<i>(.*?)</i>`, Replacement: `<em>$1</em>`, FlagsJSON: `{"caseSensitive":false,"dotAll":true}`, Notes: "Upgrades legacy italic tags to EPUB 3 semantic <em>."},
+		{Name: "Three Dots to Ellipsis", Category: "Typography", Pattern: `\.\.\.`, Replacement: `…`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Replaces ASCII triple-dots with proper Unicode horizontal ellipsis."},
+		{Name: "Double Hyphen to Em Dash", Category: "Typography", Pattern: `\s*--\s*`, Replacement: `—`, FlagsJSON: `{"caseSensitive":true,"multiline":true}`, Notes: "Converts ASCII double hyphens to tight em dashes."},
+		{Name: "Strip Empty Paragraphs", Category: "XHTML Cleanup", Pattern: `^\s*<p[^>]*>\s*(?:&nbsp;|\x{00A0})?\s*</p>\s*\n?`, Replacement: ``, FlagsJSON: `{"caseSensitive":false,"multiline":true}`, Notes: "Removes blank spacer paragraphs exported from Word."},
+	}
+	for _, r := range seedRegex {
+		var exists int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM regex_catalog WHERE name = ?`, r.Name).Scan(&exists); err == nil && exists == 0 {
 			_, _ = s.SaveRegexCatalogItem(r)
 		}
 	}

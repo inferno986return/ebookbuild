@@ -119,7 +119,8 @@ export async function renderDictionariesTab(container, tab, hooks) {
       webChapter: 1,
       webBooks: [],
       webVerses: [],
-      websterQuery: 'solace',
+      websterQuery: '',
+      websterAlpha: '',
       websterItems: [],
       websterTotal: 0,
       projQuery: '',
@@ -146,7 +147,9 @@ export async function renderDictionariesTab(container, tab, hooks) {
             ? api.searchWEBBible(st.webQuery.trim(), st.webTestament === 'ALL' ? '' : st.webTestament, 100).catch(() => [])
             : api.getWEBChapter(st.webBook || 'Genesis', st.webChapter || 1).catch(() => []))
           : Promise.resolve(st.webVerses || []),
-        st.sub === 'webster' ? api.searchWebsterDict(st.websterQuery || '', 60).catch(() => []) : Promise.resolve(st.websterItems || []),
+        st.sub === 'webster'
+          ? api.searchWebsterDict((st.websterQuery || '').trim() || (st.websterAlpha ? `alpha:${st.websterAlpha}` : ''), 80).catch(() => [])
+          : Promise.resolve(st.websterItems || []),
         st.sub === 'webster' && !st.websterTotal ? api.websterWordCount().catch(() => 0) : Promise.resolve(st.websterTotal || 0),
       ]);
       st.items = items || [];
@@ -288,6 +291,7 @@ export async function renderDictionariesTab(container, tab, hooks) {
             <option value="es" ${st.lang === 'es' ? 'selected' : ''}>Spanish (Español · All)</option>
             <option value="it" ${st.lang === 'it' ? 'selected' : ''}>Italian (Italiano)</option>
             <option value="pt" ${st.lang === 'pt' ? 'selected' : ''}>Portuguese (Português · PT / BR)</option>
+            <option value="ru" ${st.lang === 'ru' ? 'selected' : ''}>Russian (Русский · ru)</option>
           </select>
           <input type="text" id="dc-search" value="${escapeHTML(st.query)}" placeholder="Search words, English gloss, Koine (pneuma/πνεῦμα), Coptic (noute), or Esperanto…" style="width:340px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
         </div>
@@ -516,16 +520,22 @@ export async function renderDictionariesTab(container, tab, hooks) {
         <div class="mini-card" style="margin-bottom:14px">
           <div class="mini-card-head" style="flex-wrap:wrap;gap:6px">
             <span><strong>Modern English Dictionary (OEWN 2026 + Concise Webster 1913)</strong> — Offline SQLite</span>
-            <span class="lib-val-pill clean">${(st.websterTotal || 129398).toLocaleString()} Headwords · Kindle/Wiktionary Style</span>
+            <span class="lib-val-pill clean">${(st.websterTotal || 131491).toLocaleString()} Headwords · A–Z Browse</span>
           </div>
-          <p class="mini-card-sub" style="margin:4px 0 8px">Crisp, debulked modern English definitions with UK/US IPA pronunciations (Open English WordNet 2026) plus concise literary/historical fallbacks (simplified Webster 1913) — backing every hover overlay in the Editor, Previewer, EPUB Reader &amp; PDF Reader.</p>
+          <p class="mini-card-sub" style="margin:4px 0 8px">Crisp, debulked modern English definitions with UK/US IPA pronunciations (Open English WordNet 2026) plus concise literary/historical fallbacks (simplified Webster 1913) — backing every hover overlay in the Editor, Previewer, EPUB Reader &amp; PDF Reader. Leave the search blank or pick a letter below to browse consistently <strong>A–Z</strong>.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <input type="text" id="wb-search" value="${escapeHTML(st.websterQuery || '')}" placeholder="Search any English word (e.g. solace, pathos, patronymic, antipodean, abrogate, synagogue, software)…" style="flex:1;min-width:240px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:6px 10px;font-size:13px"/>
-            <button type="button" class="small-btn" id="wb-clear">Clear</button>
+            <input type="text" id="wb-dict-search" value="${escapeHTML(st.websterQuery || '')}" placeholder="Search any English word, chemistry term, Pokédex entry, acronym… (blank = A–Z)" style="flex:1;min-width:240px;background:var(--bg-input);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:6px 10px;font-size:13px"/>
+            <button type="button" class="small-btn" id="wb-dict-clear">Clear (A–Z)</button>
           </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">
-            ${['solace', 'pathos', 'patronymic', 'antipodean', 'abrogate', 'synagogue', 'colophon', 'software', 'grace', 'jackal'].map((w) =>
-              `<button type="button" class="small-btn" data-wb-quick="${escapeHTML(w)}">${escapeHTML(w)}</button>`
+          <div class="alpha-bar" style="margin-top:8px;margin-bottom:4px" role="navigation" aria-label="Dictionary A to Z index">
+            <button type="button" class="alpha-btn ${!(st.websterQuery || '').trim() && !st.websterAlpha ? 'active' : ''}" data-wb-alpha="">A–Z</button>
+            ${'abcdefghijklmnopqrstuvwxyz'.split('').map((ch) =>
+              `<button type="button" class="alpha-btn ${!(st.websterQuery || '').trim() && st.websterAlpha === ch ? 'active' : ''}" data-wb-alpha="${ch}">${ch.toUpperCase()}</button>`
+            ).join('')}
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
+            ${['solace', 'pathos', 'exothermic', 'patronymic', 'antipodean', 'abrogate', 'synagogue', 'colophon', 'software', 'onix'].map((w) =>
+              `<button type="button" class="small-btn" data-wb-dict-quick="${escapeHTML(w)}">${escapeHTML(w)}</button>`
             ).join('')}
           </div>
         </div>
@@ -539,8 +549,8 @@ export async function renderDictionariesTab(container, tab, hooks) {
                   <span class="lib-val-pill ${it.source === 'OEWN 2026' ? 'clean' : 'muted'}">${escapeHTML(it.source || 'OEWN 2026')}</span>
                 </div>
                 <div style="font-size:12.5px;line-height:1.55;margin-top:6px">${escapeHTML(it.definition)}</div>
-                ${it.synonyms ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px"><strong style="color:var(--accent)">Syn:</strong> ${it.synonyms.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 10).map((sw) => `<button type="button" class="sv-chip" data-wb-quick="${escapeHTML(sw)}">${escapeHTML(sw)}</button>`).join('')}</div>` : ''}
-                ${it.antonyms ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px"><strong style="color:var(--warning,#eab308)">Ant:</strong> ${it.antonyms.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8).map((aw) => `<button type="button" class="sv-chip" data-wb-quick="${escapeHTML(aw)}">${escapeHTML(aw)}</button>`).join('')}</div>` : ''}
+                ${it.synonyms ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px"><strong style="color:var(--accent)">Syn:</strong> ${it.synonyms.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 10).map((sw) => `<button type="button" class="sv-chip" data-wb-dict-quick="${escapeHTML(sw)}">${escapeHTML(sw)}</button>`).join('')}</div>` : ''}
+                ${it.antonyms ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px"><strong style="color:var(--warning,#eab308)">Ant:</strong> ${it.antonyms.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8).map((aw) => `<button type="button" class="sv-chip" data-wb-dict-quick="${escapeHTML(aw)}">${escapeHTML(aw)}</button>`).join('')}</div>` : ''}
               </div>
               <div style="margin-top:8px;display:flex;justify-content:flex-end">
                 <button type="button" class="small-btn" data-wb-copy="${escapeHTML((it.display || it.word) + ': ' + it.definition)}">📋 Copy</button>
@@ -950,22 +960,31 @@ export async function renderDictionariesTab(container, tab, hooks) {
     });
   });
 
-  container.querySelector('#wb-search')?.addEventListener('input', (e) => {
+  container.querySelector('#wb-dict-search')?.addEventListener('input', (e) => {
     st.websterQuery = e.target.value;
     st.loaded = false;
     renderDictionariesTab(container, tab, hooks).then(() => {
-      const inp = container.querySelector('#wb-search');
+      const inp = container.querySelector('#wb-dict-search');
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
     });
   });
-  container.querySelector('#wb-clear')?.addEventListener('click', () => {
+  container.querySelector('#wb-dict-clear')?.addEventListener('click', () => {
     st.websterQuery = '';
+    st.websterAlpha = '';
     st.loaded = false;
     renderDictionariesTab(container, tab, hooks);
   });
-  container.querySelectorAll('[data-wb-quick]').forEach((b) => {
+  container.querySelectorAll('[data-wb-alpha]').forEach((b) => {
     b.addEventListener('click', () => {
-      st.websterQuery = b.dataset.wbQuick || '';
+      st.websterQuery = '';
+      st.websterAlpha = b.dataset.wbAlpha || '';
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+  container.querySelectorAll('[data-wb-dict-quick]').forEach((b) => {
+    b.addEventListener('click', () => {
+      st.websterQuery = b.dataset.wbDictQuick || '';
       st.loaded = false;
       renderDictionariesTab(container, tab, hooks);
     });

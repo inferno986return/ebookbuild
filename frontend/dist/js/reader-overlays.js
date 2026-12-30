@@ -412,31 +412,49 @@ const LOOKUP_LANG_OPTIONS = [
   ['', '🌐 Auto-detect'],
   ['en-GB', '🇬🇧 English (UK)'],
   ['en-US', '🇺🇸 English (US)'],
+  ['chem', '⚛️ Chemistry & Formulas'],
+  ['elements', '🧪 Periodic Elements'],
+  ['pharma', '💊 Medicine & WHO EML'],
+  ['pokedex', '🐾 Pokédex'],
+  ['astro', '🌌 Astronomy & Stars'],
+  ['places', '🗺 Places & Gazetteer'],
+  ['brands', '🏢 Brands & Trademarks'],
+  ['acronyms', '🔤 Acronyms & Initialisms'],
+  ['firearms', '🔫 Firearms & Calibres'],
+  ['gaming', '⚔ Gaming & Fiction'],
+  ['lit', '📜 Literature, Plays & Food'],
   ['fr', '🇫🇷 French'],
   ['it', '🇮🇹 Italian'],
   ['es', '🇪🇸 Spanish'],
   ['de', '🇩🇪 German'],
+  ['nl', '🇳🇱 Dutch / Afrikaans'],
   ['pt', '🇵🇹 Portuguese'],
   ['la', '🏛 Latin'],
   ['eo', '★ Esperanto'],
   ['el', '🇬🇷 Monotonic Greek'],
   ['grc', '📜 Koine Greek'],
   ['cop', '☥ Coptic'],
+  ['ja', '🇯🇵 Japanese'],
+  ['ko', '🇰🇷 Korean'],
   ['pl', '🇵🇱 Polish'],
+  ['ru', '🇷🇺 Russian'],
+  ['mi', '🇳🇿 Māori'],
   ['cs', '🇨🇿 Czech'],
   ['sk', '🇸🇰 Slovak'],
   ['isv', '🜲 Interslavic'],
-  ['chem', '⚛️ Chemistry / Element'],
 ];
 
 // Render [[Term]] or [[Term|Label]] inline clickable cross-links inside any dictionary/card definition.
 function renderLinkedDefHTML(rawText) {
   const escaped = escapeHTML(String(rawText || ''));
-  return escaped.replace(/\[\[([^|\]]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => {
+  const linked = escaped.replace(/\[\[([^|\]]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => {
     const cleanTarget = String(target || '').trim();
     const display = String(label || target || '').trim();
     return `<button type="button" class="pop-inline-link" data-pop-thes="${cleanTarget}" title="Open “${cleanTarget}” in Dictionary Card">${display}</button>`;
   });
+  return linked.replace(/(?:^|\n)🏛 Greek origin:\s*([^\n]+)/g, (_, origin) =>
+    `<div class="pop-greek-origin"><strong>🏛 Greek origin:</strong> <span>${origin}</span></div>`
+  );
 }
 
 // Match an exact or title-cased 1–2 letter chemical element symbol (e.g. "C", "Ba", "Au", "In", "He", "I")

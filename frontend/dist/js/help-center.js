@@ -11,6 +11,7 @@
 import { escapeHTML } from './editor.js';
 import { renderExtraNicheSection } from './help-niches.js';
 import { renderLanguageSection } from './help-languages.js';
+import { renderBibleGuideSection } from './help-bible.js';
 import { renderEPUBTagReferenceSection } from './help-tags.js';
 import { renderDRMAndOwnershipSection } from './help-drm.js';
 import { renderMarketingPlaybookSection } from './help-marketing.js';
@@ -32,6 +33,7 @@ export const HELP_SECTIONS = [
   { id: 'lang-japanese',       group: 'Languages & Writing Systems',    num: '08', readMin: 8,  icon: '🇯🇵', title: 'Japanese 101 (Kanji, Kana & EPUB)',  sub: '~124M speakers, KDP ✓, Kanji/Hiragana/Katakana, Hepburn, vertical-rl & ruby' },
   { id: 'lang-korean',         group: 'Languages & Writing Systems',    num: '09', readMin: 7,  icon: '🇰🇷', title: 'Korean 101 (Hangeul, Hanja & Jikji)', sub: '~81M speakers, KDP caveat, featural Hangeul blocks, Hanja & Korean storefronts' },
   { id: 'lang-dutch-afrikaans', group: 'Languages & Writing Systems',   num: '10', readMin: 7,  icon: '🇳🇱', title: 'Dutch & Afrikaans 101 (nl & af)',     sub: '~25M Dutch & ~7–17M Afrikaans, KDP ✓, Kobo Plus, IJ/’n & DBNL PD goldmine' },
+  { id: 'lang-maori',          group: 'Languages & Writing Systems',    num: '10b', readMin: 7, icon: '🇳🇿', title: 'Te Reo Māori 101 (mi · Aotearoa)',    sub: 'Macrons (tohutō), 1837/1868 Te Paipera Tapu, compounding & Ralph Williams NZ books' },
   { id: 'lang-romanisation',   group: 'Languages & Writing Systems',    num: '11', readMin: 8,  icon: '🔤', title: 'Romanisation Standards (or Lack Of)', sub: 'Pinyin vs Wade–Giles, Hepburn vs Kunrei, RR vs M–R, Arabic/Hebrew/Cyrillic & rules' },
   { id: 'greek-scripts',       group: 'Languages & Writing Systems',    num: '12', readMin: 9,  icon: '🏛', title: 'Greek, Cyrillic & World Scripts',    sub: 'Polytonic 101, Minoan/Phaistos Disc, Cyrillic, Hebrew, Arabic & CJKV' },
   { id: 'archival',            group: 'Editorial Craft & Companion Apps', num: '12', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
@@ -42,7 +44,8 @@ export const HELP_SECTIONS = [
   // Group 4: Publishing Niches & Imprint Specialisms (Each Niche Has Its Own Dedicated Deep Page + Publisher List!)
   { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '16', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 16 dedicated imprint niches & craft moats' },
   { id: 'esperanto',               group: 'Publishing Niches & Specialisms', num: '17', readMin: 16, icon: '★',  title: 'Niche: Esperanto',                        sub: 'Zamenhof 1908, phonology, affixes, Lilio, archival threats & publishers' },
-  { id: 'niche-christianity',      group: 'Publishing Niches & Specialisms', num: '18', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, CFP/Anchor/SLG' },
+  { id: 'niche-christianity',      group: 'Publishing Niches & Specialisms', num: '18', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, Oslo Museum & CFP/SLG' },
+  { id: 'bible-guide',             group: 'Publishing Niches & Specialisms', num: '18b', readMin: 14, icon: '📜', title: 'Bible Origins, Tanakh vs. OT & 66-Book Synopsis', sub: 'Manuscripts, Tanakh vs OT order, why WEB, translation origins & every book' },
   { id: 'niche-judaism',           group: 'Publishing Niches & Specialisms', num: '19', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
   { id: 'niche-islam',             group: 'Publishing Niches & Specialisms', num: '20', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
   { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '21', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
@@ -58,7 +61,7 @@ export const HELP_SECTIONS = [
   { id: 'niche-gaelic',            group: 'Publishing Niches & Specialisms', num: '31', readMin: 10, icon: '☘',  title: 'Niche: Goidelic / Gaelic (Irish, Scots & Manx)', sub: 'Gaeilge, Gàidhlig & Gaelg: PD/copyright, Bibles, Gaeltacht, Acair & Culture Vannin' },
   { id: 'niche-slavic',            group: 'Publishing Niches & Specialisms', num: '32', readMin: 9,  icon: '🜲', title: 'Niche: Slavic Languages & Interslavic',          sub: 'Catholic Latin vs Orthodox Cyrillic split, Polish/Czech/Slovak & Medžuslovjansky (isv)' },
   // Group 5: Business Strategy, Project Management & ITIL
-  { id: 'onix-guide',          group: 'Business, PM, ITIL & Strategy',  num: '33', readMin: 10, icon: '📦', title: 'ONIX for Books 3.0 / 3.1 Complete Guide', sub: '7 XML blocks, EDItEUR Code Lists, ISO 4217 (33 currencies), EAA List 196 & VCS' },
+  { id: 'onix-guide',          group: 'Business, PM, ITIL & Strategy',  num: '33', readMin: 12, icon: '📦', title: 'Nielsen 101 & ONIX for Books 3.0 / 3.1 Guide', sub: 'Nielsen BookData/BookScan, ISBN blocks, EDItEUR Code Lists (not the Pokémon!)' },
   { id: 'dib-marketing',       group: 'Business, PM, ITIL & Strategy',  num: '34', readMin: 14, icon: '📈', title: 'Indie Marketing, Pipeline & Sales Playbook', sub: 'Bibis-Go edition: Pipeline/CAC/Backend, 1-Page Plan, Lean, StoryBrand, SPIN & KDP' },
   { id: 'project-mgmt',        group: 'Business, PM, ITIL & Strategy',  num: '35', readMin: 10, icon: '📊', title: 'Project Management: Gantt, Agile & PRINCE2', sub: 'Gantt & Critical Path, Theme→Subtask, 7 PRINCE2 Principles, Lean & Shape Up' },
   { id: 'itil-service-mgmt',   group: 'Business, PM, ITIL & Strategy',  num: '36', readMin: 8,  icon: '⚙', title: 'ITIL 4 / v5: 7 Principles & Core Practices', sub: 'Service Value System, 7 Guiding Principles, Incident/Problem/Change & CSI' },
@@ -987,21 +990,24 @@ function renderSectionBody(secId) {
 
         <div class="mini-card help-card">
           <h3>Affixes, Prefixes &amp; Suffixes — The Lego Engine of Esperanto Vocabulary</h3>
-          <p class="help-p">Learning ~40 reusable affixes multiplies every root you know by 10×–30×. Even better: every affix in Esperanto is itself an independent root (so <code>mal-</code> gives <code>mala</code> = opposite, <code>ej-</code> gives <code>ejo</code> = place, and <code>il-</code> gives <code>ilo</code> = tool!). Watch one single root blossom: <strong><code>libr-</code></strong> → <code>libro</code> (book), <code>libreto</code> (booklet/chapbook), <code>librego</code> (huge tome), <code>libraĉo</code> (trashy book), <code>libraro</code> (book collection/library), <code>librejo</code> (bookshop), <code>libristo</code> (bookseller), <code>senlibra</code> (bookless)!</p>
+          <p class="help-p">Learning ~40 reusable affixes multiplies every root you know by 10×–30×. Even better: <strong>every affix in Esperanto is itself a standalone root!</strong> You can stack affixes together with zero separate root at all — e.g. <strong><code>estr-</code></strong> (leader) + <strong><code>-ar-</code></strong> (group) + <strong><code>-o</code></strong> = <strong><code>estraro</code></strong> (board of directors / executive committee), or <strong><code>ĉef-</code></strong> (chief) + <strong><code>-estr-</code></strong> (leader) + <strong><code>-o</code></strong> = <strong><code>ĉefestro</code></strong> (chief leader / head boss)! Watch a single root blossom: <strong><code>arb-</code></strong> (tree) → <code>arbo</code> (tree), <strong><code>arbaro</code></strong> (forest / woods), <code>arbareto</code> (copse / grove), <code>arbarego</code> (vast forest), <code>praarbaro</code> (primeval jungle), <code>pomarbaro</code> (apple orchard), <code>senarba</code> (treeless); and <strong><code>libr-</code></strong> → <code>libro</code> (book), <code>libreto</code> (booklet/chapbook), <code>librego</code> (huge tome), <code>libraĉo</code> (trashy book), <code>libraro</code> (book collection/library), <code>librejo</code> (bookshop), <code>libristo</code> (bookseller), <code>senlibra</code> (bookless)!</p>
+
+          ${callout('best', 'Classic Multi-Affix Showcase — Build Full Words Like Lego', '• <strong><code>ĉefestro</code></strong> = <code>ĉef-</code> (chief/head) + <code>estr-</code> (leader) + <code>-o</code> (noun) → <em>chief leader / head boss / supreme chief</em><br/>• <strong><code>estraro</code></strong> = <code>estr-</code> (leader) + <code>-ar-</code> (collection) + <code>-o</code> → <em>board of directors / leadership / executive committee</em> (and <code>estrarano</code> = <em>board member</em>!)<br/>• <strong><code>arbaro</code></strong> = <code>arb-</code> (tree) + <code>-ar-</code> (collection) + <code>-o</code> → <em>forest / woods</em> (plus <code>arbareto</code> = grove, <code>praarbaro</code> = primeval forest, <code>arbaristo</code> = forester)<br/>• <strong><code>malsanulejo</code></strong> = <code>mal-</code> (opposite) + <code>san-</code> (healthy) + <code>-ul-</code> (person) + <code>-ej-</code> (place) + <code>-o</code> → <em>hospital</em><br/>• <strong><code>ekmalfermiĝis</code></strong> = <code>ek-</code> (suddenly) + <code>mal-</code> (opposite) + <code>ferm-</code> (close) + <code>-iĝ-</code> (become) + <code>-is</code> (past) → <em>suddenly swung open</em><br/>• <strong><code>kunlaborantoj</code></strong> = <code>kun-</code> (together) + <code>labor-</code> (work) + <code>-ant-</code> (doing) + <code>-o</code> + <code>-j</code> (plural) → <em>collaborators / co-workers</em>')}
 
           <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">All 10 Official Prefixes (+ Key Productive Prefixes)</h4>
           ${kvList([
-            { title: '<code>bo-</code> (Relation by Marriage)', body: '<code>bopatrino</code> (mother-in-law) · <code>bofrato</code> (brother-in-law)' },
-            { title: '<code>dis-</code> (Scattering / Apart)', body: '<code>dissendi</code> (broadcast/distribute) · <code>disdoni</code> (hand out) · <code>disiri</code> (part ways)' },
-            { title: '<code>ek-</code> (Sudden / Momentary Start)', body: '<code>ekridi</code> (burst out laughing) · <code>ekvidi</code> (catch sight of) · <code>eklegi</code> (start reading)' },
-            { title: '<code>eks-</code> (Former / Ex-)', body: '<code>eksprezidanto</code> (former president) · <code>eksedzo</code> (ex-husband)' },
-            { title: '<code>fi-</code> (Shameful / Morally Contemptible)', body: '<code>fiago</code> (vile deed) · <code>fifama</code> (infamous) · <code>filibro</code> (sordid book)' },
-            { title: '<code>ge-</code> (Both Sexes Together)', body: '<code>gepatroj</code> (parents) · <code>geamikoj</code> (friends of both sexes) · <code>gesinjoroj</code> (ladies &amp; gentlemen)' },
-            { title: '<code>mal-</code> (Direct Opposite)', body: '<code>malbona</code> (bad) · <code>malfermi</code> (open) · <code>malsanulejo</code> (hospital: un-healthy-person-place!)' },
-            { title: '<code>mis-</code> (Wrongly / Mis-)', body: '<code>miskompreni</code> (misunderstand) · <code>mispreso</code> (misprint/typo!)' },
-            { title: '<code>pra-</code> (Primordial / Ancient / Great-)', body: '<code>praavo</code> (great-grandfather) · <code>pralingvo</code> (proto-language) · <code>prahistorio</code> (prehistory)' },
-            { title: '<code>re-</code> (Again / Back)', body: '<code>relegi</code> (reread) · <code>reeldoni</code> (republish!) · <code>redoni</code> (give back)' },
-            { title: 'Productive Compound Prefixes (<code>ĉef- · mem- · ne- · sen- · vic-</code>)', body: '<code>ĉefredaktoro</code> (editor-in-chief) · <code>memeldoni</code> (self-publish!) · <code>nelibera</code> (unfree) · <code>senerara</code> (error-free!) · <code>vicprezidanto</code> (vice-president)' },
+            { title: '<code>bo-</code> (Relation by Marriage)', body: '<code>bopatro</code> (father-in-law) · <code>bopatrino</code> (mother-in-law) · <code>bofrato</code> (brother-in-law) · <code>bofilo</code> (son-in-law)' },
+            { title: '<code>dis-</code> (Scattering / Apart)', body: '<code>dissendi</code> (broadcast/distribute) · <code>disdoni</code> (hand out) · <code>disiri</code> (part ways) · <code>disrompi</code> (shatter)' },
+            { title: '<code>ek-</code> (Sudden / Momentary Start)', body: '<code>ekridi</code> (burst out laughing) · <code>ekvidi</code> (catch sight of) · <code>eklegi</code> (start reading) · <code>ekpluvi</code> (begin to rain)' },
+            { title: '<code>eks-</code> (Former / Ex-)', body: '<code>eksprezidanto</code> (former president) · <code>eksĉefo</code> (former boss) · <code>eksedzo</code> (ex-husband) · <code>eksigi</code> (dismiss / sack)' },
+            { title: '<code>fi-</code> (Shameful / Morally Contemptible)', body: '<code>fiulo</code> (scoundrel) · <code>fiago</code> (vile deed) · <code>fifama</code> (infamous) · <code>filibro</code> (sordid book)' },
+            { title: '<code>ge-</code> (Both Sexes Together)', body: '<code>gepatroj</code> (parents) · <code>gefratoj</code> (siblings) · <code>geamikoj</code> (friends of both sexes) · <code>gesinjoroj</code> (ladies &amp; gentlemen)' },
+            { title: '<code>mal-</code> (Direct Opposite)', body: '<code>malbona</code> (bad) · <code>malgranda</code> (small) · <code>malnova</code> (old) · <code>malfermi</code> (open) · <code>malsanulejo</code> (hospital!)' },
+            { title: '<code>mis-</code> (Wrongly / Mis-)', body: '<code>miskompreni</code> (misunderstand) · <code>mispreso</code> (misprint/typo!) · <code>misuzi</code> (misuse / abuse) · <code>misaŭdi</code> (mishear)' },
+            { title: '<code>pra-</code> (Primordial / Ancient / Great-)', body: '<code>praavo</code> (great-grandfather) · <code>praarbaro</code> (primeval forest) · <code>pralingvo</code> (proto-language) · <code>prahistorio</code> (prehistory)' },
+            { title: '<code>re-</code> (Again / Back)', body: '<code>relegi</code> (reread) · <code>reeldoni</code> (republish!) · <code>redoni</code> (give back) · <code>reveni</code> (return)' },
+            { title: '<code>ĉef-</code> (Chief / Main / Head — Productive Prefix)', body: '<strong><code>ĉefestro</code></strong> (chief leader / head boss) · <code>ĉefurbo</code> (capital city) · <code>ĉefredaktoro</code> (editor-in-chief) · <code>ĉefpaĝo</code> (front page / homepage)' },
+            { title: 'More Productive Prefixes (<code>mem- · ne- · sen- · sam- · vic- · ekster- · for-</code>)', body: '<code>memeldoni</code> (self-publish!) · <code>nelibera</code> (unfree) · <code>senerara</code> (error-free!) · <code>samideano</code> (fellow Esperantist) · <code>vicestro</code> (deputy chief) · <code>eksterlando</code> (abroad) · <code>foriri</code> (depart)' },
           ], true)}
 
           <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">Core Official &amp; Productive Suffixes (30 Covered with Examples)</h4>
@@ -1009,18 +1015,18 @@ function renderSectionBody(secId) {
             { title: '<code>-aĉ-</code> (Poor Quality / Pejorative)', body: '<code>libraĉo</code> (trashy/badly made book) · <code>domaĉo</code> (shack) · <code>skribaĉi</code> (scribble)' },
             { title: '<code>-ad-</code> (Continuous / Repeated Action)', body: '<code>legado</code> (reading) · <code>skribado</code> (writing) · <code>parolado</code> (speech/lecture)' },
             { title: '<code>-aĵ-</code> (Concrete Thing / Product)', body: '<code>skribaĵo</code> (piece of writing) · <code>manĝaĵo</code> (food) · <code>novaĵo</code> (news)' },
-            { title: '<code>-an-</code> (Member / Inhabitant)', body: '<code>samideano</code> (fellow Esperantist) · <code>urbano</code> (townsperson) · <code>klubano</code> (club member)' },
-            { title: '<code>-ar-</code> (Collective Group)', body: '<code>vortaro</code> (dictionary!) · <code>libraro</code> (book collection) · <code>pomarbaro</code> (apple orchard)' },
+            { title: '<code>-an-</code> (Member / Inhabitant)', body: '<code>samideano</code> (fellow Esperantist) · <code>estrarano</code> (board member) · <code>urbano</code> (townsperson) · <code>klubano</code> (club member)' },
+            { title: '<code>-ar-</code> (Collective Group)', body: '<strong><code>arbaro</code></strong> (forest / woods) · <strong><code>estraro</code></strong> (board / leadership) · <code>vortaro</code> (dictionary!) · <code>homaro</code> (humanity) · <code>libraro</code> (book collection) · <code>pomarbaro</code> (apple orchard)' },
             { title: '<code>-ĉj- / -nj-</code> (Affectionate Nicknames)', body: '<code>paĉjo</code> (dad) · <code>panjo</code> (mum) · <code>Joĉjo</code> (Johnny) · <code>Manjo</code> (Maggie)' },
             { title: '<code>-ebl-</code> (Possibility: “-able / -ible”)', body: '<code>legebla</code> (legible!) · <code>komprenebla</code> (understandable) · <code>videbla</code> (visible)' },
             { title: '<code>-ec-</code> (Abstract Quality: “-ness / -ity”)', body: '<code>amikeco</code> (friendship) · <code>beleco</code> (beauty) · <code>libereco</code> (freedom)' },
-            { title: '<code>-eg-</code> (Augmentative: Huge / Intense)', body: '<code>librego</code> (massive tome) · <code>domego</code> (mansion) · <code>ridegi</code> (roar with laughter)' },
-            { title: '<code>-ej-</code> (Place Devoted To)', body: '<code>librovendejo</code> (bookshop) · <code>lernejo</code> (school) · <code>eldonejo</code> (publishing house)' },
+            { title: '<code>-eg-</code> (Augmentative: Huge / Intense)', body: '<code>librego</code> (massive tome) · <code>domego</code> (mansion) · <code>arbarego</code> (vast forest) · <code>ridegi</code> (roar with laughter)' },
+            { title: '<code>-ej-</code> (Place Devoted To)', body: '<code>librovendejo</code> (bookshop) · <code>lernejo</code> (school) · <code>eldonejo</code> (publishing house) · <code>bakejo</code> (bakery)' },
             { title: '<code>-em-</code> (Tendency / Inclination)', body: '<code>legema</code> (fond of reading / bookish) · <code>laborema</code> (hardworking) · <code>babilema</code> (chatty)' },
             { title: '<code>-end-</code> (Obligation: “Must Be Done”)', body: '<code>legenda</code> (required reading) · <code>pagenda</code> (due for payment) · <code>farinda vs farenda</code>' },
             { title: '<code>-er-</code> (Single Grain / Unit)', body: '<code>sablero</code> (grain of sand) · <code>neĝero</code> (snowflake) · <code>monero</code> (coin)' },
-            { title: '<code>-estr-</code> (Leader / Head / Chief)', body: '<code>ŝipestro</code> (ship’s captain) · <code>lernejestro</code> (headteacher) · <code>urbestro</code> (mayor)' },
-            { title: '<code>-et-</code> (Diminutive: Small / Mild)', body: '<code>libreto</code> (booklet / chapbook!) · <code>rideti</code> (smile) · <code>varmeta</code> (lukewarm)' },
+            { title: '<code>-estr-</code> (Leader / Head / Chief)', body: '<strong><code>ĉefestro</code></strong> (chief leader / head boss) · <strong><code>estraro</code></strong> (board of directors) · <code>ŝipestro</code> (ship’s captain) · <code>lernejestro</code> (headteacher) · <code>urbestro</code> (mayor)' },
+            { title: '<code>-et-</code> (Diminutive: Small / Mild)', body: '<code>libreto</code> (booklet / chapbook!) · <code>arbareto</code> (grove / copse) · <code>rideti</code> (smile) · <code>varmeta</code> (lukewarm)' },
             { title: '<code>-id-</code> (Offspring / Descendant)', body: '<code>katido</code> (kitten) · <code>hundido</code> (puppy) · <code>reĝido</code> (prince)' },
             { title: '<code>-ig-</code> (Causative: “Make / Cause To”)', body: '<code>publikigi</code> (make public / publish) · <code>beligi</code> (beautify) · <code>purigi</code> (clean)' },
             { title: '<code>-iĝ-</code> (Inchoative: “Become”)', body: '<code>ekmalfermiĝis</code> (suddenly swung open) · <code>ruĝiĝi</code> (blush) · <code>edziĝi</code> (get married)' },
@@ -1029,7 +1035,7 @@ function renderSectionBody(secId) {
             { title: '<code>-ind-</code> (Worthy Of)', body: '<code>leginda</code> (worth reading!) · <code>laŭdinda</code> (praiseworthy) · <code>vidindaĵo</code> (sight worth seeing)' },
             { title: '<code>-ing-</code> (Holder / Socket / Sheath)', body: '<code>kandelingo</code> (candlestick) · <code>glavingo</code> (scabbard) · <code>plumingo</code> (penholder)' },
             { title: '<code>-ism-</code> (Doctrine / System / Movement)', body: '<code>esperantismo</code> (Esperantism) · <code>humanismo</code> (humanism) · <code>realismo</code> (realism)' },
-            { title: '<code>-ist-</code> (Profession / Habitual Adherent)', body: '<code>verkisto</code> (author) · <code>tradukisto</code> (translator) · <code>presisto</code> (printer) · <code>esperantisto</code>' },
+            { title: '<code>-ist-</code> (Profession / Habitual Adherent)', body: '<code>verkisto</code> (author) · <code>tradukisto</code> (translator) · <code>presisto</code> (printer) · <code>arbaristo</code> (forester) · <code>esperantisto</code>' },
             { title: '<code>-obl- / -on- / -op-</code> (Multiples · Fractions · Groups)', body: '<code>duobla</code> (double) · <code>duono</code> (half) · <code>triope</code> (in a group of three)' },
             { title: '<code>-uj- / -i-</code> (Container · Fruit Tree · Country)', body: '<code>inkujo</code> (inkwell) · <code>pomujo</code> (apple tree) · <code>Esperantujo</code> · <code>Anglujo / Anglio</code> (England)' },
             { title: '<code>-ul-</code> (Person Characterised By)', body: '<code>junulo</code> (young person) · <code>saĝulo</code> (wise person) · <code>denaskulo</code> (native Esperanto speaker!)' },
@@ -1237,6 +1243,21 @@ function renderSectionBody(secId) {
             { title: 'SLG Press (Community of the Sisters of the Love of God)', badge: 'Monastic Oxford Press · Small Religious Community', badgeClass: 'clean', body: '<strong>Premises:</strong> Convent of the Incarnation, Fairacres, Parker Street, Oxford (founded 1967) · <strong>Scale:</strong> Intimate contemplative micro-press run by Anglican Benedictine-inspired nuns &amp; collaborators · <strong>Focus:</strong> Beloved <em>Fairacres Publications</em> chapbooks, patristics, prayer, silence, Rowan Williams &amp; Sister Wendy Beckett titles, and the <em>Fairacres Chronicle</em> — proof that quiet editorial purity builds a timeless global following.' },
           ])}
         </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">🇳🇴 Recommended Visit — The Nordic Bible Museum (<em>Nordisk Bibelmuseum</em>), Oslo</h3>
+            <span class="lib-val-pill clean">Oslo, Norway · 6,000+ Historic Bibles</span>
+          </div>
+          <p class="help-p">If you ever travel to Oslo, Norway, make a beeline for the <strong>Nordic Bible Museum (<em>Nordisk Bibelmuseum</em> / Nobimu)</strong> at <em>Nedre Slottsgate 4C</em> in central Oslo — the <strong>only dedicated Bible museum in the Nordic countries</strong>! Founded by collector Rune Arnhoff, this intimate, passionately curated museum houses over <strong>6,000 Bibles</strong> spanning five centuries of bookmaking craft:</p>
+          ${kvList([
+            { title: '16th-Century Nordic &amp; Reformation Treasures', badge: '1541–1584 Originals', badgeClass: 'clean', body: 'See rare early Nordic printings up close — including Sweden’s landmark <strong>Gustav Vasa Bible (1541)</strong>, Denmark–Norway’s <strong>Christian III Bible (1550)</strong>, Iceland’s <strong>Guðbrandsbiblía (1584)</strong>, and historic Sámi &amp; Norwegian editions that forged the written Nordic languages.' },
+            { title: 'Typography, Binding &amp; Miniature Printing Craft', badge: 'Book-Lover’s Heaven', body: 'Highlights include a genuine <strong>Gutenberg Bible facsimile &amp; historic 16th/17th-century KJV / Geneva leaves</strong>, the world’s tiniest micro-printed miniature Bibles, trench Bibles carried by soldiers in WWII, and hands-on exhibits showing how letterpress type, woodcuts, and vellum bindings evolved across Europe.' },
+          ])}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+            <button type="button" class="small-btn" data-help-url="https://nobimu.no/en/">🏛 Nordic Bible Museum (nobimu.no) ↗</button>
+          </div>
+        </div>
       `;
 
     case 'niche-judaism':
@@ -1429,11 +1450,56 @@ function renderSectionBody(secId) {
       return `
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">25 · ONIX for Books 3.0 / 3.1 — Complete Micropublisher Reference</h3>
+            <h3 style="margin:0">📦 Nielsen 101 &amp; ONIX for Books 3.0 / 3.1 — Complete Guide for Publishers of All Sizes</h3>
             <button type="button" class="small-btn" data-help-act="onix">📦 Open ONIX 3.0 Studio</button>
           </div>
-          <p class="help-p"><strong>ONIX for Books</strong> (<em>ONline Information eXchange</em>, governed by <strong>EDItEUR</strong>) is the international XML standard used by publishers, distributors, wholesalers, and bookstores (Ingram, Nielsen BookData, Bowker, Amazon, Apple Books, Kobo, Gardners, Bokbasen) to exchange clean bibliographic, pricing, rights, and accessibility metadata. Just as EPUB 3.3 replaced EPUB 2, <strong>ONIX 3.0 / 3.1</strong> completely supersedes legacy ONIX 2.1 (officially sunset by EDItEUR) — supporting modern digital editions, granular territories, multi-currency pricing, Thema subjects, and mandatory <strong>European Accessibility Act (EAA 2025)</strong> declarations.</p>
-          ${callout('best', 'Built-In ONIXEdit Replacement With Version Control & Multi-Format Export', 'Studio’s built-in <strong>ONIX for Books 3.0 Studio</strong> replaces costly desktop ONIX editors: it auto-populates from your <code>metadata.json</code> (crosswalking <strong>MARC Relators → ONIX List 17</strong> and <strong>BCP-47 → ONIX List 74</strong>), validates all codes against <strong>15 official EDItEUR Code Lists</strong>, tracks <strong>SHA-256 versioned feed revisions with XML diffs in SQLite</strong>, and exports directly to <strong>.xml, .xlsx, .xls, .ods, Apple Numbers (.xlsx), .csv, and .tsv</strong>!')}
+          <p class="help-p"><strong>ONIX for Books</strong> (<em>ONline Information eXchange</em>, governed by <strong>EDItEUR</strong>) is the international XML language used by publishers, distributors, wholesalers, and bookstores (Nielsen BookData, Bowker, Ingram, Amazon, Apple Books, Kobo, Gardners, Bokbasen) to communicate clean bibliographic, pricing, rights, and accessibility metadata. Just as EPUB 3.3 replaced EPUB 2, <strong>ONIX 3.0 / 3.1</strong> supersedes legacy ONIX 2.1 — supporting digital editions, granular territories, multi-currency pricing, Thema subjects, and mandatory <strong>European Accessibility Act (EAA 2025+)</strong> declarations.</p>
+          ${callout('note', 'Not to Be Confused With Onix the Pokémon (#0095)!', 'Yes, the book trade really did name its global metadata standard <strong>ONIX</strong> — completely unrelated to Brock’s giant 8.8-metre Rock/Ground-type Rock Snake Pokémon <strong>Onix (#0095)</strong>! <em>(Studio’s offline dictionary includes both cards so you’ll never mix them up!)</em>')}
+          ${callout('best', 'Why ONIX Matters for Publishers of ALL Sizes (Solo Authors to Big-5 Houses)', '• <strong>One Source of Truth, Everywhere:</strong> Instead of re-typing blurbs, contributor roles, prices, and territory exclusions manually across 15 retail dashboards (where typos breed!), one validated ONIX 3.0 feed distributes consistent trade data to wholesalers, bookshops, libraries, and aggregators.<br/>• <strong>Looks Like a Real Trade House:</strong> Clean ONIX metadata (with proper Thema/BISAC categories, Format Linking across EPUB/Paperback/Hardback, and List 196 accessibility tags) ensures Waterstones, Blackwell’s, Gardners, and international libraries actually surface your titles.<br/>• <strong>Zero Expensive Software Needed:</strong> Studio’s built-in <strong>ONIX 3.0 Studio</strong> replaces costly desktop ONIX editors — auto-populating from <code>metadata.json</code>, validating against <strong>15 official EDItEUR Code Lists</strong>, tracking SHA-256 revisions, and exporting <strong>.xml, .xlsx, .xls, .ods, .csv, and .tsv</strong>!')}
+        </div>
+
+        <div class="mini-card help-card">
+          <div class="mini-card-head">
+            <h3 style="margin:0">🇬🇧 Nielsen 101 — NielsenIQ BookData, UK ISBN Agency &amp; BookScan</h3>
+            <span class="lib-val-pill clean">UK &amp; Ireland Trade Backbone</span>
+          </div>
+          <p class="help-p">If you publish in the UK or Ireland (and sell internationally across the Commonwealth), <strong>NielsenIQ BookData</strong> (historically Nielsen Book) is the single most important bibliographic gateway in the book trade:</p>
+          ${kvList([
+            { title: '1. Official UK &amp; Ireland ISBN Agency (Buying Your Own ISBN Blocks)', badge: 'Own Your Imprint!', badgeClass: 'clean', body: 'Nielsen BookData is the sole official registrar for UK/Ireland ISBN-13s (equivalent to <strong>Bowker</strong> in the US or <strong>Library and Archives Canada</strong> [free!] in Canada). Buying your own block (10 ISBNs ≈ £174, 100 ISBNs ≈ £379 — <em>far</em> better value than buying singles at ~£93 each!) registers <strong>your own publishing imprint</strong> as publisher of record rather than letting Amazon KDP list “Independently published” on a free KDP ISBN. Assign a <em>separate</em> ISBN-13 to each distinct format (EPUB, 5×8″ paperback, hardback, audiobook).' },
+            { title: '2. Nielsen Title Editor &amp; ONIX 3.0 Metadata Aggregation', badge: 'Feeds Every UK Bookshop', body: 'Nielsen’s global bibliographic database feeds <strong>Waterstones, Blackwell’s, Foyles, Bookshop.org UK, Gardners, Bertelsmann, public library suppliers, and international retail catalogues</strong>. Solo presses can enter titles free via <strong>Nielsen Title Editor</strong> or submit bulk <strong>ONIX 3.0 XML</strong> feeds directly from Ebookbuild Studio — adding rich cover art, author bios, Thema codes, and RRP increases discoverability dramatically!' },
+            { title: '3. Nielsen BookScan (Point-of-Sale Physical Sales Tracking)', badge: 'How Bestseller Lists Work', body: '<strong>Nielsen BookScan</strong> aggregates real EPOS till scans from thousands of physical UK/international bookshops and online print retailers (producing the <em>Sunday Times</em> bestseller charts). Note: BookScan tracks <strong>print ISBNs</strong> sold through participating trade retailers — it does <em>not</em> capture direct webstore sales, most e-books, or KDP-only free ISBNs.' },
+            { title: '4. BIC → Thema Subject Classification Migration', badge: 'Global Subject Standard', badgeClass: 'warn', body: 'Legacy UK <strong>BIC</strong> subject codes have been officially superseded by <strong>Thema</strong> (EDItEUR’s multilingual global subject tree — ONIX Subject Scheme <code>93</code>). Always include at least one crisp <strong>Thema</strong> code + qualifiers (geographic/time period) alongside US <strong>BISAC</strong> (Scheme <code>10</code>) and <strong>Dewey DDC</strong> (Scheme <code>01</code>).' },
+          ])}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+            <button type="button" class="small-btn" data-help-url="https://www.nielsenisbnstore.com/">🇬🇧 Nielsen UK ISBN Store ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://www.editeur.org/83/Overview/">📦 EDItEUR ONIX for Books ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://ns.editeur.org/onix/en/">📋 Official EDItEUR Code Lists Browser ↗</button>
+            <button type="button" class="small-btn" data-help-url="https://ns.editeur.org/thema/en">🏷 Official Thema Subject Browser ↗</button>
+          </div>
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>How Nielsen + ONIX Distribution Actually Works for Authors &amp; Micropublishers</h3>
+          <p class="help-p">Many solo authors assume ONIX for Books is only for Penguin Random House or HarperCollins. In reality, <strong>clean ONIX + Nielsen BookData is the single biggest leveller in modern publishing</strong>: inside a bookshop buyer’s EPOS screen (Waterstones, Blackwell’s, Foyles, independent bookshops) or a public library acquisition portal, a one-person micropress with a crisp ONIX 3.0 feed looks <em>identical</em> to a major trade house!</p>
+          ${kvList([
+            { title: 'The Real-World Metadata Pipeline (How Your Book Reaches Bookshops)', badge: 'Supply Chain', badgeClass: 'clean', body: '<strong>Your Imprint (Ebookbuild Studio ONIX 3.0)</strong> → <strong>NielsenIQ BookData</strong> (UK/IE/Commonwealth) &amp; <strong>Bowker</strong> (US) → <strong>Wholesalers &amp; POD</strong> (Gardners, IngramSpark, Bertram’s, Askews &amp; Holts) → <strong>Retailers &amp; Libraries</strong> (Waterstones, Blackwell’s, Foyles, Bookshop.org UK, Amazon UK, Apple Books, Kobo, OverDrive, BorrowBox).' },
+            { title: 'Why Free Amazon KDP ISBNs Lock You Out of Trade Distribution', badge: 'Own Your ISBNs', badgeClass: 'warn', body: 'A free KDP ISBN lists Amazon’s imprint as publisher of record and <strong>cannot be used</strong> with IngramSpark, Gardners, or UK high-street bookshops. Buying a 10- or 100-ISBN block from Nielsen BookData puts <strong>your imprint</strong> on every trade catalogue, lets you move printers/distributors freely without losing reviews or library listings, and qualifies your print editions for Nielsen BookScan.' },
+            { title: 'Free Nielsen Title Editor vs. Paid Enhanced Data &amp; PubEasy', badge: 'Zero-Cost Entry Path', badgeClass: 'clean', body: '<strong>Free Tier (Start Here):</strong> Every Nielsen ISBN owner gets free access to <strong>Nielsen Title Editor</strong> to register title, subtitle, author, RRP, pub date, Thema codes, and distributor — or upload validated <strong>ONIX 3.0 XML</strong> batches directly. <strong>Paid Tier (When Scaling):</strong> Nielsen <em>Enhanced Data</em> distributes high-res cover images, full marketing blurbs, reviews, and table-of-contents text across retail websites; <em>PubEasy / TeleOrdering</em> automates trade bookshop orders directly to your wholesaler.' },
+            { title: 'Why ONIX 3.0 Beats Typing Into 12 Storefront Dashboards', badge: 'Single Source of Truth', body: 'Typing blurbs, BISAC/Thema codes, contributor roles, and prices into KDP, IngramSpark, Draft2Digital, Kobo, Apple, Google Play, and Nielsen separately guarantees stale prices and mismatched subtitles. Generate one canonical <strong>ONIX 3.0 XML</strong> feed in Studio, keep every update versioned in SQLite <code>onix_revisions</code>, and use the same validated record to populate every partner (or export <code>.xlsx/.csv</code> for smaller aggregators).' },
+            { title: 'Practical Micropublisher Distribution Checklist (Per New Title)', badge: '6-Step SOP', badgeClass: 'clean', body: '1) Assign separate Nielsen ISBN-13s for EPUB, Paperback, and Hardback. 2) Register the imprint &amp; titles in <strong>Nielsen Title Editor / ONIX 3.0</strong> 6–12 weeks ahead (Status <code>02 Forthcoming</code>) so pre-orders &amp; library catalogues pick them up. 3) Link all formats via ONIX Block 5 (<code>&lt;RelatedMaterial&gt;</code>). 4) Declare <strong>List 196</strong> accessibility + <strong>List 144 <code>00</code> DRM-Free</strong>. 5) Set distributor availability (IngramSpark / Gardners) so any high-street shop can order on demand. 6) Send a Legal Deposit copy to the <strong>British Library</strong> within 1 month of UK publication!' },
+          ])}
+        </div>
+
+        <div class="mini-card help-card">
+          <h3>Plain-English Guide to the Essential EDItEUR ONIX Code Lists</h3>
+          <p class="help-p">Rather than free-typing messy strings like “paperback” or “e-book” (which automated retailer parsers choke on), ONIX uses numbered, standardised <strong>EDItEUR Code Lists</strong> updated quarterly. Master these 10 lists and you know 95% of ONIX:</p>
+          ${kvList([
+            { title: 'List 5 (Product ID Type) &amp; List 15 (Title Type)', badge: 'ISBN &amp; Titles', body: '<strong>List 5:</strong> <code>15</code> = ISBN-13 (mandatory for trade!), <code>03</code> = GTIN-13, <code>06</code> = DOI. <strong>List 15:</strong> <code>01</code> = Distinctive Book Title, <code>05</code> = Abbreviated Title.' },
+            { title: 'List 150 (Product Form) &amp; List 175 (Product Form Detail)', badge: 'Format Precision', badgeClass: 'clean', body: '<strong>List 150:</strong> <code>EA</code> = Digital (delivered electronically), <code>BC</code> = Paperback, <code>BB</code> = Hardback, <code>AJ</code> = Downloadable Audiobook. <strong>List 175:</strong> <code>E101</code> = EPUB, <code>E107</code> = PDF, <code>E200</code> = Reflowable, <code>B102</code> = Trade Paperback.' },
+            { title: 'List 17 (Contributor Role) &amp; List 74 (Language Code)', badge: 'People &amp; Languages', body: '<strong>List 17:</strong> <code>A01</code> Author, <code>B01</code> Editor, <code>B06</code> Translator, <code>A12</code> Illustrator, <code>A24</code> Introduction. <strong>List 74:</strong> 3-letter ISO 639-2/B codes (<code>eng</code>, <code>epo</code>, <code>fre</code>, <code>ger</code>, <code>jpn</code>, <code>kor</code>, <code>dut</code>, <code>afr</code>).' },
+            { title: 'List 27 (Subject Scheme), List 64 (Status) &amp; List 144 (DRM)', badge: 'Discovery &amp; Rights', body: '<strong>List 27:</strong> <code>93</code> Thema, <code>10</code> BISAC, <code>01</code> Dewey DDC. <strong>List 64:</strong> <code>02</code> Forthcoming, <code>04</code> Active, <code>07</code> Out of Print. <strong>List 144:</strong> <code>00</code> <strong>No DRM (DRM-Free!)</strong>, <code>02</code> Watermark, <code>06</code> Readium LCP.' },
+            { title: 'List 58 (Price Type), List 96 (ISO 4217 Currency) &amp; List 196 (Accessibility)', badge: 'Commerce &amp; EAA 2025+', badgeClass: 'warn', body: '<strong>List 58:</strong> <code>01</code> RRP excl. tax, <code>02</code> RRP incl. tax (UK books are 0% VAT!). <strong>List 96:</strong> <code>GBP, USD, EUR, JPY, KRW…</code>. <strong>List 196:</strong> EAA Accessibility declarations (<code>04</code> EPUB A11y 1.1, <code>81</code> WCAG 2.1, <code>85</code> AA, <code>10</code> No options disabled, <code>14</code> Alt text).' },
+          ])}
         </div>
 
         <div class="mini-card help-card">
@@ -2152,12 +2218,22 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
         </div>
 
         <div class="mini-card help-card">
-          <h3>Copyable Go RE2 E-Book Production Regex Recipes</h3>
-          ${codeBlock('Find Forbidden HTML4 Named Entities in XHTML', 'Go RE2 (Studio & GDocs)', '&([a-zA-Z][a-zA-Z0-9]*);  // Tip: Studio Pre-Flight flags non-XML named entities automatically!')}
-          ${codeBlock('Indent Continuation <p> Tags to 2 Tabs (Motley Press)', 'Go RE2', 'Find:    ^\\t?<p>\\nReplace: \\t\\t<p>')}
-          ${codeBlock('Find Empty Spacer Paragraphs (<p></p> / <p>&#160;</p>)', 'Go RE2', '(?i)<p\\b[^>]*>(?:\\s|&#160;|&nbsp;|<br\\s*/?>)*</p>')}
-          ${codeBlock('Swap Hyphenated Year Ranges to En Dash (1871-1947 → 1871–1947)', 'Go RE2', 'Find:    \\b((?:1[0-9]|20)[0-9]{2})-((?:1[0-9]|20)[0-9]{2})\\b\\nReplace: $1–$2')}
-          ${codeBlock('Find Bare Unescaped Ampersands in XHTML', 'Go RE2', '&(?:[^#a-zA-Z]|#[xX]?[^0-9a-fA-F;]|[a-zA-Z][a-zA-Z0-9]*[^;a-zA-Z0-9]|$)')}
+          <h3>Copyable Go RE2 E-Book Production Regex Cookbook (Fixing Line Breaks &amp; Adding Tags!)</h3>
+          <p class="help-p">Most real-world e-book regex work comes down to two repetitive jobs: <strong>fixing broken OCR / PDF hard line-breaks</strong> and <strong>wrapping raw text cleanly into semantic XHTML tags</strong>. Copy any recipe straight into Studio’s Find &amp; Replace (<code>Ctrl+H</code>) or Regex Lab:</p>
+          ${codeBlock('1. Join Broken OCR / PDF Hard Line-Breaks Inside Paragraphs', 'Go RE2', 'Find:    ([^.!?:;"”’>\\n])\\n([a-z0-9“"‘\'(])\nReplace: $1 $2\n// Tip: Rejoins wrapped lines where the previous line didn\'t finish a sentence!')}
+          ${codeBlock('2. Wrap Every Plain-Text Line Into <p>…</p> Paragraph Tags', 'Go RE2', 'Find:    (?m)^([^<\\s][^\\n]+)$\nReplace: \\t\\t<p>$1</p>')}
+          ${codeBlock('3. Promote First Paragraph After Headings / Scene Breaks to <p class="noindent">', 'Go RE2', 'Find:    (</h[1-6]>|<hr\\s*/>)\\s*\\n\\s*<p>\nReplace: $1\\n\\t<p class="noindent">')}
+          ${codeBlock('4. Strip Trailing Spaces & Collapse 3+ Blank Lines Into One', 'Go RE2', 'Trailing spaces -> Find: (?m)[ \\t]+$   Replace: (empty)\nExtra blanks    -> Find: \\n{3,}        Replace: \\n\\n')}
+          ${codeBlock('5. Convert Markdown **Bold** and *Italic* Into XHTML <b> / <i> Tags', 'Go RE2', 'Bold   -> Find: \\*\\*([^*\\n]+?)\\*\\*   Replace: <b>$1</b>\nItalic -> Find: \\*([^*\\n]+?)\\*       Replace: <i>$1</i>')}
+          ${codeBlock('6. Wrap Bare Chapter Headings Into Semantic <h2 id="ch-N"> Tags', 'Go RE2', 'Find:    (?m)^Chapter\\s+(\\d+)\\s*[:\\-–—]?\\s*(.*)$\nReplace: <h2 id="ch-$1" class="subheading">Chapter $1: $2</h2>')}
+          ${codeBlock('7. Convert Double Hyphens (--) to Em Dash (—) & Spaced Hyphens to En Dash', 'Go RE2', 'Em dash -> Find: --        Replace: —\nEn dash -> Find: \\s-\\s     Replace:  – ')}
+          ${codeBlock('8. Strip Junk Word/InDesign <span class="calibreN">…</span> Wrappers', 'Go RE2', 'Find:    <span\\s+class="calibre\\d+">([\\s\\S]*?)</span>\nReplace: $1')}
+          ${codeBlock('9. Fix Spaced Punctuation Artifacts from OCR (space before , ; : ? !)', 'Go RE2', 'Find:    \\s+([,;:\\?!])\nReplace: $1')}
+          ${codeBlock('10. Find Forbidden HTML4 Named Entities in XHTML', 'Go RE2 (Studio & GDocs)', '&([a-zA-Z][a-zA-Z0-9]*);  // Tip: Studio Pre-Flight flags non-XML named entities automatically!')}
+          ${codeBlock('11. Indent Continuation <p> Tags to 2 Tabs (Motley Press)', 'Go RE2', 'Find:    ^\\t?<p>\\nReplace: \\t\\t<p>')}
+          ${codeBlock('12. Find Empty Spacer Paragraphs (<p></p> / <p>&#160;</p>)', 'Go RE2', '(?i)<p\\b[^>]*>(?:\\s|&#160;|&nbsp;|<br\\s*/?>)*</p>')}
+          ${codeBlock('13. Swap Hyphenated Year Ranges to En Dash (1871-1947 → 1871–1947)', 'Go RE2', 'Find:    \\b((?:1[0-9]|20)[0-9]{2})-((?:1[0-9]|20)[0-9]{2})\\b\\nReplace: $1–$2')}
+          ${codeBlock('14. Find Bare Unescaped Ampersands in XHTML', 'Go RE2', '&(?:[^#a-zA-Z]|#[xX]?[^0-9a-fA-F;]|[a-zA-Z][a-zA-Z0-9]*[^;a-zA-Z0-9]|$)')}
         </div>
       `;
 
@@ -2171,7 +2247,7 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
       return renderBookDesignSection({ kvList, callout, codeBlock, quoteBlock, docFigure });
 
     default:
-      return renderInfraSection(secId, { kvList, callout, codeBlock, quoteBlock, docFigure }) || renderLanguageSection(secId, { kvList, callout, codeBlock, docFigure }) || renderExtraNicheSection(secId, { kvList, callout }) || '';
+      return renderBibleGuideSection(secId, { kvList, callout }) || renderInfraSection(secId, { kvList, callout, codeBlock, quoteBlock, docFigure }) || renderLanguageSection(secId, { kvList, callout, codeBlock, docFigure }) || renderExtraNicheSection(secId, { kvList, callout }) || '';
   }
 }
 
