@@ -361,6 +361,696 @@ function renderEntityCardHTML(ent) {
   `;
 }
 
+// =============================================================================
+// Find / Search & Replace + Regex Token Dictionary Inspector (\t, \T, \n, \s, $1, .*?, (?i), etc.)
+// =============================================================================
+const REGEX_TOKEN_DB = {
+  '\\t': {
+    name: 'Horizontal Tab',
+    cat: 'Escape / Whitespace',
+    equiv: 'U+0009 (ASCII 9)',
+    pair: '\\T',
+    engines: 'Extended (\\n/\\t) · Go RE2 · JS · PCRE · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches or inserts a single horizontal tab character (U+0009). Essential in Ebookbuild Studio for indenting XHTML paragraphs (e.g. \\t\\t<p>…</p>) and cleaning TSV/tabbed tables.',
+    example: 'Find: ^\\t\\t([A-Z])  →  Replace: \\t\\t<p>$1',
+  },
+  '\\T': {
+    name: 'Not a Tab (Non-Tab Character)',
+    cat: 'Negated Shorthand',
+    equiv: '[^\\t]',
+    pair: '\\t',
+    engines: 'Conceptual Inverse · Use [^\\t] in Go RE2 / JS / PCRE / Notepad++',
+    status: 'warn',
+    note: 'Inverted counterpart to \\t (following regex’s lowercase = match / UPPERCASE = negate convention, like \\d/\\D, \\s/\\S, \\w/\\W). Note: Go RE2, JS, and standard PCRE do NOT define \\T natively — write [^\\t] for universal portable matching of any non-tab character!',
+    example: 'Portable equivalent: [^\\t]+  (matches any run of non-tab characters)',
+  },
+  '\\n': {
+    name: 'Newline / Line Feed (LF)',
+    cat: 'Escape / Line Break',
+    equiv: 'U+000A (LF)',
+    pair: '\\N',
+    engines: 'Extended (\\n/\\t) · Go RE2 · JS · PCRE · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches or inserts a Unix/EPUB line-feed newline (LF). Used constantly in e-book cleanup to join OCR-wrapped lines or split paragraphs onto separate lines.',
+    example: 'Find: (\\w+)-\\n([a-z])  →  Replace: $1$2  (rejoin hyphenated line breaks)',
+  },
+  '\\N': {
+    name: 'Not a Newline (Any Non-LF Character)',
+    cat: 'Negated Shorthand',
+    equiv: '[^\\n]',
+    pair: '\\n',
+    engines: 'Perl 5.12+ · PCRE · Notepad++ (use [^\\n] or . in Go RE2 / JS)',
+    status: 'warn',
+    note: 'Matches any single character EXCEPT a newline — even when Dot-All / (?s) mode is active. In Go RE2 (Studio/GDocs) and JS (VS Code), write [^\\n] instead.',
+    example: 'Portable equivalent: [^\\n]+  (matches everything up to end of line)',
+  },
+  '\\r': {
+    name: 'Carriage Return (CR)',
+    cat: 'Escape / Line Break',
+    equiv: 'U+000D (CR)',
+    pair: '\\R',
+    engines: 'Extended (\\n/\\t) · Go RE2 · JS · PCRE · Notepad++',
+    status: 'clean',
+    note: 'Matches or inserts a carriage return (part of Windows CRLF \\r\\n line endings). Studio normalises open editor buffers to LF (\\n), while files on disk may contain \\r\\n.',
+    example: 'Find: \\r\\n  →  Replace: \\n  (convert Windows CRLF to Unix LF)',
+  },
+  '\\R': {
+    name: 'Any Unicode Line Break',
+    cat: 'Line Break Shorthand',
+    equiv: '\\r\\n|[\\n\\v\\f\\r\\u0085\\u2028\\u2029]',
+    pair: '\\r',
+    engines: 'PCRE · Perl · Notepad++ (use \\r?\\n in Go RE2 / JS)',
+    status: 'warn',
+    note: 'Matches any cross-platform line break sequence (Windows \\r\\n, Unix \\n, old Mac \\r, or Unicode line/paragraph separators). In Go RE2 & JS, use \\r?\\n.',
+    example: 'Portable equivalent: \\r?\\n',
+  },
+  '\\s': {
+    name: 'Whitespace Character',
+    cat: 'Character Class',
+    equiv: '[ \\t\\n\\r\\f\\v]',
+    pair: '\\S',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches any whitespace character: space, tab (\\t), newline (\\n), carriage return (\\r), form feed (\\f), or vertical tab (\\v). Caution: \\s+ can jump across line breaks — use [ \\t]+ to stay on one line!',
+    example: 'Find: [ \\t]{2,}  →  Replace: (single space) to collapse double spaces safely',
+  },
+  '\\S': {
+    name: 'Non-Whitespace Character',
+    cat: 'Negated Character Class',
+    equiv: '[^\\s]',
+    pair: '\\s',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches any visible character that is NOT whitespace (letters, digits, punctuation, symbols, HTML tags).',
+    example: 'Find: ^\\s*(\\S+)  (captures first non-space token on each line)',
+  },
+  '\\d': {
+    name: 'Decimal Digit',
+    cat: 'Character Class',
+    equiv: '[0-9]',
+    pair: '\\D',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches any single ASCII digit 0–9. Add + (\\d+) to match whole numbers like footnote IDs, years, or page numbers.',
+    example: 'Find: <a id="cit-\\d+" href="#ref-\\d+"><sup>(\\d+)</sup></a>',
+  },
+  '\\D': {
+    name: 'Non-Digit Character',
+    cat: 'Negated Character Class',
+    equiv: '[^0-9]',
+    pair: '\\d',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches any single character that is NOT a digit 0–9 (letters, spaces, punctuation, newlines).',
+    example: 'Find: \\D+  (matches text segments between numbers)',
+  },
+  '\\w': {
+    name: 'Word Character',
+    cat: 'Character Class',
+    equiv: '[A-Za-z0-9_]',
+    pair: '\\W',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches any ASCII letter, digit, or underscore. Note: for accented/Unicode letters (é, ĉ, α, 漢), prefer \\p{L} in Go RE2!',
+    example: 'Find: (\\w+)-\\n([a-z])  →  Replace: $1$2',
+  },
+  '\\W': {
+    name: 'Non-Word Character',
+    cat: 'Negated Character Class',
+    equiv: '[^A-Za-z0-9_]',
+    pair: '\\w',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches any character that is NOT a letter, digit, or underscore — including spaces, punctuation, quotes, and HTML angle brackets.',
+    example: 'Find: \\W+  (matches punctuation/space separators between words)',
+  },
+  '\\b': {
+    name: 'Word Boundary (Zero-Width Anchor)',
+    cat: 'Anchor',
+    equiv: 'Between \\w and \\W',
+    pair: '\\B',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches the invisible boundary between a word character (\\w) and a non-word character (\\W) without consuming any text — ensures "cat" does not match "catalog".',
+    example: 'Find: \\bcolour\\b  (matches whole word "colour" only)',
+  },
+  '\\B': {
+    name: 'Non-Word Boundary (Zero-Width Anchor)',
+    cat: 'Negated Anchor',
+    equiv: 'Inside a word or between non-words',
+    pair: '\\b',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches any position that is NOT a word boundary (e.g. inside the middle of a word).',
+    example: 'Find: \\Bing\\B  (matches "ing" only inside a word like "sings")',
+  },
+  '\\h': {
+    name: 'Horizontal Whitespace',
+    cat: 'Whitespace Shorthand',
+    equiv: '[ \\t]',
+    pair: '\\H',
+    engines: 'PCRE · Perl · Notepad++ (use [ \\t] in Go RE2 / JS)',
+    status: 'warn',
+    note: 'Matches horizontal spaces & tabs WITHOUT matching newlines. In Go RE2 (Studio/GDocs) and JS, write [ \\t] (or [ \\t\\u00A0] to include NBSP).',
+    example: 'Portable equivalent: [ \\t]+',
+  },
+  '\\H': {
+    name: 'Non-Horizontal Whitespace',
+    cat: 'Negated Shorthand',
+    equiv: '[^ \\t]',
+    pair: '\\h',
+    engines: 'PCRE · Perl · Notepad++ (use [^ \\t] in Go RE2 / JS)',
+    status: 'warn',
+    note: 'Matches any character except horizontal whitespace (spaces/tabs). In Go RE2 and JS, write [^ \\t].',
+    example: 'Portable equivalent: [^ \\t]',
+  },
+  '\\v': {
+    name: 'Vertical Tab / Vertical Whitespace',
+    cat: 'Escape / Whitespace',
+    equiv: 'U+000B (VT)',
+    pair: '\\V',
+    engines: 'Go RE2 · JS (VT) · PCRE/Notepad++ (all vertical breaks)',
+    status: 'clean',
+    note: 'Matches ASCII Vertical Tab (U+000B) in Go RE2 / JS (often left behind by InDesign/Word soft line-breaks!), or any vertical whitespace in PCRE/Perl.',
+    example: 'Find: \\v  →  Replace: <br />  (convert soft line breaks)',
+  },
+  '\\V': {
+    name: 'Non-Vertical Whitespace',
+    cat: 'Negated Shorthand',
+    equiv: '[^\\n\\r\\v\\f]',
+    pair: '\\v',
+    engines: 'PCRE · Perl · Notepad++ (use [^\\n\\r] in Go RE2 / JS)',
+    status: 'warn',
+    note: 'Matches any character that is NOT a vertical whitespace/line-break character in PCRE/Notepad++. In Go RE2/JS, use [^\\n\\r].',
+    example: 'Portable equivalent: [^\\n\\r]+',
+  },
+  '\\f': {
+    name: 'Form Feed (Page Break)',
+    cat: 'Escape / Control Char',
+    equiv: 'U+000C (FF)',
+    pair: '\\n',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++',
+    status: 'clean',
+    note: 'Matches a Form Feed / legacy page-break control character (U+000C), frequently found in OCR text dumps and Project Gutenberg plain-text scans.',
+    example: 'Find: \\f  →  Replace: \\n<hr />\\n',
+  },
+  '\\0': {
+    name: 'Null Character (NUL)',
+    cat: 'Escape / Control Char',
+    equiv: 'U+0000',
+    pair: '',
+    engines: 'Extended · JS · PCRE · Notepad++',
+    status: 'clean',
+    note: 'Represents the ASCII NUL byte (U+0000). Illegal inside XML/XHTML — strip if ever encountered in corrupted OCR dumps.',
+    example: 'Find: \\0  →  Replace: (empty)',
+  },
+  '\\\\': {
+    name: 'Literal Backslash',
+    cat: 'Escape',
+    equiv: '\\ (U+005C)',
+    pair: '',
+    engines: 'Extended (\\n/\\t) · Go RE2 · JS · PCRE · Python · Notepad++',
+    status: 'clean',
+    note: 'Escapes the backslash itself so you match or insert a literal "\\" character (important in LaTeX, Windows file paths, and CSS content escapes).',
+    example: 'Find: \\\\textbf\\{(.+?)\\}  →  Replace: <strong>$1</strong>',
+  },
+  '\\A': {
+    name: 'Start of Entire File / String',
+    cat: 'Anchor',
+    equiv: 'Offset 0 (ignores multiline ^)',
+    pair: '\\z',
+    engines: 'Go RE2 · PCRE · Perl · Python · Notepad++',
+    status: 'clean',
+    note: 'Matches ONLY at the very start of the entire document, even when multiline mode (?m) makes ^ match every line start.',
+    example: 'Find: \\A\\s+  (strip leading blank lines at top of file)',
+  },
+  '\\z': {
+    name: 'Absolute End of File / String',
+    cat: 'Anchor',
+    equiv: 'Final offset (ignores multiline $)',
+    pair: '\\A',
+    engines: 'Go RE2 · PCRE · Perl · Notepad++',
+    status: 'clean',
+    note: 'Matches ONLY at the very end of the entire document (after any trailing newline), unlike $ in multiline mode.',
+    example: 'Find: \\s+\\z  (trim trailing blank lines at bottom of file)',
+  },
+  '\\Z': {
+    name: 'End of File (or Before Final Newline)',
+    cat: 'Anchor',
+    equiv: 'Before final \\n or EOF',
+    pair: '\\A',
+    engines: 'PCRE · Perl · Python · Notepad++ (use \\z in Go RE2)',
+    status: 'warn',
+    note: 'Matches at the end of the string or right before a single trailing newline. In Go RE2, use \\z for strict end-of-string.',
+    example: 'Portable equivalent in Go RE2: \\n?\\z',
+  },
+  '^': {
+    name: 'Start of Line Anchor (or Negation in [^…])',
+    cat: 'Anchor / Operator',
+    equiv: 'Line start (multiline) / NOT inside […]',
+    pair: '$',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'At the start of a pattern, matches the beginning of each line (multiline mode is ON by default in Studio). Inside square brackets [^a-z], it NEGATES the character class.',
+    example: 'Find: ^([A-Z].+?)$  →  Replace: \\t\\t<p>$1</p>',
+  },
+  '$': {
+    name: 'End of Line Anchor (or Replacement Variable)',
+    cat: 'Anchor / Replacement',
+    equiv: 'Line end (Find) / Capture prefix $1 (Replace)',
+    pair: '^',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'In Find: matches the end of a line before \\n. In Replace: introduces captured groups ($1, $2) or full match ($&). Use \\$ in Find to match a literal dollar sign.',
+    example: 'Find: (\\w+)-$\\n([a-z])  →  Replace: $1$2',
+  },
+  '.': {
+    name: 'Wildcard — Any Character (Except Newline)',
+    cat: 'Wildcard',
+    equiv: 'Any char ≠ \\n (or any char with .s / (?s))',
+    pair: '\\.',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches any single character except \\n (unless Dot-All .s / (?s) is toggled ON). To match a literal full stop/period, escape it as \\.!',
+    example: 'Find: Dr\\.  (literal "Dr.", NOT "Dra" or "Dry"!)',
+  },
+  '*': {
+    name: 'Zero or More (Greedy Quantifier)',
+    cat: 'Quantifier',
+    equiv: '{0,}',
+    pair: '*?',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Repeats the preceding token 0 or more times as greedily as possible (e.g. \\s* matches optional whitespace). Add ? (*?) to make it lazy.',
+    example: 'Find: ^\\s*<p>  (matches <p> with any leading indentation)',
+  },
+  '+': {
+    name: 'One or More (Greedy Quantifier)',
+    cat: 'Quantifier',
+    equiv: '{1,}',
+    pair: '+?',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Repeats the preceding token 1 or more times (e.g. \\d+ matches a whole number, \\w+ matches a word). Add ? (+?) to match as little as possible.',
+    example: 'Find: (\\w+[a-z])\\n([a-z]\\w+)  →  Replace: $1 $2',
+  },
+  '?': {
+    name: 'Optional (0 or 1) / Lazy Modifier',
+    cat: 'Quantifier / Modifier',
+    equiv: '{0,1} or lazy suffix (*?, +?)',
+    pair: '+',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'After a token: makes it optional (0 or 1 times, e.g. colou?r matches color & colour). After *, +, or {n,m}: switches the quantifier from greedy to lazy!',
+    example: 'Find: <em>(.+?)</em>  (stops at the FIRST </em> instead of the last!)',
+  },
+  '.*?': {
+    name: 'Lazy Match-All (0 or More)',
+    cat: 'Quantifier Combo',
+    equiv: 'Shortest match between delimiters',
+    pair: '.*',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches 0 or more characters as SHORTLY as possible — the #1 safest pattern for matching inside XHTML tags or quotes without swallowing the entire paragraph!',
+    example: 'Find: <span class="calibre\\d+">(.*?)</span>  →  Replace: $1',
+  },
+  '.+?': {
+    name: 'Lazy Match-All (1 or More)',
+    cat: 'Quantifier Combo',
+    equiv: 'Shortest non-empty match',
+    pair: '.+',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches 1 or more characters as shortly as possible — ensures the captured text inside tags/quotes is non-empty without over-matching.',
+    example: 'Find: ^([A-Z])(.+?)$  →  Replace: \\t\\t<p>$1$2</p>',
+  },
+  '.*': {
+    name: 'Greedy Match-All (0 or More)',
+    cat: 'Quantifier Combo',
+    equiv: 'Longest match to end of line',
+    pair: '.*?',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches 0 or more characters as GREEDILY as possible to the end of the line (or file if .s is ON). Prefer .*? when matching XHTML tags!',
+    example: 'Find: <!--.*-->  (warning: use <!--.*?--> if two comments share a line)',
+  },
+  '.+': {
+    name: 'Greedy Match-All (1 or More)',
+    cat: 'Quantifier Combo',
+    equiv: 'Longest non-empty match',
+    pair: '.+?',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches 1 or more characters greedily to the end of the line.',
+    example: 'Find: ^#\\s+(.+)$  →  Replace: <h1>$1</h1>',
+  },
+  '*?': {
+    name: 'Lazy Zero-or-More Quantifier',
+    cat: 'Quantifier',
+    equiv: '{0,}? (non-greedy)',
+    pair: '*',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Non-greedy version of *: matches as few repetitions as possible.',
+    example: 'Find: <p[^>]*?>  (matches a single opening <p> tag)',
+  },
+  '+?': {
+    name: 'Lazy One-or-More Quantifier',
+    cat: 'Quantifier',
+    equiv: '{1,}? (non-greedy)',
+    pair: '+',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Non-greedy version of +: matches at least 1 character, stopping at the earliest possible point.',
+    example: 'Find: “(.+?)”  (matches each quoted dialogue span individually)',
+  },
+  '|': {
+    name: 'Alternation (Logical OR)',
+    cat: 'Operator',
+    equiv: 'A OR B',
+    pair: '(?:…)',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Matches either the expression on the left OR the expression on the right. Wrap in parentheses to limit scope: (I|he|she|it|they).',
+    example: 'Find: " (I|he|she|it|they)  →  Replace: ” $1',
+  },
+  '(?:': {
+    name: 'Non-Capturing Group',
+    cat: 'Grouping',
+    equiv: '(?:pattern)',
+    pair: '(',
+    engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+    status: 'clean',
+    note: 'Groups alternatives or quantifiers together WITHOUT creating a numbered $1/$2 capture slot — keeps replacement numbers clean and speeds up matching.',
+    example: 'Find: (?:Mr|Mrs|Dr)\\.\\s+([A-Z]\\w+)  ($1 is the surname only)',
+  },
+  '(?i)': {
+    name: 'Inline Flag: Case-Insensitive',
+    cat: 'Inline Flag',
+    equiv: 'Ignore case from here on',
+    pair: '(?-i)',
+    engines: 'Go RE2 · PCRE · Perl · Python · Notepad++ (JS uses /i flag)',
+    status: 'clean',
+    note: 'Turns case-insensitive matching ON inside a regex pattern (works in Go RE2, Google Docs, PCRE & Notepad++). Turn back off with (?-i).',
+    example: 'Find: (?i)<br\\s*/?>  (matches <br>, <BR/>, <Br />)',
+  },
+  '(?-i)': {
+    name: 'Inline Flag: Case-Sensitive',
+    cat: 'Inline Flag',
+    equiv: 'Require exact case',
+    pair: '(?i)',
+    engines: 'Go RE2 · PCRE · Perl · Notepad++',
+    status: 'clean',
+    note: 'Disables case-insensitive matching for the rest of the pattern or current group.',
+    example: 'Find: (?-i)\\bGod\\b  (matches capitalised "God" only)',
+  },
+  '(?m)': {
+    name: 'Inline Flag: Multiline (^ and $ per line)',
+    cat: 'Inline Flag',
+    equiv: '^/$ match every line boundary',
+    pair: '(?s)',
+    engines: 'Go RE2 · PCRE · Perl · Python · Notepad++',
+    status: 'clean',
+    note: 'Makes ^ and $ match the start and end of every line rather than only the start and end of the whole file.',
+    example: 'Find: (?m)^\\s+$  (matches whitespace-only blank lines)',
+  },
+  '(?s)': {
+    name: 'Inline Flag: Dot-All (. matches \\n)',
+    cat: 'Inline Flag',
+    equiv: '. matches newlines too',
+    pair: '(?m)',
+    engines: 'Go RE2 · PCRE · Perl · Python · Notepad++ (Studio .s toggle)',
+    status: 'clean',
+    note: 'Allows the dot wildcard (.) to match newline characters (\\n) so patterns like <!--.*?--> work across multi-line blocks!',
+    example: 'Find: (?s)<!--.*?-->  (matches multi-line XHTML comments)',
+  },
+  '(?U)': {
+    name: 'Inline Flag: Ungreedy / Lazy Swap (Go RE2)',
+    cat: 'Inline Flag',
+    equiv: 'Swaps * / *? and + / +?',
+    pair: '.*?',
+    engines: 'Go RE2 · PCRE',
+    status: 'clean',
+    note: 'In Go RE2 & PCRE, makes all quantifiers (*, +) lazy by default and (*?, +?) greedy.',
+    example: 'Find: (?U)<p>.*</p>',
+  },
+  '(?=': {
+    name: 'Positive Lookahead (Zero-Width)',
+    cat: 'Lookaround',
+    equiv: 'Followed by … (without consuming)',
+    pair: '(?!',
+    engines: 'JS (VS Code) · PCRE · Perl · Python · Notepad++ (NOT Go RE2)',
+    status: 'warn',
+    note: 'Asserts that what follows matches the pattern without including it in the match. Supported in Studio’s in-editor JS regex engine & VS Code/Notepad++, NOT in Go RE2 (use capturing groups in Go RE2).',
+    example: 'Find: (?<=\\w)(?=[A-Z])  (split camelCase boundaries)',
+  },
+  '(?!': {
+    name: 'Negative Lookahead (Zero-Width)',
+    cat: 'Lookaround',
+    equiv: 'NOT followed by …',
+    pair: '(?=',
+    engines: 'JS (VS Code) · PCRE · Perl · Python · Notepad++ (NOT Go RE2)',
+    status: 'warn',
+    note: 'Asserts that what follows does NOT match the pattern. Supported in Studio’s in-editor JS regex engine, VS Code & Notepad++, NOT in Go RE2.',
+    example: 'Find: <(?!/?(?:p|em|strong)\\b)[^>]+>  (match tags other than p/em/strong)',
+  },
+  '(?<=': {
+    name: 'Positive Lookbehind (Zero-Width)',
+    cat: 'Lookaround',
+    equiv: 'Preceded by … (without consuming)',
+    pair: '(?<!',
+    engines: 'JS (ES2018+ / VS Code) · PCRE · Python · Notepad++ (NOT Go RE2)',
+    status: 'warn',
+    note: 'Asserts that what precedes the current position matches without consuming it. Works in Studio’s in-editor JS regex engine, VS Code & Notepad++ (not Go RE2).',
+    example: 'Find: (?<=<p>)"  →  Replace: “  (smart-open quote right after <p>)',
+  },
+  '(?<!': {
+    name: 'Negative Lookbehind (Zero-Width)',
+    cat: 'Lookaround',
+    equiv: 'NOT preceded by …',
+    pair: '(?<=',
+    engines: 'JS (ES2018+ / VS Code) · PCRE · Python · Notepad++ (NOT Go RE2)',
+    status: 'warn',
+    note: 'Asserts that what precedes the current position does NOT match. Works in Studio’s in-editor JS regex engine, VS Code & Notepad++ (not Go RE2).',
+    example: 'Find: (?<!\\\\)"  (match unescaped quotes only)',
+  },
+  '$&': {
+    name: 'Entire Matched Text (Replacement Token)',
+    cat: 'Replacement Variable',
+    equiv: '$0 (Full Match)',
+    pair: '$1',
+    engines: 'Studio S&R · JS (VS Code) · Perl · Google Docs',
+    status: 'clean',
+    note: 'In the Replace box, inserts the ENTIRE matched substring — great for wrapping matches in XHTML tags without needing outer capturing parentheses!',
+    example: 'Find: \\b1984\\b  →  Replace: <em>$&</em>',
+  },
+  '$0': {
+    name: 'Entire Matched Text (Replacement Token)',
+    cat: 'Replacement Variable',
+    equiv: '$& (Full Match)',
+    pair: '$1',
+    engines: 'Go RE2 · Notepad++ · PCRE (use $& in JS / VS Code)',
+    status: 'clean',
+    note: 'Refers to the entire regex match in Go RE2 & Notepad++ replacements (use $& in Studio’s in-editor JS Replace box).',
+    example: 'Find: ISBN\\s+[0-9-]+  →  Replace: <code>$0</code>',
+  },
+  '$$': {
+    name: 'Literal Dollar Sign (Replacement Escape)',
+    cat: 'Replacement Escape',
+    equiv: '$ (literal)',
+    pair: '$1',
+    engines: 'Studio S&R · Go RE2 · JS (VS Code)',
+    status: 'clean',
+    note: 'In the Replace box, outputs a single literal "$" character so it is not treated as a capture group reference.',
+    example: 'Replace: $$9.99  →  outputs "$9.99"',
+  },
+};
+
+export function inspectRegexToken(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s.length > 24) return null;
+
+  // 1. Direct lookup in core token table
+  if (Object.prototype.hasOwnProperty.call(REGEX_TOKEN_DB, s)) {
+    return { token: s, ...REGEX_TOKEN_DB[s] };
+  }
+
+  // 2. Replacement capture groups: $1..$99 or ${1}..${99}
+  const capM = s.match(/^\$\{?(\d{1,2})\}?$/);
+  if (capM) {
+    const n = Number(capM[1]);
+    return {
+      token: s,
+      name: n === 0 ? 'Entire Matched Text' : `Capture Group #${n} (Replacement)`,
+      cat: 'Replacement Variable',
+      equiv: n === 0 ? '$&' : `Text captured by (...) #${n}`,
+      pair: n > 0 ? `\\${n}` : '$1',
+      engines: 'Studio S&R · Go RE2 · JS (VS Code) · Google Docs · Notepad++',
+      status: 'clean',
+      note: n === 0
+        ? 'Inserts the entire text matched by the Find pattern.'
+        : `Inserts the text captured by the #${n} pair of parentheses (...) in your Find pattern. Use \${${n}} when a digit immediately follows (e.g. \${${n}}0).`,
+      example: `Find: (\\w+)-\\n([a-z])  →  Replace: $1$2`,
+    };
+  }
+
+  // 3. Backreference \1..\9
+  const backM = s.match(/^\\([1-9])$/);
+  if (backM) {
+    const n = backM[1];
+    return {
+      token: s,
+      name: `Backreference to Group #${n}`,
+      cat: 'Backreference',
+      equiv: `Matches same text as group #${n} (or Replace $` + n + `)`,
+      pair: `$${n}`,
+      engines: 'JS (VS Code) · Perl · Python · PCRE · Notepad++ (NOT Go RE2 Find)',
+      status: 'warn',
+      note: `In Find (JS/PCRE/Python/Notepad++): matches the exact same text previously captured by group #${n} (e.g. \\b(\\w+)\\s+\\1\\b catches duplicate words like "the the"). In Replace, prefer $${n} in Studio/VS Code/Google Docs!`,
+      example: `Find: \\b(\\w+)\\s+\\1\\b  (finds repeated words like "the the")`,
+    };
+  }
+
+  // 4. Unicode property classes \p{...} / \P{...}
+  const uniM = s.match(/^\\([pP])\{([A-Za-z_]+)\}$/);
+  if (uniM) {
+    const neg = uniM[1] === 'P';
+    const prop = uniM[2];
+    const descMap = {
+      L: 'any Unicode letter (Latin, Greek, Cyrillic, Han, Arabic, Hebrew, etc.)',
+      Lu: 'any uppercase Unicode letter',
+      Ll: 'any lowercase Unicode letter',
+      N: 'any Unicode numeric digit',
+      P: 'any Unicode punctuation mark',
+      Z: 'any Unicode space/separator (including NBSP)',
+      Greek: 'any Greek & Polytonic Greek character',
+      Han: 'any CJKV Hanzi / Kanji / Hanja character',
+      Hiragana: 'any Japanese Hiragana character',
+      Katakana: 'any Japanese Katakana character',
+      Hangul: 'any Korean Hangeul syllable/jamo',
+      Arabic: 'any Arabic / Persian script character',
+      Hebrew: 'any Hebrew / Yiddish script character',
+      Cyrillic: 'any Cyrillic script character',
+      Latin: 'any Latin / accented European letter',
+    };
+    return {
+      token: s,
+      name: `${neg ? 'Negated ' : ''}Unicode Property: ${prop}`,
+      cat: 'Unicode Character Class',
+      equiv: neg ? `NOT \\p{${prop}}` : `Unicode category/script "${prop}"`,
+      pair: `\\${neg ? 'p' : 'P'}{${prop}}`,
+      engines: 'Go RE2 · JS (with /u) · PCRE · Perl',
+      status: 'clean',
+      note: `Matches any single character ${neg ? 'NOT belonging to' : 'belonging to'} ${descMap[prop] || `Unicode property/script "${prop}"`}. Far superior to [a-zA-Z] for multilingual e-books!`,
+      example: `Find: \\p{Greek}+  (matches Greek words including Polytonic breathings)`,
+    };
+  }
+
+  // 5. Quantifier range {n}, {n,}, {n,m}, {n,m}?
+  const qM = s.match(/^\{(\d+)(,(\d*))?\}(\?)?$/);
+  if (qM) {
+    const min = qM[1];
+    const hasComma = Boolean(qM[2]);
+    const max = qM[3];
+    const lazy = Boolean(qM[4]);
+    const desc = !hasComma
+      ? `exactly ${min} time(s)`
+      : max
+        ? `between ${min} and ${max} time(s)`
+        : `${min} or more time(s)`;
+    return {
+      token: s,
+      name: `Repetition Quantifier (${desc}${lazy ? ', lazy' : ''})`,
+      cat: 'Quantifier',
+      equiv: desc,
+      pair: lazy ? s.slice(0, -1) : `${s}?`,
+      engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+      status: 'clean',
+      note: `Repeats the preceding token ${desc}${lazy ? ' as lazily (shortly) as possible' : ''}.`,
+      example: 'Find: \\d{4}  (matches a 4-digit year like 1984 or 2026)',
+    };
+  }
+
+  // 6. Hex / Unicode escapes: \uXXXX, \xXX, \x{XXXX}
+  const hexM = s.match(/^\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|x\{([0-9a-fA-F]{1,6})\})$/);
+  if (hexM) {
+    const hex = (hexM[1] || hexM[2] || hexM[3]).toUpperCase();
+    const cp = parseInt(hex, 16);
+    const glyph = cp === 0x00A0 ? 'NBSP' : (cp >= 32 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : `CTRL U+${hex.padStart(4, '0')}`);
+    return {
+      token: s,
+      name: `Unicode / Hex Character Escape (U+${hex.padStart(4, '0')})`,
+      cat: 'Code Point Escape',
+      equiv: `“${glyph}” (U+${hex.padStart(4, '0')} · dec ${cp})`,
+      pair: '',
+      engines: s.startsWith('\\x{') ? 'Go RE2 · PCRE · Perl · Notepad++' : 'JS (VS Code) · Python · PCRE',
+      status: 'clean',
+      note: `Matches the exact Unicode code point U+${hex.padStart(4, '0')} (${glyph}). In Go RE2 use \\x{${hex}}; in JS/VS Code use \\u${hex.padStart(4, '0')}.`,
+      example: 'Common EPUB escapes: \\u00A0 (NBSP), \\u2014 (—), \\u201C (“), \\u201D (”)',
+    };
+  }
+
+  // 7. POSIX character classes [:alpha:], [:digit:], etc.
+  const posixM = s.match(/^\[:(alpha|alnum|ascii|blank|cntrl|digit|graph|lower|print|punct|space|upper|word|xdigit):\]$/);
+  if (posixM) {
+    return {
+      token: s,
+      name: `POSIX Character Class [:${posixM[1]}:]`,
+      cat: 'POSIX Class (Inside […])',
+      equiv: `[[:${posixM[1]}:]]`,
+      pair: `[^[:${posixM[1]}:]]`,
+      engines: 'Go RE2 · PCRE · Perl · Notepad++ (wrap inside outer […])',
+      status: 'clean',
+      note: `POSIX named character class for "${posixM[1]}" characters. Always place inside outer square brackets like [[:${posixM[1]}:]] in Go RE2/PCRE.`,
+      example: `Find: [[:${posixM[1]}:]]+`,
+    };
+  }
+
+  // 8. Escaped literal punctuation (\., \?, \*, \+, \[, \], \(, \), \{, \}, \^, \$, \|, \/)
+  const escM = s.match(/^\\([.?*+[\](){}^$|/\-])$/);
+  if (escM) {
+    return {
+      token: s,
+      name: `Escaped Literal “${escM[1]}”`,
+      cat: 'Literal Escape',
+      equiv: `Literal character "${escM[1]}"`,
+      pair: escM[1],
+      engines: 'Go RE2 · JS · PCRE · Python · Notepad++ · Google Docs',
+      status: 'clean',
+      note: `The backslash removes the special regex meaning of "${escM[1]}" so it matches a plain literal "${escM[1]}" character in your text.`,
+      example: `Find: \\${escM[1]}  (matches literal "${escM[1]}" safely)`,
+    };
+  }
+
+  return null;
+}
+
+function renderRegexTokenCardHTML(tok) {
+  return `
+    <div class="pop-header">
+      <span class="pop-badge" style="color:var(--accent)">.* Regex &amp; S&amp;R Token</span>
+      <button type="button" class="pop-close" title="Close">×</button>
+    </div>
+    <div class="pop-dict">
+      <div class="pop-dict-head" style="flex-wrap:wrap;gap:6px;align-items:center">
+        <span style="display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:28px;padding:0 7px;border-radius:5px;background:rgba(99,102,241,0.18);border:1px solid rgba(99,102,241,0.5);font-family:Consolas,monospace;font-size:15px;font-weight:700;color:var(--fg-strong)">${escapeHTML(tok.token)}</span>
+        <strong style="font-size:14px;color:var(--fg-strong)">${escapeHTML(tok.name)}</strong>
+        <span class="lib-val-pill muted" style="font-size:10px">${escapeHTML(tok.cat)}</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">
+        <span class="lib-val-pill ${tok.status === 'warn' ? 'warn' : 'clean'}">${escapeHTML(tok.engines)}</span>
+      </div>
+      <div style="margin-top:7px;padding:6px 8px;border-radius:5px;background:var(--bg-workbench);border:1px solid var(--border);font-family:Consolas,monospace;font-size:11.5px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+        <span>Meaning / Equiv: <strong>${escapeHTML(tok.equiv)}</strong></span>
+        ${tok.pair ? `<button type="button" class="small-btn" data-regex-pair="${escapeHTML(tok.pair)}" style="margin-left:auto;padding:1px 6px;font-size:10.5px" title="Inspect opposite / paired token">Opposite / Pair: <code>${escapeHTML(tok.pair)}</code> →</button>` : ''}
+      </div>
+      <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(tok.note)}</div>
+      ${tok.example ? `<div style="margin-top:6px;padding:5px 8px;border-radius:4px;background:rgba(128,128,128,0.1);font-family:Consolas,monospace;font-size:11px;color:var(--fg-strong)"><strong>Example:</strong> ${escapeHTML(tok.example)}</div>` : ''}
+    </div>
+  `;
+}
+
 function renderExternalRefButtonsHTML(term, langHint = '') {
   const cleanTerm = String(term || '').trim();
   if (!cleanTerm) return '';
@@ -1554,6 +2244,26 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
     pop.className = 'studio-popover';
     pop.innerHTML = renderEntityCardHTML(ent);
     pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+    activePopover = pop;
+    positionPopover(pop, clientX, clientY);
+    return;
+  }
+
+  // Regex & Find/Replace Token Inspector: selecting \t, \T, \n, \N, \s, \d, $1, .*?, (?i), etc.
+  const rtok = inspectRegexToken(clean);
+  if (rtok) {
+    document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
+    const pop = document.createElement('div');
+    pop.className = 'studio-popover';
+    pop.innerHTML = renderRegexTokenCardHTML(rtok);
+    pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+    pop.querySelectorAll('[data-regex-pair]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const nextTok = btn.dataset.regexPair;
+        if (nextTok) showDictionaryPopup({ word: nextTok, lang: '', clientX, clientY, toast });
+      });
+    });
     activePopover = pop;
     positionPopover(pop, clientX, clientY);
     return;

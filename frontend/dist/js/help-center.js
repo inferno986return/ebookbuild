@@ -9,7 +9,7 @@
 // Recommended Reading & Focus Music, PDFium/OCR/Git/Portable DB, Troubleshooting & Shortcuts.
 
 import { escapeHTML } from './editor.js';
-import { openImageZoomLightbox, showDictionaryPopup, closeReaderPopovers } from './reader-overlays.js';
+import { openImageZoomLightbox, showDictionaryPopup, closeReaderPopovers, inspectRegexToken } from './reader-overlays.js';
 import { renderExtraNicheSection } from './help-niches.js';
 import { renderLanguageSection } from './help-languages.js';
 import { renderBibleGuideSection } from './help-bible.js';
@@ -2872,11 +2872,15 @@ export function renderHelpCenterTab(container, tab, hooks) {
         const sel = window.getSelection ? window.getSelection() : null;
         const raw = sel ? sel.toString().trim() : '';
         if (!raw || raw.length > 64) return;
-        const cleaned = raw.replace(/^[\s"'“”‘’«»„‚()[\]{},;:!?\-—–…*•·]+|[\s"'“”‘’«»„‚()[\]{},;:!?\-—–…*•·]+$/g, '');
-        if (!cleaned || cleaned.split(/\s+/).length > 5 || /[<>{}=/\\]/.test(cleaned)) return;
         const node = sel.anchorNode;
         const el = node && (node.nodeType === 1 ? node : node.parentElement);
         if (!el || !helpScroll.contains(el)) return;
+        if (inspectRegexToken(raw)) {
+          showDictionaryPopup({ word: raw, lang: '', clientX: e.clientX, clientY: e.clientY, toast: hooks?.toast });
+          return;
+        }
+        const cleaned = raw.replace(/^[\s"'“”‘’«»„‚()[\]{},;:!?\-—–…*•·]+|[\s"'“”‘’«»„‚()[\]{},;:!?\-—–…*•·]+$/g, '');
+        if (!cleaned || cleaned.split(/\s+/).length > 5 || /[<>{}=/\\]/.test(cleaned)) return;
         const langEl = el.closest?.('[lang]');
         const langHint = langEl ? (langEl.getAttribute('lang') || '') : '';
         showDictionaryPopup({

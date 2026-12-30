@@ -6366,6 +6366,21 @@ mark.find-hit-cur {
   border-bottom: 2px solid var(--swatch, currentColor);
   border-radius: 1px;
 }
+.syn-css-class {
+  color: var(--syn-css-class, var(--syn-string, #50FA7B));
+}
+.syn-css-id {
+  color: var(--syn-heading, #FFB86C);
+  font-weight: 600;
+}
+.syn-css-pseudo {
+  color: var(--syn-keyword, #FF79C6);
+}
+.syn-css-empty {
+  text-decoration: underline wavy #ef4444;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}
 .status-pill-off {
   opacity: 0.55;
 }

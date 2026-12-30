@@ -1044,9 +1044,35 @@ func runSpellingRules(
 		if len(runes) < 2 {
 			continue
 		}
-		// Skip ALL-CAPS acronyms (EPUB, ISBN, HTML, PDF, WCAG, UK, US, NATO)
+		// Skip ALL-CAPS acronyms (EPUB, ISBN, HTML, PDF, WCAG, UK, US, NATO, LGPL, MIT, BSD)
 		if isAllUpper(runes) && len(runes) <= 6 {
 			continue
+		}
+		// Handle versioned acronyms / alphanumeric identifiers like GPLv3, AGPLv3, LGPLv3, LGPLv2, ITILv5, HTML5, IPv6, SMBv3
+		if loc[1] < len(sp.text) && sp.text[loc[1]] >= '0' && sp.text[loc[1]] <= '9' {
+			endNum := loc[1]
+			for endNum < len(sp.text) && ((sp.text[endNum] >= '0' && sp.text[endNum] <= '9') || sp.text[endNum] == '.') {
+				endNum++
+			}
+			fullTok := sp.text[loc[0]:endNum]
+			fullLower := strings.ToLower(fullTok)
+			if ignored[fullLower] || isWordValid(fullLower, base, d, store) || dictionary.IsKnownInLanguage(store, fullTok, lang) {
+				continue
+			}
+			// Versioned acronym pattern: e.g. GPLv3, AGPLv3, LGPLv2.1, ITILv5, IPv6, TLSv1.3, HTML5, CSS3, EPUB3, MP3
+			isVersionedAcronym := false
+			if len(runes) >= 2 && len(runes) <= 8 {
+				upperPrefix := raw
+				if strings.HasSuffix(raw, "v") && len(raw) >= 3 {
+					upperPrefix = raw[:len(raw)-1]
+				}
+				if isAllUpper([]rune(upperPrefix)) {
+					isVersionedAcronym = true
+				}
+			}
+			if isVersionedAcronym {
+				continue
+			}
 		}
 		// Skip Roman numerals (I, II, III, IV, VIII, XII, XIV, MCM)
 		if isRomanNumeral(raw) {

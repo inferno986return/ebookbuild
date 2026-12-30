@@ -6,7 +6,7 @@
 import { api } from './api.js';
 import { escapeHTML } from './editor.js';
 import { sortIssuesByPriority, isProofingPopupOpen, isProofingPopupPinned } from './proofing-ui.js';
-import { showDictionaryPopup, closeReaderPopovers, inspectXMLEntity } from './reader-overlays.js';
+import { showDictionaryPopup, closeReaderPopovers, inspectXMLEntity, inspectRegexToken } from './reader-overlays.js';
 import { openLanguagePickerDropdown, isLanguagePickerOpen } from './lang-picker.js';
 
 // Outer quote marks, brackets, dashes & surrounding symbols to keep OUTSIDE <span xml:lang="...">
@@ -286,6 +286,18 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
         lastSelKey = key;
         showDictionaryPopup({
           word: entDirect,
+          lang: '',
+          clientX: e.clientX || (window.innerWidth / 2),
+          clientY: e.clientY || (window.innerHeight / 2),
+          toast: hooks.toast,
+        });
+        return;
+      }
+      // If user selected a Regex / Find & Replace escape token (\t, \T, \n, \s, $1, .*?, (?i), etc.), show Regex Token Card!
+      if (inspectRegexToken(rawSel)) {
+        lastSelKey = key;
+        showDictionaryPopup({
+          word: rawSel,
           lang: '',
           clientX: e.clientX || (window.innerWidth / 2),
           clientY: e.clientY || (window.innerHeight / 2),

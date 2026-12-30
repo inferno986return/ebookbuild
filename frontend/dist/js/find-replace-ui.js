@@ -8,6 +8,7 @@
 
 import { escapeHTML } from './editor.js';
 import { replaceTextareaRange } from './code-editor.js';
+import { inspectRegexToken, showDictionaryPopup, isDictionaryOverlayEnabled } from './reader-overlays.js';
 import {
   loadFindHistory,
   pushFindHistory,
@@ -287,6 +288,7 @@ export function createFindReplaceController({
       const hl = getHighlightEl();
       if (editor) {
         try { editor.setSelectionRange(cur.start, cur.end); } catch (_) {}
+        syncEditorScroll();
         requestAnimationFrame(() => {
           const curMark = hl?.querySelector('mark.find-hit-cur');
           if (curMark && editor) {
@@ -303,6 +305,7 @@ export function createFindReplaceController({
     const tab = getActiveTab();
     const editor = getEditor();
     if (!tab || !editor || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
+    state.findMatchesTabPath = tab.path;
 
     const rawPat = findEl.value;
     clearFindBtn?.classList.toggle('hidden', !rawPat);
@@ -548,6 +551,35 @@ export function createFindReplaceController({
   };
 
   // --- Event wiring ---
+  // Regex & S&R Token Dictionary Overlay: highlighting \t, \T, \n, $1, .*?, (?i), etc. in Find or Replace pops up its live reference card!
+  const bindRegexDictOverlay = (ta) => {
+    if (!ta) return;
+    let tokTimer = null;
+    const inspectSelection = (ev) => {
+      if (!isDictionaryOverlayEnabled()) return;
+      clearTimeout(tokTimer);
+      tokTimer = setTimeout(() => {
+        const s = ta.selectionStart || 0;
+        const e = ta.selectionEnd || 0;
+        if (e <= s || (e - s) > 24) return;
+        const sel = (ta.value || '').slice(s, e).trim();
+        if (!sel || !inspectRegexToken(sel)) return;
+        const rect = ta.getBoundingClientRect();
+        const cx = (ev && typeof ev.clientX === 'number' && ev.clientX > 0) ? ev.clientX : (rect.left + Math.min(rect.width / 2, 160));
+        const cy = rect.bottom + 4;
+        showDictionaryPopup({ word: sel, lang: '', clientX: cx, clientY: cy, toast });
+      }, 90);
+    };
+    ta.addEventListener('mouseup', inspectSelection);
+    ta.addEventListener('keyup', (e) => {
+      if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')) {
+        inspectSelection(null);
+      }
+    });
+  };
+  bindRegexDictOverlay(findEl);
+  bindRegexDictOverlay(replEl);
+
   findEl.addEventListener('input', () => { ui.findHistIdx = -1; runSearch(0); });
   replEl.addEventListener('input', () => {
     ui.replHistIdx = -1;

@@ -25,7 +25,7 @@ type WebsterEntry struct {
 	Antonyms   string `json:"antonyms,omitempty"`
 }
 
-const modernDictSchemaVersion = "oewn2026-v23"
+const modernDictSchemaVersion = "oewn2026-v25"
 
 var (
 	websterSeedMu    sync.Mutex

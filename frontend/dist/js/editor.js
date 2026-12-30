@@ -461,16 +461,251 @@ export function highlightCode(text, ext, cssSymbols = null, opts = null) {
       .replace(/(&lt;\/?[a-zA-Z0-9._-]+&gt;)/g, '<span class="syn-tag">$1</span>');
   }
 
-  if (e === '.css') {
-    return safe
-      .replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="syn-comment">$1</span>')
-      .replace(/([a-zA-Z-]+)(\s*:)/g, '<span class="syn-attr">$1</span>$2')
-      .replace(/(#[0-9a-fA-F]{3,8}\b)|(\b\d+(?:\.\d+)?(?:px|em|rem|%|pt|in|vh|vw)?\b)/g, (m, hex, num) => {
-        if (hex && (hex.length === 4 || hex.length === 7 || hex.length === 9)) {
-          return `<span class="syn-number syn-css-color" style="--swatch:${hex}">${hex}</span>`;
+// Single-pass, zero-drift CSS lexer & syntax highlighter:
+// - Accurately highlights class selectors (.foo, sub.fraction), IDs (#id), element tags,
+//   pseudo-classes/elements (:hover, ::before), attribute selectors, @at-rules, strings,
+//   comments (with Better Comments), properties, functions, !important, hex swatches & units.
+// - Flags empty CSS rulesets (e.g. `.foo { }` or `.bar { /* only comment */ }`) with a
+//   VS Code-style red wavy underline (.syn-css-empty) without ever altering character count!
+function highlightCSS(rawText) {
+  const src = String(rawText || '');
+  const n = src.length;
+  const tokens = [];
+
+  // Pass 1: tokenize raw CSS into atomic non-overlapping tokens whose concatenation === src
+  let i = 0;
+  let braceDepth = 0;
+  while (i < n) {
+    const ch = src[i];
+
+    // Block comment /* ... */
+    if (ch === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2);
+      const stop = end === -1 ? n : end + 2;
+      tokens.push({ type: 'comment', text: src.slice(i, stop), depth: braceDepth });
+      i = stop;
+      continue;
+    }
+
+    // Quoted string "..." or '...'
+    if (ch === '"' || ch === "'") {
+      const q = ch;
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === '\\' && j + 1 < n) { j += 2; continue; }
+        if (src[j] === q) { j++; break; }
+        if (src[j] === '\n') break;
+        j++;
+      }
+      tokens.push({ type: 'string', text: src.slice(i, j), depth: braceDepth });
+      i = j;
+      continue;
+    }
+
+    if (ch === '{') {
+      tokens.push({ type: 'lbrace', text: '{', depth: braceDepth });
+      braceDepth++;
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      braceDepth = Math.max(0, braceDepth - 1);
+      tokens.push({ type: 'rbrace', text: '}', depth: braceDepth });
+      i++;
+      continue;
+    }
+    if (ch === ';' || ch === ':' || ch === ',' || ch === '(' || ch === ')' || ch === '[' || ch === ']') {
+      tokens.push({ type: 'punct', text: ch, depth: braceDepth });
+      i++;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      let j = i + 1;
+      while (j < n && /\s/.test(src[j])) j++;
+      tokens.push({ type: 'ws', text: src.slice(i, j), depth: braceDepth });
+      i = j;
+      continue;
+    }
+
+    // Identifier / selector / value chunk up to next delimiter
+    let j = i + 1;
+    while (j < n) {
+      const c = src[j];
+      if (/\s/.test(c) || c === '{' || c === '}' || c === ';' || c === ':' || c === ',' || c === '(' || c === ')' || c === '[' || c === ']' || c === '"' || c === "'" || (c === '/' && src[j + 1] === '*')) {
+        break;
+      }
+      j++;
+    }
+    tokens.push({ type: 'word', text: src.slice(i, j), depth: braceDepth });
+    i = j;
+  }
+
+  // Pass 2: detect empty CSS rulesets (a `{` followed only by whitespace/comments before its matching `}`)
+  const emptyRuleTokenIdx = new Set();
+  for (let t = 0; t < tokens.length; t++) {
+    if (tokens[t].type !== 'lbrace') continue;
+    let k = t + 1;
+    while (k < tokens.length && (tokens[k].type === 'ws' || tokens[k].type === 'comment')) k++;
+    if (k < tokens.length && tokens[k].type === 'rbrace') {
+      // Mark the empty `{`, `}`, and its selector tokens backwards until previous `;`, `{`, `}`, or start
+      emptyRuleTokenIdx.add(t);
+      emptyRuleTokenIdx.add(k);
+      let s = t - 1;
+      while (s >= 0 && tokens[s].type !== 'rbrace' && tokens[s].type !== 'lbrace' && !(tokens[s].type === 'punct' && tokens[s].text === ';')) {
+        if (tokens[s].type !== 'ws' && tokens[s].type !== 'comment') {
+          emptyRuleTokenIdx.add(s);
         }
+        s--;
+      }
+    }
+  }
+
+  // Helper: look ahead to see if this word at depth > 0 is followed by `:` (making it a CSS property name)
+  const isPropName = (idx) => {
+    // Only inside a declaration block (not inside selector before `{`)
+    if (tokens[idx].depth <= 0) return false;
+    // Ensure previous non-ws/comment token is `{` or `;` (start of declaration, not after `:`)
+    let p = idx - 1;
+    while (p >= 0 && (tokens[p].type === 'ws' || tokens[p].type === 'comment')) p--;
+    if (p >= 0 && tokens[p].type !== 'lbrace' && !(tokens[p].type === 'punct' && tokens[p].text === ';')) {
+      return false;
+    }
+    let f = idx + 1;
+    while (f < tokens.length && (tokens[f].type === 'ws' || tokens[f].type === 'comment')) f++;
+    return f < tokens.length && tokens[f].type === 'punct' && tokens[f].text === ':';
+  };
+
+  // Helper: determine if token is inside a selector header (before the next `{` at same depth)
+  const isInSelectorContext = (idx) => {
+    // Walk backward to nearest structural boundary (`;`, `{`, `}`)
+    let p = idx - 1;
+    while (p >= 0) {
+      const tk = tokens[p];
+      if (tk.type === 'punct' && tk.text === ';') break;
+      if (tk.type === 'lbrace' || tk.type === 'rbrace') break;
+      if (tk.type === 'punct' && tk.text === ':') {
+        // Could be pseudo-class (`a:hover`) OR property value (`color: red`).
+        // Check if a `{` comes before `;` or `}` ahead!
+        break;
+      }
+      p--;
+    }
+    // Walk forward to see whether `{` comes before `;` or `}`
+    for (let f = idx + 1; f < tokens.length; f++) {
+      const tk = tokens[f];
+      if (tk.type === 'lbrace') return true;
+      if (tk.type === 'rbrace') return false;
+      if (tk.type === 'punct' && tk.text === ';') return false;
+    }
+    return false;
+  };
+
+  // Highlight compound CSS selector chunks like `sub.fraction`, `p.noindent.top`, `div#main.card`, `*`
+  const renderSelectorWord = (word, isEmpty) => {
+    const emptyCls = isEmpty ? ' syn-css-empty' : '';
+    const emptyTitle = isEmpty ? ' title="Empty CSS ruleset (add declarations or remove unused rule)"' : '';
+    if (word.startsWith('@')) {
+      return `<span class="syn-keyword${emptyCls}"${emptyTitle}>${escapeHTML(word)}</span>`;
+    }
+    // Split on `.` / `#` / combinators (`>`, `+`, `~`, `*`) while preserving exact characters
+    const parts = word.match(/(?:\.[A-Za-z_-][A-Za-z0-9_-]*|#[A-Za-z_-][A-Za-z0-9_-]*|[>+~*]|[A-Za-z_-][A-Za-z0-9_-]*|.)/g) || [word];
+    return parts.map((seg) => {
+      const esc = escapeHTML(seg);
+      if (seg.startsWith('.')) return `<span class="syn-css-class${emptyCls}"${emptyTitle}>${esc}</span>`;
+      if (seg.startsWith('#')) return `<span class="syn-css-id${emptyCls}"${emptyTitle}>${esc}</span>`;
+      if (/^[A-Za-z_-][A-Za-z0-9_-]*$/.test(seg)) return `<span class="syn-tag${emptyCls}"${emptyTitle}>${esc}</span>`;
+      if (isEmpty) return `<span class="syn-css-empty"${emptyTitle}>${esc}</span>`;
+      return esc;
+    }).join('');
+  };
+
+  // Highlight CSS value chunks: hex colours, numbers/units, !important, functions, keywords
+  const renderValueWord = (word, nextToken) => {
+    if (word === '!important') return `<span class="syn-heading">${escapeHTML(word)}</span>`;
+    if (word.startsWith('@')) return `<span class="syn-keyword">${escapeHTML(word)}</span>`;
+    if (nextToken && nextToken.type === 'punct' && nextToken.text === '(' && /^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(word)) {
+      return `<span class="syn-keyword">${escapeHTML(word)}</span>`;
+    }
+    // Hex color (#rgb, #rrggbb, #rrggbbaa)
+    if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(word)) {
+      const esc = escapeHTML(word);
+      return `<span class="syn-number syn-css-color" style="--swatch:${esc}">${esc}</span>`;
+    }
+    // Number with optional CSS unit (e.g. 1.1em, -0.5rem, 100%, 12pt, 0)
+    if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|ex|ch|%|pt|pc|in|cm|mm|vh|vw|vmin|vmax|deg|rad|turn|s|ms|fr)?$/i.test(word)) {
+      return `<span class="syn-number">${escapeHTML(word)}</span>`;
+    }
+    // Split embedded numbers/hexes inside slash/shorthand tokens (e.g. `1.4em/1.6`, `1px`)
+    if (/[#0-9]/.test(word)) {
+      return escapeHTML(word).replace(/(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b)|([+-]?\b\d+(?:\.\d+)?(?:px|em|rem|%|pt|in|cm|mm|vh|vw|deg|s|ms|fr)?\b)/gi, (m, hex) => {
+        if (hex) return `<span class="syn-number syn-css-color" style="--swatch:${hex}">${hex}</span>`;
         return `<span class="syn-number">${m}</span>`;
       });
+    }
+    return escapeHTML(word);
+  };
+
+  let out = '';
+  for (let t = 0; t < tokens.length; t++) {
+    const tk = tokens[t];
+    const isEmpty = emptyRuleTokenIdx.has(t);
+
+    if (tk.type === 'ws') {
+      out += tk.text;
+      continue;
+    }
+    if (tk.type === 'comment') {
+      const esc = escapeHTML(tk.text);
+      let cCls = 'syn-comment';
+      if (/\/\*\s*(?:FIXME|XXX|!)\b/i.test(tk.text)) cCls = 'syn-comment syn-comment-alert';
+      else if (/\/\*\s*(?:TODO|CHECK)\b/i.test(tk.text)) cCls = 'syn-comment syn-comment-todo';
+      else if (/\/\*\s*(?:NOTE|EDITORIAL)\b/i.test(tk.text)) cCls = 'syn-comment syn-comment-note';
+      else if (/\/\*\s*\?/.test(tk.text)) cCls = 'syn-comment syn-comment-query';
+      out += `<span class="${cCls}">${esc}</span>`;
+      continue;
+    }
+    if (tk.type === 'string') {
+      out += `<span class="syn-string">${escapeHTML(tk.text)}</span>`;
+      continue;
+    }
+    if (tk.type === 'lbrace' || tk.type === 'rbrace') {
+      out += isEmpty
+        ? `<span class="syn-css-empty" title="Empty CSS ruleset">${tk.text}</span>`
+        : tk.text;
+      continue;
+    }
+    if (tk.type === 'punct') {
+      out += isEmpty
+        ? `<span class="syn-css-empty" title="Empty CSS ruleset">${escapeHTML(tk.text)}</span>`
+        : escapeHTML(tk.text);
+      continue;
+    }
+
+    // Word token
+    const prev = t > 0 ? tokens[t - 1] : null;
+    const next = t + 1 < tokens.length ? tokens[t + 1] : null;
+
+    if (tk.text.startsWith('@')) {
+      out += `<span class="syn-keyword${isEmpty ? ' syn-css-empty' : ''}">${escapeHTML(tk.text)}</span>`;
+    } else if (isPropName(t)) {
+      out += `<span class="syn-attr">${escapeHTML(tk.text)}</span>`;
+    } else if (isInSelectorContext(t)) {
+      if (prev && prev.type === 'punct' && prev.text === ':') {
+        out += `<span class="syn-css-pseudo${isEmpty ? ' syn-css-empty' : ''}">${escapeHTML(tk.text)}</span>`;
+      } else if (prev && prev.type === 'punct' && prev.text === '[') {
+        out += `<span class="syn-attr${isEmpty ? ' syn-css-empty' : ''}">${escapeHTML(tk.text)}</span>`;
+      } else {
+        out += renderSelectorWord(tk.text, isEmpty);
+      }
+    } else {
+      out += renderValueWord(tk.text, next);
+    }
+  }
+  return out;
+}
+
+  if (e === '.css') {
+    return highlightCSS(text);
   }
 
   if (e === '.json' || e === '.jsonc' || e === '.bibis') {

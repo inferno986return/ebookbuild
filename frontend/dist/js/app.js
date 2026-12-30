@@ -3723,7 +3723,16 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
   codeWrap.classList.remove('hidden');
   const input = $('code-input');
   input.value = tab.content;
+  // Never leak another tab's Find & Replace match offsets onto this tab!
+  if (state.findMatchesTabPath && state.findMatchesTabPath !== tab.path) {
+    state.findMatches = [];
+    state.findIndex = -1;
+    state.findMatchesTabPath = tab.path;
+  }
   updateCodeHighlight(tab);
+  if (findReplaceCtrl?.isOpen?.()) {
+    findReplaceCtrl.refreshIfOpen();
+  }
   codeCommentsCtrl?.loadCommentsForTab(tab);
   saveCachedLayoutSnapshot();
 
@@ -3781,7 +3790,7 @@ function updateCodeHighlight(tab) {
   if (state.proofingEnabled && tab._proofReport?.issues?.length) {
     rendered = overlayProofingHTML(rendered, tab._proofReport.issues);
   }
-  if (fwOpen && state.findMatches && state.findMatches.length) {
+  if (fwOpen && state.findMatches && state.findMatches.length && (!state.findMatchesTabPath || state.findMatchesTabPath === tab.path)) {
     rendered = overlayFindHighlightsHTML(rendered, state.findMatches, state.findIndex);
   }
   if (state.focusMode) {
