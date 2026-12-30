@@ -309,4 +309,5 @@ export const api = {
   syncProjectBibliography: (style = 'chicago') => backend().SyncProjectBibliography(style || 'chicago'),
   exportProjectBibTeX: () => backend().ExportProjectBibTeX(),
   runDataURLOCR: (dataURL, lang = 'eng') => backend().RunDataURLOCR(dataURL || '', lang || 'eng'),
+  runShellCommand: (cwd, cmdLine) => backend().RunShellCommand(cwd || '', cmdLine || ''),
 };

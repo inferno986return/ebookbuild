@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" width="640" height="250" role="img" aria-label="Physical book spread anatomy showing bleed, trim line, safe margin, verso, recto, and spine gutter">
+  <rect width="640" height="250" rx="8" fill="#1b1f27"/>
+  <text x="320" y="22" text-anchor="middle" fill="#e6edf3" font-family="sans-serif" font-size="13" font-weight="700">Physical Book Spread Anatomy — Bleed, Trim, Safe Area &amp; Spine Gutter</text>
+  <!-- Outer Bleed Zone (+0.125" / 3mm) -->
+  <rect x="64" y="38" width="512" height="174" fill="rgba(248,81,73,0.14)" stroke="#f85149" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <!-- Trim Size (2-page spread) -->
+  <rect x="78" y="52" width="484" height="146" fill="#f7f4ec" stroke="#1f2328" stroke-width="1.5"/>
+  <!-- Spine Center Line & Gutter -->
+  <rect x="304" y="52" width="32" height="146" fill="rgba(210,153,34,0.22)"/>
+  <line x1="320" y1="36" x2="320" y2="216" stroke="#d29922" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <!-- Safe / Live Text Areas (Verso & Recto) -->
+  <rect x="98" y="70" width="194" height="106" fill="none" stroke="#268bd2" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <rect x="348" y="70" width="194" height="106" fill="none" stroke="#268bd2" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <!-- Labels -->
+  <g font-family="sans-serif" text-anchor="middle">
+    <text x="195" y="108" fill="#1f2328" font-size="13" font-weight="700">VERSO (Left · Even)</text>
+    <text x="195" y="128" fill="#57606a" font-size="10.5">Live / Safe Type Area</text>
+    <text x="195" y="144" fill="#57606a" font-size="10">(e.g. 5×8" or UK B-Format)</text>
+    <text x="445" y="108" fill="#1f2328" font-size="13" font-weight="700">RECTO (Right · Odd)</text>
+    <text x="445" y="128" fill="#57606a" font-size="10.5">Live / Safe Type Area</text>
+    <text x="445" y="144" fill="#57606a" font-size="10">Chapters normally start here!</text>
+    <text x="320" y="191" fill="#8a6100" font-size="9.5" font-weight="700">GUTTER</text>
+  </g>
+  <!-- Legend -->
+  <g font-family="sans-serif" font-size="10.5">
+    <rect x="78" y="226" width="12" height="10" fill="rgba(248,81,73,0.28)" stroke="#f85149"/>
+    <text x="95" y="235" fill="#cdd9e5">Bleed (+0.125" / 3mm past trim)</text>
+    <rect x="270" y="226" width="12" height="10" fill="#f7f4ec" stroke="#8b949e"/>
+    <text x="287" y="235" fill="#cdd9e5">Trim Edge</text>
+    <rect x="364" y="226" width="12" height="10" fill="none" stroke="#268bd2" stroke-dasharray="3 2"/>
+    <text x="381" y="235" fill="#cdd9e5">Safe Area</text>
+    <rect x="456" y="226" width="12" height="10" fill="rgba(210,153,34,0.35)" stroke="#d29922"/>
+    <text x="473" y="235" fill="#cdd9e5">Inner Spine Gutter</text>
+  </g>
+</svg>

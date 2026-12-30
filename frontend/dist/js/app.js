@@ -82,6 +82,8 @@ import { openTabContextMenu, renderCompareSplitTab } from './tab-compare.js';
 import { createCodeCommentsController } from './code-comments.js';
 import { openUniversalPrintDialog } from './universal-print.js';
 import { openTableGridPicker, buildVisualTableCode, detectEmptyOrEnclosingTable } from './table-picker.js';
+import { showOrnamentsGalleryModal } from './ornaments-picker.js';
+import { createStudioShell } from './studio-shell.js';
 import { lookupEPUBTag, extractTagNameAtCursor, showXHTMLTagDocCard } from './help-tags.js';
 import {
   renderDictionariesTab,
@@ -112,17 +114,49 @@ import {
   syncOverlayPrefsFromSettings,
 } from './reader-overlays.js';
 
-const DARK_THEMES = new Set(['motley-dark', 'dracula', 'solarized-dark']);
+const DARK_THEMES = new Set([
+  'motley-dark', 'dracula', 'solarized-dark', 'catppuccin-mocha', 'nord',
+  'gruvbox-dark', 'tokyo-night', 'one-dark', 'monokai', 'rose-pine',
+  'everforest-dark', 'kanagawa', 'dracula-pro-custom',
+]);
+
+let studioShellController = null;
+
+function applyCustomProPalette(rawJson) {
+  const root = document.documentElement;
+  const keys = [
+    '--accent', '--accent-hover', '--accent-soft', '--bg-workbench', '--bg-titlebar',
+    '--bg-activity', '--bg-sidebar', '--bg-panel', '--bg-tab', '--bg-tab-active',
+    '--bg-input', '--border', '--border-strong', '--fg', '--fg-muted', '--fg-strong',
+    '--status-bg', '--status-fg', '--error', '--warning', '--success',
+    '--syn-tag', '--syn-attr', '--syn-string', '--syn-comment', '--syn-key',
+    '--syn-number', '--syn-keyword', '--syn-entity', '--syn-prop',
+  ];
+  keys.forEach((k) => root.style.removeProperty(k));
+  if (!rawJson) return;
+  try {
+    const parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    if (parsed && typeof parsed === 'object') {
+      for (const k of keys) {
+        if (typeof parsed[k] === 'string' && parsed[k].trim()) {
+          root.style.setProperty(k, parsed[k].trim());
+        }
+      }
+    }
+  } catch (_) {}
+}
 
 const EDITOR_FONT_PRESETS = [
   { name: 'Cascadia Mono', note: 'Bundled in Studio (SIL OFL) · Default' },
+  { name: 'Ubuntu Mono', note: 'Bundled in Studio (Ubuntu Font Licence) · Compact Crisp Mono' },
+  { name: 'Libertinus Mono', note: 'Bundled in Studio (SIL OFL) · Editorial Monospace' },
+  { name: 'Google Sans Mono', note: 'Google · Clean Geometric Mono (if installed)' },
+  { name: 'Google Sans Code', note: 'Google · High-Legibility Code Mono (if installed)' },
   { name: 'Cascadia Code', note: 'Microsoft · Programming Ligatures' },
   { name: 'Geist Mono', note: 'Vercel · Clean Geometric Mono' },
-  { name: 'Google Sans Code', note: 'Google · High-Legibility Mono' },
   { name: 'Inconsolata', note: 'Raph Levien · Humanist Mono' },
   { name: 'Reddit Mono', note: 'Reddit · Crisp UI & Code Mono' },
   { name: 'Source Code Pro', note: 'Adobe · Classic Monospace' },
-  { name: 'Ubuntu Mono', note: 'Canonical · Compact Mono' },
   { name: 'Atkinson Hyperlegible Mono', note: 'Braille Institute · Maximum Legibility' },
   { name: 'Space Mono', note: 'Colophon · Editorial Geometric Mono' },
   { name: 'Consolas', note: 'Windows Built-In' },
@@ -281,6 +315,9 @@ async function init() {
     $('btn-preview-fn')?.classList.toggle('active-btn', isFootnoteOverlayEnabled());
     const initialTheme = state.settings.theme || 'motley-dark';
     document.documentElement.setAttribute('data-theme', initialTheme);
+    if (initialTheme === 'dracula-pro-custom' && state.settings.customThemeVars) {
+      applyCustomProPalette(state.settings.customThemeVars);
+    }
     try { localStorage.setItem('ebs.theme', initialTheme); } catch (_) {}
     api.setNativeWindowTheme(DARK_THEMES.has(initialTheme)).catch(() => {});
     applyEditorTypographyFromSettings();
@@ -6180,12 +6217,27 @@ function renderSettingsView(body) {
       <div class="field">
         <label>Studio Theme</label>
         <select id="set-theme">
-          <option value="motley-dark" ${theme === 'motley-dark' ? 'selected' : ''}>Motley Press Dark (#D31F26 Default)</option>
-          <option value="motley-light" ${theme === 'motley-light' ? 'selected' : ''}>Motley Press Light</option>
-          <option value="dracula" ${theme === 'dracula' ? 'selected' : ''}>Dracula (Free)</option>
-          <option value="alucard" ${theme === 'alucard' ? 'selected' : ''}>Alucard (Free · Dracula Light)</option>
-          <option value="solarized-dark" ${theme === 'solarized-dark' ? 'selected' : ''}>Solarized Dark</option>
-          <option value="solarized-light" ${theme === 'solarized-light' ? 'selected' : ''}>Solarized Light</option>
+          <optgroup label="Dark Themes (A–Z)">
+            <option value="catppuccin-mocha" ${theme === 'catppuccin-mocha' ? 'selected' : ''}>Catppuccin Mocha</option>
+            <option value="dracula" ${theme === 'dracula' ? 'selected' : ''}>Dracula (Free MIT)</option>
+            ${state.settings.draculaProLicenseKey ? `<option value="dracula-pro-custom" ${theme === 'dracula-pro-custom' ? 'selected' : ''}>Dracula Pro (Licensed Custom Palette)</option>` : ''}
+            <option value="everforest-dark" ${theme === 'everforest-dark' ? 'selected' : ''}>Everforest Dark</option>
+            <option value="gruvbox-dark" ${theme === 'gruvbox-dark' ? 'selected' : ''}>Gruvbox Dark</option>
+            <option value="kanagawa" ${theme === 'kanagawa' ? 'selected' : ''}>Kanagawa Wave</option>
+            <option value="monokai" ${theme === 'monokai' ? 'selected' : ''}>Monokai Classic</option>
+            <option value="motley-dark" ${theme === 'motley-dark' ? 'selected' : ''}>Motley Press Dark (#D31F26 Default)</option>
+            <option value="nord" ${theme === 'nord' ? 'selected' : ''}>Nord</option>
+            <option value="one-dark" ${theme === 'one-dark' ? 'selected' : ''}>One Dark Pro</option>
+            <option value="rose-pine" ${theme === 'rose-pine' ? 'selected' : ''}>Rosé Pine</option>
+            <option value="solarized-dark" ${theme === 'solarized-dark' ? 'selected' : ''}>Solarized Dark</option>
+            <option value="tokyo-night" ${theme === 'tokyo-night' ? 'selected' : ''}>Tokyo Night</option>
+          </optgroup>
+          <optgroup label="Light Themes (A–Z)">
+            <option value="alucard" ${theme === 'alucard' ? 'selected' : ''}>Alucard (Dracula Light · Free)</option>
+            <option value="catppuccin-latte" ${theme === 'catppuccin-latte' ? 'selected' : ''}>Catppuccin Latte</option>
+            <option value="motley-light" ${theme === 'motley-light' ? 'selected' : ''}>Motley Press Light</option>
+            <option value="solarized-light" ${theme === 'solarized-light' ? 'selected' : ''}>Solarized Light</option>
+          </optgroup>
         </select>
       </div>
       <div class="field">
@@ -6858,6 +6910,22 @@ function selectPanelTab(tabName) {
   $('panel-output').classList.toggle('hidden', tabName !== 'output');
   $('panel-problems').classList.toggle('hidden', tabName !== 'problems');
   $('panel-checksums').classList.toggle('hidden', tabName !== 'checksums');
+  const shellEl = $('panel-shell');
+  if (shellEl) {
+    shellEl.classList.toggle('hidden', tabName !== 'shell');
+    if (tabName === 'shell') {
+      if (!studioShellController) {
+        studioShellController = createStudioShell(shellEl, {
+          runCommand: (cwd, cmdLine) => api.runShellCommand(cwd, cmdLine),
+          getDefaultCwd: () => state.project?.path || '',
+        });
+        studioShellController.render();
+      } else if (state.project?.path) {
+        studioShellController.setCwd(state.project.path);
+      }
+      setTimeout(() => studioShellController?.focus(), 30);
+    }
+  }
 }
 
 function updateStatusBar() {
@@ -7498,32 +7566,88 @@ body { font-family: "Literata", Georgia, serif; line-height: 1.55; }</pre>
 }
 
 function showDraculaProModal() {
+  const existingKey = state.settings.draculaProLicenseKey || '';
+  const existingVars = state.settings.customThemeVars || '';
+  const samplePalette = JSON.stringify({
+    '--bg-workbench': '#22212C',
+    '--bg-sidebar': '#1B1A23',
+    '--accent': '#9580FF',
+    '--fg': '#F8F8F2',
+    '--syn-tag': '#FF80BF',
+    '--syn-string': '#FFFF80',
+    '--syn-attr': '#8AFF80',
+    '--syn-key': '#80FFEA',
+  }, null, 2);
+
   openModal(`
-    <h2>Dracula &amp; Alucard Themes</h2>
-    <p>Ebookbuild Studio includes the free community <strong>Dracula</strong> (dark) and <strong>Alucard</strong> (light) palettes out of the box.</p>
-    <div class="mini-card">
-      <div class="mini-card-head"><span>Dracula Pro &amp; Alucard Pro</span></div>
-      <div class="mini-card-sub" style="line-height:1.6">
-        If you love the Dracula / Alucard aesthetic and want the official Pro color variants (Blade, Buffy, Lincoln, Morbius, Van Helsing, Alucard Pro), typography guides, and wallpapers while supporting the original creators, visit <strong>draculatheme.com/pro</strong>.
+    <h2>🧛 Dracula Pro Unlock &amp; Popular Colour Schemes</h2>
+    <p class="mini-card-sub" style="line-height:1.55;margin-bottom:10px">
+      Ebookbuild Studio ships with <strong>16 free open-source themes</strong> (Motley Dark/Light, Dracula MIT, Alucard, Solarized, Catppuccin Mocha/Latte, Nord, Gruvbox, Tokyo Night, One Dark Pro, Monokai, Rosé Pine, Everforest, Kanagawa).
+      <strong>Dracula Pro</strong> is a commercial theme sold by Zeno Rocha via Gumroad (with a purchase licence key + Pro theme ZIP). Studio never redistributes paid Dracula Pro files — if you already own a legitimate licence, enter your key and paste or import your Pro palette variables below to unlock it locally in SQLite.
+    </p>
+    <div class="mini-card" style="margin-bottom:10px">
+      <div class="mini-card-head">
+        <span>Unlock Dracula Pro (Local Licence Key + Palette Import)</span>
+        <span class="lib-val-pill ${existingKey ? 'clean' : 'muted'}">${existingKey ? 'Unlocked Locally ✓' : 'Not Unlocked'}</span>
+      </div>
+      <div class="field" style="margin-top:8px">
+        <label>Your Dracula Pro / Gumroad Licence Key (stored locally in <code>studio.db</code>)</label>
+        <input type="text" id="dp-license-key" value="${escapeHTML(existingKey)}" placeholder="e.g. XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" spellcheck="false" />
+      </div>
+      <div class="field" style="margin-top:8px">
+        <label>Optional Custom Dracula Pro CSS Variables JSON (from your purchased Blade / Buffy / Lincoln / Morbius / Van Helsing palette)</label>
+        <textarea id="dp-palette-json" rows="5" style="width:100%;font-family:var(--editor-font-family);font-size:11.5px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:6px" placeholder="${escapeHTML(samplePalette)}">${escapeHTML(existingVars)}</textarea>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        <button type="button" class="small-btn btn-primary" id="btn-save-dracula-pro">🔓 Save Key &amp; Activate Dracula Pro</button>
+        <button type="button" class="small-btn" id="btn-buy-dracula-pro">🌐 Buy Dracula Pro (draculatheme.com/pro) ↗</button>
+        ${existingKey ? '<button type="button" class="small-btn" id="btn-clear-dracula-pro">Clear Key</button>' : ''}
       </div>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn" id="btn-try-dracula">Use Dracula (Free)</button>
-      <button type="button" class="btn" id="btn-try-alucard">Use Alucard (Free)</button>
+      <button type="button" class="btn" id="btn-try-dracula">Dracula (Free MIT)</button>
+      <button type="button" class="btn" id="btn-try-catppuccin">Catppuccin Mocha</button>
+      <button type="button" class="btn" id="btn-try-nord">Nord</button>
       <button type="button" class="btn btn-primary" id="modal-cancel">Close</button>
     </div>
   `);
   $('modal-cancel').addEventListener('click', closeModal);
-  $('btn-try-dracula').addEventListener('click', async () => {
+  $('btn-buy-dracula-pro')?.addEventListener('click', () => api.openExternalURL('https://draculatheme.com/pro'));
+  $('btn-save-dracula-pro')?.addEventListener('click', async () => {
+    const key = ($('dp-license-key')?.value || '').trim();
+    const pal = ($('dp-palette-json')?.value || '').trim();
+    if (key.length < 8) {
+      toast('Enter your Dracula Pro / Gumroad licence key (at least 8 characters)');
+      return;
+    }
+    if (pal) {
+      try { JSON.parse(pal); } catch (e) { toast(`Invalid palette JSON: ${e.message}`); return; }
+    }
+    state.settings.draculaProLicenseKey = key;
+    state.settings.customThemeVars = pal;
+    try {
+      await api.setSetting('draculaProLicenseKey', key);
+      await api.setSetting('customThemeVars', pal);
+    } catch (_) {}
+    await setTheme('dracula-pro-custom');
+    closeModal();
+    toast('Dracula Pro licence saved locally & theme activated!');
+  });
+  $('btn-clear-dracula-pro')?.addEventListener('click', async () => {
+    state.settings.draculaProLicenseKey = '';
+    state.settings.customThemeVars = '';
+    applyCustomProPalette('');
+    try {
+      await api.setSetting('draculaProLicenseKey', '');
+      await api.setSetting('customThemeVars', '');
+    } catch (_) {}
     await setTheme('dracula');
     closeModal();
-    toast('Switched to Dracula (Free)');
+    toast('Cleared local Dracula Pro key');
   });
-  $('btn-try-alucard').addEventListener('click', async () => {
-    await setTheme('alucard');
-    closeModal();
-    toast('Switched to Alucard (Free)');
-  });
+  $('btn-try-dracula').addEventListener('click', async () => { await setTheme('dracula'); closeModal(); toast('Switched to Dracula (Free MIT)'); });
+  $('btn-try-catppuccin').addEventListener('click', async () => { await setTheme('catppuccin-mocha'); closeModal(); toast('Switched to Catppuccin Mocha'); });
+  $('btn-try-nord').addEventListener('click', async () => { await setTheme('nord'); closeModal(); toast('Switched to Nord'); });
 }
 
 function showImportModal() {
@@ -7774,6 +7898,11 @@ async function setToolbarMode(mode) {
 
 async function setTheme(val) {
   document.documentElement.setAttribute('data-theme', val);
+  if (val === 'dracula-pro-custom' && state.settings.customThemeVars) {
+    applyCustomProPalette(state.settings.customThemeVars);
+  } else {
+    applyCustomProPalette('');
+  }
   try { localStorage.setItem('ebs.theme', val); } catch (_) {}
   state.settings.theme = val;
   api.setNativeWindowTheme(DARK_THEMES.has(val)).catch(() => {});
@@ -7959,6 +8088,7 @@ function buildChromeContext() {
     transformCSS: (m) => transformActiveCSS(m),
     formatMotleyXHTML: () => formatMotleyXHTML(),
     showDraculaProModal: () => showDraculaProModal(),
+    openOrnamentsGallery: () => openOrnamentsGallery(),
     showFontPicker: () => openFontStudioTab(),
     toggleWordWrap: () => {
       applyWordWrap(!state.wordWrap, true);
@@ -8412,13 +8542,26 @@ function buildCommandPaletteCommands() {
     { label: 'Tools: Scan & OCR', kbd: '', run: () => ctx.openScanOCRTab() },
     { label: 'Tools: Multi-Language Dictionaries', kbd: '', run: () => ctx.openDictionariesTab() },
     { label: 'Tools: Git & GitHub Source Control', kbd: '', run: () => ctx.openGitTab() },
+    { label: 'Tools: Ebookbuild Studio Shell (Git, Fossil, cd/ls/dir/mkdir)', kbd: 'Ctrl+`', run: () => ctx.selectPanelTab('shell') },
+    { label: 'Insert: Vellum-Style Drop Caps & Fleuron Gallery', kbd: 'Ctrl+Alt+O', run: () => ctx.openOrnamentsGallery() },
     { label: 'Tools: Focus Music & Recommended Reading Guide', kbd: '', run: () => ctx.openHelpCenterTab('music-reading') },
-    { label: 'Theme: Motley Press Dark', kbd: '', run: () => ctx.setTheme('motley-dark') },
-    { label: 'Theme: Motley Press Light', kbd: '', run: () => ctx.setTheme('motley-light') },
-    { label: 'Theme: Dracula', kbd: '', run: () => ctx.setTheme('dracula') },
-    { label: 'Theme: Alucard (Light)', kbd: '', run: () => ctx.setTheme('alucard') },
-    { label: 'Theme: Solarized Dark', kbd: '', run: () => ctx.setTheme('solarized-dark') },
-    { label: 'Theme: Solarized Light', kbd: '', run: () => ctx.setTheme('solarized-light') },
+    { label: 'Theme (Dark): Catppuccin Mocha', kbd: '', run: () => ctx.setTheme('catppuccin-mocha') },
+    { label: 'Theme (Dark): Dracula (Free MIT)', kbd: '', run: () => ctx.setTheme('dracula') },
+    { label: 'Theme (Dark): Dracula Pro (Unlock Key / Custom Palette)…', kbd: '', run: () => ctx.showDraculaProModal() },
+    { label: 'Theme (Dark): Everforest Dark', kbd: '', run: () => ctx.setTheme('everforest-dark') },
+    { label: 'Theme (Dark): Gruvbox Dark', kbd: '', run: () => ctx.setTheme('gruvbox-dark') },
+    { label: 'Theme (Dark): Kanagawa Wave', kbd: '', run: () => ctx.setTheme('kanagawa') },
+    { label: 'Theme (Dark): Monokai Classic', kbd: '', run: () => ctx.setTheme('monokai') },
+    { label: 'Theme (Dark): Motley Press Dark (Default)', kbd: '', run: () => ctx.setTheme('motley-dark') },
+    { label: 'Theme (Dark): Nord', kbd: '', run: () => ctx.setTheme('nord') },
+    { label: 'Theme (Dark): One Dark Pro', kbd: '', run: () => ctx.setTheme('one-dark') },
+    { label: 'Theme (Dark): Rosé Pine', kbd: '', run: () => ctx.setTheme('rose-pine') },
+    { label: 'Theme (Dark): Solarized Dark', kbd: '', run: () => ctx.setTheme('solarized-dark') },
+    { label: 'Theme (Dark): Tokyo Night', kbd: '', run: () => ctx.setTheme('tokyo-night') },
+    { label: 'Theme (Light): Alucard (Dracula Light)', kbd: '', run: () => ctx.setTheme('alucard') },
+    { label: 'Theme (Light): Catppuccin Latte', kbd: '', run: () => ctx.setTheme('catppuccin-latte') },
+    { label: 'Theme (Light): Motley Press Light', kbd: '', run: () => ctx.setTheme('motley-light') },
+    { label: 'Theme (Light): Solarized Light', kbd: '', run: () => ctx.setTheme('solarized-light') },
   ];
 }
 
@@ -8839,6 +8982,12 @@ function bindKeyboardShortcuts() {
     } else if (e.altKey && k === 'm') {
       e.preventDefault();
       codeCommentsCtrl?.promptAddCommentAtSelection();
+    } else if (e.altKey && k === 'o') {
+      e.preventDefault();
+      openOrnamentsGallery();
+    } else if (e.key === '`' || e.code === 'Backquote') {
+      e.preventDefault();
+      selectPanelTab('shell');
     } else if (k === 'd' && !e.shiftKey) {
       e.preventDefault();
       duplicateEditorLine();
@@ -9307,6 +9456,32 @@ function triggerTableGridPicker(clientX = 320, clientY = 130) {
       }
       ed.dispatchEvent(new Event('input', { bubbles: true }));
     },
+  });
+}
+
+function openOrnamentsGallery() {
+  const ed = $('code-input');
+  const tab = getActiveTab();
+  const isMarkdown = tab ? /\.(?:md|markdown|txt)$/i.test(tab.ext || tab.name || '') : false;
+  showOrnamentsGalleryModal({
+    openModal,
+    closeModal,
+    isMarkdown,
+    insertAtCursor: (snippet) => {
+      if (!ed || !tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) {
+        navigator.clipboard?.writeText(snippet).catch(() => {});
+        toast('Copied ornament snippet to clipboard (open an XHTML/Markdown file to insert directly)');
+        return;
+      }
+      ed.focus();
+      const s = ed.selectionStart || 0;
+      const e = ed.selectionEnd || s;
+      replaceTextareaRange(ed, s, e, snippet, s + snippet.length, s + snippet.length);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    copyText: (txt) => navigator.clipboard?.writeText(txt).catch(() => {}),
+    openExternal: (url) => api.openExternalURL(url),
+    toast,
   });
 }
 

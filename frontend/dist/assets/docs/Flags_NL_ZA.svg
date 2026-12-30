@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" role="img" aria-label="Flags of the Netherlands, Belgium, and South Africa (Dutch and Afrikaans language regions)">
+  <rect width="640" height="160" rx="8" fill="#1b1f27"/>
+  <!-- Netherlands -->
+  <g transform="translate(36,22)">
+    <rect width="168" height="36" fill="#AE1C28"/>
+    <rect y="36" width="168" height="36" fill="#FFFFFF"/>
+    <rect y="72" width="168" height="36" fill="#21468B"/>
+    <rect width="168" height="108" fill="none" stroke="#444c56" stroke-width="1"/>
+    <text x="84" y="126" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">Netherlands (nl-NL)</text>
+  </g>
+  <!-- Belgium (Flanders) -->
+  <g transform="translate(236,22)">
+    <rect width="56" height="108" fill="#000000"/>
+    <rect x="56" width="56" height="108" fill="#FDDA24"/>
+    <rect x="112" width="56" height="108" fill="#EF3340"/>
+    <rect width="168" height="108" fill="none" stroke="#444c56" stroke-width="1"/>
+    <text x="84" y="126" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">Belgium / Flanders (nl-BE)</text>
+  </g>
+  <!-- South Africa -->
+  <g transform="translate(436,22)">
+    <rect width="168" height="54" fill="#E03C31"/>
+    <rect y="54" width="168" height="54" fill="#001489"/>
+    <polygon points="0,0 74,54 0,108" fill="#000000"/>
+    <path d="M0,12 L58,54 L0,96" fill="none" stroke="#FFB81C" stroke-width="10"/>
+    <path d="M0,0 L74,54 L168,54 M0,108 L74,54" fill="none" stroke="#FFFFFF" stroke-width="24"/>
+    <path d="M0,0 L74,54 L168,54 M0,108 L74,54" fill="none" stroke="#007749" stroke-width="16"/>
+    <rect width="168" height="108" fill="none" stroke="#444c56" stroke-width="1"/>
+    <text x="84" y="126" text-anchor="middle" fill="#cdd9e5" font-family="sans-serif" font-size="11">South Africa / Namibia (af-ZA)</text>
+  </g>
+</svg>

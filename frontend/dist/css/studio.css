@@ -132,6 +132,150 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Garamontio";
+  src: url("../fonts/Garamontio-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Garamontio";
+  src: url("../fonts/Garamontio-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Garamontio";
+  src: url("../fonts/Garamontio-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Garamontio";
+  src: url("../fonts/Garamontio-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("../fonts/LibertinusSerif-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("../fonts/LibertinusSerif-Italic.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("../fonts/LibertinusSerif-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("../fonts/LibertinusSerif-BoldItalic.otf") format("opentype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Serif Display";
+  src: url("../fonts/LibertinusSerifDisplay-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Serif Initials";
+  src: url("../fonts/LibertinusSerifInitials-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Sans";
+  src: url("../fonts/LibertinusSans-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Sans";
+  src: url("../fonts/LibertinusSans-Italic.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Sans";
+  src: url("../fonts/LibertinusSans-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Mono";
+  src: url("../fonts/LibertinusMono-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Math";
+  src: url("../fonts/LibertinusMath-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Keyboard";
+  src: url("../fonts/LibertinusKeyboard-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Ubuntu Mono";
+  src: url("../fonts/UbuntuMono-Roman.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Ubuntu Mono";
+  src: url("../fonts/UbuntuMono-Italic.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root,
 [data-theme="motley-dark"] {
   --editor-font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
@@ -349,6 +493,149 @@
   --syn-prop: #B58900;
 }
 
+/* Catppuccin Mocha (MIT · Warm Pastel Dark) */
+[data-theme="catppuccin-mocha"] {
+  --accent: #CBA6F7; --accent-hover: #D8BBFA; --accent-soft: rgba(203, 166, 247, 0.18);
+  --bg-workbench: #1E1E2E; --bg-titlebar: #181825; --bg-activity: #11111B; --bg-sidebar: #181825;
+  --bg-panel: #1E1E2E; --bg-tab: #181825; --bg-tab-active: #1E1E2E; --bg-input: #313244;
+  --bg-hover: rgba(205, 214, 244, 0.07); --bg-selected: rgba(203, 166, 247, 0.22);
+  --editor-selection: rgba(88, 91, 112, 0.65); --editor-active-line: rgba(49, 50, 68, 0.45);
+  --border: #313244; --border-strong: #45475A; --fg: #CDD6F4; --fg-muted: #A6ADC8; --fg-strong: #FFFFFF;
+  --status-bg: #11111B; --status-fg: #CDD6F4; --error: #F38BA8; --warning: #F9E2AF; --success: #A6E3A1;
+  --syn-tag: #F38BA8; --syn-attr: #F9E2AF; --syn-string: #A6E3A1; --syn-comment: #6C7086;
+  --syn-key: #89B4FA; --syn-number: #FAB387; --syn-keyword: #CBA6F7; --syn-entity: #F5C2E7; --syn-prop: #89DCEB;
+}
+
+/* Catppuccin Latte (MIT · Warm Pastel Light) */
+[data-theme="catppuccin-latte"] {
+  --accent: #8839EF; --accent-hover: #7227D6; --accent-soft: rgba(136, 57, 239, 0.14);
+  --bg-workbench: #EFF1F5; --bg-titlebar: #DCE0E8; --bg-activity: #CCD0DA; --bg-sidebar: #E6E9EF;
+  --bg-panel: #E6E9EF; --bg-tab: #DCE0E8; --bg-tab-active: #EFF1F5; --bg-input: #FFFFFF;
+  --bg-hover: rgba(76, 79, 105, 0.07); --bg-selected: rgba(136, 57, 239, 0.16);
+  --editor-selection: rgba(172, 176, 190, 0.55); --editor-active-line: rgba(204, 208, 218, 0.45);
+  --border: #CCD0DA; --border-strong: #BCC0CC; --fg: #4C4F69; --fg-muted: #6C6F85; --fg-strong: #1E1E2E;
+  --status-bg: #8839EF; --status-fg: #FFFFFF; --error: #D20F39; --warning: #DF8E1D; --success: #40A02B;
+  --syn-tag: #D20F39; --syn-attr: #DF8E1D; --syn-string: #40A02B; --syn-comment: #8C8FA1;
+  --syn-key: #1E66F5; --syn-number: #FE640B; --syn-keyword: #8839EF; --syn-entity: #EA76CB; --syn-prop: #04A5E5;
+}
+
+/* Nord (MIT · Arctic Bluish-Grey Dark) */
+[data-theme="nord"] {
+  --accent: #88C0D0; --accent-hover: #8FBCBB; --accent-soft: rgba(136, 192, 208, 0.18);
+  --bg-workbench: #2E3440; --bg-titlebar: #272C36; --bg-activity: #222630; --bg-sidebar: #2A303C;
+  --bg-panel: #2E3440; --bg-tab: #272C36; --bg-tab-active: #2E3440; --bg-input: #3B4252;
+  --bg-hover: rgba(216, 222, 233, 0.06); --bg-selected: rgba(136, 192, 208, 0.22);
+  --editor-selection: rgba(67, 76, 94, 0.85); --editor-active-line: rgba(59, 66, 82, 0.55);
+  --border: #3B4252; --border-strong: #4C566A; --fg: #D8DEE9; --fg-muted: #93A0B8; --fg-strong: #ECEFF4;
+  --status-bg: #222630; --status-fg: #ECEFF4; --error: #BF616A; --warning: #EBCB8B; --success: #A3BE8C;
+  --syn-tag: #81A1C1; --syn-attr: #8FBCBB; --syn-string: #A3BE8C; --syn-comment: #616E88;
+  --syn-key: #88C0D0; --syn-number: #B48EAD; --syn-keyword: #81A1C1; --syn-entity: #B48EAD; --syn-prop: #88C0D0;
+}
+
+/* Gruvbox Dark (MIT · Warm Retro Amber & Olive) */
+[data-theme="gruvbox-dark"] {
+  --accent: #FE8019; --accent-hover: #FABD2F; --accent-soft: rgba(254, 128, 25, 0.18);
+  --bg-workbench: #282828; --bg-titlebar: #1D2021; --bg-activity: #17191A; --bg-sidebar: #232323;
+  --bg-panel: #282828; --bg-tab: #1D2021; --bg-tab-active: #282828; --bg-input: #3C3836;
+  --bg-hover: rgba(235, 219, 178, 0.07); --bg-selected: rgba(254, 128, 25, 0.22);
+  --editor-selection: rgba(80, 73, 69, 0.85); --editor-active-line: rgba(60, 56, 54, 0.55);
+  --border: #3C3836; --border-strong: #504945; --fg: #EBDBB2; --fg-muted: #A89984; --fg-strong: #FBF1C7;
+  --status-bg: #1D2021; --status-fg: #EBDBB2; --error: #FB4934; --warning: #FABD2F; --success: #B8BB26;
+  --syn-tag: #FB4934; --syn-attr: #FABD2F; --syn-string: #B8BB26; --syn-comment: #928374;
+  --syn-key: #83A598; --syn-number: #D3869B; --syn-keyword: #FE8019; --syn-entity: #D3869B; --syn-prop: #8EC07C;
+}
+
+/* Tokyo Night (MIT · Deep Indigo & Electric Cyan) */
+[data-theme="tokyo-night"] {
+  --accent: #7AA2F7; --accent-hover: #89B4FA; --accent-soft: rgba(122, 162, 247, 0.18);
+  --bg-workbench: #1A1B26; --bg-titlebar: #16161E; --bg-activity: #13131A; --bg-sidebar: #16161E;
+  --bg-panel: #1A1B26; --bg-tab: #16161E; --bg-tab-active: #1A1B26; --bg-input: #24283B;
+  --bg-hover: rgba(192, 202, 245, 0.06); --bg-selected: rgba(122, 162, 247, 0.22);
+  --editor-selection: rgba(51, 70, 124, 0.72); --editor-active-line: rgba(36, 40, 59, 0.6);
+  --border: #292E42; --border-strong: #3B4261; --fg: #C0CAF5; --fg-muted: #787C99; --fg-strong: #E4E9FF;
+  --status-bg: #13131A; --status-fg: #C0CAF5; --error: #F7768E; --warning: #E0AF68; --success: #9ECE6A;
+  --syn-tag: #F7768E; --syn-attr: #7DCFFF; --syn-string: #9ECE6A; --syn-comment: #565F89;
+  --syn-key: #7AA2F7; --syn-number: #FF9E64; --syn-keyword: #BB9AF7; --syn-entity: #BB9AF7; --syn-prop: #73DACA;
+}
+
+/* One Dark Pro (MIT · Atom / VS Code Classic) */
+[data-theme="one-dark"] {
+  --accent: #61AFEF; --accent-hover: #74BBF5; --accent-soft: rgba(97, 175, 239, 0.18);
+  --bg-workbench: #282C34; --bg-titlebar: #21252B; --bg-activity: #1D2026; --bg-sidebar: #21252B;
+  --bg-panel: #282C34; --bg-tab: #21252B; --bg-tab-active: #282C34; --bg-input: #323842;
+  --bg-hover: rgba(171, 178, 191, 0.07); --bg-selected: rgba(97, 175, 239, 0.22);
+  --editor-selection: rgba(62, 68, 81, 0.85); --editor-active-line: rgba(44, 49, 60, 0.7);
+  --border: #333842; --border-strong: #4B5263; --fg: #ABB2BF; --fg-muted: #7F848E; --fg-strong: #E6EAF0;
+  --status-bg: #21252B; --status-fg: #ABB2BF; --error: #E06C75; --warning: #E5C07B; --success: #98C379;
+  --syn-tag: #E06C75; --syn-attr: #D19A66; --syn-string: #98C379; --syn-comment: #5C6370;
+  --syn-key: #61AFEF; --syn-number: #D19A66; --syn-keyword: #C678DD; --syn-entity: #C678DD; --syn-prop: #56B6C2;
+}
+
+/* Monokai Classic (High-Contrast Warm Dark) */
+[data-theme="monokai"] {
+  --accent: #A6E22E; --accent-hover: #B8F040; --accent-soft: rgba(166, 226, 46, 0.16);
+  --bg-workbench: #272822; --bg-titlebar: #1E1F1C; --bg-activity: #181916; --bg-sidebar: #22231E;
+  --bg-panel: #272822; --bg-tab: #1E1F1C; --bg-tab-active: #272822; --bg-input: #383830;
+  --bg-hover: rgba(248, 248, 242, 0.06); --bg-selected: rgba(166, 226, 46, 0.18);
+  --editor-selection: rgba(73, 72, 62, 0.85); --editor-active-line: rgba(62, 61, 50, 0.65);
+  --border: #3E3D32; --border-strong: #555446; --fg: #F8F8F2; --fg-muted: #90908A; --fg-strong: #FFFFFF;
+  --status-bg: #1E1F1C; --status-fg: #F8F8F2; --error: #F92672; --warning: #E6DB74; --success: #A6E22E;
+  --syn-tag: #F92672; --syn-attr: #A6E22E; --syn-string: #E6DB74; --syn-comment: #75715E;
+  --syn-key: #66D9EF; --syn-number: #AE81FF; --syn-keyword: #F92672; --syn-entity: #AE81FF; --syn-prop: #66D9EF;
+}
+
+/* Rosé Pine (MIT · Muted Soho Twilight) */
+[data-theme="rose-pine"] {
+  --accent: #EBBCBA; --accent-hover: #F5CECC; --accent-soft: rgba(235, 188, 186, 0.16);
+  --bg-workbench: #191724; --bg-titlebar: #1F1D2E; --bg-activity: #14121E; --bg-sidebar: #1F1D2E;
+  --bg-panel: #191724; --bg-tab: #1F1D2E; --bg-tab-active: #191724; --bg-input: #26233A;
+  --bg-hover: rgba(224, 222, 244, 0.06); --bg-selected: rgba(235, 188, 186, 0.2);
+  --editor-selection: rgba(64, 61, 82, 0.85); --editor-active-line: rgba(38, 35, 58, 0.6);
+  --border: #2A273F; --border-strong: #403D52; --fg: #E0DEF4; --fg-muted: #908CAA; --fg-strong: #FAF4ED;
+  --status-bg: #14121E; --status-fg: #E0DEF4; --error: #EB6F92; --warning: #F6C177; --success: #9CCFD8;
+  --syn-tag: #EB6F92; --syn-attr: #F6C177; --syn-string: #F6C177; --syn-comment: #6E6A86;
+  --syn-key: #9CCFD8; --syn-number: #C4A7E7; --syn-keyword: #31748F; --syn-entity: #C4A7E7; --syn-prop: #EBBCBA;
+}
+
+/* Everforest Dark (MIT · Calm Botanical Green) */
+[data-theme="everforest-dark"] {
+  --accent: #A7C080; --accent-hover: #B8D192; --accent-soft: rgba(167, 192, 128, 0.18);
+  --bg-workbench: #2D353B; --bg-titlebar: #272E33; --bg-activity: #232A2E; --bg-sidebar: #272E33;
+  --bg-panel: #2D353B; --bg-tab: #272E33; --bg-tab-active: #2D353B; --bg-input: #343F44;
+  --bg-hover: rgba(211, 198, 170, 0.06); --bg-selected: rgba(167, 192, 128, 0.22);
+  --editor-selection: rgba(79, 88, 88, 0.8); --editor-active-line: rgba(52, 63, 68, 0.65);
+  --border: #3D484D; --border-strong: #4F5858; --fg: #D3C6AA; --fg-muted: #859289; --fg-strong: #EFE6D2;
+  --status-bg: #232A2E; --status-fg: #D3C6AA; --error: #E67E80; --warning: #DBBC7F; --success: #A7C080;
+  --syn-tag: #E67E80; --syn-attr: #DBBC7F; --syn-string: #A7C080; --syn-comment: #7A8478;
+  --syn-key: #7FBBB3; --syn-number: #D699B6; --syn-keyword: #E69875; --syn-entity: #D699B6; --syn-prop: #83C092;
+}
+
+/* Kanagawa Wave (MIT · Hokusai Sumi-Ink Dark) */
+[data-theme="kanagawa"] {
+  --accent: #7E9CD8; --accent-hover: #95B2EA; --accent-soft: rgba(126, 156, 216, 0.18);
+  --bg-workbench: #1F1F28; --bg-titlebar: #16161D; --bg-activity: #121218; --bg-sidebar: #181820;
+  --bg-panel: #1F1F28; --bg-tab: #16161D; --bg-tab-active: #1F1F28; --bg-input: #2A2A37;
+  --bg-hover: rgba(220, 215, 186, 0.06); --bg-selected: rgba(126, 156, 216, 0.22);
+  --editor-selection: rgba(45, 79, 103, 0.78); --editor-active-line: rgba(42, 42, 55, 0.65);
+  --border: #2A2A37; --border-strong: #363646; --fg: #DCD7BA; --fg-muted: #727169; --fg-strong: #F2ECBC;
+  --status-bg: #16161D; --status-fg: #DCD7BA; --error: #E82424; --warning: #DCA561; --success: #98BB6C;
+  --syn-tag: #E46876; --syn-attr: #E6C384; --syn-string: #98BB6C; --syn-comment: #727169;
+  --syn-key: #7E9CD8; --syn-number: #D27E99; --syn-keyword: #957FB8; --syn-entity: #957FB8; --syn-prop: #7AA89F;
+}
+
+/* Dracula Pro Custom (Base fallback — overridden dynamically by licensed user's imported palette JSON) */
+[data-theme="dracula-pro-custom"] {
+  --accent: #BD93F9; --accent-hover: #CAA9FA; --accent-soft: rgba(189, 147, 249, 0.18);
+  --bg-workbench: #22212C; --bg-titlebar: #1B1A23; --bg-activity: #15141B; --bg-sidebar: #1B1A23;
+  --bg-panel: #22212C; --bg-tab: #1B1A23; --bg-tab-active: #22212C; --bg-input: #2E2C3B;
+  --bg-hover: rgba(248, 248, 242, 0.06); --bg-selected: rgba(189, 147, 249, 0.22);
+  --editor-selection: rgba(69, 65, 88, 0.85); --editor-active-line: rgba(69, 65, 88, 0.38);
+  --border: #373447; --border-strong: #454158; --fg: #F8F8F2; --fg-muted: #9893B5; --fg-strong: #FFFFFF;
+  --status-bg: #15141B; --status-fg: #F8F8F2; --error: #FF5555; --warning: #F1FA8C; --success: #50FA7B;
+  --syn-tag: #FF79C6; --syn-attr: #50FA7B; --syn-string: #F1FA8C; --syn-comment: #7970A9;
+  --syn-key: #8BE9FD; --syn-number: #BD93F9; --syn-keyword: #FF79C6; --syn-entity: #BD93F9; --syn-prop: #8BE9FD;
+}
+
 /* Solarized Light (Ethan Schoonover palette) */
 [data-theme="solarized-light"] {
   --accent: #268BD2;
@@ -389,6 +676,149 @@
   --syn-keyword: #859900;
   --syn-entity: #6C71C4;
   --syn-prop: #B58900;
+}
+
+/* Catppuccin Mocha (MIT · Warm Pastel Dark) */
+[data-theme="catppuccin-mocha"] {
+  --accent: #CBA6F7; --accent-hover: #D8BBFA; --accent-soft: rgba(203, 166, 247, 0.18);
+  --bg-workbench: #1E1E2E; --bg-titlebar: #181825; --bg-activity: #11111B; --bg-sidebar: #181825;
+  --bg-panel: #1E1E2E; --bg-tab: #181825; --bg-tab-active: #1E1E2E; --bg-input: #313244;
+  --bg-hover: rgba(205, 214, 244, 0.07); --bg-selected: rgba(203, 166, 247, 0.22);
+  --editor-selection: rgba(88, 91, 112, 0.65); --editor-active-line: rgba(49, 50, 68, 0.45);
+  --border: #313244; --border-strong: #45475A; --fg: #CDD6F4; --fg-muted: #A6ADC8; --fg-strong: #FFFFFF;
+  --status-bg: #11111B; --status-fg: #CDD6F4; --error: #F38BA8; --warning: #F9E2AF; --success: #A6E3A1;
+  --syn-tag: #F38BA8; --syn-attr: #F9E2AF; --syn-string: #A6E3A1; --syn-comment: #6C7086;
+  --syn-key: #89B4FA; --syn-number: #FAB387; --syn-keyword: #CBA6F7; --syn-entity: #F5C2E7; --syn-prop: #89DCEB;
+}
+
+/* Catppuccin Latte (MIT · Warm Pastel Light) */
+[data-theme="catppuccin-latte"] {
+  --accent: #8839EF; --accent-hover: #7227D6; --accent-soft: rgba(136, 57, 239, 0.14);
+  --bg-workbench: #EFF1F5; --bg-titlebar: #DCE0E8; --bg-activity: #CCD0DA; --bg-sidebar: #E6E9EF;
+  --bg-panel: #E6E9EF; --bg-tab: #DCE0E8; --bg-tab-active: #EFF1F5; --bg-input: #FFFFFF;
+  --bg-hover: rgba(76, 79, 105, 0.07); --bg-selected: rgba(136, 57, 239, 0.16);
+  --editor-selection: rgba(172, 176, 190, 0.55); --editor-active-line: rgba(204, 208, 218, 0.45);
+  --border: #CCD0DA; --border-strong: #BCC0CC; --fg: #4C4F69; --fg-muted: #6C6F85; --fg-strong: #1E1E2E;
+  --status-bg: #8839EF; --status-fg: #FFFFFF; --error: #D20F39; --warning: #DF8E1D; --success: #40A02B;
+  --syn-tag: #D20F39; --syn-attr: #DF8E1D; --syn-string: #40A02B; --syn-comment: #8C8FA1;
+  --syn-key: #1E66F5; --syn-number: #FE640B; --syn-keyword: #8839EF; --syn-entity: #EA76CB; --syn-prop: #04A5E5;
+}
+
+/* Nord (MIT · Arctic Bluish-Grey Dark) */
+[data-theme="nord"] {
+  --accent: #88C0D0; --accent-hover: #8FBCBB; --accent-soft: rgba(136, 192, 208, 0.18);
+  --bg-workbench: #2E3440; --bg-titlebar: #272C36; --bg-activity: #222630; --bg-sidebar: #2A303C;
+  --bg-panel: #2E3440; --bg-tab: #272C36; --bg-tab-active: #2E3440; --bg-input: #3B4252;
+  --bg-hover: rgba(216, 222, 233, 0.06); --bg-selected: rgba(136, 192, 208, 0.22);
+  --editor-selection: rgba(67, 76, 94, 0.85); --editor-active-line: rgba(59, 66, 82, 0.55);
+  --border: #3B4252; --border-strong: #4C566A; --fg: #D8DEE9; --fg-muted: #93A0B8; --fg-strong: #ECEFF4;
+  --status-bg: #222630; --status-fg: #ECEFF4; --error: #BF616A; --warning: #EBCB8B; --success: #A3BE8C;
+  --syn-tag: #81A1C1; --syn-attr: #8FBCBB; --syn-string: #A3BE8C; --syn-comment: #616E88;
+  --syn-key: #88C0D0; --syn-number: #B48EAD; --syn-keyword: #81A1C1; --syn-entity: #B48EAD; --syn-prop: #88C0D0;
+}
+
+/* Gruvbox Dark (MIT · Warm Retro Amber & Olive) */
+[data-theme="gruvbox-dark"] {
+  --accent: #FE8019; --accent-hover: #FABD2F; --accent-soft: rgba(254, 128, 25, 0.18);
+  --bg-workbench: #282828; --bg-titlebar: #1D2021; --bg-activity: #17191A; --bg-sidebar: #232323;
+  --bg-panel: #282828; --bg-tab: #1D2021; --bg-tab-active: #282828; --bg-input: #3C3836;
+  --bg-hover: rgba(235, 219, 178, 0.07); --bg-selected: rgba(254, 128, 25, 0.22);
+  --editor-selection: rgba(80, 73, 69, 0.85); --editor-active-line: rgba(60, 56, 54, 0.55);
+  --border: #3C3836; --border-strong: #504945; --fg: #EBDBB2; --fg-muted: #A89984; --fg-strong: #FBF1C7;
+  --status-bg: #1D2021; --status-fg: #EBDBB2; --error: #FB4934; --warning: #FABD2F; --success: #B8BB26;
+  --syn-tag: #FB4934; --syn-attr: #FABD2F; --syn-string: #B8BB26; --syn-comment: #928374;
+  --syn-key: #83A598; --syn-number: #D3869B; --syn-keyword: #FE8019; --syn-entity: #D3869B; --syn-prop: #8EC07C;
+}
+
+/* Tokyo Night (MIT · Deep Indigo & Electric Cyan) */
+[data-theme="tokyo-night"] {
+  --accent: #7AA2F7; --accent-hover: #89B4FA; --accent-soft: rgba(122, 162, 247, 0.18);
+  --bg-workbench: #1A1B26; --bg-titlebar: #16161E; --bg-activity: #13131A; --bg-sidebar: #16161E;
+  --bg-panel: #1A1B26; --bg-tab: #16161E; --bg-tab-active: #1A1B26; --bg-input: #24283B;
+  --bg-hover: rgba(192, 202, 245, 0.06); --bg-selected: rgba(122, 162, 247, 0.22);
+  --editor-selection: rgba(51, 70, 124, 0.72); --editor-active-line: rgba(36, 40, 59, 0.6);
+  --border: #292E42; --border-strong: #3B4261; --fg: #C0CAF5; --fg-muted: #787C99; --fg-strong: #E4E9FF;
+  --status-bg: #13131A; --status-fg: #C0CAF5; --error: #F7768E; --warning: #E0AF68; --success: #9ECE6A;
+  --syn-tag: #F7768E; --syn-attr: #7DCFFF; --syn-string: #9ECE6A; --syn-comment: #565F89;
+  --syn-key: #7AA2F7; --syn-number: #FF9E64; --syn-keyword: #BB9AF7; --syn-entity: #BB9AF7; --syn-prop: #73DACA;
+}
+
+/* One Dark Pro (MIT · Atom / VS Code Classic) */
+[data-theme="one-dark"] {
+  --accent: #61AFEF; --accent-hover: #74BBF5; --accent-soft: rgba(97, 175, 239, 0.18);
+  --bg-workbench: #282C34; --bg-titlebar: #21252B; --bg-activity: #1D2026; --bg-sidebar: #21252B;
+  --bg-panel: #282C34; --bg-tab: #21252B; --bg-tab-active: #282C34; --bg-input: #323842;
+  --bg-hover: rgba(171, 178, 191, 0.07); --bg-selected: rgba(97, 175, 239, 0.22);
+  --editor-selection: rgba(62, 68, 81, 0.85); --editor-active-line: rgba(44, 49, 60, 0.7);
+  --border: #333842; --border-strong: #4B5263; --fg: #ABB2BF; --fg-muted: #7F848E; --fg-strong: #E6EAF0;
+  --status-bg: #21252B; --status-fg: #ABB2BF; --error: #E06C75; --warning: #E5C07B; --success: #98C379;
+  --syn-tag: #E06C75; --syn-attr: #D19A66; --syn-string: #98C379; --syn-comment: #5C6370;
+  --syn-key: #61AFEF; --syn-number: #D19A66; --syn-keyword: #C678DD; --syn-entity: #C678DD; --syn-prop: #56B6C2;
+}
+
+/* Monokai Classic (High-Contrast Warm Dark) */
+[data-theme="monokai"] {
+  --accent: #A6E22E; --accent-hover: #B8F040; --accent-soft: rgba(166, 226, 46, 0.16);
+  --bg-workbench: #272822; --bg-titlebar: #1E1F1C; --bg-activity: #181916; --bg-sidebar: #22231E;
+  --bg-panel: #272822; --bg-tab: #1E1F1C; --bg-tab-active: #272822; --bg-input: #383830;
+  --bg-hover: rgba(248, 248, 242, 0.06); --bg-selected: rgba(166, 226, 46, 0.18);
+  --editor-selection: rgba(73, 72, 62, 0.85); --editor-active-line: rgba(62, 61, 50, 0.65);
+  --border: #3E3D32; --border-strong: #555446; --fg: #F8F8F2; --fg-muted: #90908A; --fg-strong: #FFFFFF;
+  --status-bg: #1E1F1C; --status-fg: #F8F8F2; --error: #F92672; --warning: #E6DB74; --success: #A6E22E;
+  --syn-tag: #F92672; --syn-attr: #A6E22E; --syn-string: #E6DB74; --syn-comment: #75715E;
+  --syn-key: #66D9EF; --syn-number: #AE81FF; --syn-keyword: #F92672; --syn-entity: #AE81FF; --syn-prop: #66D9EF;
+}
+
+/* Rosé Pine (MIT · Muted Soho Twilight) */
+[data-theme="rose-pine"] {
+  --accent: #EBBCBA; --accent-hover: #F5CECC; --accent-soft: rgba(235, 188, 186, 0.16);
+  --bg-workbench: #191724; --bg-titlebar: #1F1D2E; --bg-activity: #14121E; --bg-sidebar: #1F1D2E;
+  --bg-panel: #191724; --bg-tab: #1F1D2E; --bg-tab-active: #191724; --bg-input: #26233A;
+  --bg-hover: rgba(224, 222, 244, 0.06); --bg-selected: rgba(235, 188, 186, 0.2);
+  --editor-selection: rgba(64, 61, 82, 0.85); --editor-active-line: rgba(38, 35, 58, 0.6);
+  --border: #2A273F; --border-strong: #403D52; --fg: #E0DEF4; --fg-muted: #908CAA; --fg-strong: #FAF4ED;
+  --status-bg: #14121E; --status-fg: #E0DEF4; --error: #EB6F92; --warning: #F6C177; --success: #9CCFD8;
+  --syn-tag: #EB6F92; --syn-attr: #F6C177; --syn-string: #F6C177; --syn-comment: #6E6A86;
+  --syn-key: #9CCFD8; --syn-number: #C4A7E7; --syn-keyword: #31748F; --syn-entity: #C4A7E7; --syn-prop: #EBBCBA;
+}
+
+/* Everforest Dark (MIT · Calm Botanical Green) */
+[data-theme="everforest-dark"] {
+  --accent: #A7C080; --accent-hover: #B8D192; --accent-soft: rgba(167, 192, 128, 0.18);
+  --bg-workbench: #2D353B; --bg-titlebar: #272E33; --bg-activity: #232A2E; --bg-sidebar: #272E33;
+  --bg-panel: #2D353B; --bg-tab: #272E33; --bg-tab-active: #2D353B; --bg-input: #343F44;
+  --bg-hover: rgba(211, 198, 170, 0.06); --bg-selected: rgba(167, 192, 128, 0.22);
+  --editor-selection: rgba(79, 88, 88, 0.8); --editor-active-line: rgba(52, 63, 68, 0.65);
+  --border: #3D484D; --border-strong: #4F5858; --fg: #D3C6AA; --fg-muted: #859289; --fg-strong: #EFE6D2;
+  --status-bg: #232A2E; --status-fg: #D3C6AA; --error: #E67E80; --warning: #DBBC7F; --success: #A7C080;
+  --syn-tag: #E67E80; --syn-attr: #DBBC7F; --syn-string: #A7C080; --syn-comment: #7A8478;
+  --syn-key: #7FBBB3; --syn-number: #D699B6; --syn-keyword: #E69875; --syn-entity: #D699B6; --syn-prop: #83C092;
+}
+
+/* Kanagawa Wave (MIT · Hokusai Sumi-Ink Dark) */
+[data-theme="kanagawa"] {
+  --accent: #7E9CD8; --accent-hover: #95B2EA; --accent-soft: rgba(126, 156, 216, 0.18);
+  --bg-workbench: #1F1F28; --bg-titlebar: #16161D; --bg-activity: #121218; --bg-sidebar: #181820;
+  --bg-panel: #1F1F28; --bg-tab: #16161D; --bg-tab-active: #1F1F28; --bg-input: #2A2A37;
+  --bg-hover: rgba(220, 215, 186, 0.06); --bg-selected: rgba(126, 156, 216, 0.22);
+  --editor-selection: rgba(45, 79, 103, 0.78); --editor-active-line: rgba(42, 42, 55, 0.65);
+  --border: #2A2A37; --border-strong: #363646; --fg: #DCD7BA; --fg-muted: #727169; --fg-strong: #F2ECBC;
+  --status-bg: #16161D; --status-fg: #DCD7BA; --error: #E82424; --warning: #DCA561; --success: #98BB6C;
+  --syn-tag: #E46876; --syn-attr: #E6C384; --syn-string: #98BB6C; --syn-comment: #727169;
+  --syn-key: #7E9CD8; --syn-number: #D27E99; --syn-keyword: #957FB8; --syn-entity: #957FB8; --syn-prop: #7AA89F;
+}
+
+/* Dracula Pro Custom (Base fallback — overridden dynamically by licensed user's imported palette JSON) */
+[data-theme="dracula-pro-custom"] {
+  --accent: #BD93F9; --accent-hover: #CAA9FA; --accent-soft: rgba(189, 147, 249, 0.18);
+  --bg-workbench: #22212C; --bg-titlebar: #1B1A23; --bg-activity: #15141B; --bg-sidebar: #1B1A23;
+  --bg-panel: #22212C; --bg-tab: #1B1A23; --bg-tab-active: #22212C; --bg-input: #2E2C3B;
+  --bg-hover: rgba(248, 248, 242, 0.06); --bg-selected: rgba(189, 147, 249, 0.22);
+  --editor-selection: rgba(69, 65, 88, 0.85); --editor-active-line: rgba(69, 65, 88, 0.38);
+  --border: #373447; --border-strong: #454158; --fg: #F8F8F2; --fg-muted: #9893B5; --fg-strong: #FFFFFF;
+  --status-bg: #15141B; --status-fg: #F8F8F2; --error: #FF5555; --warning: #F1FA8C; --success: #50FA7B;
+  --syn-tag: #FF79C6; --syn-attr: #50FA7B; --syn-string: #F1FA8C; --syn-comment: #7970A9;
+  --syn-key: #8BE9FD; --syn-number: #BD93F9; --syn-keyword: #FF79C6; --syn-entity: #BD93F9; --syn-prop: #8BE9FD;
 }
 
 * {
@@ -8043,4 +8473,161 @@ mark.find-hit-cur {
   font-size: 11px;
   color: var(--fg-muted);
   line-height: 1.45;
+}
+
+/* Vellum-Style Drop Caps & Fleuron Gallery */
+.orn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 10px;
+}
+.orn-grid-fleurons {
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+}
+.orn-card {
+  background: var(--bg-workbench);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+}
+.orn-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.orn-preview-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--fg-strong);
+  min-height: 76px;
+}
+.orn-fleuron-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--fg-strong);
+}
+
+/* Ebookbuild Studio Shell */
+.studio-shell-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 140px;
+  font-family: var(--editor-font-family);
+}
+.studio-shell-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+.studio-shell-cwd {
+  color: var(--fg-strong);
+  font-weight: 600;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-shell-chips {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.studio-shell-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.sh-line { margin-bottom: 3px; }
+.sh-cmd { color: var(--accent); font-weight: 600; }
+.sh-out { color: var(--fg); }
+.sh-err { color: var(--error); }
+.sh-info { color: var(--fg-muted); }
+.studio-shell-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+.studio-shell-prompt {
+  color: var(--accent);
+  font-weight: 700;
+}
+.studio-shell-input {
+  flex: 1;
+  background: var(--bg-input);
+  color: var(--fg-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-family: var(--editor-font-family);
+  font-size: 12px;
+}
+
+/* Cited Documentation Figures (PD / CC BY-SA TASL Captions) */
+.help-figure {
+  margin: 10px 0 12px 0;
+  padding: 10px;
+  background: var(--bg-workbench);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  text-align: center;
+}
+.help-figure-img-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 5px;
+  background: #ffffff;
+  max-width: 100%;
+}
+.help-figure-img-wrap.dark-native {
+  background: transparent;
+  padding: 0;
+}
+.help-figure img {
+  max-width: 100%;
+  max-height: 220px;
+  height: auto;
+  display: block;
+  border-radius: 4px;
+}
+.help-figcaption {
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--fg-muted);
+  line-height: 1.45;
+  text-align: left;
+}
+.help-fig-credit {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  opacity: 0.9;
 }

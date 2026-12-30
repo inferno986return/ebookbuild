@@ -77,6 +77,7 @@ export function createMenuModel(ctx) {
         { label: 'Style Guide: Auto-Fix Smart Quotes & Ellipses', action: () => ctx.runTypographyFix() },
         { label: 'Typography: Drop Cap (.initial) + 4-Word Small Caps (.sc)', shortcut: 'Ctrl+Alt+D', action: () => ctx.applyDropCapLeadIn(), enabled: () => ctx.isXHTMLActive() },
         { label: 'Insert Table (Google Docs Visual Grid)…', shortcut: 'Ctrl+Alt+T', action: () => ctx.openTablePicker() },
+        { label: 'Insert Drop Cap / Fleuron Ornament (Vellum Gallery)…', shortcut: 'Ctrl+Alt+O', action: () => ctx.openOrnamentsGallery() },
         { label: 'References: Insert Next Auto-Numbered Citation', shortcut: 'Ctrl+Alt+R', action: () => ctx.insertNextCitation() },
         { label: 'References: Renumber All Citations & References (1…N)', action: () => ctx.renumberReferences() },
         { label: 'Language: Wrap Selection in <span xml:lang="…">', shortcut: 'Ctrl+Alt+L', action: () => ctx.wrapSelectionLang() },
@@ -203,6 +204,7 @@ export function createMenuModel(ctx) {
         { type: 'sep' },
         { label: 'Show ARC Checksums', action: () => ctx.selectPanelTab('checksums') },
         { label: 'Show Validation Problems', action: () => ctx.selectPanelTab('problems') },
+        { label: 'Show Studio Shell (Git, Fossil, cd/ls/dir/mkdir)', shortcut: 'Ctrl+`', action: () => ctx.selectPanelTab('shell') },
       ],
     },
     {
@@ -211,13 +213,25 @@ export function createMenuModel(ctx) {
       items: [
         { label: 'Editor Font & Typography Studio…', action: () => ctx.showFontPicker() },
         { type: 'sep' },
-        { label: 'Theme: Motley Press Dark (Default)', checked: () => ctx.getTheme() === 'motley-dark', action: () => ctx.setTheme('motley-dark') },
-        { label: 'Theme: Motley Press Light', checked: () => ctx.getTheme() === 'motley-light', action: () => ctx.setTheme('motley-light') },
-        { label: 'Theme: Dracula (Free)', checked: () => ctx.getTheme() === 'dracula', action: () => ctx.setTheme('dracula') },
-        { label: 'Theme: Alucard (Free · Light)', checked: () => ctx.getTheme() === 'alucard', action: () => ctx.setTheme('alucard') },
-        { label: 'Theme: Solarized Dark', checked: () => ctx.getTheme() === 'solarized-dark', action: () => ctx.setTheme('solarized-dark') },
-        { label: 'Theme: Solarized Light', checked: () => ctx.getTheme() === 'solarized-light', action: () => ctx.setTheme('solarized-light') },
-        { label: 'Dracula & Alucard Pro Info…', action: () => ctx.showDraculaProModal() },
+        { label: 'Dark · Catppuccin Mocha', checked: () => ctx.getTheme() === 'catppuccin-mocha', action: () => ctx.setTheme('catppuccin-mocha') },
+        { label: 'Dark · Dracula (Free MIT)', checked: () => ctx.getTheme() === 'dracula', action: () => ctx.setTheme('dracula') },
+        { label: 'Dark · Everforest Dark', checked: () => ctx.getTheme() === 'everforest-dark', action: () => ctx.setTheme('everforest-dark') },
+        { label: 'Dark · Gruvbox Dark', checked: () => ctx.getTheme() === 'gruvbox-dark', action: () => ctx.setTheme('gruvbox-dark') },
+        { label: 'Dark · Kanagawa Wave', checked: () => ctx.getTheme() === 'kanagawa', action: () => ctx.setTheme('kanagawa') },
+        { label: 'Dark · Monokai Classic', checked: () => ctx.getTheme() === 'monokai', action: () => ctx.setTheme('monokai') },
+        { label: 'Dark · Motley Press Dark (Default)', checked: () => ctx.getTheme() === 'motley-dark', action: () => ctx.setTheme('motley-dark') },
+        { label: 'Dark · Nord', checked: () => ctx.getTheme() === 'nord', action: () => ctx.setTheme('nord') },
+        { label: 'Dark · One Dark Pro', checked: () => ctx.getTheme() === 'one-dark', action: () => ctx.setTheme('one-dark') },
+        { label: 'Dark · Rosé Pine', checked: () => ctx.getTheme() === 'rose-pine', action: () => ctx.setTheme('rose-pine') },
+        { label: 'Dark · Solarized Dark', checked: () => ctx.getTheme() === 'solarized-dark', action: () => ctx.setTheme('solarized-dark') },
+        { label: 'Dark · Tokyo Night', checked: () => ctx.getTheme() === 'tokyo-night', action: () => ctx.setTheme('tokyo-night') },
+        { type: 'sep' },
+        { label: 'Light · Alucard (Dracula Light)', checked: () => ctx.getTheme() === 'alucard', action: () => ctx.setTheme('alucard') },
+        { label: 'Light · Catppuccin Latte', checked: () => ctx.getTheme() === 'catppuccin-latte', action: () => ctx.setTheme('catppuccin-latte') },
+        { label: 'Light · Motley Press Light', checked: () => ctx.getTheme() === 'motley-light', action: () => ctx.setTheme('motley-light') },
+        { label: 'Light · Solarized Light', checked: () => ctx.getTheme() === 'solarized-light', action: () => ctx.setTheme('solarized-light') },
+        { type: 'sep' },
+        { label: 'Dracula Pro (Unlock Key / Palette Import)…', action: () => ctx.showDraculaProModal() },
         { type: 'sep' },
         { label: 'CSS: Open Project Stylesheet', action: () => ctx.openProjectCSS(), enabled: () => Boolean(ctx.getProject()) },
         { label: 'CSS: Reference Tab (W3C EPUB 3.3 & MDN)', action: () => ctx.openCSSRefTab() },
@@ -415,6 +429,8 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
         <button class="tb-btn tb-mono" data-act="italic" title="Italic (XHTML / Markdown)"><em>I</em></button>
         <button class="tb-btn" data-act="dropcap" title="Insert Motley Press Drop Cap">Drop Cap</button>
         <button class="tb-btn" data-act="insert-table" title="Insert / Populate Visual Table Grid (Google Docs Style · Ctrl+Alt+T)">⊞ Table</button>
+        <button class="tb-btn" data-act="ornaments" title="Vellum-Style Drop Caps &amp; Fleuron Gallery (Ctrl+Alt+O)">❦ Ornaments</button>
+        <button class="tb-btn" data-act="shell" title="Open Ebookbuild Studio Shell (Git, Fossil, cd/ls/dir/mkdir · Ctrl+&#96;)">❯_ Shell</button>
         <button class="tb-btn" data-act="quote" title="Blockquote (XHTML / Markdown)">Quote</button>
         <button class="tb-btn" data-act="md-reader" title="Open Active Markdown in Dedicated Sans-Serif Markdown Reader Tab">MD Reader</button>
         <button class="tb-btn" data-act="md-to-xhtml" title="Convert Active Markdown Draft to EPUB 3 XHTML">MD → XHTML</button>
@@ -524,13 +540,28 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
     ],
     style: [
       {
-        title: 'Studio Themes',
+        title: 'Dark Themes (A–Z)',
         buttons: [
-          { act: 'theme-motley-dark', label: 'Motley Dark' },
-          { act: 'theme-motley-light', label: 'Motley Light' },
+          { act: 'theme-catppuccin-mocha', label: 'Catppuccin Mocha' },
           { act: 'theme-dracula', label: 'Dracula' },
-          { act: 'theme-alucard', label: 'Alucard (Free)' },
+          { act: 'theme-everforest-dark', label: 'Everforest' },
+          { act: 'theme-gruvbox-dark', label: 'Gruvbox Dark' },
+          { act: 'theme-kanagawa', label: 'Kanagawa' },
+          { act: 'theme-monokai', label: 'Monokai' },
+          { act: 'theme-motley-dark', label: 'Motley Dark' },
+          { act: 'theme-nord', label: 'Nord' },
+          { act: 'theme-one-dark', label: 'One Dark' },
+          { act: 'theme-rose-pine', label: 'Rosé Pine' },
           { act: 'theme-solarized-dark', label: 'Solarized Dark' },
+          { act: 'theme-tokyo-night', label: 'Tokyo Night' },
+        ],
+      },
+      {
+        title: 'Light Themes (A–Z)',
+        buttons: [
+          { act: 'theme-alucard', label: 'Alucard' },
+          { act: 'theme-catppuccin-latte', label: 'Catppuccin Latte' },
+          { act: 'theme-motley-light', label: 'Motley Light' },
           { act: 'theme-solarized-light', label: 'Solarized Light' },
         ],
       },
@@ -539,6 +570,7 @@ export function renderCommandBar(hostEl, mode, activeRibbonTab, ctx) {
         buttons: [
           { act: 'open-css', label: 'Open CSS' },
           { act: 'css-ref', label: 'EPUB & MDN Ref' },
+          { act: 'ornaments', label: '❦ Drop Caps & Fleurons' },
           { act: 'css-fontface', label: '@font-face' },
           { act: 'css-dropcap', label: '.initial Drop Cap' },
           { act: 'css-page', label: '5×8" @page' },
@@ -716,6 +748,18 @@ function bindCommandActions(root, ctx) {
     'theme-alucard': () => ctx.setTheme('alucard'),
     'theme-solarized-dark': () => ctx.setTheme('solarized-dark'),
     'theme-solarized-light': () => ctx.setTheme('solarized-light'),
+    'theme-catppuccin-mocha': () => ctx.setTheme('catppuccin-mocha'),
+    'theme-catppuccin-latte': () => ctx.setTheme('catppuccin-latte'),
+    'theme-nord': () => ctx.setTheme('nord'),
+    'theme-gruvbox-dark': () => ctx.setTheme('gruvbox-dark'),
+    'theme-tokyo-night': () => ctx.setTheme('tokyo-night'),
+    'theme-one-dark': () => ctx.setTheme('one-dark'),
+    'theme-monokai': () => ctx.setTheme('monokai'),
+    'theme-rose-pine': () => ctx.setTheme('rose-pine'),
+    'theme-everforest-dark': () => ctx.setTheme('everforest-dark'),
+    'theme-kanagawa': () => ctx.setTheme('kanagawa'),
+    'ornaments': () => ctx.openOrnamentsGallery(),
+    'shell': () => ctx.selectPanelTab('shell'),
     'dracula-pro': () => ctx.showDraculaProModal(),
     'toggle-sidebar': () => ctx.toggleSidebar(),
     'toggle-preview': () => ctx.togglePreview(),

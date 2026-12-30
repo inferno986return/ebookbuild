@@ -12,6 +12,15 @@ export const BUNDLED_FONT_NAMES = new Set([
   'merriweather',
   'cascadia mono',
   'roboto',
+  'garamontio',
+  'libertinus serif',
+  'libertinus serif display',
+  'libertinus serif initials',
+  'libertinus sans',
+  'libertinus mono',
+  'libertinus math',
+  'libertinus keyboard',
+  'ubuntu mono',
 ]);
 
 export function bundledFontFaceCSS(origin = '') {
@@ -129,6 +138,132 @@ export function bundledFontFaceCSS(origin = '') {
   font-style: italic;
   font-display: swap;
 }
+@font-face {
+  font-family: "Garamontio";
+  src: url("${base}/fonts/Garamontio-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Garamontio";
+  src: url("${base}/fonts/Garamontio-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Garamontio";
+  src: url("${base}/fonts/Garamontio-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Garamontio";
+  src: url("${base}/fonts/Garamontio-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("${base}/fonts/LibertinusSerif-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("${base}/fonts/LibertinusSerif-Italic.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("${base}/fonts/LibertinusSerif-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("${base}/fonts/LibertinusSerif-BoldItalic.otf") format("opentype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Serif Display";
+  src: url("${base}/fonts/LibertinusSerifDisplay-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Serif Initials";
+  src: url("${base}/fonts/LibertinusSerifInitials-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Sans";
+  src: url("${base}/fonts/LibertinusSans-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Sans";
+  src: url("${base}/fonts/LibertinusSans-Italic.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Sans";
+  src: url("${base}/fonts/LibertinusSans-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Mono";
+  src: url("${base}/fonts/LibertinusMono-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Math";
+  src: url("${base}/fonts/LibertinusMath-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libertinus Keyboard";
+  src: url("${base}/fonts/LibertinusKeyboard-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ubuntu Mono";
+  src: url("${base}/fonts/UbuntuMono-Roman.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ubuntu Mono";
+  src: url("${base}/fonts/UbuntuMono-Italic.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: swap;
+}
 `;
 }
 
@@ -137,6 +272,12 @@ export const READER_FONT_STACKS = {
   'book-default': '',
   // Bundled SIL OFL (Google Play Books / Studio)
   'serif-literata': '"Literata", Georgia, serif',
+  'serif-garamontio': '"Garamontio", "EB Garamond", Garamond, "Literata", Georgia, serif',
+  'serif-libertinus': '"Libertinus Serif", "Linux Libertine", "Literata", Georgia, serif',
+  'serif-libertinus-display': '"Libertinus Serif Display", "Libertinus Serif", Georgia, serif',
+  'sans-libertinus': '"Libertinus Sans", "Roboto", -apple-system, sans-serif',
+  'mono-libertinus': '"Libertinus Mono", "Cascadia Mono", Consolas, monospace',
+  'math-libertinus': '"Libertinus Math", "Cambria Math", "STIX Two Math", Georgia, serif',
   'serif-charis': '"Charis SIL", "Charis", "Charter", "Bitstream Charter", Georgia, serif',
   'serif-goudy': '"Sorts Mill Goudy", "Goudy Old Style", Georgia, serif',
   'serif-vollkorn': '"Vollkorn", Georgia, serif',
@@ -169,7 +310,6 @@ export const READER_FONT_STACKS = {
   'kobo-amasis': '"Amasis", "Amasis MT", "PMN Caecilia", Georgia, serif',
   'kobo-gillsans': '"Gill Sans", "Gill Sans MT", "Roboto", sans-serif',
   // Craft, Scholarly & System Presets
-  'serif-garamontio': '"Garamontio", "Garamontio Regular", "EB Garamond", Garamond, "Literata", Georgia, serif',
   'serif-gentium': '"Gentium Plus", "Gentium Book Plus", "Literata", Georgia, serif',
   'serif-source': '"Source Serif 4", "Source Serif Pro", "Literata", Georgia, serif',
   'serif-times': '"Times New Roman", Times, serif',
@@ -191,6 +331,12 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
       label: 'Bundled Free Fonts (Google Play Books / SIL / Studio)',
       items: [
         ['serif-literata', 'Literata — Play Books (Bundled · Polytonic Greek ✓)'],
+        ['serif-garamontio', 'Garamontio (Bundled · SIL OFL · Classic Garamond ✓)'],
+        ['serif-libertinus', 'Libertinus Serif (Bundled · SIL OFL · Polytonic Greek/Cyrillic/Drop Caps ✓)'],
+        ['serif-libertinus-display', 'Libertinus Serif Display (Bundled · Headings/Titles ✓)'],
+        ['sans-libertinus', 'Libertinus Sans (Bundled · SIL OFL · Humanist Sans ✓)'],
+        ['mono-libertinus', 'Libertinus Mono (Bundled · SIL OFL · Editorial Monospace ✓)'],
+        ['math-libertinus', 'Libertinus Math (Bundled · SIL OFL · MathML / Equations ✓)'],
         ['serif-charis', 'Charis SIL — Proper Charter (Bundled · SIL OFL · Latin/Cyrillic/IPA ✓)'],
         ['serif-goudy', 'Goudy — Sorts Mill Goudy (Bundled)'],
         ['serif-vollkorn', 'Vollkorn (Bundled · Polytonic Greek ✓)'],
@@ -238,7 +384,6 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
     {
       label: 'Craft, Scholarly & System Fonts',
       items: [
-        ['serif-garamontio', 'Garamontio (Latest · EB Garamond Fallback)'],
         ['serif-gentium', 'Gentium Plus (SIL · Full Polytonic Greek ✓)'],
         ['serif-source', 'Source Serif 4 (Adobe)'],
         ['serif-times', 'Times New Roman (Win / macOS)'],

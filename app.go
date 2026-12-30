@@ -43,6 +43,7 @@ import (
 	"github.com/inferno986return/ebookbuild/internal/pdftools"
 	"github.com/inferno986return/ebookbuild/internal/regexlab"
 	"github.com/inferno986return/ebookbuild/internal/scanocr"
+	"github.com/inferno986return/ebookbuild/internal/shell"
 	"github.com/inferno986return/ebookbuild/internal/sqliteview"
 	"github.com/inferno986return/ebookbuild/internal/workspace"
 )
@@ -4285,4 +4286,12 @@ func (a *App) RunDataURLOCR(dataURL, lang string) (*scanocr.OCRResult, error) {
 		lang = "eng"
 	}
 	return scanocr.RunOCR(tmpPath, lang)
+}
+
+// RunShellCommand executes a command in the Ebookbuild Studio Shell (cd, ls, dir, mkdir/md, git, fossil, etc.).
+func (a *App) RunShellCommand(cwd, cmdLine string) shell.Result {
+	if strings.TrimSpace(cwd) == "" {
+		cwd = a.projectDir
+	}
+	return shell.Run(cwd, cmdLine)
 }

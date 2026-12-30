@@ -14,6 +14,8 @@ import { renderLanguageSection } from './help-languages.js';
 import { renderEPUBTagReferenceSection } from './help-tags.js';
 import { renderDRMAndOwnershipSection } from './help-drm.js';
 import { renderMarketingPlaybookSection } from './help-marketing.js';
+import { renderInfraSection } from './help-infra.js';
+import { renderBookDesignSection } from './help-bookdesign.js';
 
 export const HELP_SECTIONS = [
   // Group 1: Getting Started & The Complete Guide to E-Books
@@ -29,12 +31,14 @@ export const HELP_SECTIONS = [
   { id: 'lang-atlas',          group: 'Languages & Writing Systems',    num: '07', readMin: 8,  icon: '🌐', title: 'Language Profiles & Writing Atlas',  sub: 'Speakers, KDP/POD status, scripts, Esperanto Cyrillic polyglot & further reading' },
   { id: 'lang-japanese',       group: 'Languages & Writing Systems',    num: '08', readMin: 8,  icon: '🇯🇵', title: 'Japanese 101 (Kanji, Kana & EPUB)',  sub: '~124M speakers, KDP ✓, Kanji/Hiragana/Katakana, Hepburn, vertical-rl & ruby' },
   { id: 'lang-korean',         group: 'Languages & Writing Systems',    num: '09', readMin: 7,  icon: '🇰🇷', title: 'Korean 101 (Hangeul, Hanja & Jikji)', sub: '~81M speakers, KDP caveat, featural Hangeul blocks, Hanja & Korean storefronts' },
-  { id: 'lang-romanisation',   group: 'Languages & Writing Systems',    num: '10', readMin: 8,  icon: '🔤', title: 'Romanisation Standards (or Lack Of)', sub: 'Pinyin vs Wade–Giles, Hepburn vs Kunrei, RR vs M–R, Arabic/Hebrew/Cyrillic & rules' },
-  { id: 'greek-scripts',       group: 'Languages & Writing Systems',    num: '11', readMin: 9,  icon: '🏛', title: 'Greek, Cyrillic & World Scripts',    sub: 'Polytonic 101, Minoan/Phaistos Disc, Cyrillic, Hebrew, Arabic & CJKV' },
+  { id: 'lang-dutch-afrikaans', group: 'Languages & Writing Systems',   num: '10', readMin: 7,  icon: '🇳🇱', title: 'Dutch & Afrikaans 101 (nl & af)',     sub: '~25M Dutch & ~7–17M Afrikaans, KDP ✓, Kobo Plus, IJ/’n & DBNL PD goldmine' },
+  { id: 'lang-romanisation',   group: 'Languages & Writing Systems',    num: '11', readMin: 8,  icon: '🔤', title: 'Romanisation Standards (or Lack Of)', sub: 'Pinyin vs Wade–Giles, Hepburn vs Kunrei, RR vs M–R, Arabic/Hebrew/Cyrillic & rules' },
+  { id: 'greek-scripts',       group: 'Languages & Writing Systems',    num: '12', readMin: 9,  icon: '🏛', title: 'Greek, Cyrillic & World Scripts',    sub: 'Polytonic 101, Minoan/Phaistos Disc, Cyrillic, Hebrew, Arabic & CJKV' },
   { id: 'archival',            group: 'Editorial Craft & Companion Apps', num: '12', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
   { id: 'images',              group: 'Editorial Craft & Companion Apps', num: '13', readMin: 6, icon: '🖼', title: 'Stock Images & Wikimedia Commons',   sub: 'CC0/PD/CC BY TASL credits, Museums, RGB & Quick Edit' },
   { id: 'external-apps',       group: 'Editorial Craft & Companion Apps', num: '14', readMin: 7, icon: '🧩', title: 'External Apps, Bibis-Go & LaTeX',    sub: 'Bibis-Go (Hal Motley), WordStar, Scrivener, Snowflake, Word, Overleaf & Affinity' },
   { id: 'arts-and-crafts',     group: 'Editorial Craft & Companion Apps', num: '15', readMin: 10, icon: '✒', title: 'Arts & Crafts, Fine Press & Typography', sub: 'Kelmscott, Doves, Ashendene, Golden Cockerel, Morris, Gill, Morison & bespoke type' },
+  { id: 'book-design-101',     group: 'Editorial Craft & Companion Apps', num: '16', readMin: 9,  icon: '📐', title: 'Book Design 101, Bleed, Typography & 2015', sub: 'Recto/verso, trim/bleed, serif/sans/mono anatomy, The Mentor & 2015 stack' },
   // Group 4: Publishing Niches & Imprint Specialisms (Each Niche Has Its Own Dedicated Deep Page + Publisher List!)
   { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '16', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 16 dedicated imprint niches & craft moats' },
   { id: 'esperanto',               group: 'Publishing Niches & Specialisms', num: '17', readMin: 16, icon: '★',  title: 'Niche: Esperanto',                        sub: 'Zamenhof 1908, phonology, affixes, Lilio, archival threats & publishers' },
@@ -66,8 +70,11 @@ export const HELP_SECTIONS = [
   { id: 'manual-of-style',     group: 'Reading, Source Books & Reference', num: '41', readMin: 12, icon: '✒', title: 'Manual of Style (Chicago-Inspired Guide)', sub: 'Citational vs Harvard referencing, abbreviations/initialisms/acronyms, dashes & Spanish' },
   { id: 'music-reading',       group: 'Reading, Source Books & Reference', num: '42', readMin: 6, icon: '📚', title: 'Reading Shelf, Source Books & Music', sub: 'Open tracked source PDFs in Studio, Dib, Tim Owen, 1-Hour Bible & SomaFM' },
   { id: 'production-ops',      group: 'Reading, Source Books & Reference', num: '43', readMin: 6, icon: '📄', title: 'PDFium, OCR, Library, Git & SQLite', sub: 'Pro PDF/Bates/E-Sign, CBZ/XPS, Git 101 & VACUUM Portable Mode' },
-  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '44', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
-  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '45', readMin: 4, icon: '⌨', title: 'Shortcuts & Regex Dialect Guide',    sub: 'All hotkeys, Go RE2 vs Perl/Python/JS/Notepad++/GDocs & RegExr' },
+  { id: 'markdown-vcs-101',    group: 'Infrastructure, VCS, Backups & Cloud', num: '44', readMin: 9, icon: '🦴', title: 'Markdown 101, Git 101 & Fossil 101', sub: 'CommonMark/GFM, Git vs single-file SQLite Fossil & Studio Shell (Ctrl+`)' },
+  { id: 'storage-backups-101', group: 'Infrastructure, VCS, Backups & Cloud', num: '45', readMin: 10, icon: '💾', title: 'SMB/CIFS, NFS, Servers & Backups 101', sub: 'NAS RAID 1 vs Backups, Win/Linux servers, RTO/RPO, 3-2-1-1-0 & multi-cloud' },
+  { id: 'cloud-smb-it-101',    group: 'Infrastructure, VCS, Backups & Cloud', num: '46', readMin: 10, icon: '☁', title: 'Cloud 101, Small Business IT & M365 vs Google', sub: 'Shared Responsibility, ITILv5, M365 (2026 outages)/Publisher EOL, Workspace & Themes' },
+  { id: 'troubleshooting',     group: 'Reading, Source Books & Reference', num: '47', readMin: 5, icon: '🛠', title: 'Troubleshooting, FAQ & Glossary',    sub: 'Symptom → Fix playbook & 24-term publishing glossary' },
+  { id: 'shortcuts',           group: 'Reading, Source Books & Reference', num: '48', readMin: 4, icon: '⌨', title: 'Shortcuts & Regex Dialect Guide',    sub: 'All hotkeys, Go RE2 vs Perl/Python/JS/Notepad++/GDocs & RegExr' },
 ];
 
 function codeBlock(label, lang, code) {
@@ -126,6 +133,20 @@ function quoteBlock(quoteHTML, attributionHTML, extraActionsHTML = '') {
         ${extraActionsHTML ? `<span>${extraActionsHTML}</span>` : ''}
       </footer>
     </blockquote>
+  `;
+}
+
+function docFigure(src, alt, captionHTML, creditHTML, darkNative = false) {
+  return `
+    <figure class="help-figure">
+      <div class="help-figure-img-wrap${darkNative ? ' dark-native' : ''}">
+        <img src="${escapeHTML(src)}" alt="${escapeHTML(alt)}" loading="lazy" />
+      </div>
+      <figcaption class="help-figcaption">
+        <strong>Figure:</strong> ${captionHTML}
+        <span class="help-fig-credit"><strong>Source &amp; Licence:</strong> ${creditHTML}</span>
+      </figcaption>
+    </figure>
   `;
 }
 
@@ -270,7 +291,7 @@ function renderSectionBody(secId) {
             <span class="lib-val-pill clean">100% Offline · Pure Go + SQLite · Zero Telemetry</span>
           </div>
           <p class="help-p">Ebookbuild Studio is an all-in-one desktop IDE, EPUB/PDF/CBZ/XPS reader, library, OCR workbench, Esperanto &amp; multilingual dictionary, and micropublisher CRM crafted for traditional and independent houses alike (such as <strong>Motley Press</strong>, <strong>Oxford eBooks</strong>, and literary/academic publishers). Everything lives in one fast native binary and one portable SQLite database (<code>studio.db</code>), supporting both modern <strong>EPUB 3.3</strong> and battle-tested <strong>EPUB 2.0.1</strong> seamlessly.</p>
-          ${callout('note', 'Documentation Ethos — Written in the Style of Tiferet (תִּפְאֶרֶת)', 'Ebookbuild Studio’s handbook intentionally aims to provide a <strong>complete, balanced perspective in the style of <em>Tiferet</em></strong> — uniting technical rigour with human craft, commercial reality with reader freedom, typography with history, and legal pragmatism with intellectual honesty. Rather than offering sterile software manuals in a vacuum, these 46 chapters give independent bookmakers the whole picture: code, languages, law, economics, archival permanence, and critical thinking under one roof.')}
+          ${callout('note', 'Documentation Ethos — Written in the Style of Tiferet (תִּפְאֶרֶת)', 'Ebookbuild Studio’s handbook intentionally aims to provide a <strong>complete, balanced perspective in the style of <em>Tiferet</em></strong> — uniting technical rigour with human craft, commercial reality with reader freedom, typography with history, and legal pragmatism with intellectual honesty. Rather than offering sterile software manuals in a vacuum, these <strong>51 chapters</strong> give independent bookmakers the whole picture: code, book design, languages, VCS/infrastructure, law, economics, archival permanence, and critical thinking under one roof.<br/><br/><strong>Living Companion Book:</strong> All documentation is <strong>bundled 100% offline inside Ebookbuild Studio</strong> and is designed to be compiled and distributed as a companion sample EPUB titled <strong><em>Crafting Beautiful Books with Ebookbuild Studio</em></strong> — an inspectable e-book serving as a working reference for making e-books!')}
           <div class="help-quick-grid">
             <button type="button" class="btn" data-help-act="library">📚 Open Library</button>
             <button type="button" class="btn" data-help-act="rulelist">⚙ Pre-Flight Rulelist</button>
@@ -358,6 +379,7 @@ function renderSectionBody(secId) {
         <div class="mini-card help-card">
           <h3>02 · The Complete Guide to E-Books — Formats, History &amp; Architecture</h3>
           <p class="help-p">Over the last two decades, dozens of proprietary e-book formats came and went (Sony <code>.lrx</code>, Newton <code>.pkg</code>, Archos <code>.aeh</code>, Apple <code>.ibooks</code>, legacy Amazon <code>.mobi</code> / KF7). Today, <strong>EPUB</strong> (governed by the W3C) is the universal open publishing standard accepted by <strong>Amazon KDP</strong> (which now ingests EPUB directly rather than MOBI!), <strong>Apple Books</strong>, <strong>Google Play Books</strong>, <strong>Kobo</strong>, <strong>Barnes &amp; Noble</strong>, <strong>Draft2Digital</strong>, <strong>Smashwords</strong>, and public libraries worldwide.</p>
+          ${docFigure('assets/docs/Printable_ASCII_characters.svg', 'Printable ASCII characters table', 'Printable ASCII (U+0020–U+007E) forms the core structural subset of UTF-8 used by XML/XHTML tags and EPUB mimetype headers, while UTF-8 extends seamlessly to all world scripts.', 'Wikimedia Commons (File:Printable_ASCII_characters.svg) · Licence: Public Domain / CC0.')}
           ${kvList([
             { title: 'Reflowable EPUB (Gold Standard for Prose)', badge: 'Recommended', badgeClass: 'clean', body: 'Text reflows dynamically across any screen size, font choice, magnification (50%–300%), night mode, or screen reader. Use for novels, non-fiction, theology, history, essays, and poetry.' },
             { title: 'Fixed-Layout EPUB (FXL)', badge: 'Special Cases Only', badgeClass: 'warn', body: 'Pixel-locked pages meant strictly for children’s picture books, graphic novels, or coffee-table art books. Avoid FXL for prose — it breaks accessibility and frustrates phone/e-ink readers.' },
@@ -453,6 +475,7 @@ function renderSectionBody(secId) {
             <span class="lib-val-pill clean">Reflowable First</span>
           </div>
           <p class="help-p">Print pages are rigid containers; e-books are liquid. The same chapter must read gracefully on a 390 px phone, a 6″ 16-greyscale Kindle Paperwhite, an 11″ iPad Pro, a 5×8″ trade paperback proof, and an NVDA screen reader speaking aloud.</p>
+          ${docFigure('assets/docs/Content-is-like-water.svg', 'Content is like water reflowable e-book diagram', '“Content is like water” — reflowable EPUB prose pours naturally into any viewport, e-ink screen, or accessibility font size without fighting the reader.', 'Source: Ebookbuild / Motley Press (docs/assets/Content-is-like-water.svg, inspired by Bruce Lee / Josh Clark) · Licence: CC BY-SA 4.0.')}
           ${callout('best', 'Graceful Degradation vs. Progressive Enhancement (W3C)', 'Build an indestructible semantic core first (clean <code>&lt;h1&gt;</code>–<code>&lt;h3&gt;</code>, <code>&lt;p&gt;</code>, <code>&lt;blockquote&gt;</code>, <code>&lt;figure&gt;</code>, relative <code>em</code> spacing). Then layer EPUB 3 landmarks, OpenType ligatures/oldstyle figures, and refined typography cleanly so older readers degrade without breaking.')}
           <ul class="help-list">
             <li><strong>Never Fight the Reader</strong>: Do not lock body font size in <code>px</code>, do not use <code>position: fixed</code>, and do not hardcode black text on white backgrounds that break Night Mode.</li>
@@ -783,6 +806,8 @@ function renderSectionBody(secId) {
             '<strong>Beatrice Warde</strong> — <em>The Crystal Goblet, or Printing Should Be Invisible</em> (1930)',
             '<button type="button" class="small-btn" data-help-source="source/523734-The Crystal Goblet.pdf" style="padding:1px 6px;font-size:10.5px">📖 Open Crystal Goblet PDF</button>'
           )}
+          ${docFigure('assets/docs/Typography_Line_Terms.svg', 'Typographic anatomy: baseline, x-height, cap height, ascenders and descenders', 'Classic typographic line terms (ascender, cap height, median/x-height, baseline, descender) — essential vocabulary when sizing drop caps, line-height, and house serif pairings.', 'Source: Wikimedia Commons (File:Typography_Line_Terms.svg, Max Naylor) · Licence: CC BY-SA 3.0.')}
+          ${docFigure('assets/docs/Mediaevalziffern.svg', 'Oldstyle text figures (Mediävalziffern) vs lining numerals', 'Oldstyle / text figures (Mediävalziffern) blend harmoniously with running lowercase prose, just as championed by Tschichold, Gill, and fine private presses.', 'Source: Wikimedia Commons (File:Mediaevalziffern.svg) · Licence: Public Domain / CC BY-SA 3.0.')}
         </div>
 
         <div class="mini-card help-card">
@@ -1061,8 +1086,12 @@ function renderSectionBody(secId) {
         </div>
 
         <div class="mini-card help-card">
-          <h3>Physical Places in <em>Esperantujo</em> You Can Visit, <em>Libroservo</em> &amp; <em>Pasporta Servo</em></h3>
-          <p class="help-p"><em>Esperantujo</em> (“Esperanto-Land”) isn’t just online — it has real bricks-and-mortar libraries, castles, museums, bookshops, and welcoming homes across Europe and the world!</p>
+          <div class="mini-card-head">
+            <h3 style="margin:0">★ <em>Esperantujo</em> — The Stateless Global Esperanto Community, <em>Libroservo</em> &amp; <em>Pasporta Servo</em></h3>
+            <span class="lib-val-pill clean">La Verda Stelo · Worldwide Diaspora</span>
+          </div>
+          <p class="help-p"><em>Esperantujo</em> (literally “Esperanto-Land” or “the container of Esperantists”) is the living stateless community of Esperanto speakers, writers, musicians, families, and bookshops spanning 120+ countries — both online and in bricks-and-mortar libraries, castles, museums, and welcoming homes across Europe and the world!</p>
+          ${docFigure('assets/docs/Flag_of_Esperanto.svg', 'Flag of Esperanto (Verda Stelo)', 'The official Esperanto flag (<em>La Verda Flago</em>, adopted at the 1905 Boulogne-sur-Mer Universal Congress): green symbolises hope, the white canton symbolises peace and neutrality, and the five-pointed green star (<em>Verda Stelo</em>) represents the five continents of <em>Esperantujo</em>.', 'Based on Wikimedia Commons (File:Flag_of_Esperanto.svg) · Licence: Public Domain (ineligible for copyright / historic 1905 design). <button type="button" class="small-btn" data-help-url="https://commons.wikimedia.org/wiki/Category:Esperantujo" style="padding:1px 6px;font-size:10px;margin-left:4px">Commons: Esperantujo ↗</button>', true)}
           ${kvList([
             { title: 'Barlaston, Staffordshire (England) — Esperanto House &amp; Butler Library', badge: 'UK Hub · EAB', badgeClass: 'clean', body: 'Headquarters of the <strong>Esperanto Association of Britain (EAB)</strong>, situated right near Wedgwood in Staffordshire. Home to the extraordinary <strong>Montagu Butler Library</strong> (over 12,000 books, periodicals, and historic archives), weekend immersion courses, and the British <em>Libroservo</em>!' },
             { title: 'Rotterdam (Netherlands) — UEA <em>Centra Oficejo</em> &amp; <em>Libroservo</em>', badge: 'Global HQ', body: 'Historic headquarters of the <strong>Universal Esperanto Association (UEA)</strong> on Nieuwe Binnenweg, housing the Hector Hodler Library and the world’s largest Esperanto <strong><em>Libroservo</em></strong> (<code>katalogo.uea.org</code> — thousands of original &amp; translated books shipped worldwide and sold at bustling bookstalls at every Congress).' },
@@ -1847,6 +1876,8 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
         <div class="mini-card help-card">
           <h3>Manual of Style — Chicago-Inspired Referencing, Abbreviations &amp; House Conventions</h3>
           <p class="help-p">Inspired by <em>The Chicago Manual of Style</em> (CMOS) and <em>New Hart’s Rules</em>, this reference guides editors on consistent referencing, scholarly abbreviations, and modular UK/US punctuation inside Ebookbuild Studio.</p>
+          ${docFigure('assets/docs/quotes-vs-primes-diagram.png', 'Curly typographic quotation marks versus straight prime marks', 'Typographic curly quotation marks (“ ” ‘ ’) belong in running prose; straight primes (′ ″) are reserved for feet/inches and latitude/longitude coordinates.', 'Source: Ebookbuild / Motley Press (docs/assets/quotes-vs-primes-diagram.png) · Licence: CC BY-SA 4.0.')}
+          ${docFigure('assets/docs/ligature_example.png', 'Typographic fi and fl ligature comparison', 'Standard typographic ligatures (fi, fl, ffi) prevent awkward collisions between the hook of the lowercase f and the dot of i or ascender of l.', 'Source: Wikimedia Commons / Motley Press (docs/assets/ligature_example.png) · Licence: Public Domain / CC BY-SA 4.0.')}
           <div class="help-callout"><strong>Built-In Automation:</strong> Press <kbd class="help-kbd">Ctrl+Alt+R</kbd> (or right-click → <em>Insert Next Auto-Numbered Citation</em>) to insert paired <code>cit-N ↔ ref-N</code> (XHTML) or <code>[^N]</code> (Markdown) links automatically. Use <strong>Edit → References: Renumber All Citations &amp; References (1…N)</strong> whenever you insert, delete, or reorder notes to eliminate gaps and duplicate IDs in one click.</div>
         </div>
 
@@ -2086,6 +2117,8 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
             { title: '<kbd class="help-kbd">Ctrl+F2</kbd> / <kbd class="help-kbd">F2</kbd> / <kbd class="help-kbd">Shift+F2</kbd> · Bookmarks', body: 'Toggle or cycle clickable gutter line bookmarks.' },
             { title: '<kbd class="help-kbd">Ctrl+F</kbd> / <kbd class="help-kbd">Ctrl+H</kbd> / <kbd class="help-kbd">Ctrl+Shift+F</kbd> · Find &amp; Replace', body: 'Go RE2 regex search in active file or across the entire book project.' },
             { title: '<kbd class="help-kbd">Ctrl+Alt+T</kbd> · Insert / Populate Visual Table Grid (GDocs Style)', body: 'Hover to choose Columns × Rows and insert clean visual XHTML (<code>&lt;tr&gt;&lt;th&gt;Column 1&lt;/th&gt;…&lt;/tr&gt;</code>) or Markdown tables, or populate an existing <code>&lt;table&gt;&lt;/table&gt;</code>.' },
+            { title: '<kbd class="help-kbd">Ctrl+Alt+O</kbd> · Vellum-Style Drop Caps &amp; Fleuron Gallery', body: 'Browse bundled Garamontio &amp; Libertinus Serif Initials drop caps plus 14+ public-domain typographic &amp; SVG fleurons.' },
+            { title: '<kbd class="help-kbd">Ctrl+&#96;</kbd> · Open Ebookbuild Studio Shell', body: 'Run <code>cd</code>, <code>ls</code>, <code>dir</code>, <code>mkdir</code>/<code>md</code>, <code>cat</code>, native <code>git</code>, and <code>fossil</code> directly inside Studio.' },
             { title: '<kbd class="help-kbd">Ctrl+Shift+B</kbd> · Build EPUB &amp; Validate', body: 'Compile EPUB 2.0.1/3.3 with ARC checksums and validation.' },
             { title: '<kbd class="help-kbd">Ctrl+Shift+V</kbd> · Toggle Live Preview', body: 'Side-by-side XHTML, Markdown, or SVG live preview.' },
           ], true)}
@@ -2129,13 +2162,16 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
       `;
 
     case 'epub-tags':
-      return renderEPUBTagReferenceSection({ kvList, callout }, tagFilterState);
+      return renderEPUBTagReferenceSection({ kvList, callout, docFigure }, tagFilterState);
 
     case 'drm-ownership':
-      return renderDRMAndOwnershipSection({ kvList, callout, quoteBlock });
+      return renderDRMAndOwnershipSection({ kvList, callout, quoteBlock, docFigure });
+
+    case 'book-design-101':
+      return renderBookDesignSection({ kvList, callout, codeBlock, quoteBlock, docFigure });
 
     default:
-      return renderLanguageSection(secId, { kvList, callout, codeBlock }) || renderExtraNicheSection(secId, { kvList, callout }) || '';
+      return renderInfraSection(secId, { kvList, callout, codeBlock, quoteBlock, docFigure }) || renderLanguageSection(secId, { kvList, callout, codeBlock, docFigure }) || renderExtraNicheSection(secId, { kvList, callout }) || '';
   }
 }
 

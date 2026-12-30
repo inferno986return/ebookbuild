@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 190" width="640" height="190" role="img" aria-label="3-2-1-1-0 Backup and Layered Multi-Cloud Architecture">
+  <rect width="640" height="190" rx="8" fill="#1b1f27"/>
+  <text x="320" y="24" text-anchor="middle" fill="#e6edf3" font-family="sans-serif" font-size="13" font-weight="700">3-2-1-1-0 Backup &amp; Layered Multi-Cloud Architecture (Zero SPOF)</text>
+  <g font-family="sans-serif" text-anchor="middle">
+    <rect x="20" y="46" width="135" height="96" rx="6" fill="#262d3a" stroke="#58a6ff" stroke-width="1.5"/>
+    <text x="87" y="70" fill="#58a6ff" font-size="11.5" font-weight="700">Copy 1 · Live</text>
+    <text x="87" y="92" fill="#e6edf3" font-size="11">Workstation SSD</text>
+    <text x="87" y="110" fill="#9aa5b4" font-size="10">Studio + Git/Fossil</text>
+    <text x="87" y="126" fill="#9aa5b4" font-size="10">studio.db (SQLite)</text>
+
+    <rect x="175" y="46" width="135" height="96" rx="6" fill="#262d3a" stroke="#3fb950" stroke-width="1.5"/>
+    <text x="242" y="70" fill="#3fb950" font-size="11.5" font-weight="700">Copy 2 · LAN NAS</text>
+    <text x="242" y="92" fill="#e6edf3" font-size="11">RAID 1 (SMB/NFS)</text>
+    <text x="242" y="110" fill="#9aa5b4" font-size="10">ZFS/Btrfs Snapshots</text>
+    <text x="242" y="126" fill="#9aa5b4" font-size="10">Local Fossil Mirror</text>
+
+    <rect x="330" y="46" width="135" height="96" rx="6" fill="#262d3a" stroke="#d29922" stroke-width="1.5"/>
+    <text x="397" y="70" fill="#d29922" font-size="11.5" font-weight="700">Copy 3 · Cloud A+B</text>
+    <text x="397" y="92" fill="#e6edf3" font-size="11">Layered Multi-Cloud</text>
+    <text x="397" y="110" fill="#9aa5b4" font-size="10">M365 / Google Drive</text>
+    <text x="397" y="126" fill="#9aa5b4" font-size="10">+ Backblaze/Proton</text>
+
+    <rect x="485" y="46" width="135" height="96" rx="6" fill="#262d3a" stroke="#f85149" stroke-width="1.5"/>
+    <text x="552" y="70" fill="#f85149" font-size="11.5" font-weight="700">+1 Immutable / 0 Err</text>
+    <text x="552" y="92" fill="#e6edf3" font-size="11">Offline USB / Lock</text>
+    <text x="552" y="110" fill="#9aa5b4" font-size="10">Air-Gapped Archive</text>
+    <text x="552" y="126" fill="#9aa5b4" font-size="10">Quarterly Restore Test</text>
+  </g>
+  <text x="320" y="170" text-anchor="middle" fill="#8b949e" font-family="sans-serif" font-size="10.5">RAID 1 protects hardware uptime — 3-2-1-1-0 + Multi-Cloud protects against deletion, ransomware, fire, and account lockouts</text>
+</svg>

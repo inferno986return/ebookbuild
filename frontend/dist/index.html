@@ -242,6 +242,12 @@
                   </optgroup>
                   <optgroup label="Bundled Free Fonts (Google Play Books / SIL / Studio)">
                     <option value="serif-literata">Literata — Play Books (Bundled · Polytonic Greek ✓)</option>
+                    <option value="serif-garamontio">Garamontio (Bundled · SIL OFL · Classic Garamond ✓)</option>
+                    <option value="serif-libertinus">Libertinus Serif (Bundled · SIL OFL · Polytonic Greek/Cyrillic ✓)</option>
+                    <option value="serif-libertinus-display">Libertinus Serif Display (Bundled · Headings/Titles ✓)</option>
+                    <option value="sans-libertinus">Libertinus Sans (Bundled · SIL OFL · Humanist Sans ✓)</option>
+                    <option value="mono-libertinus">Libertinus Mono (Bundled · SIL OFL · Monospace ✓)</option>
+                    <option value="math-libertinus">Libertinus Math (Bundled · SIL OFL · MathML ✓)</option>
                     <option value="serif-charis">Charis SIL — Proper Charter (Bundled · SIL OFL · Latin/Cyrillic/IPA ✓)</option>
                     <option value="serif-goudy">Goudy — Sorts Mill Goudy (Bundled)</option>
                     <option value="serif-vollkorn">Vollkorn (Bundled · Polytonic Greek ✓)</option>
@@ -277,7 +283,6 @@
                     <option value="kobo-gillsans">Gill Sans — Kobo / Nook Humanist Sans</option>
                   </optgroup>
                   <optgroup label="Craft, Scholarly &amp; System Fonts">
-                    <option value="serif-garamontio">Garamontio (Latest · EB Garamond Fallback)</option>
                     <option value="serif-gentium">Gentium Plus (SIL · Full Polytonic Greek ✓)</option>
                     <option value="serif-source">Source Serif 4 (Adobe)</option>
                     <option value="serif-times">Times New Roman (Win / macOS)</option>
@@ -351,6 +356,7 @@
             <button class="panel-tab active" data-panel="output">Output</button>
             <button class="panel-tab" data-panel="problems">Problems <span class="badge" id="problems-badge">0</span></button>
             <button class="panel-tab" data-panel="checksums">ARC Checksums</button>
+            <button class="panel-tab" data-panel="shell" title="Interactive Ebookbuild Studio Shell (Git, Fossil, cd, ls, dir, mkdir/md)">❯_ Shell</button>
             <div class="panel-tabs-right">
               <button class="icon-mini" id="btn-clear-output" title="Clear Output">Clear</button>
               <button class="icon-mini" id="btn-close-panel" title="Close Panel">×</button>
@@ -360,6 +366,7 @@
             <div class="panel-content" id="panel-output"></div>
             <div class="panel-content hidden" id="panel-problems"></div>
             <div class="panel-content hidden" id="panel-checksums"></div>
+            <div class="panel-content hidden" id="panel-shell"></div>
           </div>
         </section>
       </div>
