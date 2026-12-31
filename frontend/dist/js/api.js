@@ -42,8 +42,10 @@ export const api = {
   createFile: (relPath, content) => backend().CreateFile(relPath, content),
   createFolder: (relPath) => backend().CreateFolder(relPath),
   renamePath: (oldRel, newRel) => backend().RenamePath(oldRel, newRel),
+  movePath: (srcRel, dstDirRel) => backend().MovePath(srcRel, dstDirRel),
   copyPath: (srcRel, dstRel = '') => backend().CopyPath(srcRel, dstRel),
   deletePath: (relPath) => backend().DeletePath(relPath),
+  getFileProperties: (relPath) => backend().GetFileProperties(relPath),
   openAnyFileDialog: () => backend().OpenAnyFileDialog(),
   searchProject: (query) => backend().SearchProject(query),
   searchProjectRegex: (pattern, isRegex, caseSensitive, wholeWord) =>

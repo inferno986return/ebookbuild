@@ -10,6 +10,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"io/fs"
 	"mime"
@@ -2009,6 +2013,283 @@ func (a *App) DeletePath(relPath string) error {
 	}
 	a.refreshWatcherSignature()
 	return nil
+}
+
+// MovePath moves a file or folder into dstDirRel ("" means project root) and returns its new relative path.
+func (a *App) MovePath(srcRel, dstDirRel string) (string, error) {
+	if a.projectDir == "" {
+		return "", fmt.Errorf("no project open")
+	}
+	srcNorm := filepath.ToSlash(strings.TrimPrefix(strings.TrimSpace(srcRel), "./"))
+	dstDirNorm := filepath.ToSlash(strings.Trim(strings.TrimPrefix(strings.TrimSpace(dstDirRel), "./"), "/"))
+	if dstDirNorm == "." {
+		dstDirNorm = ""
+	}
+	base := path.Base(srcNorm)
+	if base == "" || base == "." || base == "/" {
+		return "", fmt.Errorf("invalid source path %q", srcRel)
+	}
+	var targetRel string
+	if dstDirNorm == "" {
+		targetRel = base
+	} else {
+		targetRel = dstDirNorm + "/" + base
+	}
+	if targetRel == srcNorm {
+		return srcNorm, nil
+	}
+	// Prevent moving a folder into itself or one of its descendants
+	if strings.HasPrefix(targetRel, srcNorm+"/") {
+		return "", fmt.Errorf("cannot move folder %q into itself", srcNorm)
+	}
+	if err := a.RenamePath(srcNorm, targetRel); err != nil {
+		return "", err
+	}
+	return targetRel, nil
+}
+
+// FilePropertiesInfo provides Windows Properties / macOS Get Info metadata for a workspace file or folder.
+type FilePropertiesInfo struct {
+	Name          string `json:"name"`
+	RelPath       string `json:"relPath"`
+	FullPath      string `json:"fullPath"`
+	ParentDir     string `json:"parentDir"`
+	Ext           string `json:"ext"`
+	Kind          string `json:"kind"`
+	MimeType      string `json:"mimeType"`
+	IsDir         bool   `json:"isDir"`
+	SizeBytes     int64  `json:"sizeBytes"`
+	SizeFormatted string `json:"sizeFormatted"`
+	FileCount     int    `json:"fileCount,omitempty"`
+	DirCount      int    `json:"dirCount,omitempty"`
+	ModifiedAt    string `json:"modifiedAt"`
+	ModifiedISO   string `json:"modifiedISO"`
+	Permissions   string `json:"permissions"`
+	IsReadOnly    bool   `json:"isReadOnly"`
+	MD5           string `json:"md5,omitempty"`
+	SHA256        string `json:"sha256,omitempty"`
+	IsText        bool   `json:"isText"`
+	LineCount     int    `json:"lineCount,omitempty"`
+	WordCount     int    `json:"wordCount,omitempty"`
+	CharCount     int    `json:"charCount,omitempty"`
+	EOL           string `json:"eol,omitempty"`
+	HasBOM        bool   `json:"hasBOM,omitempty"`
+	XMLLang       string `json:"xmlLang,omitempty"`
+	HTMLTitle     string `json:"htmlTitle,omitempty"`
+	ImageWidth    int    `json:"imageWidth,omitempty"`
+	ImageHeight   int    `json:"imageHeight,omitempty"`
+}
+
+func formatHumanBytes(b int64) string {
+	switch {
+	case b >= 1<<30:
+		return fmt.Sprintf("%.2f GB (%d bytes)", float64(b)/(1<<30), b)
+	case b >= 1<<20:
+		return fmt.Sprintf("%.2f MB (%d bytes)", float64(b)/(1<<20), b)
+	case b >= 1<<10:
+		return fmt.Sprintf("%.1f KB (%d bytes)", float64(b)/(1<<10), b)
+	default:
+		return fmt.Sprintf("%d bytes", b)
+	}
+}
+
+func describeFileKind(ext string, isDir bool) string {
+	if isDir {
+		return "Project Folder"
+	}
+	switch strings.ToLower(ext) {
+	case ".xhtml":
+		return "EPUB 3 XHTML Document"
+	case ".html", ".htm":
+		return "HTML Document"
+	case ".css":
+		return "Cascading Style Sheet (CSS)"
+	case ".opf":
+		return "EPUB Package Document (OPF)"
+	case ".ncx":
+		return "EPUB 2 Navigation Control (NCX)"
+	case ".xml":
+		return "XML Document"
+	case ".md", ".markdown":
+		return "Markdown Document"
+	case ".json", ".jsonc":
+		return "JSON Metadata / Data"
+	case ".svg":
+		return "Scalable Vector Graphics (SVG)"
+	case ".png":
+		return "PNG Image"
+	case ".jpg", ".jpeg":
+		return "JPEG Image"
+	case ".webp":
+		return "WebP Image"
+	case ".gif":
+		return "GIF Image"
+	case ".ttf":
+		return "TrueType Font (TTF)"
+	case ".otf":
+		return "OpenType Font (OTF)"
+	case ".woff", ".woff2":
+		return "Web Open Font (WOFF)"
+	case ".epub":
+		return "EPUB E-Book Archive"
+	case ".pdf":
+		return "PDF Document"
+	case ".js", ".mjs":
+		return "JavaScript File"
+	case ".go":
+		return "Go Source File"
+	case ".py":
+		return "Python Script"
+	case ".pl":
+		return "Perl Script"
+	case ".txt":
+		return "Plain Text Document"
+	default:
+		if ext == "" {
+			return "File"
+		}
+		return strings.ToUpper(strings.TrimPrefix(ext, ".")) + " File"
+	}
+}
+
+var (
+	rePropXMLLang = regexp.MustCompile(`(?i)<html\b[^>]*\b(?:xml:lang|lang)\s*=\s*["']([^"']+)["']`)
+	rePropTitle   = regexp.MustCompile(`(?is)<title\b[^>]*>(.*?)</title>`)
+	rePropTags    = regexp.MustCompile(`<[^>]+>`)
+)
+
+// GetFileProperties inspects a workspace file or directory (Windows Properties / macOS Get Info).
+func (a *App) GetFileProperties(relPath string) (*FilePropertiesInfo, error) {
+	if a.projectDir == "" {
+		return nil, fmt.Errorf("no project open")
+	}
+	full, err := workspace.SafeJoin(a.projectDir, relPath)
+	if err != nil {
+		return nil, err
+	}
+	st, err := os.Stat(full)
+	if err != nil {
+		return nil, err
+	}
+	relNorm := filepath.ToSlash(strings.TrimPrefix(strings.TrimSpace(relPath), "./"))
+	parent := path.Dir(relNorm)
+	if parent == "." {
+		parent = "/"
+	}
+	ext := strings.ToLower(filepath.Ext(st.Name()))
+	mt := ""
+	if !st.IsDir() {
+		mt = mime.TypeByExtension(ext)
+		if mt == "" {
+			switch ext {
+			case ".xhtml":
+				mt = "application/xhtml+xml"
+			case ".opf":
+				mt = "application/oebps-package+xml"
+			case ".ncx":
+				mt = "application/x-dtbncx+xml"
+			case ".md", ".markdown":
+				mt = "text/markdown"
+			case ".epub":
+				mt = "application/epub+zip"
+			case ".woff2":
+				mt = "font/woff2"
+			}
+		}
+	}
+
+	info := &FilePropertiesInfo{
+		Name:        st.Name(),
+		RelPath:     relNorm,
+		FullPath:    full,
+		ParentDir:   parent,
+		Ext:         ext,
+		Kind:        describeFileKind(ext, st.IsDir()),
+		MimeType:    mt,
+		IsDir:       st.IsDir(),
+		SizeBytes:   st.Size(),
+		ModifiedAt:  st.ModTime().Format("02 Jan 2006 15:04:05"),
+		ModifiedISO: st.ModTime().UTC().Format(time.RFC3339),
+		Permissions: st.Mode().Perm().String(),
+		IsReadOnly:  st.Mode().Perm()&0o200 == 0,
+	}
+
+	if st.IsDir() {
+		var totalSize int64
+		files, dirs := 0, 0
+		_ = filepath.WalkDir(full, func(p string, d fs.DirEntry, werr error) error {
+			if werr != nil || p == full {
+				return nil
+			}
+			if d.IsDir() {
+				dirs++
+			} else {
+				files++
+				if fi, serr := d.Info(); serr == nil {
+					totalSize += fi.Size()
+				}
+			}
+			return nil
+		})
+		info.SizeBytes = totalSize
+		info.SizeFormatted = formatHumanBytes(totalSize)
+		info.FileCount = files
+		info.DirCount = dirs
+		return info, nil
+	}
+
+	info.SizeFormatted = formatHumanBytes(st.Size())
+
+	// Checksums for files up to 50 MB
+	if st.Size() <= 50*1024*1024 {
+		if raw, rerr := os.ReadFile(full); rerr == nil {
+			m5 := md5.Sum(raw)
+			s2 := sha256.Sum256(raw)
+			info.MD5 = hex.EncodeToString(m5[:])
+			info.SHA256 = hex.EncodeToString(s2[:])
+
+			// Image dimensions
+			if ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" {
+				if cfg, _, derr := image.DecodeConfig(bytes.NewReader(raw)); derr == nil {
+					info.ImageWidth = cfg.Width
+					info.ImageHeight = cfg.Height
+				}
+			}
+
+			// Text metrics (up to 4 MB)
+			if st.Size() <= 4*1024*1024 && !bytes.ContainsRune(raw[:min(len(raw), 4096)], 0) {
+				info.IsText = true
+				if bytes.HasPrefix(raw, []byte{0xEF, 0xBB, 0xBF}) {
+					info.HasBOM = true
+					raw = raw[3:]
+				}
+				txt := string(raw)
+				switch {
+				case strings.Contains(txt, "\r\n"):
+					info.EOL = "CRLF (Windows)"
+				case strings.Contains(txt, "\r"):
+					info.EOL = "CR (Classic Mac)"
+				default:
+					info.EOL = "LF (Unix / EPUB)"
+				}
+				norm := strings.ReplaceAll(strings.ReplaceAll(txt, "\r\n", "\n"), "\r", "\n")
+				info.LineCount = strings.Count(norm, "\n") + 1
+				info.CharCount = len([]rune(norm))
+				plain := norm
+				if ext == ".xhtml" || ext == ".html" || ext == ".htm" || ext == ".xml" {
+					if m := rePropXMLLang.FindStringSubmatch(norm); len(m) >= 2 {
+						info.XMLLang = strings.TrimSpace(m[1])
+					}
+					if m := rePropTitle.FindStringSubmatch(norm); len(m) >= 2 {
+						info.HTMLTitle = strings.TrimSpace(rePropTags.ReplaceAllString(m[1], ""))
+					}
+					plain = rePropTags.ReplaceAllString(norm, " ")
+				}
+				info.WordCount = len(strings.Fields(plain))
+			}
+		}
+	}
+	return info, nil
 }
 
 func (a *App) SearchProject(query string) ([]workspace.SearchMatch, error) {

@@ -250,6 +250,15 @@ const state = {
   openTabs: [],           // { path, name, ext, content, savedContent, dirty, isBinary, dataUrl, wordCount }
   activeTabPath: null,
   expandedDirs: new Set(['OEBPS', 'META-INF', 'OEBPS/styles']),
+  explorerSearch: '',
+  explorerSearchCase: false,
+  explorerSearchRegex: false,
+  explorerSearchScope: 'both', // 'names' | 'contents' | 'both'
+  explorerContentHits: [],     // Go RE2 hits when searching contents/both
+  explorerSearchErr: '',
+  explorerSelectedPath: '',
+  explorerSelectedIsDir: false,
+  explorerClipboard: null,     // { op: 'cut' | 'copy', path, isDir }
   searchQuery: '',
   searchReplace: '',
   searchMode: 'regex',     // 'normal' | 'extended' | 'regex'
@@ -573,7 +582,14 @@ function applyWordWrap(enabled, persist = true) {
   if (wrapEl) wrapEl.classList.toggle('word-wrap', state.wordWrap);
   const statusWrap = $('status-wrap');
   if (statusWrap) statusWrap.textContent = state.wordWrap ? 'Wrap: On' : 'Wrap: Off';
-  requestAnimationFrame(() => syncEditorScroll());
+  requestAnimationFrame(() => {
+    syncEditorScroll();
+    const tab = getActiveTab();
+    if (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
+      renderGutterLineNumbers(String(tab.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
+      updateActiveLineAndGutter();
+    }
+  });
   if (persist) {
     api.setSetting('editorWordWrap', state.wordWrap ? 'on' : 'off').catch(() => {});
   }
@@ -3777,9 +3793,76 @@ function renderActiveEditor(jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
   }
 }
 
-function updateCodeHighlight(tab) {
-  const hl = $('code-highlight');
+let _wrapMirrorEl = null;
+let _lastWrapLineVisualRows = null; // 1-based visual start row per logical line when wordWrap is ON
+
+function ensureWrapMirror() {
+  if (_wrapMirrorEl && document.body.contains(_wrapMirrorEl)) return _wrapMirrorEl;
+  const el = document.createElement('div');
+  el.id = 'wrap-measure-mirror';
+  el.className = 'wrap-measure-mirror';
+  el.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(el);
+  _wrapMirrorEl = el;
+  return el;
+}
+
+// Builds VS Code / Notepad++-style gutter line numbers that add blank continuation rows
+// under wrapped visual lines when Word Wrap is ON so wrapped overspill NEVER looks like a new line!
+function renderGutterLineNumbers(content) {
   const gutterNums = $('gutter-nums');
+  if (!gutterNums) return;
+  const lines = content.split('\n');
+  const lineCount = lines.length;
+  const input = $('code-input');
+
+  if (!state.wordWrap || !input || input.clientWidth <= 40 || lineCount > 4000) {
+    _lastWrapLineVisualRows = null;
+    let nums = '';
+    for (let i = 1; i <= lineCount; i++) nums += i + '\n';
+    gutterNums.textContent = nums;
+    return;
+  }
+
+  const { lineHeight } = getEditorMetrics();
+  const lh = Math.max(12, lineHeight || 21);
+  const mirror = ensureWrapMirror();
+  mirror.style.width = `${input.clientWidth}px`;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < lineCount; i++) {
+    const d = document.createElement('div');
+    d.textContent = lines[i] || '\u200B';
+    frag.appendChild(d);
+  }
+  mirror.textContent = '';
+  mirror.appendChild(frag);
+
+  const visualStarts = new Array(lineCount + 1);
+  let curVisualRow = 1;
+  let nums = '';
+  const kids = mirror.children;
+  for (let i = 0; i < lineCount; i++) {
+    visualStarts[i + 1] = curVisualRow;
+    const h = kids[i] ? kids[i].offsetHeight : lh;
+    const rows = Math.max(1, Math.round(h / lh));
+    nums += (i + 1) + '\n';
+    if (rows > 1) {
+      nums += '\n'.repeat(rows - 1);
+    }
+    curVisualRow += rows;
+  }
+  _lastWrapLineVisualRows = visualStarts;
+  gutterNums.textContent = nums;
+}
+
+function updateCodeHighlight(tab) {
+  const input = $('code-input');
+  const hl = $('code-highlight');
+  // Pixel-lock <pre id="code-highlight"> width BEFORE painting so pre-wrap breaks identically to <textarea>!
+  if (input && hl && input.clientWidth > 0) {
+    hl.style.width = `${input.clientWidth}px`;
+    hl.style.height = `${input.clientHeight}px`;
+  }
   // Normalize CRLF -> LF so overlay offsets & highlights align 1-to-1 with <textarea>.value
   const content = String(tab.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   let rendered = highlightCode(content, tab.ext, state.cssSymbols, { inlineStyles: state.editorInlineStyles });
@@ -3798,10 +3881,7 @@ function updateCodeHighlight(tab) {
     rendered = applyFocusModeHTML(rendered, content, ed ? (ed.selectionStart || 0) : 0);
   }
   hl.innerHTML = rendered + '\n';
-  const lineCount = content.split('\n').length;
-  let nums = '';
-  for (let i = 1; i <= lineCount; i++) nums += i + '\n';
-  if (gutterNums) gutterNums.textContent = nums;
+  renderGutterLineNumbers(content);
   syncEditorScroll();
   updateActiveLineAndGutter();
   updateStickyScopeBar();
@@ -3846,9 +3926,10 @@ function updateActiveLineAndGutter() {
     if (!state.wordWrap) {
       html += `<div class="gutter-active-bar" style="top:${topPx}px;height:${lineHeight}px"></div>`;
     }
+    const lineToVisualRow = (ln) => (_lastWrapLineVisualRows && _lastWrapLineVisualRows[ln]) ? _lastWrapLineVisualRows[ln] : ln;
     const bms = getTabBookmarks(tab);
     for (const ln of bms) {
-      const bmTop = padTop + (ln - 1) * lineHeight - input.scrollTop + Math.max(2, (lineHeight - 8) / 2);
+      const bmTop = padTop + (lineToVisualRow(ln) - 1) * lineHeight - input.scrollTop + Math.max(2, (lineHeight - 8) / 2);
       html += `<div class="gutter-bm-dot" style="top:${bmTop}px"></div>`;
     }
     // Transparent line-level diagnostic dots for the active file
@@ -3862,7 +3943,7 @@ function updateActiveLineAndGutter() {
       }
     }
     for (const [ln, d] of byLine.entries()) {
-      const dTop = padTop + (ln - 1) * lineHeight - input.scrollTop + Math.max(2, (lineHeight - 7) / 2);
+      const dTop = padTop + (lineToVisualRow(ln) - 1) * lineHeight - input.scrollTop + Math.max(2, (lineHeight - 7) / 2);
       const loc = d.column ? `Ln ${d.line}, Col ${d.column}` : `Ln ${d.line}`;
       const tip = `${loc} [${d.code}${d.epubcheckCode ? ' → ' + d.epubcheckCode : ''}]: ${d.message}`;
       html += `<div class="gutter-diag-dot ${escapeHTML(d.severity || 'info')}" data-dline="${d.line}" data-dcol="${d.column || 1}" data-dendcol="${d.endColumn || 0}" style="top:${dTop}px" title="${escapeHTML(tip)}"></div>`;
@@ -3877,6 +3958,8 @@ function updateActiveLineAndGutter() {
   }
 }
 
+let _lastSyncedEditorW = 0;
+
 function syncEditorScroll() {
   const input = $('code-input');
   const hl = $('code-highlight');
@@ -3884,8 +3967,16 @@ function syncEditorScroll() {
   // Pixel-lock <pre id="code-highlight"> width & height to <textarea id="code-input">'s EXACT inner client box
   // (excluding Windows scrollbars) so word-wrap breaks & find-replace <mark> highlights NEVER drift when scrolling!
   if (input.clientWidth > 0) {
+    const widthChanged = input.clientWidth !== _lastSyncedEditorW;
+    _lastSyncedEditorW = input.clientWidth;
     hl.style.width = `${input.clientWidth}px`;
     hl.style.height = `${input.clientHeight}px`;
+    if (widthChanged && state.wordWrap) {
+      const tab = getActiveTab();
+      if (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
+        renderGutterLineNumbers(String(tab.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
+      }
+    }
   }
   hl.scrollTop = input.scrollTop;
   hl.scrollLeft = input.scrollLeft;
@@ -5300,6 +5391,306 @@ async function showProjectManagerModal() {
   renderBody();
 }
 
+const IS_MAC_OS = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent || '');
+const EXP_KEYS = IS_MAC_OS
+  ? { cut: '⌘X', copy: '⌘C', paste: '⌘V / ⌥⌘V', move: '⇧⌘M', rename: 'F2 / ↩', dup: '⌘D', del: '⌘⌫', props: '⌘I / ⌥↩' }
+  : { cut: 'Ctrl+X', copy: 'Ctrl+C', paste: 'Ctrl+V', move: 'Ctrl+Shift+M', rename: 'F2', dup: 'Ctrl+D', del: 'Del', props: 'Alt+Enter' };
+
+function syncOpenTabsAfterMoveOrRename(oldRel, nextRel, isDir) {
+  const oldPrefix = oldRel + '/';
+  for (const tab of state.openTabs) {
+    if (tab.path === oldRel) {
+      tab.path = nextRel;
+      tab.name = nextRel.split('/').pop();
+      if (state.activeTabPath === oldRel) state.activeTabPath = nextRel;
+    } else if (isDir && tab.path && tab.path.startsWith(oldPrefix)) {
+      const updated = nextRel + '/' + tab.path.slice(oldPrefix.length);
+      if (state.activeTabPath === tab.path) state.activeTabPath = updated;
+      tab.path = updated;
+    }
+  }
+  if (state.explorerSelectedPath === oldRel) state.explorerSelectedPath = nextRel;
+}
+
+function collectAllProjectDirs(nodes, out = []) {
+  for (const n of nodes || []) {
+    if (n.isDir) {
+      out.push(n.path);
+      if (n.children) collectAllProjectDirs(n.children, out);
+    }
+  }
+  return out;
+}
+
+function findTreeNodeByPath(nodes, targetPath) {
+  for (const n of nodes || []) {
+    if (n.path === targetPath) return n;
+    if (n.isDir && n.children) {
+      const hit = findTreeNodeByPath(n.children, targetPath);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+async function explorerDuplicatePath(relPath) {
+  if (!relPath) return;
+  try {
+    const created = await api.copyPath(relPath, '');
+    const ps = await api.refreshProject();
+    state.project.tree = ps.tree;
+    state.project.stats = ps.stats;
+    state.explorerSelectedPath = created;
+    renderSidebar();
+    updateStatusBar();
+    toast(`Duplicated → ${created}`);
+  } catch (err) {
+    toast(`Duplicate failed: ${err}`);
+  }
+}
+
+async function explorerDeletePath(relPath, isDir) {
+  if (!relPath) return;
+  const ok = window.confirm(`Delete ${isDir ? 'folder' : 'file'} "${relPath}" from disk?`);
+  if (!ok) return;
+  try {
+    await api.deletePath(relPath);
+    const prefix = relPath + '/';
+    state.openTabs = state.openTabs.filter((t) => t.path !== relPath && !t.path.startsWith(prefix));
+    if (state.activeTabPath === relPath || (state.activeTabPath && state.activeTabPath.startsWith(prefix))) {
+      state.activeTabPath = state.openTabs[0]?.path || null;
+    }
+    if (state.explorerSelectedPath === relPath) state.explorerSelectedPath = '';
+    if (state.explorerClipboard?.path === relPath) state.explorerClipboard = null;
+    const ps = await api.refreshProject();
+    state.project.tree = ps.tree;
+    state.project.stats = ps.stats;
+    renderTabs();
+    renderActiveEditor();
+    renderSidebar();
+    updateStatusBar();
+    toast(`Deleted ${relPath}`);
+  } catch (err) {
+    toast(`Delete failed: ${err}`);
+  }
+}
+
+async function explorerMoveIntoDir(srcRel, dstDirRel, isDir) {
+  if (!srcRel) return;
+  try {
+    const moved = await api.movePath(srcRel, dstDirRel);
+    if (moved === srcRel) {
+      toast('Already in that folder');
+      return;
+    }
+    syncOpenTabsAfterMoveOrRename(srcRel, moved, isDir);
+    if (dstDirRel) state.expandedDirs.add(dstDirRel);
+    if (state.explorerClipboard?.path === srcRel && state.explorerClipboard.op === 'cut') {
+      state.explorerClipboard = null;
+    }
+    const ps = await api.refreshProject();
+    state.project.tree = ps.tree;
+    state.project.stats = ps.stats;
+    renderTabs();
+    renderActiveEditor();
+    renderSidebar();
+    updateStatusBar();
+    toast(`Moved → ${moved}`);
+  } catch (err) {
+    toast(`Move failed: ${err}`);
+  }
+}
+
+async function explorerPasteIntoTarget(targetRel = '', targetIsDir = false, forceMove = false) {
+  const clip = state.explorerClipboard;
+  if (!clip || !clip.path) {
+    toast('Explorer clipboard is empty — Cut or Copy a file/folder first');
+    return;
+  }
+  let destDir = '';
+  if (targetRel) {
+    if (targetIsDir) {
+      destDir = targetRel;
+    } else {
+      const idx = targetRel.lastIndexOf('/');
+      destDir = idx > 0 ? targetRel.slice(0, idx) : '';
+    }
+  }
+  if (clip.op === 'cut' || forceMove) {
+    await explorerMoveIntoDir(clip.path, destDir, clip.isDir);
+  } else {
+    try {
+      const base = clip.path.split('/').pop();
+      const candidate = destDir ? `${destDir}/${base}` : base;
+      const exists = Boolean(findTreeNodeByPath(state.project?.tree, candidate));
+      const dstRel = exists ? '' : candidate;
+      const created = await api.copyPath(clip.path, dstRel);
+      if (destDir) state.expandedDirs.add(destDir);
+      const ps = await api.refreshProject();
+      state.project.tree = ps.tree;
+      state.project.stats = ps.stats;
+      state.explorerSelectedPath = created;
+      renderSidebar();
+      updateStatusBar();
+      toast(`Pasted copy → ${created}`);
+    } catch (err) {
+      toast(`Paste failed: ${err}`);
+    }
+  }
+}
+
+function showMovePathModal(srcRel, isDir) {
+  if (!state.project || !srcRel) return;
+  const dirs = [''].concat(collectAllProjectDirs(state.project.tree, []).filter((d) => d !== srcRel && !d.startsWith(srcRel + '/')));
+  const curParent = srcRel.includes('/') ? srcRel.slice(0, srcRel.lastIndexOf('/')) : '';
+  openModal(`
+    <h3>📦 Move ${isDir ? 'Folder' : 'File'}</h3>
+    <p class="mini-card-sub" style="margin-bottom:10px">Move <code>${escapeHTML(srcRel)}</code> into a target folder (open tabs update automatically):</p>
+    <form id="move-path-form">
+      <div class="field">
+        <label>Destination Folder</label>
+        <select id="mv-dest-dir">
+          ${dirs.map((d) => `<option value="${escapeHTML(d)}" ${d === curParent ? 'selected' : ''}>${d ? `📁 ${escapeHTML(d)}` : '📁 / (Project Root)'}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Or Type Custom Folder Path</label>
+        <input type="text" id="mv-dest-custom" value="${escapeHTML(curParent)}" placeholder="Leave blank for project root, e.g. OEBPS/text"/>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="modal-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Move Here</button>
+      </div>
+    </form>
+  `);
+  const sel = $('mv-dest-dir');
+  const inp = $('mv-dest-custom');
+  sel?.addEventListener('change', () => { if (inp) inp.value = sel.value; });
+  $('modal-cancel')?.addEventListener('click', closeModal);
+  $('move-path-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const dst = String(inp?.value ?? sel?.value ?? '').trim().replace(/^\/+|\/+$/g, '');
+    closeModal();
+    await explorerMoveIntoDir(srcRel, dst, isDir);
+  });
+}
+
+// Windows Properties + macOS Get Info hybrid inspector modal
+async function showFilePropertiesModal(relPath) {
+  if (!state.project || !relPath) return;
+  try {
+    const info = await api.getFileProperties(relPath);
+    if (!info) return;
+    const fileLoc = !info.isDir ? (state.fileLocales?.[info.relPath] || '') : '';
+    openModal(`
+      <div class="fprop-head">
+        <div class="fprop-icon">${info.isDir ? '📁' : (info.imageWidth ? '🖼' : (info.isText ? '📄' : '📦'))}</div>
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <h3 style="margin:0;font-size:15px;overflow:hidden;text-overflow:ellipsis">${escapeHTML(info.name)}</h3>
+            <span class="lib-val-pill clean" style="font-size:10px">${escapeHTML(info.kind)}</span>
+            ${info.isReadOnly ? '<span class="lib-val-pill warn" style="font-size:10px">Read-Only</span>' : ''}
+          </div>
+          <div class="mini-card-sub" style="margin-top:2px">${escapeHTML(info.sizeFormatted)}${info.isDir ? ` · ${info.fileCount} file(s), ${info.dirCount} subfolder(s)` : ''}</div>
+        </div>
+      </div>
+
+      <div class="fprop-section">
+        <div class="fprop-sec-title">General (Properties / Get Info)</div>
+        <div class="fprop-grid">
+          <span class="fprop-lbl">Kind:</span><span>${escapeHTML(info.kind)}${info.mimeType ? ` (<code>${escapeHTML(info.mimeType)}</code>)` : ''}</span>
+          <span class="fprop-lbl">Where:</span><span><code>${escapeHTML(info.parentDir)}</code></span>
+          <span class="fprop-lbl">Relative Path:</span><span><code>${escapeHTML(info.relPath)}</code></span>
+          <span class="fprop-lbl">Full Path:</span><span style="word-break:break-all;font-size:11px"><code>${escapeHTML(info.fullPath)}</code> <button type="button" class="small-btn" data-copy-txt="${escapeHTML(info.fullPath)}" style="padding:0 5px;font-size:10px">Copy</button></span>
+          <span class="fprop-lbl">Size:</span><span>${escapeHTML(info.sizeFormatted)}</span>
+          <span class="fprop-lbl">Modified:</span><span>${escapeHTML(info.modifiedAt)}</span>
+          <span class="fprop-lbl">Permissions:</span><span><code>${escapeHTML(info.permissions)}</code></span>
+        </div>
+      </div>
+
+      ${info.isText ? `
+      <div class="fprop-section">
+        <div class="fprop-sec-title">Editorial &amp; Document Info</div>
+        <div class="fprop-grid">
+          <span class="fprop-lbl">Counts:</span><span><strong>${(info.wordCount || 0).toLocaleString()}</strong> words · ${(info.lineCount || 0).toLocaleString()} lines · ${(info.charCount || 0).toLocaleString()} chars</span>
+          <span class="fprop-lbl">Encoding / EOL:</span><span>UTF-8${info.hasBOM ? ' (with BOM ⚠)' : ' (clean, no BOM ✓)'} · ${escapeHTML(info.eol || 'LF')}</span>
+          ${info.xmlLang ? `<span class="fprop-lbl">XHTML xml:lang:</span><span><code>${escapeHTML(info.xmlLang)}</code>${fileLoc ? ` · Override: <code>${escapeHTML(fileLoc)}</code>` : ''}</span>` : ''}
+          ${info.htmlTitle ? `<span class="fprop-lbl">&lt;title&gt;:</span><span>${escapeHTML(info.htmlTitle)}</span>` : ''}
+        </div>
+      </div>` : ''}
+
+      ${info.imageWidth ? `
+      <div class="fprop-section">
+        <div class="fprop-sec-title">Image Dimensions</div>
+        <div class="fprop-grid">
+          <span class="fprop-lbl">Resolution:</span><span><strong>${info.imageWidth} × ${info.imageHeight} px</strong></span>
+        </div>
+      </div>` : ''}
+
+      ${(info.md5 || info.sha256) ? `
+      <div class="fprop-section">
+        <div class="fprop-sec-title">Archival Checksums (ARC)</div>
+        <div class="fprop-grid">
+          ${info.md5 ? `<span class="fprop-lbl">MD5:</span><span style="font-size:11px;word-break:break-all"><code>${escapeHTML(info.md5)}</code> <button type="button" class="small-btn" data-copy-txt="${escapeHTML(info.md5)}" style="padding:0 5px;font-size:10px">Copy</button></span>` : ''}
+          ${info.sha256 ? `<span class="fprop-lbl">SHA-256:</span><span style="font-size:10.5px;word-break:break-all"><code>${escapeHTML(info.sha256)}</code> <button type="button" class="small-btn" data-copy-txt="${escapeHTML(info.sha256)}" style="padding:0 5px;font-size:10px">Copy</button></span>` : ''}
+        </div>
+      </div>` : ''}
+
+      <div class="modal-footer" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap;gap:6px">
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button type="button" class="small-btn" id="fp-rename">✎ Rename (${EXP_KEYS.rename})</button>
+          <button type="button" class="small-btn" id="fp-move">📦 Move… (${EXP_KEYS.move})</button>
+          <button type="button" class="small-btn" id="fp-dup">⧉ Duplicate (${EXP_KEYS.dup})</button>
+          <button type="button" class="small-btn" id="fp-open-os">↗ Open Externally</button>
+        </div>
+        <button type="button" class="btn btn-primary" id="modal-cancel">Close</button>
+      </div>
+    `);
+    $('modal-body')?.querySelectorAll('[data-copy-txt]').forEach((b) => {
+      b.addEventListener('click', () => {
+        navigator.clipboard?.writeText(b.dataset.copyTxt || '').catch(() => {});
+        toast('Copied to clipboard');
+      });
+    });
+    $('fp-rename')?.addEventListener('click', () => { closeModal(); showRenamePathModal(info.relPath, info.isDir); });
+    $('fp-move')?.addEventListener('click', () => { closeModal(); showMovePathModal(info.relPath, info.isDir); });
+    $('fp-dup')?.addEventListener('click', () => { closeModal(); explorerDuplicatePath(info.relPath); });
+    $('fp-open-os')?.addEventListener('click', () => api.openPathInDefaultApp(info.relPath).catch((err) => toast(`Open failed: ${err}`)));
+    $('modal-cancel')?.addEventListener('click', closeModal);
+  } catch (err) {
+    toast(`Could not read properties: ${err}`);
+  }
+}
+
+let _expContentSearchTimer = null;
+
+function buildExplorerMatcher(query, caseSens, isRegex) {
+  const q = String(query || '').trim();
+  if (!q) return { active: false, fn: () => true, highlight: (s) => escapeHTML(s), err: '' };
+  if (isRegex) {
+    try {
+      const re = new RegExp(q, caseSens ? '' : 'i');
+      const gRe = new RegExp(q, caseSens ? 'g' : 'gi');
+      return {
+        active: true,
+        fn: (str) => re.test(str),
+        highlight: (str) => escapeHTML(str).replace(gRe, (m) => (m ? `<mark class="exp-hit">${m}</mark>` : m)),
+        err: '',
+      };
+    } catch (err) {
+      return { active: true, fn: () => false, highlight: (s) => escapeHTML(s), err: String(err?.message || 'Invalid regex') };
+    }
+  }
+  const needle = caseSens ? q : q.toLowerCase();
+  const escRe = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), caseSens ? 'g' : 'gi');
+  return {
+    active: true,
+    fn: (str) => (caseSens ? str : str.toLowerCase()).includes(needle),
+    highlight: (str) => escapeHTML(str).replace(escRe, '<mark class="exp-hit">$&</mark>'),
+    err: '',
+  };
+}
+
 function renderExplorerView(actions, body) {
   renderProjectSwitcherBox(body);
 
@@ -5323,16 +5714,72 @@ function renderExplorerView(actions, body) {
   actions.innerHTML = `
     <button class="icon-mini" id="act-new-file" title="New File">+File</button>
     <button class="icon-mini" id="act-new-folder" title="New Folder">+Dir</button>
+    <button class="icon-mini" id="act-exp-props" title="Selected File Properties / Get Info (${EXP_KEYS.props})">ℹ</button>
     <button class="icon-mini" id="act-refresh" title="Refresh Tree">↻</button>
   `;
   $('act-new-file').addEventListener('click', () => showNewFileModal('xhtml'));
   $('act-new-folder').addEventListener('click', showNewFolderModal);
+  $('act-exp-props')?.addEventListener('click', () => {
+    const target = state.explorerSelectedPath || state.activeTabPath;
+    if (!target) { toast('Select a file or folder first'); return; }
+    showFilePropertiesModal(target);
+  });
   $('act-refresh').addEventListener('click', async () => {
     const ps = await api.refreshProject();
     state.project.tree = ps.tree;
     state.project.stats = ps.stats;
     renderSidebar();
     updateStatusBar();
+  });
+
+  // --- Workspace Explorer Search Bar (Filenames & File Contents + Aa Case + .* Regex) ---
+  const searchBox = document.createElement('div');
+  searchBox.className = 'exp-search-box';
+  searchBox.innerHTML = `
+    <div class="exp-search-row">
+      <input type="text" id="exp-tree-search" class="exp-search-inp" value="${escapeHTML(state.explorerSearch || '')}" placeholder="Filter files &amp; contents…" spellcheck="false" autocomplete="off" />
+      <button type="button" class="fw-toggle ${state.explorerSearchCase ? 'active' : ''}" id="exp-s-case" title="Match Case (Aa)">Aa</button>
+      <button type="button" class="fw-toggle ${state.explorerSearchRegex ? 'active' : ''}" id="exp-s-regex" title="Regular Expression (.*)">.*</button>
+      <button type="button" class="fw2-mini-btn ${state.explorerSearch ? '' : 'hidden'}" id="exp-s-clear" title="Clear Filter (Esc)">✕</button>
+    </div>
+    <div class="exp-search-sub">
+      <div class="fw-mode-seg" title="Search Scope in Workspace Explorer">
+        <button type="button" class="fw-mode-btn ${state.explorerSearchScope === 'names' ? 'active' : ''}" data-exp-scope="names" title="Filter Filenames &amp; Paths Only">Names</button>
+        <button type="button" class="fw-mode-btn ${state.explorerSearchScope === 'contents' ? 'active' : ''}" data-exp-scope="contents" title="Search Inside File Contents (Go RE2)">Contents</button>
+        <button type="button" class="fw-mode-btn ${state.explorerSearchScope === 'both' ? 'active' : ''}" data-exp-scope="both" title="Search Both Filenames &amp; File Contents">Both</button>
+      </div>
+      <span class="mini-card-sub" id="exp-s-status" style="margin-left:auto"></span>
+    </div>
+    ${state.explorerClipboard ? `
+      <div class="exp-clip-banner">
+        <span>${state.explorerClipboard.op === 'cut' ? '✂ Cut' : '⧉ Copied'}: <code>${escapeHTML(state.explorerClipboard.path.split('/').pop())}</code></span>
+        <button type="button" class="small-btn" id="exp-clip-paste" style="padding:0 5px;font-size:10px" title="Paste / Move into selected folder (${EXP_KEYS.paste})">Paste</button>
+        <button type="button" class="fw2-mini-btn" id="exp-clip-clear" title="Cancel clipboard">✕</button>
+      </div>
+    ` : ''}
+  `;
+  body.appendChild(searchBox);
+
+  const treeHost = document.createElement('div');
+  treeHost.id = 'exp-tree-host';
+  treeHost.className = 'exp-tree-host';
+  treeHost.tabIndex = 0;
+
+  // Root drop zone when dragging items to project root
+  treeHost.addEventListener('dragover', (e) => {
+    if (e.target === treeHost) {
+      e.preventDefault();
+      treeHost.classList.add('tree-drop-target');
+    }
+  });
+  treeHost.addEventListener('dragleave', () => treeHost.classList.remove('tree-drop-target'));
+  treeHost.addEventListener('drop', async (e) => {
+    if (e.target !== treeHost) return;
+    e.preventDefault();
+    treeHost.classList.remove('tree-drop-target');
+    const srcRel = e.dataTransfer?.getData('text/x-ebs-path');
+    const srcIsDir = e.dataTransfer?.getData('text/x-ebs-isdir') === '1';
+    if (srcRel) await explorerMoveIntoDir(srcRel, '', srcIsDir);
   });
 
   const translations = state.project.stats?.translations || [];
@@ -5360,6 +5807,7 @@ function renderExplorerView(actions, body) {
     `;
     body.appendChild(transBox);
   }
+  body.appendChild(treeHost);
 
   const guessLangForFolder = (name) => {
     const low = String(name || '').toLowerCase();
@@ -5379,196 +5827,491 @@ function renderExplorerView(actions, body) {
     return map[low] || low.slice(0, 2);
   };
 
-  const frag = document.createDocumentFragment();
-  function walk(nodes, depth) {
-    for (const n of nodes || []) {
-      const row = document.createElement('div');
-      row.className = `tree-row ${!n.isDir && state.activeTabPath === n.path ? 'active' : ''}`;
-      row.style.paddingLeft = `${10 + depth * 14}px`;
+  const renderTreeIntoHost = () => {
+    treeHost.innerHTML = '';
+    const statusEl = searchBox.querySelector('#exp-s-status');
+    const q = String(state.explorerSearch || '').trim();
+    const scope = state.explorerSearchScope || 'both';
+    const matcher = buildExplorerMatcher(q, state.explorerSearchCase, state.explorerSearchRegex);
 
-      const expanded = state.expandedDirs.has(n.path);
-      const trInfo = n.isDir ? transByPath.get(n.path) : null;
-      const fileLoc = !n.isDir ? (state.fileLocales?.[String(n.path || '').replace(/\\/g, '/').replace(/^\.\//, '')] || '') : '';
-      row.innerHTML = `
-        <span class="tree-caret">${n.isDir ? (expanded ? '▾' : '▸') : ''}</span>
-        ${getFileIconHTML(n.ext, n.isDir, expanded)}
-        <span class="tree-name" title="${escapeHTML(n.path)}">${escapeHTML(n.name)}</span>
-        ${trInfo ? `<span class="lib-val-pill clean" style="font-size:10px;padding:0 5px;margin-left:auto" title="Marked translation: ${escapeHTML(trInfo.label)} (${trInfo.totalWords.toLocaleString()} words, ~${trInfo.estimatedPages} pages) — Right-click folder to edit or unmark">🌐 ${(trInfo.languageCode || trInfo.label).toUpperCase()} · ${trInfo.totalWords.toLocaleString()}w · ~${trInfo.estimatedPages}p</span>` : `${fileLoc ? `<span class="lib-val-pill muted" style="font-size:9.5px;padding:0 4px;margin-left:auto" title="Per-file localisation: ${escapeHTML(fileLoc)} (right-click to change)">${escapeHTML(fileLoc)}</span>` : ''}${n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : ''}`}
-        <span class="tree-row-actions">
-          <button type="button" class="tree-act-btn" data-tree-rename="${escapeHTML(n.path)}" title="Rename">✎</button>
-          <button type="button" class="tree-act-btn" data-tree-copy="${escapeHTML(n.path)}" title="Duplicate / Copy">⧉</button>
-          <button type="button" class="tree-act-btn danger" data-tree-delete="${escapeHTML(n.path)}" title="Delete">✕</button>
-        </span>
-      `;
-      row.addEventListener('click', (e) => {
-        if (e.target.closest('.tree-row-actions')) return;
+    if (matcher.err) {
+      if (statusEl) { statusEl.textContent = `Regex err`; statusEl.style.color = 'var(--error)'; }
+      treeHost.innerHTML = `<div class="mini-card-sub" style="padding:10px;color:var(--error)">Invalid regex: ${escapeHTML(matcher.err)}</div>`;
+      return;
+    }
+
+    // Group content hits by file path when searching contents/both
+    const contentHitsByFile = new Map();
+    if (q && (scope === 'contents' || scope === 'both')) {
+      for (const h of (state.explorerContentHits || [])) {
+        const key = String(h.file || '').replace(/\\/g, '/').replace(/^\.\//, '');
+        if (!contentHitsByFile.has(key)) contentHitsByFile.set(key, []);
+        contentHitsByFile.get(key).push(h);
+      }
+    }
+
+    let matchedFileCount = 0;
+    const filterTree = (nodes) => {
+      if (!q) return nodes || [];
+      const out = [];
+      for (const n of nodes || []) {
+        const normP = String(n.path || '').replace(/\\/g, '/').replace(/^\.\//, '');
         if (n.isDir) {
-          if (state.expandedDirs.has(n.path)) state.expandedDirs.delete(n.path);
-          else state.expandedDirs.add(n.path);
-          renderSidebar();
+          const kids = filterTree(n.children || []);
+          const dirNameHit = (scope === 'names' || scope === 'both') && matcher.fn(n.name);
+          if (kids.length || dirNameHit) {
+            out.push({ ...n, children: kids, _forceExpand: true });
+          }
         } else {
-          openFile(n.path);
+          const nameHit = (scope === 'names' || scope === 'both') && (matcher.fn(n.name) || matcher.fn(normP));
+          const cHits = contentHitsByFile.get(normP) || [];
+          const contentHit = (scope === 'contents' || scope === 'both') && cHits.length > 0;
+          if (nameHit || contentHit) {
+            matchedFileCount++;
+            out.push({ ...n, _nameHit: nameHit, _cHits: cHits });
+          }
         }
-      });
-      // Project Tree Right-Click Context Menu (relegating Translation Folder marking to right-click!)
-      row.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        closeEditorContextMenu();
-        document.querySelectorAll('.editor-ctx-menu').forEach((m) => m.remove());
-        const menu = document.createElement('div');
-        menu.className = 'editor-ctx-menu';
-        const menuItems = [];
+      }
+      return out;
+    };
+
+    const visibleTree = filterTree(state.project.tree);
+    if (statusEl) {
+      statusEl.style.color = '';
+      if (!q) {
+        statusEl.textContent = '';
+      } else if (state.explorerSearchErr) {
+        statusEl.textContent = 'Regex err';
+        statusEl.style.color = 'var(--error)';
+      } else {
+        const totalLineHits = (scope === 'contents' || scope === 'both') ? (state.explorerContentHits?.length || 0) : 0;
+        statusEl.textContent = totalLineHits > 0
+          ? `${matchedFileCount} file${matchedFileCount === 1 ? '' : 's'} · ${totalLineHits} hit${totalLineHits === 1 ? '' : 's'}`
+          : `${matchedFileCount} match${matchedFileCount === 1 ? '' : 'es'}`;
+      }
+    }
+
+    if (q && !visibleTree.length) {
+      treeHost.innerHTML = `<div class="mini-card-sub" style="padding:12px 10px">No files${scope !== 'names' ? ' or contents' : ''} matched “${escapeHTML(q)}”.</div>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    function walk(nodes, depth) {
+      for (const n of nodes || []) {
+        const isSelected = state.explorerSelectedPath === n.path;
+        const isCut = state.explorerClipboard?.op === 'cut' && state.explorerClipboard.path === n.path;
+        const row = document.createElement('div');
+        row.className = `tree-row ${!n.isDir && state.activeTabPath === n.path ? 'active' : ''} ${isSelected ? 'selected' : ''} ${isCut ? 'tree-row-cut' : ''}`;
+        row.style.paddingLeft = `${10 + depth * 14}px`;
+        row.dataset.treePath = n.path;
+        row.dataset.treeIsdir = n.isDir ? '1' : '0';
+        row.draggable = true;
+
+        const expanded = n._forceExpand || state.expandedDirs.has(n.path);
+        const trInfo = n.isDir ? transByPath.get(n.path) : null;
+        const fileLoc = !n.isDir ? (state.fileLocales?.[String(n.path || '').replace(/\\/g, '/').replace(/^\.\//, '')] || '') : '';
+        const cHits = n._cHits || [];
+        const nameHTML = (q && (scope === 'names' || scope === 'both')) ? matcher.highlight(n.name) : escapeHTML(n.name);
+
+        row.innerHTML = `
+          <span class="tree-caret">${n.isDir ? (expanded ? '▾' : '▸') : ''}</span>
+          ${getFileIconHTML(n.ext, n.isDir, expanded)}
+          <span class="tree-name" title="${escapeHTML(n.path)}">${nameHTML}</span>
+          ${cHits.length ? `<span class="lib-val-pill clean" style="font-size:9.5px;padding:0 5px;margin-left:auto" title="${cHits.length} content match(es)">${cHits.length}</span>` : (trInfo ? `<span class="lib-val-pill clean" style="font-size:10px;padding:0 5px;margin-left:auto" title="Marked translation: ${escapeHTML(trInfo.label)} (${trInfo.totalWords.toLocaleString()} words, ~${trInfo.estimatedPages} pages) — Right-click folder to edit or unmark">🌐 ${(trInfo.languageCode || trInfo.label).toUpperCase()} · ${trInfo.totalWords.toLocaleString()}w · ~${trInfo.estimatedPages}p</span>` : `${fileLoc ? `<span class="lib-val-pill muted" style="font-size:9.5px;padding:0 4px;margin-left:auto" title="Per-file localisation: ${escapeHTML(fileLoc)} (right-click to change)">${escapeHTML(fileLoc)}</span>` : ''}${n.wordCount > 0 ? `<span class="tree-meta">${n.wordCount}w</span>` : ''}`)}
+          <span class="tree-row-actions">
+            <button type="button" class="tree-act-btn" data-tree-props="${escapeHTML(n.path)}" title="Properties / Get Info (${EXP_KEYS.props})">ℹ</button>
+            <button type="button" class="tree-act-btn" data-tree-rename="${escapeHTML(n.path)}" title="Rename (${EXP_KEYS.rename})">✎</button>
+            <button type="button" class="tree-act-btn" data-tree-copy="${escapeHTML(n.path)}" title="Duplicate (${EXP_KEYS.dup})">⧉</button>
+            <button type="button" class="tree-act-btn danger" data-tree-delete="${escapeHTML(n.path)}" title="Delete (${EXP_KEYS.del})">✕</button>
+          </span>
+        `;
+
+        // Native Drag-and-Drop move onto folders
+        row.addEventListener('dragstart', (ev) => {
+          ev.dataTransfer?.setData('text/x-ebs-path', n.path);
+          ev.dataTransfer?.setData('text/x-ebs-isdir', n.isDir ? '1' : '0');
+          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+        });
         if (n.isDir) {
-          menuItems.push({ header: `📁 ${n.name}` });
-          menuItems.push({
-            label: trInfo
-              ? `🌐 Unmark Translation (“${trInfo.label}” · ${trInfo.languageCode || '—'})`
-              : '🌐 Mark Folder as Translation…',
-            bold: true,
-            act: async () => {
-              if (trInfo) {
-                if (!window.confirm(`Unmark "${n.path}" as translation "${trInfo.label}"?`)) return;
-                try {
-                  state.project.stats = await api.unsetTranslationFolder(n.path);
-                  renderSidebar();
-                  updateStatusBar();
-                  toast(`Unmarked translation folder "${n.path}"`);
-                } catch (err) { toast(`Update failed: ${err}`); }
-                return;
-              }
-              const label = window.prompt(`Translation label for folder "${n.path}" (e.g. English, Esperanto):`, n.name);
-              if (!label || !label.trim()) return;
-              const langCode = window.prompt(`BCP-47 language code for "${label.trim()}" (e.g. en, eo, fr, es):`, guessLangForFolder(label.trim())) ?? '';
-              try {
-                state.project.stats = await api.setTranslationFolder(n.path, langCode.trim(), label.trim());
-                renderSidebar();
-                updateStatusBar();
-                toast(`Marked "${n.path}" as ${label.trim()} translation — word & page counts now tracked separately!`);
-              } catch (err) { toast(`Mark translation failed: ${err}`); }
-            },
+          row.addEventListener('dragover', (ev) => {
+            ev.preventDefault();
+            row.classList.add('tree-drop-target');
           });
-          if (trInfo) {
+          row.addEventListener('dragleave', () => row.classList.remove('tree-drop-target'));
+          row.addEventListener('drop', async (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            row.classList.remove('tree-drop-target');
+            const srcRel = ev.dataTransfer?.getData('text/x-ebs-path');
+            const srcIsDir = ev.dataTransfer?.getData('text/x-ebs-isdir') === '1';
+            if (srcRel && srcRel !== n.path) await explorerMoveIntoDir(srcRel, n.path, srcIsDir);
+          });
+        }
+
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.tree-row-actions')) return;
+          state.explorerSelectedPath = n.path;
+          state.explorerSelectedIsDir = Boolean(n.isDir);
+          treeHost.focus({ preventScroll: true });
+          if (n.isDir) {
+            if (state.expandedDirs.has(n.path)) state.expandedDirs.delete(n.path);
+            else state.expandedDirs.add(n.path);
+            renderTreeIntoHost();
+          } else {
+            treeHost.querySelectorAll('.tree-row.selected').forEach((r) => r.classList.remove('selected'));
+            row.classList.add('selected');
+            openFile(n.path);
+          }
+        });
+
+        // Standardised Cross-Platform Project Tree Right-Click Context Menu
+        row.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          state.explorerSelectedPath = n.path;
+          state.explorerSelectedIsDir = Boolean(n.isDir);
+          closeEditorContextMenu();
+          document.querySelectorAll('.editor-ctx-menu').forEach((m) => m.remove());
+          const menu = document.createElement('div');
+          menu.className = 'editor-ctx-menu';
+          const menuItems = [];
+          if (n.isDir) {
+            menuItems.push({ header: `📁 ${n.name}` });
             menuItems.push({
-              label: '✎ Edit Translation Label / Language…',
+              label: trInfo
+                ? `🌐 Unmark Translation (“${trInfo.label}” · ${trInfo.languageCode || '—'})`
+                : '🌐 Mark Folder as Translation…',
+              bold: true,
               act: async () => {
-                const label = window.prompt(`Translation label for "${n.path}":`, trInfo.label);
+                if (trInfo) {
+                  if (!window.confirm(`Unmark "${n.path}" as translation "${trInfo.label}"?`)) return;
+                  try {
+                    state.project.stats = await api.unsetTranslationFolder(n.path);
+                    renderSidebar();
+                    updateStatusBar();
+                    toast(`Unmarked translation folder "${n.path}"`);
+                  } catch (err) { toast(`Update failed: ${err}`); }
+                  return;
+                }
+                const label = window.prompt(`Translation label for folder "${n.path}" (e.g. English, Esperanto):`, n.name);
                 if (!label || !label.trim()) return;
-                const langCode = window.prompt(`BCP-47 language code:`, trInfo.languageCode || guessLangForFolder(label.trim())) ?? '';
+                const langCode = window.prompt(`BCP-47 language code for "${label.trim()}" (e.g. en, eo, fr, es):`, guessLangForFolder(label.trim())) ?? '';
                 try {
                   state.project.stats = await api.setTranslationFolder(n.path, langCode.trim(), label.trim());
                   renderSidebar();
                   updateStatusBar();
-                  toast(`Updated translation folder "${n.path}" → ${label.trim()}`);
-                } catch (err) { toast(`Update failed: ${err}`); }
+                  toast(`Marked "${n.path}" as ${label.trim()} translation — word & page counts now tracked separately!`);
+                } catch (err) { toast(`Mark translation failed: ${err}`); }
               },
             });
+            if (trInfo) {
+              menuItems.push({
+                label: '✎ Edit Translation Label / Language…',
+                act: async () => {
+                  const label = window.prompt(`Translation label for "${n.path}":`, trInfo.label);
+                  if (!label || !label.trim()) return;
+                  const langCode = window.prompt(`BCP-47 language code:`, trInfo.languageCode || guessLangForFolder(label.trim())) ?? '';
+                  try {
+                    state.project.stats = await api.setTranslationFolder(n.path, langCode.trim(), label.trim());
+                    renderSidebar();
+                    updateStatusBar();
+                    toast(`Updated translation folder "${n.path}" → ${label.trim()}`);
+                  } catch (err) { toast(`Update failed: ${err}`); }
+                },
+              });
+            }
+            menuItems.push({ sep: true });
+            menuItems.push({ label: '📄 New File in Folder…', act: () => showNewFileModal(n.path) });
+            menuItems.push({ label: '📁 New Subfolder…', act: () => showNewFolderModal(n.path) });
+            menuItems.push({ sep: true });
+          } else {
+            menuItems.push({ header: `📄 ${n.name}` });
+            menuItems.push({ label: 'Open File', bold: true, act: () => openFile(n.path) });
+            menuItems.push({
+              label: fileLoc ? `🌐 Change File Locale (${fileLoc})…` : '🌐 Set File Locale (en-GB / en-US / eo)…',
+              act: () => showFileLocaleModal(n.path),
+            });
+            menuItems.push({ sep: true });
           }
-          menuItems.push({ sep: true });
-          menuItems.push({ label: '📄 New File in Folder…', act: () => showNewFileModal(n.path) });
-          menuItems.push({ label: '📁 New Subfolder…', act: () => showNewFolderModal(n.path) });
-          menuItems.push({ sep: true });
-        } else {
-          menuItems.push({ header: `📄 ${n.name}` });
-          menuItems.push({ label: 'Open File', bold: true, act: () => openFile(n.path) });
           menuItems.push({
-            label: fileLoc ? `🌐 Change File Locale (${fileLoc})…` : '🌐 Set File Locale (en-GB / en-US / eo)…',
-            act: () => showFileLocaleModal(n.path),
-          });
-          menuItems.push({ sep: true });
-        }
-        menuItems.push({ label: '✎ Rename…', act: () => showRenamePathModal(n.path, n.isDir) });
-        menuItems.push({
-          label: '⧉ Duplicate / Copy',
-          act: async () => {
-            try {
-              const created = await api.copyPath(n.path, '');
-              const ps = await api.refreshProject();
-              state.project.tree = ps.tree;
-              state.project.stats = ps.stats;
+            label: `✂ Cut (${EXP_KEYS.cut})`,
+            act: () => {
+              state.explorerClipboard = { op: 'cut', path: n.path, isDir: Boolean(n.isDir) };
               renderSidebar();
-              updateStatusBar();
-              toast(`Copied to ${created}`);
-            } catch (err) { toast(`Copy failed: ${err}`); }
-          },
-        });
-        menuItems.push({
-          label: '✕ Delete from Disk…',
-          act: () => row.querySelector('[data-tree-delete]')?.click(),
+              toast(`Cut “${n.name}” — select destination folder and press ${EXP_KEYS.paste} to Move`);
+            },
+          });
+          menuItems.push({
+            label: `📋 Copy (${EXP_KEYS.copy})`,
+            act: () => {
+              state.explorerClipboard = { op: 'copy', path: n.path, isDir: Boolean(n.isDir) };
+              renderSidebar();
+              toast(`Copied “${n.name}” — press ${EXP_KEYS.paste} to Paste`);
+            },
+          });
+          if (state.explorerClipboard) {
+            menuItems.push({
+              label: `${state.explorerClipboard.op === 'cut' ? '📦 Move Here' : '📋 Paste Here'} (${EXP_KEYS.paste})`,
+              act: () => explorerPasteIntoTarget(n.path, Boolean(n.isDir), false),
+            });
+          }
+          menuItems.push({ label: `📦 Move to Folder… (${EXP_KEYS.move})`, act: () => showMovePathModal(n.path, n.isDir) });
+          menuItems.push({ label: `✎ Rename… (${EXP_KEYS.rename})`, act: () => showRenamePathModal(n.path, n.isDir) });
+          menuItems.push({ label: `⧉ Duplicate (${EXP_KEYS.dup})`, act: () => explorerDuplicatePath(n.path) });
+          menuItems.push({ sep: true });
+          menuItems.push({ label: `ℹ Properties / Get Info… (${EXP_KEYS.props})`, bold: true, act: () => showFilePropertiesModal(n.path) });
+          menuItems.push({ sep: true });
+          menuItems.push({ label: `✕ Delete from Disk… (${EXP_KEYS.del})`, act: () => explorerDeletePath(n.path, n.isDir) });
+
+          menuItems.forEach((it) => {
+            if (it.sep) { const hr = document.createElement('div'); hr.className = 'editor-ctx-sep'; menu.appendChild(hr); return; }
+            if (it.header) { const hd = document.createElement('div'); hd.className = 'editor-ctx-head'; hd.textContent = it.header; menu.appendChild(hd); return; }
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'editor-ctx-item' + (it.bold ? ' ctx-bold' : '');
+            b.textContent = it.label;
+            b.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              menu.remove();
+              it.act?.();
+            });
+            menu.appendChild(b);
+          });
+          document.body.appendChild(menu);
+          const r = menu.getBoundingClientRect();
+          menu.style.left = `${Math.min(window.innerWidth - r.width - 8, Math.max(8, e.clientX))}px`;
+          menu.style.top = `${Math.min(window.innerHeight - r.height - 8, Math.max(8, e.clientY))}px`;
+          const dismiss = (ev) => {
+            if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('mousedown', dismiss); }
+          };
+          setTimeout(() => document.addEventListener('mousedown', dismiss), 0);
         });
 
-        menuItems.forEach((it) => {
-          if (it.sep) { const hr = document.createElement('div'); hr.className = 'editor-ctx-sep'; menu.appendChild(hr); return; }
-          if (it.header) { const hd = document.createElement('div'); hd.className = 'editor-ctx-head'; hd.textContent = it.header; menu.appendChild(hd); return; }
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'editor-ctx-item' + (it.bold ? ' ctx-bold' : '');
-          b.textContent = it.label;
-          b.addEventListener('mousedown', (ev) => {
-            ev.preventDefault();
-            menu.remove();
-            it.act?.();
-          });
-          menu.appendChild(b);
-        });
-        document.body.appendChild(menu);
-        const r = menu.getBoundingClientRect();
-        menu.style.left = `${Math.min(window.innerWidth - r.width - 8, Math.max(8, e.clientX))}px`;
-        menu.style.top = `${Math.min(window.innerHeight - r.height - 8, Math.max(8, e.clientY))}px`;
-        const dismiss = (ev) => {
-          if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('mousedown', dismiss); }
-        };
-        setTimeout(() => document.addEventListener('mousedown', dismiss), 0);
-      });
-      row.querySelector('[data-tree-rename]')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showRenamePathModal(n.path, n.isDir);
-      });
-      row.querySelector('[data-tree-copy]')?.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        try {
-          const created = await api.copyPath(n.path, '');
-          const ps = await api.refreshProject();
-          state.project.tree = ps.tree;
-          state.project.stats = ps.stats;
-          renderSidebar();
-          updateStatusBar();
-          toast(`Copied to ${created}`);
-        } catch (err) {
-          toast(`Copy failed: ${err}`);
-        }
-      });
-      row.querySelector('[data-tree-delete]')?.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const ok = window.confirm(`Delete ${n.isDir ? 'folder' : 'file'} "${n.path}" from disk?`);
-        if (!ok) return;
-        try {
-          await api.deletePath(n.path);
-          const prefix = n.path + '/';
-          state.openTabs = state.openTabs.filter((t) => t.path !== n.path && !t.path.startsWith(prefix));
-          if (state.activeTabPath === n.path || (state.activeTabPath && state.activeTabPath.startsWith(prefix))) {
-            state.activeTabPath = state.openTabs[0]?.path || null;
+        row.querySelector('[data-tree-props]')?.addEventListener('click', (e) => { e.stopPropagation(); showFilePropertiesModal(n.path); });
+        row.querySelector('[data-tree-rename]')?.addEventListener('click', (e) => { e.stopPropagation(); showRenamePathModal(n.path, n.isDir); });
+        row.querySelector('[data-tree-copy]')?.addEventListener('click', (e) => { e.stopPropagation(); explorerDuplicatePath(n.path); });
+        row.querySelector('[data-tree-delete]')?.addEventListener('click', (e) => { e.stopPropagation(); explorerDeletePath(n.path, n.isDir); });
+
+        frag.appendChild(row);
+
+        // Render clickable inline content-match snippets directly under matching files!
+        if (cHits.length && !n.isDir) {
+          const cap = Math.min(cHits.length, 6);
+          for (let ci = 0; ci < cap; ci++) {
+            const h = cHits[ci];
+            const hitRow = document.createElement('div');
+            hitRow.className = 'exp-content-hit';
+            hitRow.style.paddingLeft = `${26 + depth * 14}px`;
+            hitRow.innerHTML = `<span class="exp-hit-ln">:${h.line}</span><span class="exp-hit-txt">${matcher.highlight(String(h.preview || '').trim())}</span>`;
+            hitRow.addEventListener('click', () => openFile(n.path, h.line, h.column || 1, h.endColumn || 0));
+            frag.appendChild(hitRow);
           }
-          const ps = await api.refreshProject();
-          state.project.tree = ps.tree;
-          state.project.stats = ps.stats;
-          renderTabs();
-          renderActiveEditor();
-          renderSidebar();
-          updateStatusBar();
-          toast(`Deleted ${n.path}`);
-        } catch (err) {
-          toast(`Delete failed: ${err}`);
+          if (cHits.length > cap) {
+            const more = document.createElement('div');
+            more.className = 'exp-content-more';
+            more.style.paddingLeft = `${26 + depth * 14}px`;
+            more.textContent = `+ ${cHits.length - cap} more match(es) — open in Search panel`;
+            more.addEventListener('click', () => {
+              state.searchQuery = q;
+              state.searchCase = state.explorerSearchCase;
+              state.searchMode = state.explorerSearchRegex ? 'regex' : 'normal';
+              switchSidebarView('search');
+            });
+            frag.appendChild(more);
+          }
         }
-      });
-      frag.appendChild(row);
-      if (n.isDir && expanded && n.children) {
-        walk(n.children, depth + 1);
+
+        if (n.isDir && expanded && n.children) {
+          walk(n.children, depth + 1);
+        }
       }
     }
-  }
-  walk(state.project.tree, 0);
-  body.appendChild(frag);
+    walk(visibleTree, 0);
+    treeHost.appendChild(frag);
+  };
+
+  // Trigger backend Go RE2 content search when scope includes 'contents' or 'both'
+  const triggerExplorerSearch = (immediate = false) => {
+    const q = String(state.explorerSearch || '').trim();
+    const clearBtn = searchBox.querySelector('#exp-s-clear');
+    clearBtn?.classList.toggle('hidden', !q);
+    clearTimeout(_expContentSearchTimer);
+
+    if (!q) {
+      state.explorerContentHits = [];
+      state.explorerSearchErr = '';
+      renderTreeIntoHost();
+      return;
+    }
+
+    // Filter filenames immediately (0ms)
+    renderTreeIntoHost();
+
+    if (state.explorerSearchScope === 'contents' || state.explorerSearchScope === 'both') {
+      const runBackend = async () => {
+        try {
+          const hits = await api.searchProjectRegex(q, state.explorerSearchRegex, state.explorerSearchCase, false);
+          if (String(state.explorerSearch || '').trim() !== q) return;
+          state.explorerContentHits = Array.isArray(hits) ? hits : [];
+          state.explorerSearchErr = '';
+        } catch (err) {
+          if (String(state.explorerSearch || '').trim() !== q) return;
+          state.explorerContentHits = [];
+          state.explorerSearchErr = String(err || 'Search error');
+        }
+        renderTreeIntoHost();
+      };
+      if (immediate) runBackend();
+      else _expContentSearchTimer = setTimeout(runBackend, 150);
+    }
+  };
+
+  const expInp = searchBox.querySelector('#exp-tree-search');
+  expInp?.addEventListener('input', (e) => {
+    state.explorerSearch = e.target.value;
+    triggerExplorerSearch(false);
+  });
+  expInp?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      state.explorerSearch = '';
+      expInp.value = '';
+      triggerExplorerSearch(true);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      triggerExplorerSearch(true);
+    }
+  });
+  searchBox.querySelector('#exp-s-case')?.addEventListener('click', (e) => {
+    state.explorerSearchCase = !state.explorerSearchCase;
+    e.currentTarget.classList.toggle('active', state.explorerSearchCase);
+    triggerExplorerSearch(true);
+  });
+  searchBox.querySelector('#exp-s-regex')?.addEventListener('click', (e) => {
+    state.explorerSearchRegex = !state.explorerSearchRegex;
+    e.currentTarget.classList.toggle('active', state.explorerSearchRegex);
+    triggerExplorerSearch(true);
+  });
+  searchBox.querySelector('#exp-s-clear')?.addEventListener('click', () => {
+    state.explorerSearch = '';
+    if (expInp) { expInp.value = ''; expInp.focus(); }
+    triggerExplorerSearch(true);
+  });
+  searchBox.querySelectorAll('[data-exp-scope]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.explorerSearchScope = b.dataset.expScope;
+      searchBox.querySelectorAll('[data-exp-scope]').forEach((x) => x.classList.toggle('active', x === b));
+      triggerExplorerSearch(true);
+    });
+  });
+  searchBox.querySelector('#exp-clip-paste')?.addEventListener('click', () => {
+    explorerPasteIntoTarget(state.explorerSelectedPath, state.explorerSelectedIsDir, false);
+  });
+  searchBox.querySelector('#exp-clip-clear')?.addEventListener('click', () => {
+    state.explorerClipboard = null;
+    renderSidebar();
+  });
+
+  // Standardised Explorer Keyboard Navigation & File Hotkeys (Win/GNU-Linux & macOS!)
+  treeHost.addEventListener('keydown', (e) => {
+    const selPath = state.explorerSelectedPath;
+    const selIsDir = state.explorerSelectedIsDir;
+    const mod = e.ctrlKey || e.metaKey;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const rows = Array.from(treeHost.querySelectorAll('.tree-row[data-tree-path]'));
+      if (!rows.length) return;
+      const curIdx = rows.findIndex((r) => r.dataset.treePath === selPath);
+      const nextIdx = e.key === 'ArrowDown'
+        ? Math.min(rows.length - 1, curIdx + 1)
+        : Math.max(0, curIdx <= 0 ? 0 : curIdx - 1);
+      const targetRow = rows[nextIdx];
+      if (targetRow) {
+        state.explorerSelectedPath = targetRow.dataset.treePath;
+        state.explorerSelectedIsDir = targetRow.dataset.treeIsdir === '1';
+        rows.forEach((r) => r.classList.toggle('selected', r === targetRow));
+        targetRow.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
+    if (!selPath) return;
+
+    // Properties / Get Info: Alt+Enter (Win/Linux) or Cmd+I (macOS)
+    if ((e.altKey && !mod && e.key === 'Enter') || (e.metaKey && !e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'i')) {
+      e.preventDefault();
+      e.stopPropagation();
+      showFilePropertiesModal(selPath);
+      return;
+    }
+    // Rename: F2 (Win/Linux/Mac) or Enter on macOS
+    if (e.key === 'F2' || (IS_MAC_OS && !mod && !e.altKey && !e.shiftKey && e.key === 'Enter')) {
+      e.preventDefault();
+      e.stopPropagation();
+      showRenamePathModal(selPath, selIsDir);
+      return;
+    }
+    // Open file / toggle dir on Enter (Win/Linux)
+    if (!IS_MAC_OS && !mod && !e.altKey && !e.shiftKey && e.key === 'Enter') {
+      e.preventDefault();
+      if (selIsDir) {
+        if (state.expandedDirs.has(selPath)) state.expandedDirs.delete(selPath);
+        else state.expandedDirs.add(selPath);
+        renderTreeIntoHost();
+      } else {
+        openFile(selPath);
+      }
+      return;
+    }
+    // Cut: Ctrl+X / Cmd+X
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'x') {
+      e.preventDefault();
+      e.stopPropagation();
+      state.explorerClipboard = { op: 'cut', path: selPath, isDir: selIsDir };
+      renderSidebar();
+      toast(`Cut “${selPath.split('/').pop()}” — press ${EXP_KEYS.paste} on target folder to Move`);
+      return;
+    }
+    // Copy: Ctrl+C / Cmd+C
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      e.stopPropagation();
+      state.explorerClipboard = { op: 'copy', path: selPath, isDir: selIsDir };
+      renderSidebar();
+      toast(`Copied “${selPath.split('/').pop()}” — press ${EXP_KEYS.paste} to Paste`);
+      return;
+    }
+    // Paste / Move: Ctrl+V / Cmd+V (and Cmd+Option+V on macOS for Finder Move!)
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'v') {
+      e.preventDefault();
+      e.stopPropagation();
+      explorerPasteIntoTarget(selPath, selIsDir, Boolean(IS_MAC_OS && e.altKey));
+      return;
+    }
+    // Move to Folder…: Ctrl+Shift+M / Cmd+Shift+M
+    if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm') {
+      e.preventDefault();
+      e.stopPropagation();
+      showMovePathModal(selPath, selIsDir);
+      return;
+    }
+    // Duplicate: Ctrl+D / Cmd+D
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      e.stopPropagation();
+      explorerDuplicatePath(selPath);
+      return;
+    }
+    // Delete: Delete (Win/Linux) or Cmd+Backspace (macOS)
+    if (e.key === 'Delete' || (e.metaKey && e.key === 'Backspace')) {
+      e.preventDefault();
+      e.stopPropagation();
+      explorerDeletePath(selPath, selIsDir);
+    }
+  });
+
+  renderTreeIntoHost();
 }
 
 async function handleImportEPUBProject() {

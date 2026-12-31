@@ -328,9 +328,19 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
       ],
     },
     {
-      label: 'Bundled Free Fonts (Google Play Books / SIL / Studio)',
+      label: 'Google Play Books Fonts (Bundled)',
       items: [
-        ['serif-literata', 'Literata — Play Books (Bundled · Polytonic Greek ✓)'],
+        ['serif-literata', 'Literata — Play Books Default Serif (Bundled · Polytonic Greek ✓)'],
+        ['serif-merriweather', 'Merriweather — Play Books Serif (Bundled)'],
+        ['serif-vollkorn', 'Vollkorn — Play Books Serif (Bundled · Polytonic Greek ✓)'],
+        ['serif-goudy', 'Sorts Mill Goudy — Play Books Classic Serif (Bundled)'],
+        ['sans', 'Roboto — Play Books Sans-Serif (Bundled)'],
+        ['serif-gentium', 'Gentium Plus — Play Books / SIL (If Installed · Polytonic Greek ✓)'],
+      ],
+    },
+    {
+      label: 'Bundled Free & Fine-Press Fonts (SIL OFL / Studio)',
+      items: [
         ['serif-garamontio', 'Garamontio (Bundled · SIL OFL · Classic Garamond ✓)'],
         ['serif-libertinus', 'Libertinus Serif (Bundled · SIL OFL · Polytonic Greek/Cyrillic/Drop Caps ✓)'],
         ['serif-libertinus-display', 'Libertinus Serif Display (Bundled · Headings/Titles ✓)'],
@@ -338,10 +348,6 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
         ['mono-libertinus', 'Libertinus Mono (Bundled · SIL OFL · Editorial Monospace ✓)'],
         ['math-libertinus', 'Libertinus Math (Bundled · SIL OFL · MathML / Equations ✓)'],
         ['serif-charis', 'Charis SIL — Proper Charter (Bundled · SIL OFL · Latin/Cyrillic/IPA ✓)'],
-        ['serif-goudy', 'Goudy — Sorts Mill Goudy (Bundled)'],
-        ['serif-vollkorn', 'Vollkorn (Bundled · Polytonic Greek ✓)'],
-        ['serif-merriweather', 'Merriweather (Bundled)'],
-        ['sans', 'Roboto Sans-Serif (Bundled)'],
         ['mono-cascadia', 'Cascadia Mono (Bundled)'],
       ],
     },
@@ -384,7 +390,6 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
     {
       label: 'Craft, Scholarly & System Fonts',
       items: [
-        ['serif-gentium', 'Gentium Plus (SIL · Full Polytonic Greek ✓)'],
         ['serif-source', 'Source Serif 4 (Adobe)'],
         ['serif-times', 'Times New Roman (Win / macOS)'],
         ['mono-courier', 'Courier New (Win / macOS)'],
