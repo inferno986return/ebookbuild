@@ -1750,15 +1750,38 @@ function toast(message) {
   setTimeout(() => t.remove(), 3000);
 }
 
-// --- Project Loading (Safe Dirty-Tab Guard & Clean State Reset) ---
+// --- Project Loading (Safe Dirty-Tab Guard, Instant Visual Feedback & Fast Non-Blocking Hydration) ---
+let _projectSwitching = false;
+function setProjectSwitchBanner(label = '') {
+  let el = document.getElementById('proj-switch-banner');
+  if (!label) {
+    if (el) el.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'proj-switch-banner';
+    el.style.cssText = 'position:fixed;top:40px;right:16px;z-index:9900;background:var(--accent);color:#fff;padding:7px 13px;border-radius:7px;font-size:12px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,0.4);display:flex;align-items:center;gap:8px;pointer-events:none';
+    document.body.appendChild(el);
+  }
+  el.textContent = `⏳ ${label}`;
+}
+
 async function switchToProjectPath(dirPath) {
-  if (!dirPath) return;
+  if (!dirPath || _projectSwitching) return;
   if (state.project && state.project.path === dirPath) return;
   const dirtyTabs = state.openTabs.filter((t) => t.dirty);
   if (dirtyTabs.length) {
     const ok = window.confirm(`You have ${dirtyTabs.length} unsaved file(s). Switch project folder and discard unsaved edits?`);
     if (!ok) return;
   }
+  const shortName = String(dirPath).split(/[\\/]/).filter(Boolean).pop() || dirPath;
+  _projectSwitching = true;
+  setProjectSwitchBanner(`Switching project to “${shortName}”…`);
+  const stProj = $('status-project');
+  if (stProj) stProj.textContent = `⏳ Loading ${shortName}…`;
+  // Let browser paint the loading indicator on frame 0 before Go IPC starts!
+  await new Promise((r) => requestAnimationFrame(r));
   try {
     const ps = await api.openProject(dirPath);
     if (ps) {
@@ -1767,6 +1790,9 @@ async function switchToProjectPath(dirPath) {
     }
   } catch (err) {
     toast(`Could not open project: ${err}`);
+  } finally {
+    _projectSwitching = false;
+    setProjectSwitchBanner('');
   }
 }
 
@@ -1775,29 +1801,18 @@ async function applyProjectState(projState) {
   state.project = projState;
   state.diagnostics = projState.diagnostics || [];
   state.openTabs = [];
+  state.tabGroups = [];
   state.activeTabPath = null;
   state.lastCodeTabPath = null;
   state.searchResults = [];
   state.findMatches = [];
   state.findIndex = -1;
   state.expandedDirs = new Set(['OEBPS', 'META-INF', 'OEBPS/styles']);
-  state.recentProjects = await api.listProjectsFiltered(state.projectSort, state.projectQuery);
-  state.buildHistory = await api.listBuildHistory();
-  state.tasks = await api.listTasks(projState.project?.id || 0);
-  state.fileLocales = await api.listProjectFileLocales().catch(() => ({}));
-  await reloadCSSSymbols();
 
   updateTitlePill();
   $('statusbar').classList.add('project-open');
 
-  appendLog(`Opened project "${projState.name}" (${projState.stats.totalWords.toLocaleString()} words, ~${projState.stats.estimatedPages} pp @ ${projState.stats.trimWidthIn}×${projState.stats.trimHeightIn}")`, 'ok');
-
-  renderSidebar();
-  renderProblems();
-  renderTabs();
-  updateStatusBar();
-
-  // Always clear stale editor & preview buffers before opening the new project's first file
+  // Immediately clear stale editor & preview buffers and render the new project tree so switching feels instantaneous!
   const codeInp = $('code-input');
   const codeHl = $('code-highlight');
   const prevFr = $('preview-frame');
@@ -1805,14 +1820,34 @@ async function applyProjectState(projState) {
   if (codeHl) codeHl.innerHTML = '';
   if (prevFr) prevFr.srcdoc = '';
 
-  // Auto-open the first editable chapter / draft / metadata.json for immediate editing
+  renderSidebar();
+  renderProblems();
+  renderTabs();
+  updateStatusBar();
+
+  // Open the first chapter right away while hydrating secondary metadata in parallel background!
   const firstChapter = findFirstEditableFile(projState.tree);
+  const bgHydrate = Promise.all([
+    api.listProjectsFiltered(state.projectSort, state.projectQuery).then((v) => { state.recentProjects = v || []; }).catch(() => {}),
+    api.listBuildHistory().then((v) => { state.buildHistory = v || []; }).catch(() => {}),
+    api.listTasks(projState.project?.id || 0).then((v) => { state.tasks = v || []; }).catch(() => {}),
+    api.listProjectFileLocales().then((v) => { state.fileLocales = v || {}; }).catch(() => {}),
+    reloadCSSSymbols().catch(() => {}),
+  ]).then(() => {
+    if (state.project?.path === projState.path) {
+      renderSidebar();
+      updateStatusBar();
+    }
+  });
+
   if (firstChapter) {
     await openFile(firstChapter);
   } else {
     renderActiveEditor();
   }
-  toast(`Opened project: ${projState.name}`);
+  appendLog(`Opened project "${projState.name}" (${projState.stats.totalWords.toLocaleString()} words, ~${projState.stats.estimatedPages} pp @ ${projState.stats.trimWidthIn}×${projState.stats.trimHeightIn}")`, 'ok');
+  toast(`✓ Switched to project: ${projState.name}`);
+  void bgHydrate;
 }
 
 function findFirstEditableFile(nodes) {
@@ -12152,6 +12187,37 @@ async function showEditorImagePreviewPopup(imgRef, clientX, clientY) {
     closeEditorImagePreviewPopup();
     openFile(resolved);
   });
+  // Make image preview card draggable by its header (mouse + touch)
+  const imgHdr = pop.firstElementChild;
+  if (imgHdr) {
+    imgHdr.style.cursor = 'grab';
+    imgHdr.style.touchAction = 'none';
+    let dragging = false, pid = null, sx = 0, sy = 0, ol = 0, ot = 0;
+    imgHdr.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (ev.target && ev.target.closest?.('button')) return;
+      dragging = true; pid = ev.pointerId;
+      const box = pop.getBoundingClientRect();
+      sx = ev.clientX; sy = ev.clientY; ol = box.left; ot = box.top;
+      imgHdr.style.cursor = 'grabbing';
+      try { imgHdr.setPointerCapture(pid); } catch (_) {}
+      ev.preventDefault();
+    });
+    imgHdr.addEventListener('pointermove', (ev) => {
+      if (!dragging || ev.pointerId !== pid) return;
+      const box = pop.getBoundingClientRect();
+      pop.style.left = `${Math.max(6, Math.min(window.innerWidth - box.width - 6, ol + (ev.clientX - sx)))}px`;
+      pop.style.top = `${Math.max(6, Math.min(window.innerHeight - box.height - 6, ot + (ev.clientY - sy)))}px`;
+    });
+    const endIDrag = (ev) => {
+      if (!dragging || (pid !== null && ev.pointerId !== pid)) return;
+      dragging = false; imgHdr.style.cursor = 'grab';
+      try { imgHdr.releasePointerCapture(pid); } catch (_) {}
+      pid = null;
+    };
+    imgHdr.addEventListener('pointerup', endIDrag);
+    imgHdr.addEventListener('pointercancel', endIDrag);
+  }
 }
 
 // Apply Motley Press / Fine-Book Drop Cap (<span class="initial">) + 4-Word Small-Caps (<span class="sc">) Lead-In!

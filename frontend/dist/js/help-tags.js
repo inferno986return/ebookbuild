@@ -378,6 +378,31 @@ const TAG_CATS = [
   ['deprecated', '✕ Deprecated'],
 ];
 
+// Mandatory vs. Optional Attribute map derived from official W3C EPUB 3.3 & IDPF EPUB 2.0.1 specs
+const TAG_ATTR_SPEC = {
+  '<?xml version="1.0" encoding="UTF-8"?>': { req: 'version="1.0"', opt: 'encoding="UTF-8", standalone' },
+  '<html xmlns="…">': { req: 'xmlns="http://www.w3.org/1999/xhtml"', opt: 'xmlns:epub="http://www.idpf.org/2007/ops", xml:lang, lang, dir' },
+  '<meta/>': { req: 'charset (or name + content)', opt: 'http-equiv, content, property' },
+  '<link/>': { req: 'href, rel="stylesheet"', opt: 'type="text/css", media, title' },
+  '<nav>': { req: 'epub:type ("toc" / "landmarks" / "page-list")', opt: 'id, role, aria-label, hidden' },
+  '<aside>': { req: 'id (when targeted by noteref)', opt: 'epub:type="footnote", role="doc-footnote", class' },
+  '<a href="…">': { req: 'href (for hyperlinks)', opt: 'id, epub:type="noteref", role="doc-noteref", title, class' },
+  '<img/>': { req: 'src, alt (empty alt="" ONLY for pure ornament!)', opt: 'width, height, class, id, title, role="presentation"' },
+  '<svg>': { req: 'xmlns="http://www.w3.org/2000/svg", viewBox', opt: 'width, height, preserveAspectRatio, role="img", aria-label' },
+  '<audio> / <video>': { req: 'src (or child <source src type>)', opt: 'controls, poster, preload, width, height, loop' },
+  '<math>': { req: 'xmlns="http://www.w3.org/1998/Math/MathML"', opt: 'display="block|inline", alttext' },
+  '<td> / <th>': { req: 'None (scope recommended on <th>)', opt: 'scope="col|row", colspan, rowspan, headers, class' },
+  '<ol> / <ul> / <li>': { req: 'None', opt: 'start, reversed, type, value (on <li>), class, id' },
+};
+
+function formatTagReqOptAttrs(t) {
+  const spec = TAG_ATTR_SPEC[t.tag];
+  if (spec) {
+    return `<strong>Mandatory:</strong> <code>${escapeHTML(spec.req)}</code> &nbsp;·&nbsp; <strong>Optional:</strong> <code>${escapeHTML(spec.opt)}</code>`;
+  }
+  return `<strong>Mandatory:</strong> <code>None</code> &nbsp;·&nbsp; <strong>Optional:</strong> <code>${escapeHTML(t.attrs || 'id, class, xml:lang, dir, epub:type')}</code>`;
+}
+
 export function renderEPUBTagReferenceSection({ kvList, callout, docFigure }, filterState = { cat: 'all', q: '' }) {
   const cat = filterState.cat || 'all';
   const q = String(filterState.q || '').trim().toLowerCase();
@@ -446,7 +471,7 @@ export function renderEPUBTagReferenceSection({ kvList, callout, docFigure }, fi
             </div>
             <div class="help-kv-body" style="margin-top:4px">
               <div>${escapeHTML(t.summary)}</div>
-              <div class="mini-card-sub" style="margin-top:4px"><strong>Key Attributes:</strong> <code>${escapeHTML(t.attrs)}</code></div>
+              <div class="mini-card-sub" style="margin-top:4px">${formatTagReqOptAttrs(t)}</div>
               <div class="help-code-wrap" style="margin-top:6px">
                 <div class="help-code-head">
                   <span>Example XHTML</span>
@@ -539,6 +564,22 @@ export function renderEPUBTagReferenceSection({ kvList, callout, docFigure }, fi
         <button type="button" class="small-btn" data-help-url="https://www.w3.org/TR/mathml-core/">🏛 W3C MathML Core Spec ↗</button>
         <button type="button" class="small-btn" data-help-url="https://www.w3.org/TR/epub-33/#sec-mathml">📖 W3C EPUB 3.3 § MathML ↗</button>
       </div>
+    </div>
+
+    <div class="mini-card help-card">
+      <div class="mini-card-head">
+        <h3 style="margin:0">🎨 Complete CSS Reference — EPUB 2.0.1 (IDPF) vs. EPUB 3+ (W3C)</h3>
+        <span class="lib-val-pill clean">W3Schools Style · Official W3C EPUB CSS Profile</span>
+      </div>
+      <p class="help-p">Every major CSS property family supported across <strong>EPUB 2.0.1</strong> (CSS 2.1 subset) and <strong>EPUB 3.0–3.3</strong> (CSS 2.1 + CSS3 Typography, Writing Modes, Fonts &amp; Media Queries), noting real-world e-reader caveats so your stylesheet degrades gracefully everywhere:</p>
+      ${kvList([
+        { title: 'Typography &amp; Text Flow', badge: 'EPUB 2 ✓ · EPUB 3 ✓', badgeClass: 'clean', body: '• <strong>Core (Both):</strong> <code>font-family</code>, <code>font-size</code> (use <code>em</code>/<code>rem</code>/<code>%</code>, never fixed <code>px</code> on body!), <code>font-style</code>, <code>font-weight</code>, <code>font-variant: small-caps</code>, <code>line-height</code> (unitless e.g. <code>1.45</code>), <code>text-indent</code>, <code>text-align</code> (<code>left | right | center | justify</code>), <code>text-decoration</code>, <code>text-transform</code>, <code>letter-spacing</code>, <code>word-spacing</code>, <code>vertical-align</code>.<br/>• <strong>EPUB 3 Additions:</strong> <code>font-feature-settings</code> (<code>"smcp", "onum", "liga"</code>), <code>hyphens: auto | none</code> (+ <code>-epub-hyphens</code> / <code>-webkit-hyphens</code>), <code>text-align-last</code>, <code>overflow-wrap: break-word</code>, <code>text-emphasis</code> (CJK).' },
+        { title: 'Embedded Fonts (<code>@font-face</code>)', badge: 'EPUB 2 (OTF/TTF) · EPUB 3 (+ WOFF/WOFF2)', badgeClass: 'clean', body: '• <strong>EPUB 2.0.1:</strong> Supports <code>.otf</code> and <code>.ttf</code> via <code>@font-face { font-family; src: url(...); font-weight; font-style; }</code>.<br/>• <strong>EPUB 3+:</strong> Adds <strong>WOFF</strong> and <strong>WOFF2</strong> (EPUB 3.3 Core Media Type — ~40% smaller!), variable font weight ranges (<code>font-weight: 200 900</code>), and OpenType <code>unicode-range</code>.' },
+        { title: 'Box Model, Borders &amp; Backgrounds', badge: 'EPUB 2 ✓ · EPUB 3 ✓', badgeClass: 'clean', body: '• <strong>Core (Both):</strong> <code>margin</code> / <code>padding</code> (shorthand &amp; sides), <code>border</code>, <code>width</code>, <code>height</code>, <code>max-width: 100%</code> (essential for responsive images!), <code>display</code> (<code>block | inline | inline-block | list-item | none | table</code>), <code>float</code>, <code>clear</code>, <code>list-style-type</code>.<br/>• <strong>EPUB 3 Additions:</strong> <code>border-radius</code>, <code>box-sizing: border-box</code>, <code>opacity</code>, <code>rgba()</code>, <code>calc()</code>. <strong>Night-Mode Rule:</strong> Never hardcode <code>background: #fff; color: #000;</code> on <code>body</code>!' },
+        { title: 'Pagination, Widows, Orphans &amp; Page Breaks', badge: 'Critical Book Layout', badgeClass: 'clean', body: '• <strong>EPUB 2.0.1 (Universal):</strong> <code>page-break-before: always</code>, <code>page-break-after: avoid</code> (on headings!), <code>page-break-inside: avoid</code> (on figures &amp; short poems!), <code>widows: 2</code>, <code>orphans: 2</code>.<br/>• <strong>EPUB 3+ Modern Equivalent:</strong> <code>break-before</code>, <code>break-after: avoid</code>, <code>break-inside: avoid</code> (pair both <code>page-break-*</code> and <code>break-*</code> for 100% coverage!), plus print <code>@page</code> margin rules.' },
+        { title: 'RTL &amp; Vertical Writing Modes (Arabic, Hebrew, CJK)', badge: 'EPUB 2 Partial · EPUB 3 Full ✓', badgeClass: 'clean', body: '• <strong>RTL (Both):</strong> <code>direction: rtl</code>, <code>unicode-bidi: embed | bidi-override</code> (always pair with HTML <code>dir="rtl"</code>!).<br/>• <strong>EPUB 3 Vertical CJK:</strong> <code>writing-mode: vertical-rl</code> (+ <code>-epub-writing-mode</code>), <code>text-orientation: upright | mixed</code>, <code>text-combine-upright: digits 2</code> (<em>tate-chū-yoko</em>).' },
+        { title: 'Modern CSS Caveats (Flexbox, Grid, Variables &amp; Media Queries)', badge: 'EPUB 3 Only · Test on Kindle!', badgeClass: 'warn', body: '• <strong><code>@media</code> Queries:</strong> Supported in EPUB 3 (<code>@media amzn-kf8</code>, <code>@media (prefers-color-scheme: dark)</code>, <code>@media print</code>).<br/>• <strong>Flexbox &amp; CSS Grid:</strong> Work on Apple Books, Kobo KEPUB, Thorium, and Studio, but <strong>break on legacy Adobe RMSDK / older Kindles</strong> — keep prose layout grounded in rock-solid CSS 2.1 flow!<br/>• <strong>CSS Custom Properties (<code>--var</code>):</strong> Supported on modern Chromium/WebKit readers, stripped on older KFX/ADE — always provide a fallback value before <code>var()</code>.' },
+      ])}
     </div>
   `;
 }

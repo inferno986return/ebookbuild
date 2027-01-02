@@ -66,6 +66,42 @@ export function renderBookDesignSection({ kvList, callout, codeBlock, quoteBlock
 
     <div class="mini-card help-card">
       <div class="mini-card-head">
+        <h3 style="margin:0">🖋 Bundled Book Fonts Showcase — Live Rendered Specimens (100% Offline SIL OFL)</h3>
+        <span class="lib-val-pill clean">16 Bundled Typefaces Ready to Embed</span>
+      </div>
+      <p class="help-p">Compare how every bundled typeface inside Ebookbuild Studio renders real book prose, numerals, diacritics (<code>æ ø å þ ð ő ű ĉ ŝ</code>), and Polytonic Greek side by side — zero guesswork before embedding into your EPUB:</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;margin-top:8px">
+        ${[
+          ['Literata', '"Literata", Georgia, serif', 'Google Play Books Default · Serif', 'The quick brown fox jumps over the lazy dog — 1887 · “Sphinx” · <em>Italic</em> · Καὶ ὁ λόγος'],
+          ['Garamontio', '"Garamontio", Georgia, serif', 'Classic Renaissance Book Serif', 'The quick brown fox jumps over the lazy dog — 1541 · “Garamond” · <em>Italic</em> · ÅÄÖ ŐŰ'],
+          ['Libertinus Serif', '"Libertinus Serif", Georgia, serif', 'Fine-Press Scholarly Serif', 'The quick brown fox jumps over the lazy dog — 1905 · <em>Italic</em> · Ĉĝĥĵŝŭ · Ἐν ἀρχῇ'],
+          ['Gentium Plus', '"Gentium Plus", Georgia, serif', 'SIL International · Scholarly &amp; IPA', 'The quick brown fox jumps over the lazy dog — Polytonic Greek Ἐν ἀρχῇ · Þð Æøå Őű'],
+          ['Charis SIL', '"Charis SIL", Georgia, serif', 'SIL Charter · High-Legibility E-Ink Serif', 'The quick brown fox jumps over the lazy dog — sturdy counters on 6″ e-ink · 1234567890'],
+          ['Vollkorn', '"Vollkorn", Georgia, serif', 'Warm Bread-and-Butter Book Serif', 'The quick brown fox jumps over the lazy dog — rich ink colour &amp; lively <em>italics</em>'],
+          ['Merriweather', '"Merriweather", Georgia, serif', 'Sturdy High-x-Height Screen Serif', 'The quick brown fox jumps over the lazy dog — engineered for crisp screen reading'],
+          ['Sorts Mill Goudy', '"Sorts Mill Goudy", Georgia, serif', 'Classic Old-Style Display &amp; Body', 'The quick brown fox jumps over the lazy dog — graceful calligraphic serifs &amp; <em>italics</em>'],
+          ['Andika', '"Andika", sans-serif', 'Children’s &amp; Early Reader · Single-Storey a/g', 'The quick brown fox jumps over the lazy dog — single-storey a &amp; g · I l 1 clarity!'],
+          ['Mulish', '"Mulish", sans-serif', 'Clean Geometric-Humanist Sans', 'The quick brown fox jumps over the lazy dog — modern headings, captions &amp; UI'],
+          ['Inter', '"Inter", sans-serif', 'Crisp Screen &amp; Technical Sans', 'The quick brown fox jumps over the lazy dog — tall x-height · 0123456789'],
+          ['Roboto', '"Roboto", sans-serif', 'Google Play Books Sans-Serif', 'The quick brown fox jumps over the lazy dog — Esperanto Ĉĝĥĵŝŭ · Cyrillic Привет'],
+          ['Libertinus Sans', '"Libertinus Sans", sans-serif', 'Humanist Sans Companion to Libertinus', 'The quick brown fox jumps over the lazy dog — harmonious chapter subheads &amp; labels'],
+          ['Cascadia Mono', '"Cascadia Mono", monospace', 'Editor Default Monospace', '&lt;p class="first"&gt;0123456789 — Fixed-width XHTML &amp; CSS!&lt;/p&gt;'],
+          ['Ubuntu Mono', '"Ubuntu Mono", monospace', 'Compact Crisp Code Monospace', '&lt;section epub:type="chapter"&gt;Compact monospace rhythm&lt;/section&gt;'],
+          ['Standard Blackletter', '"Standard Blackletter", Georgia, serif', 'Standard Ebooks CC0 Display Gothic', 'The Quick Brown Fox Jumps Over The Lazy Dog — 1891'],
+        ].map(([name, stack, role, sample]) => `
+          <div style="border:1px solid var(--border);border-radius:6px;padding:10px 12px;background:var(--bg-workbench)">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:5px">
+              <strong style="font-size:12.5px;color:var(--fg-strong)">${name}</strong>
+              <span class="mini-card-sub" style="font-size:10px">${role}</span>
+            </div>
+            <div style="font-family:${stack};font-size:15px;line-height:1.45;color:var(--fg)">${sample}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="mini-card help-card">
+      <div class="mini-card-head">
         <h3 style="margin:0">🏛 From 2015 to Today — “The Mentor” &amp; Evolution of the Publishing Stack</h3>
         <span class="lib-val-pill muted">A Decade of Craft (2015 → 2026)</span>
       </div>

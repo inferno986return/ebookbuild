@@ -118,6 +118,58 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// Universal pointer-event overlay drag helper (supports mouse click-and-drag AND touchscreen finger hold-and-drag!)
+export function makeOverlayDraggable(pop, handleSelector = '.pop-header', onDragStart = null) {
+  if (!pop || pop.dataset.dragBound === '1') return;
+  const handle = pop.querySelector(handleSelector) || pop.firstElementChild;
+  if (!handle) return;
+  pop.dataset.dragBound = '1';
+  handle.style.cursor = 'grab';
+  handle.style.touchAction = 'none';
+  handle.title = handle.title ? `${handle.title} · Drag to move` : 'Click & drag (or touch & drag) to move';
+
+  let dragging = false;
+  let pointerId = null;
+  let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+  handle.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    if (ev.target && ev.target.closest?.('button, input, select, textarea, a')) return;
+    dragging = true;
+    pointerId = ev.pointerId;
+    const r = pop.getBoundingClientRect();
+    startX = ev.clientX;
+    startY = ev.clientY;
+    origLeft = r.left;
+    origTop = r.top;
+    handle.style.cursor = 'grabbing';
+    pop.style.transition = 'none';
+    try { handle.setPointerCapture(pointerId); } catch (_) {}
+    onDragStart?.();
+    ev.preventDefault();
+  });
+
+  handle.addEventListener('pointermove', (ev) => {
+    if (!dragging || ev.pointerId !== pointerId) return;
+    const r = pop.getBoundingClientRect();
+    const pad = 6;
+    const nextLeft = Math.max(pad, Math.min(window.innerWidth - r.width - pad, origLeft + (ev.clientX - startX)));
+    const nextTop = Math.max(pad, Math.min(window.innerHeight - r.height - pad, origTop + (ev.clientY - startY)));
+    pop.style.left = `${Math.round(nextLeft)}px`;
+    pop.style.top = `${Math.round(nextTop)}px`;
+  });
+
+  const endDrag = (ev) => {
+    if (!dragging || (pointerId !== null && ev.pointerId !== pointerId)) return;
+    dragging = false;
+    handle.style.cursor = 'grab';
+    try { handle.releasePointerCapture(pointerId); } catch (_) {}
+    pointerId = null;
+  };
+  handle.addEventListener('pointerup', endDrag);
+  handle.addEventListener('pointercancel', endDrag);
+}
+
 function positionPopover(pop, clientX, clientY, nestedDepth = 0) {
   document.body.appendChild(pop);
   pop.style.zIndex = String(1400 + nestedDepth * 15);
@@ -133,6 +185,7 @@ function positionPopover(pop, clientX, clientY, nestedDepth = 0) {
   pop.style.top = `${top}px`;
   if (!popoverStack.includes(pop)) popoverStack.push(pop);
   activePopover = pop;
+  makeOverlayDraggable(pop, '.pop-header');
 }
 
 // Enable nested dictionary overlays when highlighting words inside an already-open dictionary card!

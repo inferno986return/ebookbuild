@@ -688,7 +688,63 @@ func inflectSingleRootGloss(r eoRootInfo, end eoEndingSpec) string {
 
 // synthesizeEnglishGloss composes natural human English meanings from the parsed
 // prefixes, roots, and suffixes (handling agglutination such as pom+arb+-ar-+o -> "apple orchard").
+// Curated rich definitions + closest standard Esperanto variants for constructed/affixed words
+// (e.g. sablaĵo -> plaĝo / sablejo / duno; malgranda -> eta; flugmaŝino -> aviadilo).
+var eoConstructedHints = map[string]string{
+	"sablaĵo":      "sandy thing, stretch of sand, or sandbank (constructed from sabl- “sand” + -aĵ- “concrete thing/substance”) — closest standard Esperanto words: plaĝo (beach), sablejo (sandpit/sandbank), duno (sand dune)",
+	"sablejo":      "sandpit, sandbank, or sandy place (sabl- “sand” + -ej- “place”) — compare plaĝo (beach), sablaĵo (sandy thing)",
+	"sablujo":      "sandbox / sand container (sabl- “sand” + -uj- “container”) — compare sablejo (sandpit)",
+	"akvejo":       "body of water, basin, or watering place (akv- “water” + -ej- “place”) — closest standard words: lago (lake), lageto (pond), baseno (pool/basin)",
+	"arbejo":       "tree nursery or wooded spot (arb- “tree” + -ej- “place”) — closest standard word: arbaro (forest/woods), arbokulturejo (tree nursery)",
+	"malgranda":    "small, little (literal opposite of granda “big”) — closest concise standard synonym: eta (tiny/small)",
+	"malnova":      "old, not new (literal opposite of nova “new”) — compare antikva (ancient/antique), aĝa (aged/old in years)",
+	"malbona":      "bad, poor (literal opposite of bona “good”) — compare fia (vile/shameful), aĉa (awful/wretched)",
+	"malrapida":    "slow (literal opposite of rapida “fast”) — closest standard single-root synonym: lanta (slow, literary)",
+	"malvarma":     "cold (literal opposite of varma “warm”) — closest standard single-root synonym: frida (chilly/cold)",
+	"mallonga":     "short (literal opposite of longa “long”) — closest standard single-root synonym: kurta (short, concise)",
+	"malriĉa":      "poor, impoverished (literal opposite of riĉa “rich”) — closest standard synonym: povra (poor/pitiful)",
+	"malfacila":    "difficult, hard (literal opposite of facila “easy”) — compare komplika (complicated), pena (arduous)",
+	"malgrasa":     "thin, lean, low-fat (literal opposite of grasa “fat”) — compare magra (lean/gaunt), svelta (slender)",
+	"maldika":      "thin, slender (literal opposite of dika “thick”) — compare svelta (slim), fajna (fine)",
+	"malmulta":     "little, few (literal opposite of multa “much/many”) — closest standard literary synonym: poka (few/scant)",
+	"malsanulejo":  "hospital (place for sick persons: mal- + san + -ul- + -ej-) — standard everyday Esperanto word (international synonym: hospitalo)",
+	"flugmaŝino":   "flying machine / aircraft (flug- + maŝin-) — closest standard modern Esperanto word: aviadilo (aeroplane)",
+	"flugaŭto":     "flying car (flug- + aŭt-) — compare aviadilo (aircraft), aŭtomobilo (car)",
+	"skribmaŝino":  "typewriter (skrib- “write” + maŝin- “machine”) — closest standard synonym: tajpilo (typewriter)",
+	"vortlibro":    "word-book (vort- “word” + libr- “book”) — closest standard Esperanto word: vortaro (dictionary)",
+	"dormoĉambro":  "bedroom (dorm- “sleep” + ĉambr- “room”) — compare dormejo (dormitory / sleeping quarters)",
+	"manĝoĉambro":  "dining room (manĝ- “eat” + ĉambr- “room”) — compare manĝejo (dining hall / cafeteria)",
+	"lumaĵo":       "luminous thing / light fixture (lum- “light” + -aĵ- “thing”) — closest standard word: lampo (lamp), lumilo (lighting device)",
+	"manĝaĵo":      "food, dish, something to eat (manĝ- “eat” + -aĵ- “concrete thing”) — standard Esperanto (compare nutraĵo “nourishment”, plado “dish”)",
+	"trinkaĵo":     "drink, beverage (trink- “drink” + -aĵ- “thing”) — standard Esperanto (compare drinkaĵo “alcoholic liquor”)",
+	"konstruaĵo":   "building, structure, edifice (konstru- “build” + -aĵ- “thing”) — standard Esperanto (compare domo “house”, edifico “edifice”)",
+	"skribaĵo":     "piece of writing, document, inscription (skrib- “write” + -aĵ- “thing”) — compare teksto (text), dokumento (document)",
+	"novaĵo":       "news item, novelty (nov- “new” + -aĵ- “thing”) — standard Esperanto (plural novaĵoj “news”)",
+	"belaĵo":       "something beautiful, a work of beauty (bel- “beautiful” + -aĵ- “thing”) — compare artaĵo (artwork)",
+	"dolĉaĵo":      "sweet, confectionery, dessert (dolĉ- “sweet” + -aĵ- “thing”) — standard Esperanto (compare bombono “candy”, deserto “dessert”)",
+	"ĉefestro":     "chief leader, supreme boss, head executive (ĉef- “chief” + estr- “leader”) — compare direktoro, prezidanto",
+	"estraro":      "board of directors, executive committee, leadership (estr- “leader” + -ar- “group”) — standard Esperanto",
+	"arbaro":       "forest, woods (arb- “tree” + -ar- “collection”) — standard Esperanto (compare arbareto “grove/copse”, praarbaro “jungle/primeval forest”)",
+	"libraro":      "collection of books, library (libr- “book” + -ar- “collection”) — compare biblioteko (public/institutional library)",
+	"librejo":      "bookshop / book room (libr- “book” + -ej- “place”) — compare librovendejo (bookshop), biblioteko (library)",
+	"parolmaŝino":  "speaking machine (parol- + maŝin-) — closest standard word: telefono (telephone) or gramofono (phonograph)",
+}
+
 func synthesizeEnglishGloss(morphs []EsperantoMorpheme, end eoEndingSpec) string {
+	// Check curated rich constructed-word dictionary + closest standard Esperanto variant first!
+	var rebuilt strings.Builder
+	for _, m := range morphs {
+		rebuilt.WriteString(strings.Trim(m.Form, "-"))
+	}
+	baseNoun := rebuilt.String() + "o"
+	baseAdj := rebuilt.String() + "a"
+	if hint, ok := eoConstructedHints[baseNoun]; ok {
+		return withEndingNote(hint, end)
+	}
+	if hint, ok := eoConstructedHints[baseAdj]; ok {
+		return withEndingNote(hint, end)
+	}
+
 	// Collect clean sequence ignoring linking vowels
 	var seq []EsperantoMorpheme
 	for _, m := range morphs {

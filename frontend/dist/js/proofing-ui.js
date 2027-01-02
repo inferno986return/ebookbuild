@@ -289,6 +289,42 @@ export function showProofingPopup({
   el.style.left = `${left}px`;
   el.style.top = `${top}px`;
 
+  // Allow mouse click-and-drag OR touch hold-and-drag on the proofing popup header
+  const dragHandle = el.querySelector('.proof-multi-banner') || el.querySelector('.proof-popup-head');
+  if (dragHandle) {
+    dragHandle.style.cursor = 'grab';
+    dragHandle.style.touchAction = 'none';
+    let dragging = false, pid = null, sx = 0, sy = 0, ol = 0, ot = 0;
+    dragHandle.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (ev.target && ev.target.closest?.('button')) return;
+      dragging = true;
+      pid = ev.pointerId;
+      proofPopupPinned = true;
+      el.classList.add('is-pinned');
+      const r = el.getBoundingClientRect();
+      sx = ev.clientX; sy = ev.clientY; ol = r.left; ot = r.top;
+      dragHandle.style.cursor = 'grabbing';
+      try { dragHandle.setPointerCapture(pid); } catch (_) {}
+      ev.preventDefault();
+    });
+    dragHandle.addEventListener('pointermove', (ev) => {
+      if (!dragging || ev.pointerId !== pid) return;
+      const r = el.getBoundingClientRect();
+      el.style.left = `${Math.max(6, Math.min(window.innerWidth - r.width - 6, ol + (ev.clientX - sx)))}px`;
+      el.style.top = `${Math.max(6, Math.min(window.innerHeight - r.height - 6, ot + (ev.clientY - sy)))}px`;
+    });
+    const endPDrag = (ev) => {
+      if (!dragging || (pid !== null && ev.pointerId !== pid)) return;
+      dragging = false;
+      dragHandle.style.cursor = 'grab';
+      try { dragHandle.releasePointerCapture(pid); } catch (_) {}
+      pid = null;
+    };
+    dragHandle.addEventListener('pointerup', endPDrag);
+    dragHandle.addEventListener('pointercancel', endPDrag);
+  }
+
   el.addEventListener('mouseenter', () => {
     if (proofHideTimer) { clearTimeout(proofHideTimer); proofHideTimer = null; }
   });

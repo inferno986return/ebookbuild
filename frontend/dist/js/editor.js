@@ -852,6 +852,7 @@ export function lintJSONWithLines(rawText, allowComments = false) {
 
 function highlightJSON(rawText, allowComments = false) {
   const { tokens, errTokenIndices } = analyzeJSONTokens(rawText, allowComments);
+  const escapeAttr = (s) => escapeHTML(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   let lastKeyName = '';
   let seenColon = false;
   let out = '';
@@ -860,7 +861,7 @@ function highlightJSON(rawText, allowComments = false) {
     const tk = tokens[i];
     const errMsg = errTokenIndices.get(i) || '';
     const errCls = errMsg ? ' syn-json-err' : '';
-    const errAttr = errMsg ? ` title="${escapeHTML(errMsg)}"` : '';
+    const errAttr = errMsg ? ` title="${escapeAttr(errMsg)}"` : '';
 
     if (tk.type === 'ws') {
       out += tk.text;
@@ -892,7 +893,7 @@ function highlightJSON(rawText, allowComments = false) {
         const inner = tk.text.length >= 2 ? tk.text.slice(1, -1) : '';
         const isFileLink = seenColon && JSON_FILE_LINK_KEYS.has(lastKeyName) && inner && !inner.includes('\n') && /\.[a-z0-9]{2,5}(?:#.*)?$/i.test(inner);
         if (isFileLink) {
-          out += `<span class="syn-string syn-json-filelink${errCls}" data-json-file="${escapeHTML(inner)}" title="${escapeHTML(errMsg || `Ctrl+Click to open ${inner}`)}">${escapeHTML(tk.text)}</span>`;
+          out += `<span class="syn-string syn-json-filelink${errCls}" data-json-file="${escapeAttr(inner)}" title="${escapeAttr(errMsg || `Ctrl+Click to open ${inner}`)}">${escapeHTML(tk.text)}</span>`;
         } else {
           out += `<span class="syn-string${errCls}"${errAttr}>${escapeHTML(tk.text)}</span>`;
         }

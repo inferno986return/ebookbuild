@@ -249,7 +249,7 @@ func PreflightBuffer(projectDir, relPath, content string, cfg PreflightRuleConfi
 
 	switch {
 	case base == "metadata.json":
-		preflightMetadataBuffer(relSlash, content, cfg, &diags)
+		preflightMetadataBuffer(projectDir, relSlash, content, cfg, &diags)
 	case ext == ".css":
 		preflightCSSBuffer(projectDir, relSlash, content, cfg, &diags, nil)
 	case ext == ".xhtml" || ext == ".html" || ext == ".htm":
@@ -264,7 +264,7 @@ func PreflightBuffer(projectDir, relPath, content string, cfg PreflightRuleConfi
 	return diags
 }
 
-func preflightMetadataBuffer(relPath, content string, cfg PreflightRuleConfig, diags *[]Diagnostic) {
+func preflightMetadataBuffer(projectDir, relPath, content string, cfg PreflightRuleConfig, diags *[]Diagnostic) {
 	var meta Metadata
 	if err := json.Unmarshal([]byte(content), &meta); err != nil {
 		ln, col := 1, 1
@@ -276,6 +276,77 @@ func preflightMetadataBuffer(relPath, content string, cfg PreflightRuleConfig, d
 		return
 	}
 	preflightMetadataStruct(relPath, &meta, cfg, diags)
+	preflightMetadataPageTitles(projectDir, relPath, content, &meta, cfg, diags)
+}
+
+var reXHTMLTitleTag = regexp.MustCompile(`(?is)<title\b[^>]*>([\s\S]*?)</title>`)
+var reStripInlineTags = regexp.MustCompile(`<[^>]+>`)
+
+func preflightMetadataPageTitles(projectDir, relPath, rawJSON string, meta *Metadata, cfg PreflightRuleConfig, diags *[]Diagnostic) {
+	if projectDir == "" || meta == nil || len(meta.Pages) == 0 {
+		return
+	}
+	containerDir := meta.ResolveContainerDir(projectDir)
+	lines := strings.Split(rawJSON, "\n")
+
+	findPageNameLine := func(pageName, fileName string) int {
+		needleName := `"` + pageName + `"`
+		needleFile := `"` + fileName + `"`
+		for i, ln := range lines {
+			if strings.Contains(ln, `"pageName"`) && strings.Contains(ln, needleName) {
+				// Confirm sibling fileName nearby if possible
+				for j := max(0, i-3); j < min(len(lines), i+5); j++ {
+					if fileName == "" || strings.Contains(lines[j], needleFile) {
+						return i + 1
+					}
+				}
+			}
+		}
+		for i, ln := range lines {
+			if strings.Contains(ln, `"pageName"`) && strings.Contains(ln, needleName) {
+				return i + 1
+			}
+		}
+		return 1
+	}
+
+	var checkPages func(pages []Page)
+	checkPages = func(pages []Page) {
+		for _, p := range pages {
+			pn := strings.TrimSpace(p.PageName)
+			fn := strings.TrimSpace(p.FileName)
+			if pn != "" && fn != "" {
+				baseHref := fn
+				if hashIdx := strings.IndexByte(baseHref, '#'); hashIdx >= 0 {
+					baseHref = baseHref[:hashIdx]
+				}
+				if baseHref != "" {
+					target := filepath.Join(containerDir, filepath.FromSlash(baseHref))
+					if raw, err := os.ReadFile(target); err == nil {
+						if m := reXHTMLTitleTag.FindSubmatch(raw); len(m) == 2 {
+							docTitle := strings.TrimSpace(reStripInlineTags.ReplaceAllString(string(m[1]), ""))
+							docTitle = strings.ReplaceAll(docTitle, "&amp;", "&")
+							docTitle = strings.ReplaceAll(docTitle, "&lt;", "<")
+							docTitle = strings.ReplaceAll(docTitle, "&gt;", ">")
+							docTitle = strings.ReplaceAll(docTitle, "&quot;", `"`)
+							docTitle = strings.ReplaceAll(docTitle, "&#39;", "'")
+							docTitle = strings.Join(strings.Fields(docTitle), " ")
+							normPN := strings.Join(strings.Fields(pn), " ")
+							if docTitle != "" && !strings.EqualFold(normPN, docTitle) {
+								ln := findPageNameLine(p.PageName, p.FileName)
+								addPreflightDiagPos(diags, cfg, "PRE-META-002", relPath, rawJSON, ln, 1,
+									fmt.Sprintf("metadata.json pageName %q does not match <title>%s</title> in %s", normPN, docTitle, filepath.ToSlash(baseHref)))
+							}
+						}
+					}
+				}
+			}
+			if len(p.Subheadings) > 0 {
+				checkPages(p.Subheadings)
+			}
+		}
+	}
+	checkPages(meta.Pages)
 }
 
 func preflightMetadataStruct(relPath string, meta *Metadata, cfg PreflightRuleConfig, diags *[]Diagnostic) {
@@ -757,6 +828,13 @@ func RunProjectPreflight(projectDir string, cfg PreflightRuleConfig) []Diagnosti
 		return diags
 	}
 	preflightMetadataStruct("metadata.json", meta, cfg, &diags)
+	if metaRaw, merr := os.ReadFile(ResolveMetadataPath(projectDir)); merr == nil {
+		metaRel, _ := filepath.Rel(projectDir, ResolveMetadataPath(projectDir))
+		if metaRel == "" {
+			metaRel = "metadata.json"
+		}
+		preflightMetadataPageTitles(projectDir, filepath.ToSlash(metaRel), string(metaRaw), meta, cfg, &diags)
+	}
 
 	oebpsDir := meta.ResolveContainerDir(projectDir)
 	if info, serr := os.Stat(oebpsDir); serr != nil || !info.IsDir() {
