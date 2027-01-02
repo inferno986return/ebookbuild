@@ -26,6 +26,7 @@ span.studio-hl-span-resolved { opacity: 0.45; }
 `;
 
 let activePopover = null;
+const popoverStack = [];
 let popoverSeq = 0;
 
 // Shared, persisted optional overlay preferences (across XHTML Previewer, Markdown Reader, EPUB Reader & PDF Reader)
@@ -74,6 +75,10 @@ export function setFootnoteOverlayEnabled(enabled) {
 
 export function closeReaderPopovers() {
   popoverSeq++;
+  while (popoverStack.length) {
+    const p = popoverStack.pop();
+    p?.remove();
+  }
   if (activePopover) {
     activePopover.remove();
     activePopover = null;
@@ -82,29 +87,82 @@ export function closeReaderPopovers() {
   document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
 }
 
+function closePopoverFromStack(targetPop) {
+  const idx = popoverStack.indexOf(targetPop);
+  if (idx >= 0) {
+    const removed = popoverStack.splice(idx);
+    removed.forEach((p) => p?.remove());
+  } else {
+    targetPop?.remove();
+  }
+  activePopover = popoverStack.length ? popoverStack[popoverStack.length - 1] : null;
+}
+
 document.addEventListener('mousedown', (e) => {
-  if (activePopover && !activePopover.contains(e.target)) {
+  if (!popoverStack.length && !activePopover) return;
+  const insideAny = popoverStack.some((p) => p && p.contains(e.target)) || (activePopover && activePopover.contains(e.target));
+  if (!insideAny) {
     closeReaderPopovers();
   }
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && activePopover) {
-    closeReaderPopovers();
+  if (e.key === 'Escape' && (popoverStack.length || activePopover)) {
+    if (popoverStack.length > 1) {
+      const top = popoverStack.pop();
+      top?.remove();
+      activePopover = popoverStack[popoverStack.length - 1] || null;
+    } else {
+      closeReaderPopovers();
+    }
   }
 });
 
-function positionPopover(pop, clientX, clientY) {
+function positionPopover(pop, clientX, clientY, nestedDepth = 0) {
   document.body.appendChild(pop);
+  pop.style.zIndex = String(1400 + nestedDepth * 15);
   const r = pop.getBoundingClientRect();
   const pad = 12;
-  let left = Math.min(window.innerWidth - r.width - pad, Math.max(pad, clientX - r.width / 2));
-  let top = clientY + 14;
+  const shift = nestedDepth * 22;
+  let left = Math.min(window.innerWidth - r.width - pad, Math.max(pad, clientX - r.width / 2 + shift));
+  let top = clientY + 14 + shift;
   if (top + r.height > window.innerHeight - pad) {
-    top = Math.max(pad, clientY - r.height - 14);
+    top = Math.max(pad, clientY - r.height - 14 - Math.min(shift, 44));
   }
   pop.style.left = `${left}px`;
   pop.style.top = `${top}px`;
+  if (!popoverStack.includes(pop)) popoverStack.push(pop);
+  activePopover = pop;
+}
+
+// Enable nested dictionary overlays when highlighting words inside an already-open dictionary card!
+function bindNestedSelectionLookup(pop, opts) {
+  if (!pop) return;
+  let selTimer = null;
+  pop.addEventListener('mouseup', (ev) => {
+    if (ev.button !== 0 || ev.target.closest?.('button, input, select, textarea, a')) return;
+    clearTimeout(selTimer);
+    selTimer = setTimeout(() => {
+      const sel = window.getSelection ? window.getSelection() : null;
+      const raw = sel ? sel.toString().trim() : '';
+      if (!raw || raw.length > 48) return;
+      const node = sel.anchorNode;
+      const el = node && (node.nodeType === 1 ? node : node.parentElement);
+      if (!el || !pop.contains(el)) return;
+      const cleaned = raw.replace(/^[\s"'“”‘’«»„‚()[\]{},;:!?\-—–…*•·]+|[\s"'“”‘’«»„‚()[\]{},;:!?\-—–…*•·]+$/g, '');
+      if (!cleaned || cleaned.split(/\s+/).length > 4) return;
+      showDictionaryPopup({
+        word: cleaned,
+        lang: '',
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        toast: opts?.toast,
+        onAddProjectWord: opts?.onAddProjectWord,
+        onTagLang: opts?.onTagLang,
+        nested: true,
+      });
+    }, 130);
+  });
 }
 
 // Detect if an <a href> looks like a footnote / endnote / citation reference
@@ -161,8 +219,7 @@ export function showFootnotePopup({ label, text, clientX, clientY, onJump }) {
     closeReaderPopovers();
     onJump();
   });
-  activePopover = pop;
-  positionPopover(pop, clientX, clientY);
+  positionPopover(pop, clientX, clientY, 0);
 }
 
 // Show existing annotation detail popover when clicking a highlighted passage
@@ -215,8 +272,7 @@ export function showAnnotationDetailPopup(ann, clientX, clientY, onChanged) {
     closeReaderPopovers();
     onChanged();
   });
-  activePopover = pop;
-  positionPopover(pop, clientX, clientY);
+  positionPopover(pop, clientX, clientY, 0);
 }
 
 // Detect XML/HTML entities (e.g. &amp;, &lt;, &#160;, &#x2014;, &nbsp;, &mdash;) and explain their
@@ -1991,8 +2047,7 @@ async function showSelectionPopover({
     }
   });
 
-  activePopover = pop;
-  positionPopover(pop, clientX, clientY);
+  positionPopover(pop, clientX, clientY, 0);
 }
 
 // Highlight saved per-project annotations inline inside an iframe Document
@@ -2230,42 +2285,43 @@ export function bindPDFFootnoteOverlay(textLayer, pageTextObj) {
 }
 
 // Standalone floating Dictionary & XML Entity Lookup Card (used by Code Editor overlay & Right-Click Context Menu)
-export async function showDictionaryPopup({ word, lang = '', clientX, clientY, toast = null, onAddProjectWord = null, onTagLang = null }) {
+export async function showDictionaryPopup({ word, lang = '', clientX, clientY, toast = null, onAddProjectWord = null, onTagLang = null, nested = false }) {
   const clean = String(word || '').trim();
   if (!clean) return;
   if (document.querySelector('.lang-picker-pop, .editor-ctx-menu')) return;
-  closeReaderPopovers();
+  const nestedDepth = nested ? Math.min(5, popoverStack.length) : 0;
+  if (!nested) {
+    closeReaderPopovers();
+  }
 
   // Entity Detection FIRST: selecting &amp;, &lt;, &#160;, &#x26;, &mdash;, etc. shows the XML/HTML Entity Standard Card!
   const ent = inspectXMLEntity(clean);
   if (ent) {
-    document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
+    if (!nested) document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
     const pop = document.createElement('div');
-    pop.className = 'studio-popover';
+    pop.className = `studio-popover${nestedDepth > 0 ? ' studio-popover-nested' : ''}`;
     pop.innerHTML = renderEntityCardHTML(ent);
-    pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
-    activePopover = pop;
-    positionPopover(pop, clientX, clientY);
+    pop.querySelector('.pop-close')?.addEventListener('click', () => closePopoverFromStack(pop));
+    positionPopover(pop, clientX, clientY, nestedDepth);
     return;
   }
 
   // Regex & Find/Replace Token Inspector: selecting \t, \T, \n, \N, \s, \d, $1, .*?, (?i), etc.
   const rtok = inspectRegexToken(clean);
   if (rtok) {
-    document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
+    if (!nested) document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
     const pop = document.createElement('div');
-    pop.className = 'studio-popover';
+    pop.className = `studio-popover${nestedDepth > 0 ? ' studio-popover-nested' : ''}`;
     pop.innerHTML = renderRegexTokenCardHTML(rtok);
-    pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+    pop.querySelector('.pop-close')?.addEventListener('click', () => closePopoverFromStack(pop));
     pop.querySelectorAll('[data-regex-pair]').forEach((btn) => {
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const nextTok = btn.dataset.regexPair;
-        if (nextTok) showDictionaryPopup({ word: nextTok, lang: '', clientX, clientY, toast });
+        if (nextTok) showDictionaryPopup({ word: nextTok, lang: '', clientX: ev.clientX || clientX, clientY: ev.clientY || clientY, toast, nested: true });
       });
     });
-    activePopover = pop;
-    positionPopover(pop, clientX, clientY);
+    positionPopover(pop, clientX, clientY, nestedDepth);
     return;
   }
 
@@ -2391,7 +2447,7 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
     `;
   }
 
-  pop.querySelector('.pop-close')?.addEventListener('click', closeReaderPopovers);
+  pop.querySelector('.pop-close')?.addEventListener('click', () => closePopoverFromStack(pop));
   pop.querySelector('#pop-tag-lang')?.addEventListener('mousedown', (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
@@ -2400,19 +2456,21 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
     onTagLang?.(r.left, r.top);
   });
   bindExternalRefButtons(pop);
+  bindNestedSelectionLookup(pop, { toast, onAddProjectWord, onTagLang });
   pop.querySelectorAll('[data-pop-thes]').forEach((b) => {
     b.addEventListener('click', (ev) => {
       ev.stopPropagation();
       const target = b.dataset.popThes;
       const targetLang = b.dataset.popLang !== undefined ? b.dataset.popLang : langHint;
-      if (target) showDictionaryPopup({ word: target, lang: targetLang, clientX, clientY, toast, onAddProjectWord, onTagLang });
+      if (target) showDictionaryPopup({ word: target, lang: targetLang, clientX: ev.clientX || clientX, clientY: ev.clientY || clientY, toast, onAddProjectWord, onTagLang, nested: true });
     });
   });
   pop.querySelectorAll('[data-pop-lang-switch]').forEach((sel) => {
     sel.addEventListener('change', (ev) => {
       ev.stopPropagation();
       const target = sel.dataset.popLangSwitch || clean;
-      showDictionaryPopup({ word: target, lang: sel.value, clientX, clientY, toast, onAddProjectWord, onTagLang });
+      closePopoverFromStack(pop);
+      showDictionaryPopup({ word: target, lang: sel.value, clientX, clientY, toast, onAddProjectWord, onTagLang, nested: nestedDepth > 0 });
     });
   });
   pop.querySelector('#pop-copy-def')?.addEventListener('click', () => {
@@ -2432,8 +2490,19 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
     onAddProjectWord?.(clean);
   });
 
-  activePopover = pop;
-  positionPopover(pop, clientX, clientY);
+  if (nestedDepth > 0) {
+    pop.classList.add('studio-popover-nested');
+    const hdr = pop.querySelector('.pop-header');
+    if (hdr) {
+      const pill = document.createElement('span');
+      pill.className = 'lib-val-pill muted';
+      pill.style.cssText = 'font-size:9.5px;padding:0 5px;margin-left:auto;margin-right:4px';
+      pill.textContent = `Nested #${nestedDepth + 1}`;
+      const closeBtn = hdr.querySelector('.pop-close');
+      if (closeBtn) hdr.insertBefore(pill, closeBtn);
+    }
+  }
+  positionPopover(pop, clientX, clientY, nestedDepth);
 }
 
 // Reusable inline Rich Dictionary Card renderer (used by the combined Right-Panel Book Reference: Dictionary + Scripture!)

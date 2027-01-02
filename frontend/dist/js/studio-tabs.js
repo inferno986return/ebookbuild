@@ -217,7 +217,7 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         </div>
         <select id="er-paper" class="reader-select" title="Page Theme">
           <option value="light" ${rs.paper === 'light' ? 'selected' : ''}>Paper</option>
-          <option value="paperwhite" ${rs.paper === 'paperwhite' ? 'selected' : ''}>Kindle Paperwhite (E-Ink Mono)</option>
+          <option value="paperwhite" ${rs.paper === 'paperwhite' ? 'selected' : ''}>Kindle Paperwhite (E-Ink Greyscale)</option>
           <option value="sepia" ${rs.paper === 'sepia' ? 'selected' : ''}>Sepia</option>
           <option value="dark" ${rs.paper === 'dark' ? 'selected' : ''}>Night</option>
         </select>
@@ -627,6 +627,11 @@ export function renderEPUBReaderTab(container, tab, hooks) {
         zoom: ${zScale};
         ${pal.mono ? 'filter: grayscale(100%) contrast(1.12);' : ''}
       }
+      ${rs.paper === 'paperwhite' ? `
+      html { filter: grayscale(100%) contrast(1.14) !important; background: ${p.bg} !important; }
+      body, p, li, div, span, blockquote, td, th, dd, dt, caption, figcaption { color: ${p.fg} !important; }
+      img, svg, figure { filter: grayscale(100%) contrast(1.1) !important; }
+      ` : ''}
       ${(rs.paper === 'sepia' || rs.paper === 'dark') ? `
       #studio-epub-track, #studio-epub-track p, #studio-epub-track li, #studio-epub-track div, #studio-epub-track span, #studio-epub-track blockquote, #studio-epub-track td, #studio-epub-track th, #studio-epub-track dd, #studio-epub-track dt, #studio-epub-track figcaption, #studio-epub-track caption {
         color: ${pal.fg} !important;
@@ -1340,9 +1345,10 @@ export function renderEPUBReaderTab(container, tab, hooks) {
   }
 
   tab._onKey = (e) => {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goPage(1); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPage(-1); }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); e.stopPropagation(); goPage(1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); e.stopPropagation(); goPage(-1); }
     else if (e.key === 'Escape' && rs.fullscreen) {
       rs.fullscreen = false;
       renderEPUBReaderTab(container, tab, hooks);

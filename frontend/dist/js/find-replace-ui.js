@@ -587,14 +587,21 @@ export function createFindReplaceController({
     else updateReplacePreview();
   });
   findEl.addEventListener('keydown', (e) => {
-    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      e.preventDefault();
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.altKey || !ui.multiline)) {
       const hist = loadFindHistory('find');
-      if (!hist.length) return;
-      ui.findHistIdx = e.key === 'ArrowUp' ? Math.min(hist.length - 1, ui.findHistIdx + 1) : Math.max(0, ui.findHistIdx - 1);
-      findEl.value = hist[ui.findHistIdx];
-      runSearch(0);
-      return;
+      if (hist.length) {
+        e.preventDefault();
+        if (e.key === 'ArrowUp') {
+          ui.findHistIdx = Math.min(hist.length - 1, ui.findHistIdx + 1);
+          findEl.value = hist[ui.findHistIdx];
+        } else {
+          ui.findHistIdx = Math.max(-1, ui.findHistIdx - 1);
+          findEl.value = ui.findHistIdx >= 0 ? hist[ui.findHistIdx] : '';
+        }
+        findEl.setSelectionRange(findEl.value.length, findEl.value.length);
+        runSearch(0);
+        return;
+      }
     }
     if (e.key === 'Enter' && (!ui.multiline || e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -605,14 +612,22 @@ export function createFindReplaceController({
     }
   });
   replEl.addEventListener('keydown', (e) => {
-    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      e.preventDefault();
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.altKey || !ui.multiline)) {
       const hist = loadFindHistory('replace');
-      if (!hist.length) return;
-      ui.replHistIdx = e.key === 'ArrowUp' ? Math.min(hist.length - 1, ui.replHistIdx + 1) : Math.max(0, ui.replHistIdx - 1);
-      replEl.value = hist[ui.replHistIdx];
-      updateReplacePreview();
-      return;
+      if (hist.length) {
+        e.preventDefault();
+        if (e.key === 'ArrowUp') {
+          ui.replHistIdx = Math.min(hist.length - 1, ui.replHistIdx + 1);
+          replEl.value = hist[ui.replHistIdx];
+        } else {
+          ui.replHistIdx = Math.max(-1, ui.replHistIdx - 1);
+          replEl.value = ui.replHistIdx >= 0 ? hist[ui.replHistIdx] : '';
+        }
+        replEl.setSelectionRange(replEl.value.length, replEl.value.length);
+        if (ui.mode === 'regex' && findEl.value) runSearch(0);
+        else updateReplacePreview();
+        return;
+      }
     }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.altKey) {
       e.preventDefault();

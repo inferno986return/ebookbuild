@@ -125,6 +125,8 @@ export async function renderDictionariesTab(container, tab, hooks) {
       websterTotal: 0,
       projQuery: '',
       projItems: [],
+      customQuery: '',
+      customItems: [],
       harvestReport: null,
       harvestSelected: {},
       harvestFilter: 'all',
@@ -135,12 +137,13 @@ export async function renderDictionariesTab(container, tab, hooks) {
   const st = tab.dictState;
   if (!st.loaded) {
     try {
-      const [items, cat, koineItems, copticItems, projItems, webBooks, webVerses, websterItems, websterTotal] = await Promise.all([
+      const [items, cat, koineItems, copticItems, projItems, customItems, webBooks, webVerses, websterItems, websterTotal] = await Promise.all([
         st.sub === 'lexicon' || st.sub === 'eo-vortaro' ? api.searchDictionary(st.lang, st.query).catch(() => []) : Promise.resolve(st.items || []),
         st.eoCatalog ? Promise.resolve(st.eoCatalog) : api.getEsperantoAffixCatalog().catch(() => null),
         st.sub === 'koine' || !st.koineItems?.length ? api.searchKoineLexicon(st.koineQuery || '').catch(() => []) : Promise.resolve(st.koineItems),
         st.sub === 'coptic' || !st.copticItems?.length ? api.searchCopticLexicon(st.copticQuery || '').catch(() => []) : Promise.resolve(st.copticItems),
         st.sub === 'project' ? api.listProjectDictionary(st.projQuery || '').catch(() => []) : Promise.resolve(st.projItems || []),
+        st.sub === 'custom' ? api.listUserCustomDict(st.customQuery || '').catch(() => []) : Promise.resolve(st.customItems || []),
         st.sub === 'web-bible' && !(st.webBooks && st.webBooks.length) ? api.listWEBBooks().catch(() => []) : Promise.resolve(st.webBooks || []),
         st.sub === 'web-bible'
           ? ((st.webQuery || '').trim()
@@ -157,6 +160,7 @@ export async function renderDictionariesTab(container, tab, hooks) {
       st.koineItems = koineItems || [];
       st.copticItems = copticItems || [];
       st.projItems = projItems || [];
+      st.customItems = customItems || [];
       st.webBooks = webBooks || [];
       st.webVerses = webVerses || [];
       st.websterItems = websterItems || [];
@@ -253,6 +257,7 @@ export async function renderDictionariesTab(container, tab, hooks) {
           <button class="seg-btn ${st.sub === 'lexicon' ? 'active' : ''}" data-ds="lexicon">Dictionaries (${st.items.length})</button>
           <button class="seg-btn ${st.sub === 'webster' ? 'active' : ''}" data-ds="webster">📚 English Dict (129k)</button>
           <button class="seg-btn ${st.sub === 'project' ? 'active' : ''}" data-ds="project">📖 Project Dict (${st.projItems.length})</button>
+          <button class="seg-btn ${st.sub === 'custom' ? 'active' : ''}" data-ds="custom">✎ Custom Dict (SQLite · ${st.customItems.length})</button>
           <button class="seg-btn ${st.sub === 'koine' ? 'active' : ''}" data-ds="koine">☧ Koine Greek (${st.koineItems.length})</button>
           <button class="seg-btn ${st.sub === 'coptic' ? 'active' : ''}" data-ds="coptic">Ⲁ Coptic (${st.copticItems.length})</button>
           <button class="seg-btn ${st.sub === 'web-bible' ? 'active' : ''}" data-ds="web-bible">📜 WEB Bible (PD)</button>
@@ -353,6 +358,35 @@ export async function renderDictionariesTab(container, tab, hooks) {
               </div>
             </div>
           `).join('') || `<div class="mini-card"><div class="mini-card-sub">${activeProjPath ? 'No project-specific words saved yet. Click <strong>Scan Project with Typo-Guard</strong> above to harvest character names, place names, and terminology safely without indexing typos!' : 'Open an EPUB project folder first to build its project-level dictionary.'}</div></div>`}
+        </div>
+      </div>
+    ` : st.sub === 'custom' ? `
+      <div class="reader-device-bar">
+        <div class="reader-tb-group" style="flex-wrap:wrap">
+          <span class="lib-val-pill clean">SQLite Table: <code>user_custom_dictionary</code></span>
+          <input type="text" id="ucd-search" value="${escapeHTML(st.customQuery || '')}" placeholder="Search your custom dictionary table…" style="width:260px;background:var(--bg-input);color:var(--fg-strong);border:1px solid var(--border-strong);border-radius:4px;padding:3px 8px;font-size:12px"/>
+          <button type="button" class="btn btn-primary" style="padding:3px 9px" id="ucd-add-word">+ Add Custom Entry</button>
+        </div>
+        <span class="mini-card-sub">Separate user-managed SQLite table · Checked automatically during lookup &amp; spellcheck</span>
+      </div>
+      <div class="lib-grid-scroll">
+        <div class="css-ref-grid">
+          ${(st.customItems || []).map((it) => `
+            <div class="mini-card css-ref-card">
+              <div>
+                <div class="mini-card-head">
+                  <strong style="font-size:14px">${escapeHTML(it.displayWord || it.word)}</strong>
+                  <span>
+                    <span class="lib-val-pill muted">${escapeHTML(it.language || 'en')} · ${escapeHTML(it.partOfSpeech || 'n.')}</span>
+                    <button type="button" class="icon-mini" style="color:var(--error)" data-del-ucd="${it.id}" title="Delete from user_custom_dictionary">×</button>
+                  </span>
+                </div>
+                <div style="font-size:12.5px;line-height:1.45;margin-top:4px">${escapeHTML(it.definition || '')}</div>
+                ${it.synonyms ? `<div class="mini-card-sub" style="margin-top:4px;color:var(--accent)">Syn: ${escapeHTML(it.synonyms)}</div>` : ''}
+                ${it.notes ? `<div class="mini-card-sub" style="margin-top:3px">${escapeHTML(it.notes)}</div>` : ''}
+              </div>
+            </div>
+          `).join('') || `<div class="mini-card"><div class="mini-card-sub">Your separate <code>user_custom_dictionary</code> SQLite table is empty. Add your own house-style terms, conlang vocabulary, or personal glossaries here — completely isolated from the built-in dictionaries and EPUB scans.</div></div>`}
         </div>
       </div>
     ` : st.sub === 'koine' ? `
@@ -866,6 +900,45 @@ export async function renderDictionariesTab(container, tab, hooks) {
   container.querySelectorAll('[data-del-pword]').forEach((b) => {
     b.addEventListener('click', async () => {
       await api.deleteProjectDictionaryWord(Number(b.dataset.delPword));
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    });
+  });
+
+  // Dedicated User Custom Dictionary SQLite table (user_custom_dictionary) controls
+  container.querySelector('#ucd-search')?.addEventListener('input', (e) => {
+    st.customQuery = e.target.value;
+    st.loaded = false;
+    renderDictionariesTab(container, tab, hooks).then(() => {
+      const inp = container.querySelector('#ucd-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+  });
+  container.querySelector('#ucd-add-word')?.addEventListener('click', async () => {
+    const w = window.prompt('Custom dictionary headword (saved to user_custom_dictionary SQLite table):');
+    if (!w || !w.trim()) return;
+    const pos = window.prompt('Part of speech / tag (e.g. n., v., adj., proper-noun):', 'n.') || 'n.';
+    const lang = window.prompt('Language code (e.g. en, en-GB, eo, ar, he):', 'en') || 'en';
+    const def = window.prompt(`Definition for "${w.trim()}":`, '') || '';
+    const syns = window.prompt('Optional comma-separated synonyms:', '') || '';
+    try {
+      await api.saveUserCustomDictEntry({
+        word: w.trim(),
+        displayWord: w.trim(),
+        partOfSpeech: pos.trim(),
+        language: lang.trim(),
+        definition: def.trim(),
+        synonyms: syns.trim(),
+      });
+      hooks.toast(`Saved "${w.trim()}" to user_custom_dictionary`);
+      st.loaded = false;
+      renderDictionariesTab(container, tab, hooks);
+    } catch (err) { hooks.toast(`Save failed: ${err}`); }
+  });
+  container.querySelectorAll('[data-del-ucd]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      await api.deleteUserCustomDictEntry(Number(b.dataset.delUcd));
+      hooks.toast('Deleted custom dictionary entry');
       st.loaded = false;
       renderDictionariesTab(container, tab, hooks);
     });

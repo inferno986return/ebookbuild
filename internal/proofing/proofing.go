@@ -268,6 +268,8 @@ func baseLangOf(lang string) string {
 	return l
 }
 
+var reProseAttr = regexp.MustCompile(`(?i)\b(?:alt|title|aria-label|aria-description|placeholder|summary)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+
 func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 	docLang := defaultLang
 	if isMarkupExt(ext) {
@@ -361,6 +363,32 @@ func extractProseSpans(content, ext, defaultLang string) ([]proseSpan, string) {
 			}
 			if !isSelf && !htmlVoidTags[tagName] && tagName != "html" {
 				openStack = append(openStack, langFrame{tag: tagName, lang: tagLang})
+			}
+
+			// Also proofread human-readable attributes — especially img alt="...", title="...", aria-label="..."!
+			if skipTag == "" && strings.ContainsAny(tok, "\"'") {
+				attrLang := tagLang
+				if attrLang == "" {
+					attrLang = curLang()
+				}
+				for _, am := range reProseAttr.FindAllStringSubmatchIndex(tok, -1) {
+					vs, ve := am[2], am[3]
+					if vs < 0 || ve < 0 {
+						vs, ve = am[4], am[5]
+					}
+					if vs >= 0 && ve > vs {
+						val := tok[vs:ve]
+						if strings.TrimSpace(val) != "" {
+							spans = append(spans, proseSpan{
+								byteStart: loc[0] + vs,
+								byteEnd:   loc[0] + ve,
+								text:      val,
+								lang:      attrLang,
+								inAnchor:  inAnchor(),
+							})
+						}
+					}
+				}
 			}
 		}
 		emit(pos, len(content))
@@ -2299,7 +2327,7 @@ func runSmartRules(
 			}
 		}
 
-		// Spaced single hyphen (" - ") used as a clause dash in prose
+		// Spaced single hyphen (" - ") used as a clause dash in prose — offer BOTH en dash ( – ) & em dash (—)!
 		reSpacedHyphen := regexp.MustCompile(`(\S)( - )(\S)`)
 		for _, m := range reSpacedHyphen.FindAllStringSubmatchIndex(sp.text, -1) {
 			if overlapsMasked(m[4], m[5]) {
@@ -2307,12 +2335,12 @@ func runSmartRules(
 			}
 			if dashMode == "uk-en-em-attribution" {
 				addIssue(CatSmart, "SM-DASH-HYPHEN", lang, sp.byteStart+m[4], sp.byteStart+m[5], " - ",
-					"UK Typography (en-GB): replace spaced hyphen with spaced en dash ( – ) for stringing clauses",
-					[]string{" – "})
+					"Typography: replace spaced hyphen with spaced en dash ( – ) or em dash (—)",
+					[]string{" – ", "—"})
 			} else {
 				addIssue(CatSmart, "SM-DASH-HYPHEN", lang, sp.byteStart+m[4], sp.byteStart+m[5], " - ",
-					"US Typography: replace spaced hyphen with closed em dash (—)",
-					[]string{"—"})
+					"Typography: replace spaced hyphen with em dash (—) or spaced en dash ( – )",
+					[]string{"—", " – "})
 			}
 		}
 
@@ -2358,6 +2386,59 @@ func runSmartRules(
 		addIssue(CatSmart, "SM-QUOTES", lang, sp.byteStart+m[0], sp.byteStart+m[1], sp.text[m[0]:m[1]],
 			"Typography: convert straight quotes to curly book quotation marks",
 			[]string{sugg})
+	}
+
+	// Straight apostrophes (don't, it's, book's, '90s, 'Tis) & straight single quotes in prose -> curly ’ / ‘…’
+	// Skip foot/inch measurements like 5'7" which are already handled by prime/measurement checks.
+	reStraightSinglePair := regexp.MustCompile(`(^|[\s(\[—–])'([^'\n]{1,120})'([\s.,;:!?)\]}—–]|$)`)
+	usedSingleRanges := make([][2]int, 0, 4)
+	for _, m := range reStraightSinglePair.FindAllStringSubmatchIndex(sp.text, -1) {
+		qStart := m[2] - 1
+		if m[2] == m[3] {
+			qStart = m[0]
+		} else {
+			qStart = m[3]
+		}
+		qEnd := m[5] + 1
+		if qStart < 0 || qEnd > len(sp.text) || overlapsMasked(qStart, qEnd) {
+			continue
+		}
+		inner := sp.text[m[4]:m[5]]
+		usedSingleRanges = append(usedSingleRanges, [2]int{qStart, qEnd})
+		addIssue(CatSmart, "SM-APOSTROPHE", lang, sp.byteStart+qStart, sp.byteStart+qEnd, sp.text[qStart:qEnd],
+			"Typography: convert straight single quotes to curly single quotation marks (‘…’)",
+			[]string{"‘" + inner + "’"})
+	}
+	for i := 0; i < len(sp.text); i++ {
+		if sp.text[i] != '\'' {
+			continue
+		}
+		if overlapsMasked(i, i+1) {
+			continue
+		}
+		inPair := false
+		for _, r := range usedSingleRanges {
+			if i >= r[0] && i < r[1] {
+				inPair = true
+				break
+			}
+		}
+		if inPair {
+			continue
+		}
+		// Skip foot prime like 5'7" or 6'
+		if i > 0 && sp.text[i-1] >= '0' && sp.text[i-1] <= '9' {
+			continue
+		}
+		prevIsSpace := i == 0 || sp.text[i-1] == ' ' || sp.text[i-1] == '\t' || sp.text[i-1] == '\n' || sp.text[i-1] == '(' || sp.text[i-1] == '[' || sp.text[i-1] == '"'
+		nextIsLetterOrDigit := i+1 < len(sp.text) && ((sp.text[i+1] >= 'A' && sp.text[i+1] <= 'Z') || (sp.text[i+1] >= 'a' && sp.text[i+1] <= 'z') || (sp.text[i+1] >= '0' && sp.text[i+1] <= '9'))
+		suggs := []string{"’"}
+		msg := "Typography: replace straight apostrophe (') with curly typographic apostrophe (’)"
+		if prevIsSpace && nextIsLetterOrDigit {
+			suggs = []string{"’", "‘"}
+			msg = "Typography: replace straight apostrophe/quote (') with curly apostrophe (’) or opening single quote (‘)"
+		}
+		addIssue(CatSmart, "SM-APOSTROPHE", lang, sp.byteStart+i, sp.byteStart+i+1, "'", msg, suggs)
 	}
 
 	// 2. French typographic non-breaking space before ; ? !

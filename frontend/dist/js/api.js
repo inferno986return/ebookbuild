@@ -47,6 +47,8 @@ export const api = {
   deletePath: (relPath) => backend().DeletePath(relPath),
   getFileProperties: (relPath) => backend().GetFileProperties(relPath),
   openAnyFileDialog: () => backend().OpenAnyFileDialog(),
+  getStartupFiles: () => (backend().GetStartupFiles ? backend().GetStartupFiles() : Promise.resolve([])),
+  registerWindowsOpenWith: () => (backend().RegisterWindowsOpenWith ? backend().RegisterWindowsOpenWith() : Promise.resolve('')),
   searchProject: (query) => backend().SearchProject(query),
   searchProjectRegex: (pattern, isRegex, caseSensitive, wholeWord) =>
     backend().SearchProjectRegex(pattern, Boolean(isRegex), Boolean(caseSensitive), Boolean(wholeWord)),
@@ -180,6 +182,9 @@ export const api = {
   saveGlobalDictionaryWords: (entries) => backend().SaveGlobalDictionaryWords(entries || []),
   deleteProjectDictionaryWord: (id) => backend().DeleteProjectDictionaryWord(id),
   clearProjectDictionary: () => backend().ClearProjectDictionary(),
+  listUserCustomDict: (query = '') => backend().ListUserCustomDict(query || ''),
+  saveUserCustomDictEntry: (entry) => backend().SaveUserCustomDictEntry(entry),
+  deleteUserCustomDictEntry: (id) => backend().DeleteUserCustomDictEntry(id),
 
   // Wave C: PDF Toolkit
   pdfToolsStatus: () => backend().PDFToolsStatus(),

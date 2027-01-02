@@ -332,6 +332,46 @@ func (m *Metadata) ResolveContainerDir(projectDir string) string {
 	return filepath.Join(metaDir, cf)
 }
 
+// formatJSONParseError turns a Go *json.SyntaxError into an actionable Line/Col error message
+// with missing-comma hints (e.g. between key/value pairs or between '}' and '{' in arrays).
+func formatJSONParseError(fileName string, raw []byte, err error) error {
+	if err == nil {
+		return nil
+	}
+	if se, ok := err.(*json.SyntaxError); ok {
+		off := int(se.Offset)
+		if off < 0 {
+			off = 0
+		}
+		if off > len(raw) {
+			off = len(raw)
+		}
+		line, col := 1, 1
+		for i := 0; i < off; i++ {
+			if raw[i] == '\n' {
+				line++
+				col = 1
+			} else {
+				col++
+			}
+		}
+		hint := ""
+		msg := se.Error()
+		switch {
+		case strings.Contains(msg, "after object key:value pair"):
+			hint = " — missing comma ',' at end of previous line?"
+		case strings.Contains(msg, "after array element"):
+			hint = " — missing comma ',' between '}' and '{' or array elements?"
+		case strings.Contains(msg, "looking for beginning of object key string"):
+			hint = " — trailing comma ',' before '}'?"
+		case strings.Contains(msg, "looking for beginning of value"):
+			hint = " — trailing comma ',' before ']' or missing value?"
+		}
+		return fmt.Errorf("parse %s (Line %d, Col %d): %s%s", fileName, line, col, msg, hint)
+	}
+	return fmt.Errorf("parse %s: %w", fileName, err)
+}
+
 // LoadMetadata reads and parses metadata.json (or Metadata.json) inside projectDir,
 // supporting both canonical Studio keys and legacy Motley Press / ebookbuild keys.
 func LoadMetadata(projectDir string) (*Metadata, error) {
@@ -347,7 +387,7 @@ func LoadMetadata(projectDir string) (*Metadata, error) {
 	m.SHA256 = true
 	m.SHA512 = true
 	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", filepath.Base(p), err)
+		return nil, formatJSONParseError(filepath.Base(p), raw, err)
 	}
 	// Map legacy/alternate keys from real-world Motley Press metadata.json files
 	var rawMap map[string]json.RawMessage

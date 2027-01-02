@@ -66,6 +66,7 @@ type App struct {
 	cbzSessions    map[string]*docreaders.CBZSession
 	assetSessions  map[string]string
 	portableMode   bool
+	startupFiles   []string
 	fileHashCache  map[string][2]string
 	watchCancel   context.CancelFunc
 	watchSig      atomic.Uint64
@@ -1274,6 +1275,14 @@ func (a *App) RenderXHTMLWithTempImage(relXHTMLPath, targetImgFile, tempDataURL 
 // ExtractProjectCSSSymbols indexes all .class and #id selectors across the open project's .css files.
 func (a *App) ExtractProjectCSSSymbols() workspace.CSSSymbolIndex {
 	return workspace.ExtractCSSSymbols(a.projectDir)
+}
+
+// GetStartupFiles returns any file paths passed on the command line (e.g. "Open with Ebookbuild Studio" for .txt/.xhtml/.epub).
+func (a *App) GetStartupFiles() []string {
+	out := make([]string, len(a.startupFiles))
+	copy(out, a.startupFiles)
+	a.startupFiles = nil
+	return out
 }
 
 // OpenAnyFileDialog lets the user open any file on disk (EPUB, PDF, Font, Image, SQLite, XHTML, Markdown, Code, Text).
@@ -3323,6 +3332,29 @@ func (a *App) SaveGlobalDictionaryWords(entries []db.ProjectDictEntry) (int, err
 
 func (a *App) DeleteProjectDictionaryWord(id int64) error {
 	return a.store.DeleteProjectWord(id)
+}
+
+// --- Dedicated User Custom Dictionary SQLite Table (user_custom_dictionary) ---
+
+func (a *App) ListUserCustomDict(query string) ([]db.UserCustomDictEntry, error) {
+	if a.store == nil {
+		return []db.UserCustomDictEntry{}, nil
+	}
+	return a.store.ListUserCustomDict(query)
+}
+
+func (a *App) SaveUserCustomDictEntry(entry db.UserCustomDictEntry) (db.UserCustomDictEntry, error) {
+	if a.store == nil {
+		return entry, fmt.Errorf("database unavailable")
+	}
+	return a.store.SaveUserCustomDictEntry(entry)
+}
+
+func (a *App) DeleteUserCustomDictEntry(id int64) error {
+	if a.store == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	return a.store.DeleteUserCustomDictEntry(id)
 }
 
 func (a *App) ClearProjectDictionary() error {

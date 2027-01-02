@@ -352,115 +352,6 @@ function parseMarkdownEmphasis(str, { highlightMode = false } = {}) {
   return out;
 }
 
-export function highlightCode(text, ext, cssSymbols = null, opts = null) {
-  const safe = escapeHTML(text);
-  const e = (ext || '').toLowerCase();
-  const inlineStyles = !opts || opts.inlineStyles !== false;
-
-  if (e === '.nfo' || e === '.diz') {
-    return safe
-      .replace(/([═║╔╗╚╝╠╣╦╩╬─│┌┐└┘├┤┬┴┼█▓▒░▀▄▌▐■□▪▫]+)/g, '<span class="syn-nfo-box">$1</span>')
-      .replace(/(https?:\/\/[^\s&lt;&gt;]+)/g, '<span class="syn-link">$1</span>');
-  }
-
-  if (e === '.md' || e === '.markdown') {
-    return safe.split('\n').map((line) => {
-      if (/^#{1,6}\s/.test(line)) return `<span class="syn-heading">${line}</span>`;
-      if (/^```/.test(line)) return `<span class="syn-comment">${line}</span>`;
-      let l = line;
-      const codeMask = [];
-      l = l.replace(/(`[^`\n]+`)/g, (tok) => {
-        const idx = codeMask.length;
-        codeMask.push(`<span class="syn-code">${tok}</span>`);
-        return `\u0000MDC${idx}\u0000`;
-      });
-      l = l
-        .replace(/^(&gt;\s?.*)$/, '<span class="syn-quote">$1</span>')
-        .replace(/(\[[^\]]+\]\((https?:\/\/[^)]+)\))/g, (full, _m, u) => `<span class="syn-link syn-url" data-url="${u.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${full}</span>`)
-        .replace(/(\[[^\]]+\]\([^)]+\))/g, '<span class="syn-link">$1</span>')
-        .replace(/(^|[\s(])(https?:\/\/[^\s"'<>()]+?)(?=[.,;:!?)]*(?:\s|&lt;|&gt;|"|'|$))/g, (_, pre, u) => `${pre}<span class="syn-url" data-url="${u.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${u}</span>`)
-        .replace(/^(\s*(?:[-*+]|\d+\.)\s)/, '<span class="syn-keyword">$1</span>');
-      if (inlineStyles) {
-        l = parseMarkdownEmphasis(l, { highlightMode: true });
-      }
-      return l.replace(/\u0000MDC(\d+)\u0000/g, (_, idx) => codeMask[Number(idx)] || '');
-    }).join('\n');
-  }
-
-  if (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.opf' || e === '.ncx' || e === '.svg' || e === '.smil' || e === '.pls' || e === '.ttml' || e === '.docbook') {
-    const checkCSS = (e === '.xhtml' || e === '.html' || e === '.htm') && cssSymbols && cssSymbols.files && cssSymbols.files.length > 0;
-    const defClasses = checkCSS ? (cssSymbols.classes || {}) : null;
-    const defIDs = checkCSS ? (cssSymbols.ids || {}) : null;
-    const useInline = inlineStyles && (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.docbook');
-    return highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, useInline);
-  }
-
-  // PHP & WordPress (.php, .phtml)
-  if (e === '.php' || e === '.phtml') {
-    const m = maskTokens(safe, [
-      { re: /\/\*[\s\S]*?\*\/|\/\/.*$|#.*$/gm, cls: 'syn-comment' },
-      { re: /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, cls: 'syn-string' },
-    ]);
-    let s = m.text
-      .replace(/(&lt;\?php|&lt;\?=|\?&gt;)/g, '<span class="syn-heading">$1</span>')
-      .replace(/(\$[a-zA-Z_][a-zA-Z0-9_]*)/g, '<span class="syn-attr">$1</span>')
-      .replace(/\b(function|class|interface|trait|namespace|use|extends|implements|public|private|protected|static|final|abstract|return|if|elseif|else|endif|switch|case|default|endswitch|for|foreach|endforeach|while|endwhile|do|break|continue|try|catch|finally|throw|new|echo|print|include|include_once|require|require_once|array|match|fn|true|false|null|as|instanceof|const|global)\b/g, '<span class="syn-keyword">$1</span>')
-      .replace(/\b(add_action|add_filter|do_action|apply_filters|wp_enqueue_script|wp_enqueue_style|get_template_part|get_header|get_footer|get_sidebar|the_title|the_content|the_excerpt|the_permalink|have_posts|the_post|WP_Query|get_posts|get_option|update_option|register_post_type|register_taxonomy|add_shortcode|esc_html|esc_attr|esc_url|wp_kses_post|sanitize_text_field|is_admin|is_singular|is_front_page|bloginfo|home_url|admin_url)\b/g, '<span class="syn-tag">$1</span>')
-      .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="syn-number">$1</span>');
-    return m.restore(s);
-  }
-
-  // Rich Text Format (.rtf) — plaintext importable manuscript format
-  if (e === '.rtf') {
-    const m = maskTokens(safe, [
-      { re: /\\\*\\[a-zA-Z]+(?:-?\d+)?/g, cls: 'syn-comment' },
-      { re: /\\'[0-9a-fA-F]{2}|\\u-?\d+\??/g, cls: 'syn-string' },
-    ]);
-    let s = m.text
-      .replace(/(\\(?:rtf\d*|ansi|ansicpg\d+|deff\d+|fonttbl|colortbl|stylesheet|info|pard|par|line|tab|sect|page|b0?|i0?|ul0?|ulnone|fs\d+|f\d+|cf\d+|qc|ql|qr|qj|fi-?\d+|li\d+|ri\d+|sb\d+|sa\d+|sl\d+|footnote|header|footer|title|author)\b)/g, '<span class="syn-keyword">$1</span>')
-      .replace(/(\\[a-zA-Z]+)(-?\d+)?/g, (_, cw, num) => `<span class="syn-tag">${cw}</span>${num ? `<span class="syn-number">${num}</span>` : ''}`)
-      .replace(/(\\[{}~_\\-])/g, '<span class="syn-attr">$1</span>')
-      .replace(/([{}])/g, '<span class="syn-heading">$1</span>');
-    return m.restore(s);
-  }
-
-  // LaTeX / LyX (.tex, .latex, .ltx, .sty, .cls, .bib, .lyx)
-  if (e === '.tex' || e === '.latex' || e === '.ltx' || e === '.sty' || e === '.cls' || e === '.bib' || e === '.lyx') {
-    const m = maskTokens(safe, [
-      { re: /(^|[^\\])(%.*$)/gm, cls: 'syn-comment' },
-      { re: /\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, cls: 'syn-string' },
-    ]);
-    let s = m.text
-      .replace(/(\\(?:begin|end)(?:_[a-zA-Z]+)?(?:\{[^}]*\})?)/g, '<span class="syn-keyword">$1</span>')
-      .replace(/(\\[a-zA-Z@]+[\*]?)/g, '<span class="syn-tag">$1</span>')
-      .replace(/(\[[^\]]*\])/g, '<span class="syn-attr">$1</span>')
-      .replace(/(@(?:article|book|inbook|inproceedings|misc|phdthesis|techreport|unpublished)\b)/gi, '<span class="syn-heading">$1</span>')
-      .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="syn-number">$1</span>');
-    return m.restore(s);
-  }
-
-  // LilyPond (.ly, .ily)
-  if (e === '.ly' || e === '.ily') {
-    const m = maskTokens(safe, [
-      { re: /%\{[\s\S]*?%\}|%.*$/gm, cls: 'syn-comment' },
-      { re: /"(?:\\.|[^"\\\n])*"/g, cls: 'syn-string' },
-    ]);
-    let s = m.text
-      .replace(/(\\(?:version|header|score|book|bookpart|layout|midi|paper|new|context|relative|fixed|absolute|transpose|clef|key|time|tempo|repeat|alternative|lyricmode|addlyrics|chordmode|drummode|mark|bar|break|override|set|unset|include|major|minor)\b)/g, '<span class="syn-keyword">$1</span>')
-      .replace(/(\\[a-zA-Z-]+)/g, '<span class="syn-tag">$1</span>')
-      .replace(/\b([a-g](?:is|es|isis|eses)?[',]*\d*\.?)\b/g, '<span class="syn-attr">$1</span>')
-      .replace(/\b(\d+)\b/g, '<span class="syn-number">$1</span>');
-    return m.restore(s);
-  }
-
-  // WebVTT (.vtt)
-  if (e === '.vtt') {
-    return safe
-      .replace(/^(WEBVTT.*)$/gm, '<span class="syn-heading">$1</span>')
-      .replace(/(\d{2}:\d{2}:\d{2}\.\d{3}\s*--&gt;\s*\d{2}:\d{2}:\d{2}\.\d{3})/g, '<span class="syn-keyword">$1</span>')
-      .replace(/(&lt;\/?[a-zA-Z0-9._-]+&gt;)/g, '<span class="syn-tag">$1</span>');
-  }
-
 // Single-pass, zero-drift CSS lexer & syntax highlighter:
 // - Accurately highlights class selectors (.foo, sub.fraction), IDs (#id), element tags,
 //   pseudo-classes/elements (:hover, ::before), attribute selectors, @at-rules, strings,
@@ -704,20 +595,439 @@ function highlightCSS(rawText) {
   return out;
 }
 
+// Single-pass, zero-drift JSON / JSONC lexer + structural error linter:
+// - Highlights keys, strings (inside objects AND arrays!), numbers, booleans/null, comments (.jsonc)
+// - Marks file reference values ("fileName", "epubCover", "tocFile", etc.) with .syn-json-filelink for Ctrl+Click open
+// - Detects missing commas across multiple pairs, missing commas between '}' and '{' in arrays,
+//   trailing commas, and unclosed braces/brackets with exact Line & Column numbers + inline red underlines!
+const JSON_FILE_LINK_KEYS = new Set([
+  'filename', 'epubcover', 'mobicover', 'tocfile', 'startreadingfile', 'frontcoverfile', 'stylesheet', 'css', 'cover',
+]);
+
+function tokenizeJSON(rawText, allowComments = false) {
+  const src = String(rawText || '');
+  const n = src.length;
+  const tokens = [];
+  let i = 0;
+  let line = 1;
+  let col = 1;
+
+  const advanceStr = (s) => {
+    for (let k = 0; k < s.length; k++) {
+      if (s[k] === '\n') { line++; col = 1; }
+      else col++;
+    }
+  };
+
+  while (i < n) {
+    const startLine = line;
+    const startCol = col;
+    const ch = src[i];
+
+    // Whitespace
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+      let j = i + 1;
+      while (j < n && (src[j] === ' ' || src[j] === '\t' || src[j] === '\n' || src[j] === '\r')) j++;
+      const t = src.slice(i, j);
+      tokens.push({ type: 'ws', text: t, start: i, end: j, line: startLine, col: startCol });
+      advanceStr(t);
+      i = j;
+      continue;
+    }
+
+    // Comments (for .jsonc or flagged as error in strict .json)
+    if (ch === '/' && src[i + 1] === '/') {
+      let j = src.indexOf('\n', i + 2);
+      if (j === -1) j = n;
+      const t = src.slice(i, j);
+      tokens.push({ type: allowComments ? 'comment' : 'error', text: t, start: i, end: j, line: startLine, col: startCol, errMsg: allowComments ? '' : 'Comments are not allowed in strict JSON' });
+      advanceStr(t);
+      i = j;
+      continue;
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      const close = src.indexOf('*/', i + 2);
+      const j = close === -1 ? n : close + 2;
+      const t = src.slice(i, j);
+      tokens.push({ type: allowComments ? 'comment' : 'error', text: t, start: i, end: j, line: startLine, col: startCol, errMsg: allowComments ? '' : 'Comments are not allowed in strict JSON' });
+      advanceStr(t);
+      i = j;
+      continue;
+    }
+
+    // Quoted string
+    if (ch === '"') {
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        if (src[j] === '\\' && j + 1 < n) { j += 2; continue; }
+        if (src[j] === '"') { j++; closed = true; break; }
+        if (src[j] === '\n') break;
+        j++;
+      }
+      const t = src.slice(i, j);
+      tokens.push({ type: 'string', text: t, start: i, end: j, line: startLine, col: startCol, unclosed: !closed });
+      advanceStr(t);
+      i = j;
+      continue;
+    }
+
+    // Punctuation
+    if (ch === '{' || ch === '}' || ch === '[' || ch === ']' || ch === ':' || ch === ',') {
+      tokens.push({ type: 'punct', text: ch, start: i, end: i + 1, line: startLine, col: startCol });
+      col++;
+      i++;
+      continue;
+    }
+
+    // Number
+    if (ch === '-' || (ch >= '0' && ch <= '9')) {
+      const m = src.slice(i).match(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/);
+      if (m) {
+        const t = m[0];
+        tokens.push({ type: 'number', text: t, start: i, end: i + t.length, line: startLine, col: startCol });
+        col += t.length;
+        i += t.length;
+        continue;
+      }
+    }
+
+    // Word (true / false / null / invalid bare identifier)
+    const wm = src.slice(i).match(/^[A-Za-z_$][A-Za-z0-9_$-]*/);
+    if (wm) {
+      const t = wm[0];
+      const isLit = t === 'true' || t === 'false' || t === 'null';
+      tokens.push({ type: isLit ? 'keyword' : 'error', text: t, start: i, end: i + t.length, line: startLine, col: startCol, errMsg: isLit ? '' : `Unexpected bare identifier "${t}" (strings/keys must be double-quoted in JSON)` });
+      col += t.length;
+      i += t.length;
+      continue;
+    }
+
+    // Single unknown char
+    tokens.push({ type: 'error', text: ch, start: i, end: i + 1, line: startLine, col: startCol, errMsg: `Unexpected character "${ch}" in JSON` });
+    col++;
+    i++;
+  }
+  return tokens;
+}
+
+function analyzeJSONTokens(rawText, allowComments = false) {
+  const tokens = tokenizeJSON(rawText, allowComments);
+  const errors = [];
+  const errTokenIndices = new Map(); // token index -> message
+
+  const markErr = (idx, tk, msg) => {
+    if (!errTokenIndices.has(idx)) {
+      errTokenIndices.set(idx, msg);
+      errors.push({ line: tk.line, col: tk.col, column: tk.col, endColumn: tk.col + Math.max(1, tk.text.length), message: msg });
+    }
+  };
+
+  // Significant non-ws/comment tokens with original indices
+  const sig = [];
+  for (let idx = 0; idx < tokens.length; idx++) {
+    const tk = tokens[idx];
+    if (tk.type === 'ws' || tk.type === 'comment') continue;
+    if (tk.type === 'error') markErr(idx, tk, tk.errMsg || 'JSON syntax error');
+    if (tk.type === 'string' && tk.unclosed) markErr(idx, tk, 'Unterminated JSON string literal');
+    sig.push({ idx, tk });
+  }
+
+  // Structural state machine checking objects/arrays for missing commas (including }{ and key/value pairs!) & trailing commas
+  // Stack frames: { kind: 'obj' | 'arr', expect: ... }
+  // obj expect: 'key_or_end' | 'colon' | 'value' | 'comma_or_end'
+  // arr expect: 'value_or_end' | 'comma_or_end'
+  const stack = [];
+  const isValueStart = (tk) => tk.type === 'string' || tk.type === 'number' || tk.type === 'keyword' || (tk.type === 'punct' && (tk.text === '{' || tk.text === '['));
+
+  for (let s = 0; s < sig.length; s++) {
+    const { idx, tk } = sig[s];
+    const top = stack.length ? stack[stack.length - 1] : null;
+    const isP = (c) => tk.type === 'punct' && tk.text === c;
+
+    if (!top) {
+      if (isP('{')) stack.push({ kind: 'obj', expect: 'key_or_end', openIdx: idx, openTk: tk });
+      else if (isP('[')) stack.push({ kind: 'arr', expect: 'value_or_end', openIdx: idx, openTk: tk });
+      else if (s > 0) markErr(idx, tk, `Unexpected token "${tk.text}" after root JSON value (missing comma or extra brace?)`);
+      continue;
+    }
+
+    if (top.kind === 'obj') {
+      if (top.expect === 'key_or_end') {
+        if (isP('}')) {
+          stack.pop();
+          if (stack.length) stack[stack.length - 1].expect = 'comma_or_end';
+        } else if (tk.type === 'string') {
+          top.expect = 'colon';
+        } else {
+          markErr(idx, tk, `Expected property name string or "}" (found "${tk.text}")`);
+        }
+      } else if (top.expect === 'colon') {
+        if (isP(':')) top.expect = 'value';
+        else {
+          markErr(idx, tk, `Expected ":" after object key (found "${tk.text}")`);
+          if (isValueStart(tk)) top.expect = 'comma_or_end';
+        }
+      } else if (top.expect === 'value') {
+        if (isP('{')) {
+          top.expect = 'comma_or_end';
+          stack.push({ kind: 'obj', expect: 'key_or_end', openIdx: idx, openTk: tk });
+        } else if (isP('[')) {
+          top.expect = 'comma_or_end';
+          stack.push({ kind: 'arr', expect: 'value_or_end', openIdx: idx, openTk: tk });
+        } else if (tk.type === 'string' || tk.type === 'number' || tk.type === 'keyword') {
+          top.expect = 'comma_or_end';
+        } else {
+          markErr(idx, tk, `Expected JSON value after ":" (found "${tk.text}")`);
+        }
+      } else if (top.expect === 'comma_or_end') {
+        if (isP(',')) {
+          top.expect = 'key_after_comma';
+        } else if (isP('}')) {
+          stack.pop();
+          if (stack.length) stack[stack.length - 1].expect = 'comma_or_end';
+        } else {
+          // Missing comma between key/value pairs!
+          markErr(idx, tk, `Missing comma "," before ${tk.text} (between object key/value pairs)`);
+          if (tk.type === 'string') top.expect = 'colon';
+          else if (isP('{')) stack.push({ kind: 'obj', expect: 'key_or_end', openIdx: idx, openTk: tk });
+        }
+      } else if (top.expect === 'key_after_comma') {
+        if (isP('}')) {
+          markErr(sig[s - 1].idx, sig[s - 1].tk, 'Trailing comma "," before "}" is not allowed in JSON');
+          stack.pop();
+          if (stack.length) stack[stack.length - 1].expect = 'comma_or_end';
+        } else if (tk.type === 'string') {
+          top.expect = 'colon';
+        } else {
+          markErr(idx, tk, `Expected property key string after "," (found "${tk.text}")`);
+        }
+      }
+    } else {
+      // Array frame
+      if (top.expect === 'value_or_end' || top.expect === 'value_after_comma') {
+        if (isP(']')) {
+          if (top.expect === 'value_after_comma') {
+            markErr(sig[s - 1].idx, sig[s - 1].tk, 'Trailing comma "," before "]" is not allowed in JSON');
+          }
+          stack.pop();
+          if (stack.length) stack[stack.length - 1].expect = 'comma_or_end';
+        } else if (isP('{')) {
+          top.expect = 'comma_or_end';
+          stack.push({ kind: 'obj', expect: 'key_or_end', openIdx: idx, openTk: tk });
+        } else if (isP('[')) {
+          top.expect = 'comma_or_end';
+          stack.push({ kind: 'arr', expect: 'value_or_end', openIdx: idx, openTk: tk });
+        } else if (tk.type === 'string' || tk.type === 'number' || tk.type === 'keyword') {
+          top.expect = 'comma_or_end';
+        } else {
+          markErr(idx, tk, `Expected array value or "]" (found "${tk.text}")`);
+        }
+      } else if (top.expect === 'comma_or_end') {
+        if (isP(',')) {
+          top.expect = 'value_after_comma';
+        } else if (isP(']')) {
+          stack.pop();
+          if (stack.length) stack[stack.length - 1].expect = 'comma_or_end';
+        } else {
+          // Missing comma between array items — e.g. missing comma between '}' and '{'!
+          const hint = isP('{') ? 'Missing comma "," between "}" and "{" in array' : `Missing comma "," before ${tk.text} in array`;
+          markErr(idx, tk, hint);
+          if (isP('{')) stack.push({ kind: 'obj', expect: 'key_or_end', openIdx: idx, openTk: tk });
+          else if (isP('[')) stack.push({ kind: 'arr', expect: 'value_or_end', openIdx: idx, openTk: tk });
+        }
+      }
+    }
+  }
+
+  for (const unclosed of stack) {
+    markErr(unclosed.openIdx, unclosed.openTk, `Unclosed "${unclosed.kind === 'obj' ? '{' : '['}" opened at Line ${unclosed.openTk.line}`);
+  }
+  return { tokens, errors, errTokenIndices };
+}
+
+export function lintJSONWithLines(rawText, allowComments = false) {
+  return analyzeJSONTokens(rawText, allowComments).errors;
+}
+
+function highlightJSON(rawText, allowComments = false) {
+  const { tokens, errTokenIndices } = analyzeJSONTokens(rawText, allowComments);
+  let lastKeyName = '';
+  let seenColon = false;
+  let out = '';
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tk = tokens[i];
+    const errMsg = errTokenIndices.get(i) || '';
+    const errCls = errMsg ? ' syn-json-err' : '';
+    const errAttr = errMsg ? ` title="${escapeHTML(errMsg)}"` : '';
+
+    if (tk.type === 'ws') {
+      out += tk.text;
+      continue;
+    }
+    if (tk.type === 'comment') {
+      out += `<span class="syn-comment${errCls}"${errAttr}>${escapeHTML(tk.text)}</span>`;
+      continue;
+    }
+    if (tk.type === 'punct') {
+      if (tk.text === ':') seenColon = true;
+      else if (tk.text === ',' || tk.text === '{' || tk.text === '}' || tk.text === '[' || tk.text === ']') {
+        seenColon = false;
+        if (tk.text !== ':') lastKeyName = '';
+      }
+      out += errMsg ? `<span class="syn-json-err"${errAttr}>${escapeHTML(tk.text)}</span>` : escapeHTML(tk.text);
+      continue;
+    }
+    if (tk.type === 'string') {
+      // Check next non-ws token: if `:`, this is an object key!
+      let nextIdx = i + 1;
+      while (nextIdx < tokens.length && (tokens[nextIdx].type === 'ws' || tokens[nextIdx].type === 'comment')) nextIdx++;
+      const isKey = nextIdx < tokens.length && tokens[nextIdx].type === 'punct' && tokens[nextIdx].text === ':';
+      if (isKey) {
+        lastKeyName = tk.text.slice(1, -1).toLowerCase();
+        seenColon = false;
+        out += `<span class="syn-key${errCls}"${errAttr}>${escapeHTML(tk.text)}</span>`;
+      } else {
+        const inner = tk.text.length >= 2 ? tk.text.slice(1, -1) : '';
+        const isFileLink = seenColon && JSON_FILE_LINK_KEYS.has(lastKeyName) && inner && !inner.includes('\n') && /\.[a-z0-9]{2,5}(?:#.*)?$/i.test(inner);
+        if (isFileLink) {
+          out += `<span class="syn-string syn-json-filelink${errCls}" data-json-file="${escapeHTML(inner)}" title="${escapeHTML(errMsg || `Ctrl+Click to open ${inner}`)}">${escapeHTML(tk.text)}</span>`;
+        } else {
+          out += `<span class="syn-string${errCls}"${errAttr}>${escapeHTML(tk.text)}</span>`;
+        }
+      }
+      continue;
+    }
+    if (tk.type === 'number') {
+      out += `<span class="syn-number${errCls}"${errAttr}>${escapeHTML(tk.text)}</span>`;
+      continue;
+    }
+    if (tk.type === 'keyword') {
+      out += `<span class="syn-keyword${errCls}"${errAttr}>${escapeHTML(tk.text)}</span>`;
+      continue;
+    }
+    out += `<span class="syn-json-err"${errAttr}>${escapeHTML(tk.text)}</span>`;
+  }
+  return out;
+}
+
+
+export function highlightCode(text, ext, cssSymbols = null, opts = null) {
+  const safe = escapeHTML(text);
+  const e = (ext || '').toLowerCase();
+  const inlineStyles = !opts || opts.inlineStyles !== false;
+
+  if (e === '.nfo' || e === '.diz') {
+    return safe
+      .replace(/([═║╔╗╚╝╠╣╦╩╬─│┌┐└┘├┤┬┴┼█▓▒░▀▄▌▐■□▪▫]+)/g, '<span class="syn-nfo-box">$1</span>')
+      .replace(/(https?:\/\/[^\s&lt;&gt;]+)/g, '<span class="syn-link">$1</span>');
+  }
+
+  if (e === '.md' || e === '.markdown') {
+    return safe.split('\n').map((line) => {
+      if (/^#{1,6}\s/.test(line)) return `<span class="syn-heading">${line}</span>`;
+      if (/^```/.test(line)) return `<span class="syn-comment">${line}</span>`;
+      let l = line;
+      const codeMask = [];
+      l = l.replace(/(`[^`\n]+`)/g, (tok) => {
+        const idx = codeMask.length;
+        codeMask.push(`<span class="syn-code">${tok}</span>`);
+        return `\u0000MDC${idx}\u0000`;
+      });
+      l = l
+        .replace(/^(&gt;\s?.*)$/, '<span class="syn-quote">$1</span>')
+        .replace(/(\[[^\]]+\]\((https?:\/\/[^)]+)\))/g, (full, _m, u) => `<span class="syn-link syn-url" data-url="${u.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${full}</span>`)
+        .replace(/(\[[^\]]+\]\([^)]+\))/g, '<span class="syn-link">$1</span>')
+        .replace(/(^|[\s(])(https?:\/\/[^\s"'<>()]+?)(?=[.,;:!?)]*(?:\s|&lt;|&gt;|"|'|$))/g, (_, pre, u) => `${pre}<span class="syn-url" data-url="${u.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${u}</span>`)
+        .replace(/^(\s*(?:[-*+]|\d+\.)\s)/, '<span class="syn-keyword">$1</span>');
+      if (inlineStyles) {
+        l = parseMarkdownEmphasis(l, { highlightMode: true });
+      }
+      return l.replace(/\u0000MDC(\d+)\u0000/g, (_, idx) => codeMask[Number(idx)] || '');
+    }).join('\n');
+  }
+
+  if (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.opf' || e === '.ncx' || e === '.svg' || e === '.smil' || e === '.pls' || e === '.ttml' || e === '.docbook') {
+    const checkCSS = (e === '.xhtml' || e === '.html' || e === '.htm') && cssSymbols && cssSymbols.files && cssSymbols.files.length > 0;
+    const defClasses = checkCSS ? (cssSymbols.classes || {}) : null;
+    const defIDs = checkCSS ? (cssSymbols.ids || {}) : null;
+    const useInline = inlineStyles && (e === '.xhtml' || e === '.html' || e === '.htm' || e === '.xml' || e === '.docbook');
+    return highlightHTMLInlineRichText(safe, checkCSS, defClasses, defIDs, useInline);
+  }
+
+  // PHP & WordPress (.php, .phtml)
+  if (e === '.php' || e === '.phtml') {
+    const m = maskTokens(safe, [
+      { re: /\/\*[\s\S]*?\*\/|\/\/.*$|#.*$/gm, cls: 'syn-comment' },
+      { re: /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, cls: 'syn-string' },
+    ]);
+    let s = m.text
+      .replace(/(&lt;\?php|&lt;\?=|\?&gt;)/g, '<span class="syn-heading">$1</span>')
+      .replace(/(\$[a-zA-Z_][a-zA-Z0-9_]*)/g, '<span class="syn-attr">$1</span>')
+      .replace(/\b(function|class|interface|trait|namespace|use|extends|implements|public|private|protected|static|final|abstract|return|if|elseif|else|endif|switch|case|default|endswitch|for|foreach|endforeach|while|endwhile|do|break|continue|try|catch|finally|throw|new|echo|print|include|include_once|require|require_once|array|match|fn|true|false|null|as|instanceof|const|global)\b/g, '<span class="syn-keyword">$1</span>')
+      .replace(/\b(add_action|add_filter|do_action|apply_filters|wp_enqueue_script|wp_enqueue_style|get_template_part|get_header|get_footer|get_sidebar|the_title|the_content|the_excerpt|the_permalink|have_posts|the_post|WP_Query|get_posts|get_option|update_option|register_post_type|register_taxonomy|add_shortcode|esc_html|esc_attr|esc_url|wp_kses_post|sanitize_text_field|is_admin|is_singular|is_front_page|bloginfo|home_url|admin_url)\b/g, '<span class="syn-tag">$1</span>')
+      .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="syn-number">$1</span>');
+    return m.restore(s);
+  }
+
+  // Rich Text Format (.rtf) — plaintext importable manuscript format
+  if (e === '.rtf') {
+    const m = maskTokens(safe, [
+      { re: /\\\*\\[a-zA-Z]+(?:-?\d+)?/g, cls: 'syn-comment' },
+      { re: /\\'[0-9a-fA-F]{2}|\\u-?\d+\??/g, cls: 'syn-string' },
+    ]);
+    let s = m.text
+      .replace(/(\\(?:rtf\d*|ansi|ansicpg\d+|deff\d+|fonttbl|colortbl|stylesheet|info|pard|par|line|tab|sect|page|b0?|i0?|ul0?|ulnone|fs\d+|f\d+|cf\d+|qc|ql|qr|qj|fi-?\d+|li\d+|ri\d+|sb\d+|sa\d+|sl\d+|footnote|header|footer|title|author)\b)/g, '<span class="syn-keyword">$1</span>')
+      .replace(/(\\[a-zA-Z]+)(-?\d+)?/g, (_, cw, num) => `<span class="syn-tag">${cw}</span>${num ? `<span class="syn-number">${num}</span>` : ''}`)
+      .replace(/(\\[{}~_\\-])/g, '<span class="syn-attr">$1</span>')
+      .replace(/([{}])/g, '<span class="syn-heading">$1</span>');
+    return m.restore(s);
+  }
+
+  // LaTeX / LyX (.tex, .latex, .ltx, .sty, .cls, .bib, .lyx)
+  if (e === '.tex' || e === '.latex' || e === '.ltx' || e === '.sty' || e === '.cls' || e === '.bib' || e === '.lyx') {
+    const m = maskTokens(safe, [
+      { re: /(^|[^\\])(%.*$)/gm, cls: 'syn-comment' },
+      { re: /\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, cls: 'syn-string' },
+    ]);
+    let s = m.text
+      .replace(/(\\(?:begin|end)(?:_[a-zA-Z]+)?(?:\{[^}]*\})?)/g, '<span class="syn-keyword">$1</span>')
+      .replace(/(\\[a-zA-Z@]+[\*]?)/g, '<span class="syn-tag">$1</span>')
+      .replace(/(\[[^\]]*\])/g, '<span class="syn-attr">$1</span>')
+      .replace(/(@(?:article|book|inbook|inproceedings|misc|phdthesis|techreport|unpublished)\b)/gi, '<span class="syn-heading">$1</span>')
+      .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="syn-number">$1</span>');
+    return m.restore(s);
+  }
+
+  // LilyPond (.ly, .ily)
+  if (e === '.ly' || e === '.ily') {
+    const m = maskTokens(safe, [
+      { re: /%\{[\s\S]*?%\}|%.*$/gm, cls: 'syn-comment' },
+      { re: /"(?:\\.|[^"\\\n])*"/g, cls: 'syn-string' },
+    ]);
+    let s = m.text
+      .replace(/(\\(?:version|header|score|book|bookpart|layout|midi|paper|new|context|relative|fixed|absolute|transpose|clef|key|time|tempo|repeat|alternative|lyricmode|addlyrics|chordmode|drummode|mark|bar|break|override|set|unset|include|major|minor)\b)/g, '<span class="syn-keyword">$1</span>')
+      .replace(/(\\[a-zA-Z-]+)/g, '<span class="syn-tag">$1</span>')
+      .replace(/\b([a-g](?:is|es|isis|eses)?[',]*\d*\.?)\b/g, '<span class="syn-attr">$1</span>')
+      .replace(/\b(\d+)\b/g, '<span class="syn-number">$1</span>');
+    return m.restore(s);
+  }
+
+  // WebVTT (.vtt)
+  if (e === '.vtt') {
+    return safe
+      .replace(/^(WEBVTT.*)$/gm, '<span class="syn-heading">$1</span>')
+      .replace(/(\d{2}:\d{2}:\d{2}\.\d{3}\s*--&gt;\s*\d{2}:\d{2}:\d{2}\.\d{3})/g, '<span class="syn-keyword">$1</span>')
+      .replace(/(&lt;\/?[a-zA-Z0-9._-]+&gt;)/g, '<span class="syn-tag">$1</span>');
+  }
+
   if (e === '.css') {
     return highlightCSS(text);
   }
 
   if (e === '.json' || e === '.jsonc' || e === '.bibis') {
-    const m = maskTokens(safe, [
-      ...(e === '.jsonc' ? [{ re: /\/\*[\s\S]*?\*\/|\/\/.*$/gm, cls: 'syn-comment' }] : []),
-    ]);
-    let s = m.text
-      .replace(/("([^"\\]|\\.)*")(\s*:)/g, '<span class="syn-key">$1</span>$3')
-      .replace(/(:\s*)("([^"\\]|\\.)*")/g, '$1<span class="syn-string">$2</span>')
-      .replace(/\b(true|false|null)\b/g, '<span class="syn-keyword">$1</span>')
-      .replace(/\b(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b/g, '<span class="syn-number">$1</span>');
-    return m.restore(s);
+    return highlightJSON(text, e === '.jsonc');
   }
 
   // V Language (.v, .vsh, .vv)

@@ -374,6 +374,19 @@ CREATE TABLE IF NOT EXISTS custom_dictionary (
 	updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS user_custom_dictionary (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	word TEXT NOT NULL UNIQUE,
+	display_word TEXT NOT NULL DEFAULT '',
+	part_of_speech TEXT NOT NULL DEFAULT 'n.',
+	language TEXT NOT NULL DEFAULT 'en',
+	definition TEXT NOT NULL DEFAULT '',
+	synonyms TEXT NOT NULL DEFAULT '',
+	antonyms TEXT NOT NULL DEFAULT '',
+	notes TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS library_books (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	media_type TEXT NOT NULL DEFAULT 'epub',
@@ -1133,9 +1146,117 @@ func (s *Store) DeleteAnnotation(id int64) error {
 	return err
 }
 
-// --- Custom Dictionary Entries ---
+// --- Custom Dictionary Entries (Global + Dedicated user_custom_dictionary SQLite Table) ---
+
+type UserCustomDictEntry struct {
+	ID           int64  `json:"id"`
+	Word         string `json:"word"`
+	DisplayWord  string `json:"displayWord"`
+	PartOfSpeech string `json:"partOfSpeech"`
+	Language     string `json:"language"`
+	Definition   string `json:"definition"`
+	Synonyms     string `json:"synonyms"`
+	Antonyms     string `json:"antonyms"`
+	Notes        string `json:"notes"`
+	UpdatedAt    string `json:"updatedAt"`
+}
+
+func (s *Store) LookupUserCustomWord(word string) (DictionaryEntry, bool) {
+	if s == nil || s.db == nil {
+		return DictionaryEntry{}, false
+	}
+	var e DictionaryEntry
+	var display, notes, syns, ants string
+	err := s.db.QueryRow(`SELECT word, display_word, part_of_speech, definition, synonyms, antonyms, notes FROM user_custom_dictionary WHERE LOWER(word) = LOWER(?)`, word).
+		Scan(&e.Word, &display, &e.PartOfSpeech, &e.Definition, &syns, &ants, &notes)
+	if err != nil {
+		return e, false
+	}
+	if strings.TrimSpace(display) != "" {
+		e.Word = display
+	}
+	if strings.TrimSpace(notes) != "" {
+		e.Definition = strings.TrimSpace(e.Definition + " [" + notes + "]")
+	}
+	e.Synonyms = strings.TrimSpace(syns)
+	e.Antonyms = strings.TrimSpace(ants)
+	e.Source = "user-custom"
+	return e, true
+}
+
+func (s *Store) ListUserCustomDict(query string) ([]UserCustomDictEntry, error) {
+	if s == nil || s.db == nil {
+		return []UserCustomDictEntry{}, nil
+	}
+	q := strings.TrimSpace(query)
+	var rows *sql.Rows
+	var err error
+	if q == "" {
+		rows, err = s.db.Query(`SELECT id, word, display_word, part_of_speech, language, definition, synonyms, antonyms, notes, updated_at FROM user_custom_dictionary ORDER BY LOWER(word) ASC LIMIT 500`)
+	} else {
+		like := "%" + strings.ToLower(q) + "%"
+		rows, err = s.db.Query(`SELECT id, word, display_word, part_of_speech, language, definition, synonyms, antonyms, notes, updated_at FROM user_custom_dictionary WHERE LOWER(word) LIKE ? OR LOWER(display_word) LIKE ? OR LOWER(definition) LIKE ? OR LOWER(synonyms) LIKE ? ORDER BY LOWER(word) ASC LIMIT 500`, like, like, like, like)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []UserCustomDictEntry{}
+	for rows.Next() {
+		var it UserCustomDictEntry
+		if rows.Scan(&it.ID, &it.Word, &it.DisplayWord, &it.PartOfSpeech, &it.Language, &it.Definition, &it.Synonyms, &it.Antonyms, &it.Notes, &it.UpdatedAt) == nil {
+			out = append(out, it)
+		}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveUserCustomDictEntry(it UserCustomDictEntry) (UserCustomDictEntry, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	w := strings.TrimSpace(it.Word)
+	if w == "" {
+		return it, fmt.Errorf("word is required")
+	}
+	if strings.TrimSpace(it.DisplayWord) == "" {
+		it.DisplayWord = w
+	}
+	if strings.TrimSpace(it.PartOfSpeech) == "" {
+		it.PartOfSpeech = "n."
+	}
+	if strings.TrimSpace(it.Language) == "" {
+		it.Language = "en"
+	}
+	it.Word = strings.ToLower(w)
+	it.UpdatedAt = now
+	_, err := s.db.Exec(`
+		INSERT INTO user_custom_dictionary (word, display_word, part_of_speech, language, definition, synonyms, antonyms, notes, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(word) DO UPDATE SET
+			display_word = excluded.display_word,
+			part_of_speech = excluded.part_of_speech,
+			language = excluded.language,
+			definition = excluded.definition,
+			synonyms = excluded.synonyms,
+			antonyms = excluded.antonyms,
+			notes = excluded.notes,
+			updated_at = excluded.updated_at
+	`, it.Word, it.DisplayWord, it.PartOfSpeech, it.Language, it.Definition, it.Synonyms, it.Antonyms, it.Notes, now)
+	if err != nil {
+		return it, err
+	}
+	_ = s.db.QueryRow(`SELECT id FROM user_custom_dictionary WHERE word = ?`, it.Word).Scan(&it.ID)
+	return it, nil
+}
+
+func (s *Store) DeleteUserCustomDictEntry(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM user_custom_dictionary WHERE id = ?`, id)
+	return err
+}
 
 func (s *Store) LookupCustomWord(word string) (DictionaryEntry, bool) {
+	if e, ok := s.LookupUserCustomWord(word); ok {
+		return e, true
+	}
 	var e DictionaryEntry
 	err := s.db.QueryRow(`SELECT word, part_of_speech, definition FROM custom_dictionary WHERE LOWER(word) = LOWER(?)`, word).
 		Scan(&e.Word, &e.PartOfSpeech, &e.Definition)
@@ -1151,7 +1272,7 @@ func (s *Store) ListCustomWordKeys() ([]string, error) {
 	if s == nil || s.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT LOWER(word) FROM custom_dictionary`)
+	rows, err := s.db.Query(`SELECT LOWER(word) FROM custom_dictionary UNION SELECT LOWER(word) FROM user_custom_dictionary`)
 	if err != nil {
 		return nil, err
 	}

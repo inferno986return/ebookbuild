@@ -6,6 +6,11 @@ export const BUNDLED_FONT_NAMES = new Set([
   'charis sil',
   'charis',
   'charter',
+  'gentium plus',
+  'gentium',
+  'andika',
+  'mulish',
+  'inter',
   'sorts mill goudy',
   'goudy',
   'vollkorn',
@@ -264,6 +269,76 @@ export function bundledFontFaceCSS(origin = '') {
   font-style: italic;
   font-display: swap;
 }
+@font-face {
+  font-family: "Gentium Plus";
+  src: url("${base}/fonts/GentiumPlus-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Gentium Plus";
+  src: url("${base}/fonts/GentiumPlus-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Gentium Plus";
+  src: url("${base}/fonts/GentiumPlus-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Andika";
+  src: url("${base}/fonts/Andika-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Andika";
+  src: url("${base}/fonts/Andika-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Andika";
+  src: url("${base}/fonts/Andika-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mulish";
+  src: url("${base}/fonts/Mulish-Roman.ttf") format("truetype");
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mulish";
+  src: url("${base}/fonts/Mulish-Italic.ttf") format("truetype");
+  font-weight: 200 1000;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("${base}/fonts/Inter-Roman.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("${base}/fonts/Inter-Italic.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
 `;
 }
 
@@ -279,6 +354,13 @@ export const READER_FONT_STACKS = {
   'mono-libertinus': '"Libertinus Mono", "Cascadia Mono", Consolas, monospace',
   'math-libertinus': '"Libertinus Math", "Cambria Math", "STIX Two Math", Georgia, serif',
   'serif-charis': '"Charis SIL", "Charis", "Charter", "Bitstream Charter", Georgia, serif',
+  'serif-gentium': '"Gentium Plus", "Gentium Book Plus", "Literata", Georgia, serif',
+  'sans-andika': '"Andika", "Mulish", "Roboto", sans-serif',
+  'sans-mulish': '"Mulish", "Inter", "Roboto", sans-serif',
+  'sans-inter': '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  'child-sassoon': '"Sassoon Primary", "Sassoon Sans", "Sassoon Infant", "Andika", sans-serif',
+  'child-garamond-infant': '"Garamond Infant", "EB Garamond Infant", "Garamontio", "Andika", serif',
+  'child-century-infant': '"Century Infant", "Century Schoolbook Infant", "Century Schoolbook", "Andika", serif',
   'serif-goudy': '"Sorts Mill Goudy", "Goudy Old Style", Georgia, serif',
   'serif-vollkorn': '"Vollkorn", Georgia, serif',
   'serif-merriweather': '"Merriweather", Georgia, serif',
@@ -335,12 +417,15 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
         ['serif-vollkorn', 'Vollkorn — Play Books Serif (Bundled · Polytonic Greek ✓)'],
         ['serif-goudy', 'Sorts Mill Goudy — Play Books Classic Serif (Bundled)'],
         ['sans', 'Roboto — Play Books Sans-Serif (Bundled)'],
-        ['serif-gentium', 'Gentium Plus — Play Books / SIL (If Installed · Polytonic Greek ✓)'],
       ],
     },
     {
       label: 'Bundled Free & Fine-Press Fonts (SIL OFL / Studio)',
       items: [
+        ['serif-gentium', 'Gentium Plus (Bundled · SIL OFL · Polytonic Greek/IPA/Diacritics ✓)'],
+        ['sans-andika', 'Andika (Bundled · SIL OFL · Literacy & Children’s Single-Storey a/g ✓)'],
+        ['sans-mulish', 'Mulish (Bundled · SIL OFL · Clean Humanist Sans ✓)'],
+        ['sans-inter', 'Inter (Bundled · SIL OFL · Crisp Screen & Technical Sans ✓)'],
         ['serif-garamontio', 'Garamontio (Bundled · SIL OFL · Classic Garamond ✓)'],
         ['serif-libertinus', 'Libertinus Serif (Bundled · SIL OFL · Polytonic Greek/Cyrillic/Drop Caps ✓)'],
         ['serif-libertinus-display', 'Libertinus Serif Display (Bundled · Headings/Titles ✓)'],
@@ -349,6 +434,15 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
         ['math-libertinus', 'Libertinus Math (Bundled · SIL OFL · MathML / Equations ✓)'],
         ['serif-charis', 'Charis SIL — Proper Charter (Bundled · SIL OFL · Latin/Cyrillic/IPA ✓)'],
         ['mono-cascadia', 'Cascadia Mono (Bundled)'],
+      ],
+    },
+    {
+      label: 'Children’s Book & Early-Reader Fonts',
+      items: [
+        ['sans-andika', 'Andika — SIL Early Reader (Bundled · Single-Storey a/g ✓)'],
+        ['child-sassoon', 'Sassoon Sans / Primary (Rosemary Sassoon · If Installed)'],
+        ['child-garamond-infant', 'Garamond Infant — Single-Storey Serif (If Installed)'],
+        ['child-century-infant', 'Century Infant / Schoolbook Infant (If Installed)'],
       ],
     },
     {
@@ -390,6 +484,7 @@ export function renderReaderFontOptionsHTML(selectedKey = 'book-literata') {
     {
       label: 'Craft, Scholarly & System Fonts',
       items: [
+        ['serif-gentium', 'Gentium Plus (SIL · Full Polytonic Greek ✓)'],
         ['serif-source', 'Source Serif 4 (Adobe)'],
         ['serif-times', 'Times New Roman (Win / macOS)'],
         ['mono-courier', 'Courier New (Win / macOS)'],

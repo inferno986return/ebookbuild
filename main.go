@@ -52,6 +52,16 @@ func main() {
 
 	app := NewApp(store)
 	app.portableMode = portableMode
+	for _, arg := range os.Args[1:] {
+		if arg == "" || arg[0] == '-' {
+			continue
+		}
+		if st, serr := os.Stat(arg); serr == nil && !st.IsDir() {
+			if abs, aerr := filepath.Abs(arg); aerr == nil {
+				app.startupFiles = append(app.startupFiles, abs)
+			}
+		}
+	}
 
 	// Read saved theme synchronously before window creation (<1ms) so frame 0 opens with the exact chosen colour scheme!
 	initialTheme := "motley-dark"

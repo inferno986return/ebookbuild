@@ -93,24 +93,37 @@ func Build(projectDir string) (*BuildResult, error) {
 		res.Logs = append(res.Logs, fmt.Sprintf(format, args...))
 	}
 
+	metaPath := ResolveMetadataPath(projectDir)
 	meta, err := LoadMetadata(projectDir)
 	if err != nil {
 		return nil, err
 	}
 	res.EpubVersion = string(meta.EpubVersion)
-	logf("Ebookbuild Studio Go Engine — Building %q (EPUB %s)", meta.Title, meta.EpubVersion)
+	logf("[1/7] Ebookbuild Go Engine — Building %q by %s (EPUB %s, lang=%s)",
+		meta.Title, meta.PrimaryAuthor(), meta.EpubVersion, meta.Language)
+	logf("      Metadata: %s (%d spine page(s), cover=%q)", metaPath, len(meta.Pages), meta.EpubCover)
 
 	oebpsDir := meta.ResolveContainerDir(projectDir)
 	if info, err := os.Stat(oebpsDir); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("container folder %q does not exist in %s", meta.ContainerFolder, projectDir)
 	}
+	// Place build output (EPUB, mimetype, META-INF, checksums.txt) alongside the e-book source folder
+	// (e.g. <project>/e-book/ when source files & content.opf live under e-book/, or <project>/ when OEBPS is at root).
+	buildRoot := filepath.Dir(oebpsDir)
+	if info, err := os.Stat(filepath.Join(projectDir, "e-book")); err == nil && info.IsDir() && buildRoot == projectDir {
+		// Prefer e-book/ for the compiled EPUB output when an e-book/ folder is present
+		logf("[2/7] Source container: %s (output directory: %s)", oebpsDir, filepath.Join(projectDir, "e-book"))
+	} else {
+		logf("[2/7] Source container: %s (build root: %s)", oebpsDir, buildRoot)
+	}
 
-	// 1. Ensure mimetype and META-INF/container.xml
-	if err := ensurePackagingFiles(projectDir, meta, logf); err != nil {
+	// 1. Ensure mimetype and META-INF/container.xml in buildRoot
+	if err := ensurePackagingFiles(buildRoot, meta, logf); err != nil {
 		return nil, err
 	}
 
 	// 2. Generate Nav (EPUB 3) and NCX (if enabled or EPUB 2)
+	logf("[3/7] Generating navigation documents (EPUB %s)...", meta.EpubVersion)
 	if !meta.IsEPUB2() {
 		if err := generateNav(oebpsDir, meta, logf); err != nil {
 			return nil, err
@@ -123,11 +136,13 @@ func Build(projectDir string) (*BuildResult, error) {
 	}
 
 	// 3. Generate OPF
+	logf("[4/7] Building OPF manifest & spine (%s)...", filepath.Join(oebpsDir, meta.OpfName))
 	manifestItems, missingSpine, err := generateOPF(oebpsDir, meta, logf)
 	if err != nil {
 		return nil, err
 	}
 	for _, miss := range missingSpine {
+		logf("      WARN: Spine item %q listed in metadata.json was not found in %s/", miss, meta.ContainerFolder)
 		res.Diagnostics = append(res.Diagnostics, Diagnostic{
 			Severity: "warning",
 			Code:     "EBS-SPINE-001",
@@ -135,22 +150,43 @@ func Build(projectDir string) (*BuildResult, error) {
 			Message:  fmt.Sprintf("Spine item %q listed in metadata.json was not found in %s/", miss, meta.ContainerFolder),
 		})
 	}
-	logf("Manifest indexed %d items.", len(manifestItems))
+	xhtmlN, cssN, imgN, fontN, otherN := 0, 0, 0, 0, 0
+	for _, it := range manifestItems {
+		switch {
+		case strings.Contains(it.MediaType, "xhtml"):
+			xhtmlN++
+		case strings.Contains(it.MediaType, "css"):
+			cssN++
+		case strings.HasPrefix(it.MediaType, "image/"):
+			imgN++
+		case strings.HasPrefix(it.MediaType, "font/"):
+			fontN++
+		default:
+			otherN++
+		}
+	}
+	logf("      Manifest indexed %d items: %d XHTML, %d CSS, %d image(s), %d font(s), %d other.",
+		len(manifestItems), xhtmlN, cssN, imgN, fontN, otherN)
 
 	// 4. Optional unused CSS class indexing
 	var usedClasses map[string]bool
 	if bool(meta.StripUnusedCSSClasses) {
 		usedClasses = collectUsedCSSClasses(oebpsDir)
-		logf("Indexed %d active CSS classes for unused-CSS purging.", len(usedClasses))
+		logf("      Indexed %d active CSS classes for unused-CSS purging.", len(usedClasses))
 	}
 
-	// 5. Package EPUB zip archive
+	// 5. Package EPUB zip archive (under e-book/ by default if present, else buildRoot)
 	epubFileName := meta.FileName
 	if !strings.HasSuffix(strings.ToLower(epubFileName), ".epub") {
 		epubFileName += ".epub"
 	}
-	outputPath := filepath.Join(projectDir, epubFileName)
-	fileCount, err := packageEPUB(projectDir, oebpsDir, outputPath, meta, usedClasses, logf)
+	outputDir := buildRoot
+	if info, err := os.Stat(filepath.Join(projectDir, "e-book")); err == nil && info.IsDir() {
+		outputDir = filepath.Join(projectDir, "e-book")
+	}
+	outputPath := filepath.Join(outputDir, epubFileName)
+	logf("[5/7] Packaging EPUB ZIP archive -> %s (compression level %d)", outputPath, meta.CompressionLevel)
+	fileCount, rawBytes, err := packageEPUB(buildRoot, oebpsDir, outputPath, meta, usedClasses, logf)
 	if err != nil {
 		return nil, err
 	}
@@ -163,15 +199,25 @@ func Build(projectDir string) (*BuildResult, error) {
 	res.FileName = epubFileName
 	res.SizeBytes = stat.Size()
 	res.FileCount = fileCount
+	ratioPct := 0.0
+	if rawBytes > 0 {
+		ratioPct = (1.0 - float64(res.SizeBytes)/float64(rawBytes)) * 100.0
+	}
+	logf("      Packaged %d archive entries (%s uncompressed -> %s compressed, %.1f%% saved).",
+		fileCount, humanBytes(rawBytes), humanBytes(res.SizeBytes), ratioPct)
 
 	// 6. ARC Checksums
 	if bool(meta.EnableChecksums) {
-		if err := generateChecksums(projectDir, outputPath, epubFileName, meta, res, logf); err != nil {
+		logf("[6/7] Computing ARC cryptographic checksums (MD5 / SHA-256 / SHA-512)...")
+		if err := generateChecksums(outputDir, outputPath, epubFileName, meta, res, logf); err != nil {
 			return nil, err
 		}
+	} else {
+		logf("[6/7] ARC checksums disabled in metadata.json.")
 	}
 
 	// 7. Run built-in Go structural validator on output EPUB
+	logf("[7/7] Running Go structural EPUB OCF/OPF/Nav validator on %s...", epubFileName)
 	valDiags := ValidateEPUB(outputPath)
 	res.Diagnostics = append(res.Diagnostics, valDiags...)
 
@@ -180,14 +226,20 @@ func Build(projectDir string) (*BuildResult, error) {
 		switch d.Severity {
 		case "error":
 			errCount++
+			logf("      ERROR [%s] %s: %s", d.Code, d.File, d.Message)
 		case "warning":
 			warnCount++
+			logf("      WARN  [%s] %s: %s", d.Code, d.File, d.Message)
 		}
 	}
 	res.DurationMs = time.Since(start).Milliseconds()
 	res.Success = errCount == 0
-	logf("Build finished in %dms (%s, %d files, %d errors, %d warnings).",
-		res.DurationMs, humanBytes(res.SizeBytes), res.FileCount, errCount, warnCount)
+	statusWord := "SUCCESS"
+	if !res.Success {
+		statusWord = "COMPLETED WITH ERRORS"
+	}
+	logf("BUILD %s in %dms -> %s (%s, %d files, %d error(s), %d warning(s)).",
+		statusWord, res.DurationMs, outputPath, humanBytes(res.SizeBytes), res.FileCount, errCount, warnCount)
 	return res, nil
 }
 
@@ -784,11 +836,10 @@ func purgeUnusedCSS(cssText string, usedClasses map[string]bool) string {
 	return out.String()
 }
 
-func packageEPUB(projectDir, oebpsDir, outputPath string, meta *Metadata, usedClasses map[string]bool, logf func(string, ...any)) (int, error) {
-	logf("Packaging %s...", filepath.Base(outputPath))
+func packageEPUB(buildRoot, oebpsDir, outputPath string, meta *Metadata, usedClasses map[string]bool, logf func(string, ...any)) (int, int64, error) {
 	f, err := os.Create(outputPath)
 	if err != nil {
-		return 0, fmt.Errorf("create epub output: %w", err)
+		return 0, 0, fmt.Errorf("create epub output: %w", err)
 	}
 	defer f.Close()
 
@@ -803,6 +854,7 @@ func packageEPUB(projectDir, oebpsDir, outputPath string, meta *Metadata, usedCl
 
 	now := time.Now().UTC()
 	count := 0
+	var rawTotal int64
 
 	// 1. mimetype MUST be first and MUST be stored uncompressed (EPUB OCF spec)
 	mimeHeader := &zip.FileHeader{
@@ -812,12 +864,13 @@ func packageEPUB(projectDir, oebpsDir, outputPath string, meta *Metadata, usedCl
 	}
 	mw, err := zw.CreateHeader(mimeHeader)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if _, err := mw.Write([]byte("application/epub+zip")); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	count++
+	rawTotal += int64(len("application/epub+zip"))
 
 	writeDeflated := func(arcName string, data []byte) error {
 		h := &zip.FileHeader{
@@ -833,17 +886,18 @@ func packageEPUB(projectDir, oebpsDir, outputPath string, meta *Metadata, usedCl
 		_, err = w.Write(data)
 		if err == nil {
 			count++
+			rawTotal += int64(len(data))
 		}
 		return err
 	}
 
 	// 2. META-INF/container.xml
-	containerData, err := os.ReadFile(filepath.Join(projectDir, "META-INF", "container.xml"))
+	containerData, err := os.ReadFile(filepath.Join(buildRoot, "META-INF", "container.xml"))
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if err := writeDeflated("META-INF/container.xml", containerData); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 
 	// 3. Container folder files in deterministic sorted order
@@ -863,30 +917,30 @@ func packageEPUB(projectDir, oebpsDir, outputPath string, meta *Metadata, usedCl
 		return nil
 	})
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	sort.Strings(files)
 
 	for _, fullPath := range files {
-		rel, err := filepath.Rel(projectDir, fullPath)
+		rel, err := filepath.Rel(buildRoot, fullPath)
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		arcName := filepath.ToSlash(rel)
 		ext := strings.ToLower(filepath.Ext(fullPath))
 		data, err := processAsset(fullPath, ext, meta, usedClasses)
 		if err != nil {
-			return 0, fmt.Errorf("process %s: %w", arcName, err)
+			return 0, 0, fmt.Errorf("process %s: %w", arcName, err)
 		}
 		if err := writeDeflated(arcName, data); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	}
 
 	if err := zw.Close(); err != nil {
-		return 0, fmt.Errorf("close epub archive: %w", err)
+		return 0, 0, fmt.Errorf("close epub archive: %w", err)
 	}
-	return count, nil
+	return count, rawTotal, nil
 }
 
 func generateChecksums(projectDir, outputPath, fileName string, meta *Metadata, res *BuildResult, logf func(string, ...any)) error {

@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { escapeHTML, bindInlineNumericBadge, highlightCode, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, renderNFOToHTML, detectLanguageLabel, lintBookTypography, fixBookTypography } from './editor.js';
+import { escapeHTML, bindInlineNumericBadge, highlightCode, lintJSONWithLines, countEditorWords, renderMarkdownToHTML, renderSVGToHTML, renderNFOToHTML, detectLanguageLabel, lintBookTypography, fixBookTypography } from './editor.js';
 import { initSourcesPanel, refreshSourcesPanel } from './sources-panel.js';
 import { createFindReplaceController } from './find-replace-ui.js';
 import { renderOCREditorBarHTML, wireOCREditorArea } from './ocr-editor-bar.js';
@@ -247,7 +247,8 @@ const state = {
   toolbarMode: 'toolbar', // 'toolbar' | 'ribbon' | 'none'
   ribbonTab: 'home',
   isMaximised: false,
-  openTabs: [],           // { path, name, ext, content, savedContent, dirty, isBinary, dataUrl, wordCount }
+  openTabs: [],           // { path, name, ext, content, savedContent, dirty, isBinary, dataUrl, wordCount, pinned, groupId }
+  tabGroups: [],          // { id, name, color, collapsed }
   activeTabPath: null,
   expandedDirs: new Set(['OEBPS', 'META-INF', 'OEBPS/styles']),
   explorerSearch: '',
@@ -300,6 +301,7 @@ const state = {
   panelVisible: true,
   activePanelTab: 'output',
   wordWrap: false,
+  wrapIndent: 'standard',   // 'standard' | 'hanging'
   indentStyle: 'tabs',      // 'tabs' | 'spaces'
   indentSize: 4,            // 2 | 4
   renderWhitespace: 'all',  // 'all' | 'boundary' | 'off'
@@ -396,6 +398,7 @@ async function init() {
     );
     applyEditorTypographyFromSettings();
     applyWordWrap(state.settings.editorWordWrap === 'on', false);
+    applyWrapIndentMode(state.settings.editorWrapIndent || 'standard', false);
     applyStatusBarSetting((state.settings.statusBarVisible || 'on') !== 'off', false);
     applyInlineStyleSetting((state.settings.editorInlineStyles || 'on') !== 'off', false);
     applyEditorDictOverlaySetting((state.settings.editorDictOverlay || 'on') !== 'off', false);
@@ -442,6 +445,20 @@ async function init() {
     });
 
     // Auto-restore last opened project folder + last active file immediately
+    let openedStartupFiles = false;
+    const openStartupCLIArgs = async () => {
+      try {
+        const cliFiles = await api.getStartupFiles();
+        if (Array.isArray(cliFiles) && cliFiles.length) {
+          openedStartupFiles = true;
+          for (const fp of cliFiles) {
+            await openFile(fp);
+          }
+          toast(`Opened ${cliFiles.length} file${cliFiles.length > 1 ? 's' : ''} in Ebookbuild Studio`);
+        }
+      } catch (_) {}
+    };
+
     if (state.settings.lastOpenedProject) {
       try {
         const restored = await api.openProject(state.settings.lastOpenedProject);
@@ -449,14 +466,18 @@ async function init() {
           initMenuBar($('menubar'), createMenuModel(buildChromeContext()));
           refreshCommandBar();
           await applyProjectState(restored);
-          const lastFile = cachedLayoutSnap?.activeTabPath || state.settings.lastActiveFile;
-          if (lastFile && !state.openTabs.some((t) => t.path === lastFile)) {
-            openFile(lastFile).catch(() => {});
+          await openStartupCLIArgs();
+          if (!openedStartupFiles) {
+            const lastFile = cachedLayoutSnap?.activeTabPath || state.settings.lastActiveFile;
+            if (lastFile && !state.openTabs.some((t) => t.path === lastFile)) {
+              openFile(lastFile).catch(() => {});
+            }
           }
           return;
         }
       } catch (_) {}
     }
+    await openStartupCLIArgs();
   } catch (err) {
     appendLog(`Startup notice: ${err.message || err}`, 'err');
   }
@@ -572,6 +593,27 @@ function applyIndentSettings(style, size, renderWS, persist = true, indentGuides
     api.setSetting('editorRenderWhitespace', state.renderWhitespace).catch(() => {});
     api.setSetting('editorIndentGuides', state.showIndentGuides ? 'on' : 'off').catch(() => {});
     api.setSetting('editorWhitespaceInTags', state.showWhitespaceInTags ? 'on' : 'off').catch(() => {});
+  }
+}
+
+function applyWrapIndentMode(mode, persist = true) {
+  state.wrapIndent = mode === 'hanging' ? 'hanging' : 'standard';
+  state.settings.editorWrapIndent = state.wrapIndent;
+  const isHanging = state.wrapIndent === 'hanging';
+  const wrapEl = $('code-editor-wrap');
+  if (wrapEl) wrapEl.classList.toggle('wrap-hanging', isHanging);
+  const mirror = document.querySelector('.wrap-measure-mirror');
+  if (mirror) mirror.classList.toggle('wrap-hanging', isHanging);
+  requestAnimationFrame(() => {
+    syncEditorScroll();
+    const tab = getActiveTab();
+    if (tab && !tab.isBinary && (!tab.kind || tab.kind === 'file')) {
+      renderGutterLineNumbers(String(tab.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
+      updateActiveLineAndGutter();
+    }
+  });
+  if (persist) {
+    api.setSetting('editorWrapIndent', state.wrapIndent).catch(() => {});
   }
 }
 
@@ -1697,11 +1739,15 @@ function appendLog(msg, kind = '') {
 
 function toast(message) {
   const host = $('toast-host');
+  if (!host) return;
+  while (host.children.length >= 3) {
+    host.firstElementChild?.remove();
+  }
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = message;
   host.appendChild(t);
-  setTimeout(() => t.remove(), 3400);
+  setTimeout(() => t.remove(), 3000);
 }
 
 // --- Project Loading (Safe Dirty-Tab Guard & Clean State Reset) ---
@@ -1865,12 +1911,14 @@ async function openFile(relPath, jumpLine = 0, jumpCol = 0, jumpEndCol = 0) {
 }
 
 async function openEPUBInReaderTab(pathOrRel) {
-  const tabKey = `epub-reader::${pathOrRel}`;
+  const projScope = state.project?.path || 'ext';
+  const tabKey = `epub-reader::${projScope}::${pathOrRel}`;
   const existing = state.openTabs.find((t) => t.path === tabKey);
   if (existing) {
     state.activeTabPath = tabKey;
     renderTabs();
     renderActiveEditor();
+    try { document.activeElement?.blur?.(); } catch (_) {}
     return;
   }
   try {
@@ -1888,6 +1936,7 @@ async function openEPUBInReaderTab(pathOrRel) {
     renderTabs();
     renderActiveEditor();
     updateStatusBar();
+    try { document.activeElement?.blur?.(); } catch (_) {}
     appendLog(`Opened EPUB Reader: "${book.title}" (${book.chapters.length} chapters)`, 'ok');
   } catch (err) {
     toast(`Cannot open EPUB: ${err}`);
@@ -2287,6 +2336,11 @@ function triggerCSSSuggestOrDoc() {
     return;
   }
   const input = $('code-input');
+  const ext = (tab.ext || '').toLowerCase();
+  if (ext === '.json' || ext === '.jsonc') {
+    showJSONSuggestPopup(input, tab, true);
+    return;
+  }
   const pos = input.selectionStart || 0;
   // In XHTML/HTML files, check if cursor is inside class="..." or id="..." for CSS Symbol IntelliSense!
   if (tab.ext === '.xhtml' || tab.ext === '.html' || tab.ext === '.htm') {
@@ -3099,27 +3153,309 @@ function clearFileBookmarks() {
   toast('Cleared all bookmarks in active file');
 }
 
+// --- Chrome-Style Tab Pinning, Drag-and-Drop Reordering & Coloured Tab Groups ---
+const TAB_GROUP_COLORS = [
+  { id: 'blue',   label: 'Blue',   hex: '#4fa3ff' },
+  { id: 'purple', label: 'Purple', hex: '#bd93f9' },
+  { id: 'green',  label: 'Green',  hex: '#50fa7b' },
+  { id: 'orange', label: 'Orange', hex: '#ffb86c' },
+  { id: 'pink',   label: 'Pink',   hex: '#ff79c6' },
+  { id: 'red',    label: 'Red',    hex: '#ff6b6b' },
+  { id: 'yellow', label: 'Yellow', hex: '#f1fa8c' },
+  { id: 'cyan',   label: 'Cyan',   hex: '#8be9fd' },
+  { id: 'grey',   label: 'Grey',   hex: '#9aa0a6' },
+];
+let _draggedTabPath = null;
+let _activeGroupCtxMenu = null;
+
+function closeTabGroupMenu() {
+  if (_activeGroupCtxMenu) {
+    _activeGroupCtxMenu.remove();
+    _activeGroupCtxMenu = null;
+  }
+}
+
+function getTabGroupById(gid) {
+  return (state.tabGroups || []).find((g) => g.id === gid) || null;
+}
+
+function pruneEmptyTabGroups() {
+  const used = new Set(state.openTabs.map((t) => t.groupId).filter(Boolean));
+  state.tabGroups = (state.tabGroups || []).filter((g) => used.has(g.id));
+}
+
+function normalizeTabOrderPinnedFirst() {
+  const pinned = state.openTabs.filter((t) => t.pinned);
+  const unpinned = state.openTabs.filter((t) => !t.pinned);
+  state.openTabs = [...pinned, ...unpinned];
+}
+
+function togglePinTab(tabPath) {
+  const tab = state.openTabs.find((t) => t.path === tabPath);
+  if (!tab) return;
+  tab.pinned = !tab.pinned;
+  if (tab.pinned) tab.groupId = null;
+  normalizeTabOrderPinnedFirst();
+  pruneEmptyTabGroups();
+  renderTabs();
+  toast(tab.pinned ? `📌 Pinned “${tab.name}”` : `Unpinned “${tab.name}”`);
+}
+
+function moveTabBy(tabPath, delta) {
+  const idx = state.openTabs.findIndex((t) => t.path === tabPath);
+  if (idx === -1) return;
+  const next = idx + delta;
+  if (next < 0 || next >= state.openTabs.length) return;
+  if (Boolean(state.openTabs[idx].pinned) !== Boolean(state.openTabs[next].pinned)) return;
+  const [moved] = state.openTabs.splice(idx, 1);
+  state.openTabs.splice(next, 0, moved);
+  renderTabs();
+}
+
+function createGroupForTab(tabPath) {
+  const tab = state.openTabs.find((t) => t.path === tabPath);
+  if (!tab) return;
+  const name = window.prompt('Name for new Tab Group (e.g. Chapters, Styles, Research):', 'Chapters');
+  if (name === null) return;
+  const cleanName = name.trim() || `Group ${(state.tabGroups.length || 0) + 1}`;
+  const palette = TAB_GROUP_COLORS[(state.tabGroups.length || 0) % TAB_GROUP_COLORS.length];
+  const grp = {
+    id: `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: cleanName,
+    color: palette.hex,
+    collapsed: false,
+  };
+  state.tabGroups.push(grp);
+  tab.pinned = false;
+  tab.groupId = grp.id;
+  normalizeTabOrderPinnedFirst();
+  renderTabs();
+  toast(`🎨 Added “${tab.name}” to group “${grp.name}”`);
+}
+
+function addTabToGroup(tabPath, groupId) {
+  const tab = state.openTabs.find((t) => t.path === tabPath);
+  const grp = getTabGroupById(groupId);
+  if (!tab || !grp) return;
+  tab.pinned = false;
+  tab.groupId = grp.id;
+  grp.collapsed = false;
+  // Move tab adjacent to its group's members so the group stays visually contiguous
+  const curIdx = state.openTabs.indexOf(tab);
+  if (curIdx >= 0) state.openTabs.splice(curIdx, 1);
+  let lastMemberIdx = -1;
+  for (let i = 0; i < state.openTabs.length; i++) {
+    if (state.openTabs[i].groupId === grp.id) lastMemberIdx = i;
+  }
+  if (lastMemberIdx >= 0) state.openTabs.splice(lastMemberIdx + 1, 0, tab);
+  else state.openTabs.push(tab);
+  normalizeTabOrderPinnedFirst();
+  pruneEmptyTabGroups();
+  renderTabs();
+  toast(`Moved “${tab.name}” → group “${grp.name}”`);
+}
+
+function removeTabFromGroup(tabPath) {
+  const tab = state.openTabs.find((t) => t.path === tabPath);
+  if (!tab || !tab.groupId) return;
+  const grp = getTabGroupById(tab.groupId);
+  tab.groupId = null;
+  pruneEmptyTabGroups();
+  renderTabs();
+  toast(`Removed “${tab.name}” from ${grp ? `“${grp.name}”` : 'group'}`);
+}
+
+function openTabGroupContextMenu(e, grp) {
+  e.preventDefault();
+  e.stopPropagation();
+  closeTabGroupMenu();
+  const menu = document.createElement('div');
+  menu.className = 'editor-ctx-menu tab-ctx-menu';
+  menu.innerHTML = `
+    <div class="editor-ctx-head">Tab Group · ${escapeHTML(grp.name)}</div>
+    <div style="display:flex;gap:5px;padding:6px 10px;flex-wrap:wrap" id="tg-swatches">
+      ${TAB_GROUP_COLORS.map((c) => `<button type="button" data-tg-col="${c.hex}" title="${c.label}" style="width:16px;height:16px;border-radius:50%;border:${grp.color === c.hex ? '2px solid #fff' : '1px solid rgba(0,0,0,0.35)'};background:${c.hex};cursor:pointer;padding:0"></button>`).join('')}
+    </div>
+    <button type="button" class="editor-ctx-item" id="tg-rename">✎ Rename Group…</button>
+    <button type="button" class="editor-ctx-item" id="tg-toggle">${grp.collapsed ? '▸ Expand Group' : '▾ Collapse Group'}</button>
+    <div class="editor-ctx-sep"></div>
+    <button type="button" class="editor-ctx-item" id="tg-ungroup">✕ Ungroup All Tabs</button>
+    <button type="button" class="editor-ctx-item" id="tg-close">✕ Close All Tabs in Group</button>
+  `;
+  document.body.appendChild(menu);
+  _activeGroupCtxMenu = menu;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(window.innerWidth - r.width - 8, Math.max(8, e.clientX))}px`;
+  menu.style.top = `${Math.min(window.innerHeight - r.height - 8, Math.max(8, e.clientY))}px`;
+
+  const onOutside = (ev) => {
+    if (_activeGroupCtxMenu && !_activeGroupCtxMenu.contains(ev.target)) {
+      closeTabGroupMenu();
+      document.removeEventListener('mousedown', onOutside);
+    }
+  };
+  setTimeout(() => document.addEventListener('mousedown', onOutside), 0);
+
+  menu.querySelectorAll('[data-tg-col]').forEach((sw) => {
+    sw.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      grp.color = sw.dataset.tgCol;
+      closeTabGroupMenu();
+      renderTabs();
+    });
+  });
+  menu.querySelector('#tg-rename')?.addEventListener('mousedown', (ev) => {
+    ev.preventDefault();
+    closeTabGroupMenu();
+    const next = window.prompt('Rename Tab Group:', grp.name);
+    if (next && next.trim()) {
+      grp.name = next.trim();
+      renderTabs();
+      toast(`Renamed group → “${grp.name}”`);
+    }
+  });
+  menu.querySelector('#tg-toggle')?.addEventListener('mousedown', (ev) => {
+    ev.preventDefault();
+    grp.collapsed = !grp.collapsed;
+    closeTabGroupMenu();
+    renderTabs();
+  });
+  menu.querySelector('#tg-ungroup')?.addEventListener('mousedown', (ev) => {
+    ev.preventDefault();
+    state.openTabs.forEach((t) => { if (t.groupId === grp.id) t.groupId = null; });
+    pruneEmptyTabGroups();
+    closeTabGroupMenu();
+    renderTabs();
+    toast(`Ungrouped “${grp.name}”`);
+  });
+  menu.querySelector('#tg-close')?.addEventListener('mousedown', (ev) => {
+    ev.preventDefault();
+    state.openTabs = state.openTabs.filter((t) => t.groupId !== grp.id);
+    if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
+      state.activeTabPath = state.openTabs[0]?.path || null;
+    }
+    pruneEmptyTabGroups();
+    closeTabGroupMenu();
+    renderTabs();
+    renderActiveEditor();
+    updateStatusBar();
+    toast(`Closed tab group “${grp.name}”`);
+  });
+}
+
 // --- Editor Rendering & Sync ---
 function renderTabs() {
   const bar = $('tabs-bar');
+  if (!bar) return;
   bar.classList.toggle('tabs-truncated', state.truncateTabs !== false);
   bar.style.setProperty('--tab-max-width', `${state.tabMaxWidth || 168}px`);
   bar.innerHTML = '';
+  normalizeTabOrderPinnedFirst();
+  pruneEmptyTabGroups();
+
+  let lastRenderedGroupId = null;
   for (const tab of state.openTabs) {
+    const grp = (!tab.pinned && tab.groupId) ? getTabGroupById(tab.groupId) : null;
+    if (grp && grp.id !== lastRenderedGroupId) {
+      const members = state.openTabs.filter((t) => t.groupId === grp.id);
+      const pill = document.createElement('div');
+      pill.className = `tab-group-pill${grp.collapsed ? ' collapsed' : ''}`;
+      pill.style.setProperty('--tab-group-color', grp.color);
+      pill.title = `${grp.name} (${members.length} tab${members.length === 1 ? '' : 's'}) · Click to ${grp.collapsed ? 'expand' : 'collapse'} · Right-click for options`;
+      pill.innerHTML = `<span>${grp.collapsed ? '▸' : '▾'} ${escapeHTML(grp.name)}</span>${grp.collapsed ? `<span class="tab-group-count">${members.length}</span>` : ''}`;
+      pill.addEventListener('click', () => {
+        grp.collapsed = !grp.collapsed;
+        renderTabs();
+      });
+      pill.addEventListener('contextmenu', (e) => openTabGroupContextMenu(e, grp));
+      pill.addEventListener('dragover', (e) => {
+        if (!_draggedTabPath) return;
+        e.preventDefault();
+        pill.classList.add('tab-drag-over');
+      });
+      pill.addEventListener('dragleave', () => pill.classList.remove('tab-drag-over'));
+      pill.addEventListener('drop', (e) => {
+        e.preventDefault();
+        pill.classList.remove('tab-drag-over');
+        if (_draggedTabPath) addTabToGroup(_draggedTabPath, grp.id);
+      });
+      bar.appendChild(pill);
+    }
+    lastRenderedGroupId = grp ? grp.id : null;
+    if (grp && grp.collapsed && tab.path !== state.activeTabPath) {
+      continue;
+    }
+
     const el = document.createElement('div');
-    el.className = `tab-item ${tab.path === state.activeTabPath ? 'active' : ''}${tab.customWidth ? ' tab-custom-width' : ''}`;
-    if (tab.customWidth) {
+    el.draggable = true;
+    el.className = `tab-item ${tab.path === state.activeTabPath ? 'active' : ''}${tab.customWidth ? ' tab-custom-width' : ''}${tab.pinned ? ' tab-pinned' : ''}${grp ? ' tab-in-group' : ''}`;
+    if (grp) {
+      el.style.setProperty('--tab-group-color', grp.color);
+    }
+    if (tab.customWidth && !tab.pinned) {
       el.style.width = `${tab.customWidth}px`;
       el.style.maxWidth = `${tab.customWidth}px`;
     }
-    el.title = tab.path && !tab.path.includes('::') ? tab.path : tab.name;
+    el.title = `${tab.pinned ? '📌 Pinned · ' : ''}${grp ? `[${grp.name}] ` : ''}${tab.path && !tab.path.includes('::') ? tab.path : tab.name}`;
     el.innerHTML = `
+      ${tab.pinned ? '<span class="tab-pin-ico" title="Pinned tab (right-click to unpin)">📌</span>' : ''}
       ${getFileIconHTML(tab.ext, false, false, tab.kind || '')}
       <span class="tab-label">${escapeHTML(tab.name)}</span>
       ${tab.dirty ? '<span class="tab-dirty" title="Unsaved changes"></span>' : ''}
       <button class="tab-close" title="Close">×</button>
       <div class="tab-resize-handle" title="Drag right edge to resize tab width (Shift+Drag resizes all tabs · Double-click to reset)"></div>
     `;
+
+    // Chrome-style HTML5 Drag-and-Drop Tab Reordering
+    el.addEventListener('dragstart', (e) => {
+      if (e.target && e.target.classList?.contains('tab-resize-handle')) {
+        e.preventDefault();
+        return;
+      }
+      _draggedTabPath = tab.path;
+      el.classList.add('tab-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', tab.path);
+      }
+    });
+    el.addEventListener('dragend', () => {
+      _draggedTabPath = null;
+      el.classList.remove('tab-dragging');
+      bar.querySelectorAll('.tab-drag-over-left,.tab-drag-over-right').forEach((n) => n.classList.remove('tab-drag-over-left', 'tab-drag-over-right'));
+    });
+    el.addEventListener('dragover', (e) => {
+      if (!_draggedTabPath || _draggedTabPath === tab.path) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const isRight = (e.clientX - rect.left) > rect.width / 2;
+      el.classList.toggle('tab-drag-over-left', !isRight);
+      el.classList.toggle('tab-drag-over-right', isRight);
+    });
+    el.addEventListener('dragleave', () => {
+      el.classList.remove('tab-drag-over-left', 'tab-drag-over-right');
+    });
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const wasRight = el.classList.contains('tab-drag-over-right');
+      el.classList.remove('tab-drag-over-left', 'tab-drag-over-right');
+      if (!_draggedTabPath || _draggedTabPath === tab.path) return;
+      const fromIdx = state.openTabs.findIndex((t) => t.path === _draggedTabPath);
+      const toIdx = state.openTabs.findIndex((t) => t.path === tab.path);
+      if (fromIdx === -1 || toIdx === -1) return;
+      const dragged = state.openTabs[fromIdx];
+      // Dropping an unpinned tab onto a grouped tab inherits its group; dropping onto ungrouped leaves group
+      if (!dragged.pinned && !tab.pinned) {
+        dragged.groupId = tab.groupId || null;
+      }
+      state.openTabs.splice(fromIdx, 1);
+      let insertAt = state.openTabs.findIndex((t) => t.path === tab.path);
+      if (wasRight) insertAt++;
+      state.openTabs.splice(insertAt, 0, dragged);
+      normalizeTabOrderPinnedFirst();
+      pruneEmptyTabGroups();
+      renderTabs();
+    });
 
     // Interactive right-edge drag resize handle (↔ ew-resize cursor)
     const handle = el.querySelector('.tab-resize-handle');
@@ -3169,10 +3505,16 @@ function renderTabs() {
     el.addEventListener('contextmenu', (e) => {
       openTabContextMenu(e, tab, {
         getOpenTabs: () => state.openTabs,
+        getTabGroups: () => state.tabGroups,
         getDefaultTabWidth: () => state.tabMaxWidth || 168,
+        togglePinTab,
+        moveTabBy,
+        createGroupForTab,
+        addTabToGroup,
+        removeTabFromGroup,
         closeTab,
         closeOtherTabs: (keepPath) => {
-          state.openTabs = state.openTabs.filter((t) => t.path === keepPath);
+          state.openTabs = state.openTabs.filter((t) => t.path === keepPath || t.pinned);
           state.activeTabPath = keepPath;
           renderTabs();
           renderActiveEditor();
@@ -3180,7 +3522,7 @@ function renderTabs() {
         closeTabsLeft: (targetPath) => {
           const i = state.openTabs.findIndex((t) => t.path === targetPath);
           if (i <= 0) return;
-          state.openTabs.splice(0, i);
+          state.openTabs = state.openTabs.filter((t, idx) => idx >= i || t.pinned);
           if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
             state.activeTabPath = targetPath;
           }
@@ -3190,7 +3532,7 @@ function renderTabs() {
         closeTabsRight: (targetPath) => {
           const i = state.openTabs.findIndex((t) => t.path === targetPath);
           if (i < 0 || i >= state.openTabs.length - 1) return;
-          state.openTabs.splice(i + 1);
+          state.openTabs = state.openTabs.filter((t, idx) => idx <= i || t.pinned);
           if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
             state.activeTabPath = targetPath;
           }
@@ -3206,7 +3548,7 @@ function renderTabs() {
             return m ? `ext:${m[1].toLowerCase()}` : 'ext:plain';
           };
           const before = state.openTabs.length;
-          state.openTabs = state.openTabs.filter((t) => getKey(t) !== ftKey);
+          state.openTabs = state.openTabs.filter((t) => t.pinned || getKey(t) !== ftKey);
           if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
             state.activeTabPath = state.openTabs[0]?.path || null;
           }
@@ -3216,7 +3558,7 @@ function renderTabs() {
         },
         closeSavedTabs: () => {
           const before = state.openTabs.length;
-          state.openTabs = state.openTabs.filter((t) => t.dirty);
+          state.openTabs = state.openTabs.filter((t) => t.dirty || t.pinned);
           if (!state.openTabs.some((t) => t.path === state.activeTabPath)) {
             state.activeTabPath = state.openTabs[0]?.path || null;
           }
@@ -3236,6 +3578,8 @@ function renderTabs() {
             content: srcTab.content || '',
             savedContent: srcTab.savedContent || '',
             dirty: false,
+            pinned: false,
+            groupId: srcTab.groupId || null,
             _proofReport: null,
           };
           const idx = state.openTabs.findIndex((t) => t.path === srcTab.path);
@@ -3807,6 +4151,27 @@ function ensureWrapMirror() {
   return el;
 }
 
+let _wrappedGutterTimer = null;
+function scheduleWrappedGutterSync(content, immediate = false) {
+  if (!state.wordWrap) {
+    renderGutterLineNumbers(content);
+    return;
+  }
+  if (immediate) {
+    if (_wrappedGutterTimer) { clearTimeout(_wrappedGutterTimer); _wrappedGutterTimer = null; }
+    renderGutterLineNumbers(content);
+    return;
+  }
+  if (_wrappedGutterTimer) clearTimeout(_wrappedGutterTimer);
+  _wrappedGutterTimer = setTimeout(() => {
+    _wrappedGutterTimer = null;
+    const cur = getActiveTab();
+    if (!cur || cur.isBinary || (cur.kind && cur.kind !== 'file')) return;
+    renderGutterLineNumbers(String(cur.content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
+    updateActiveLineAndGutter();
+  }, 120);
+}
+
 // Builds VS Code / Notepad++-style gutter line numbers that add blank continuation rows
 // under wrapped visual lines when Word Wrap is ON so wrapped overspill NEVER looks like a new line!
 function renderGutterLineNumbers(content) {
@@ -3881,7 +4246,7 @@ function updateCodeHighlight(tab) {
     rendered = applyFocusModeHTML(rendered, content, ed ? (ed.selectionStart || 0) : 0);
   }
   hl.innerHTML = rendered + '\n';
-  renderGutterLineNumbers(content);
+  scheduleWrappedGutterSync(content, false);
   syncEditorScroll();
   updateActiveLineAndGutter();
   updateStickyScopeBar();
@@ -4021,19 +4386,28 @@ function bindEditorEvents() {
     // Synchronously delta-shift remaining proofing underline offsets in 0ms so line-by-line fixes never shift underlines sideways!
     shiftProofingIssuesByTextDiff(tab, prevContent, tab.content);
     hideProofingPopup(true);
+    const wasDirty = Boolean(tab.dirty);
     tab.dirty = tab.content !== tab.savedContent;
     tab.wordCount = countEditorWords(tab.content, tab.ext);
     if (!findReplaceCtrl?.isReplacing?.()) {
       updateCodeHighlight(tab);
-      renderTabs();
+      if (wasDirty !== tab.dirty) renderTabs();
       updateStatusBar();
       updateCursorPosition();
+    }
+    if ((tab.ext === '.json' || tab.ext === '.jsonc')) {
+      const pos = input.selectionStart || 0;
+      if (pos > 0 && input.value[pos - 1] === '"' && input.value.length > prevContent.length) {
+        showJSONSuggestPopup(input, tab, false);
+      } else if (_activeJSONSuggestPop) {
+        showJSONSuggestPopup(input, tab, false);
+      }
     }
     if (state.previewVisible && isPreviewableTab(tab)) {
       schedulePreview();
     }
     if (isPreflightableTab(tab)) {
-      scheduleLivePreflight(tab, 380);
+      scheduleLivePreflight(tab, 280);
     }
     if (isProofableTab(tab)) {
       scheduleProofingForTab(tab, 450);
@@ -4135,27 +4509,40 @@ function bindEditorEvents() {
     }
   });
 
-  // Capture editor Copy/Cut into JetBrains Clipboard History Ring (Ctrl+Shift+Insert)
-  const recordClipboardSelection = () => {
+  // Capture editor Copy/Cut into JetBrains Clipboard History Ring (Ctrl+Shift+Insert) + subtle action toasts
+  input.addEventListener('copy', () => {
     const s = input.selectionStart || 0;
     const e = input.selectionEnd || 0;
-    if (e > s) pushClipboardRing(input.value.slice(s, e));
-  };
-  input.addEventListener('copy', recordClipboardSelection);
-  input.addEventListener('cut', recordClipboardSelection);
+    if (e > s) {
+      pushClipboardRing(input.value.slice(s, e));
+      toast('📋 Copied selection');
+    }
+  });
+  input.addEventListener('cut', () => {
+    const s = input.selectionStart || 0;
+    const e = input.selectionEnd || 0;
+    if (e > s) {
+      pushClipboardRing(input.value.slice(s, e));
+      toast('✂ Cut selection');
+    }
+  });
 
   // VS Code Paste Image: pasting a clipboard screenshot saves directly into images/ & inserts <img> / ![]()!
   input.addEventListener('paste', (e) => {
     const items = e.clipboardData?.items;
-    if (!items || !items.length) return;
     let imgItem = null;
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type && items[i].type.startsWith('image/')) {
-        imgItem = items[i];
-        break;
+    if (items && items.length) {
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith('image/')) {
+          imgItem = items[i];
+          break;
+        }
       }
     }
-    if (!imgItem) return;
+    if (!imgItem) {
+      toast('📋 Pasted from clipboard');
+      return;
+    }
     const tab = getActiveTab();
     if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return;
     e.preventDefault();
@@ -4333,13 +4720,53 @@ function bindEditorEvents() {
     return null;
   };
 
+  const hitTestJSONFileLink = (clientX, clientY) => {
+    const tab = getActiveTab();
+    if (!tab || !['.json', '.jsonc'].includes((tab.ext || '').toLowerCase())) return null;
+    const hl = $('code-highlight');
+    if (!hl) return null;
+    const links = hl.querySelectorAll('span.syn-json-filelink[data-json-file]');
+    for (let i = 0; i < links.length; i++) {
+      const sp = links[i];
+      const rects = sp.getClientRects();
+      for (let j = 0; j < rects.length; j++) {
+        const r = rects[j];
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (clientX >= r.left - 2 && clientX <= r.right + 2 && clientY >= r.top - 2 && clientY <= r.bottom + 2) {
+          return { file: sp.dataset.jsonFile, rect: r };
+        }
+      }
+    }
+    return null;
+  };
+
+  const showJSONFileHint = (fileVal, rect) => {
+    if (!urlHintEl) {
+      urlHintEl = document.createElement('div');
+      urlHintEl.className = 'editor-url-hint';
+      document.body.appendChild(urlHintEl);
+    }
+    urlHintEl.innerHTML = `<strong>Ctrl+Click</strong> to open file 📄 <span style="opacity:0.8">${escapeHTML(fileVal)}</span>`;
+    const top = Math.max(8, rect.top - 30);
+    const left = Math.min(window.innerWidth - 390, Math.max(8, rect.left));
+    urlHintEl.style.top = `${top}px`;
+    urlHintEl.style.left = `${left}px`;
+  };
+
   input.addEventListener('mousemove', (e) => {
     if (cssHoverTimer) { clearTimeout(cssHoverTimer); cssHoverTimer = null; }
     if (proofHoverTimer) { clearTimeout(proofHoverTimer); proofHoverTimer = null; }
-    const urlHit = hitTestEditorURL(e.clientX, e.clientY);
+    const jsonFileHit = hitTestJSONFileLink(e.clientX, e.clientY);
+    const urlHit = jsonFileHit ? null : hitTestEditorURL(e.clientX, e.clientY);
     const pHit = hitTestProofMark(e.clientX, e.clientY);
-    const hit = (urlHit || pHit) ? null : hitTestCSSToken(e.clientX, e.clientY);
-    input.classList.toggle('css-ctrl-hover', Boolean((urlHit || hit) && (e.ctrlKey || e.metaKey)));
+    const hit = (jsonFileHit || urlHit || pHit) ? null : hitTestCSSToken(e.clientX, e.clientY);
+    input.classList.toggle('css-ctrl-hover', Boolean((jsonFileHit || urlHit || hit) && (e.ctrlKey || e.metaKey)));
+
+    if (jsonFileHit) {
+      showJSONFileHint(jsonFileHit.file, jsonFileHit.rect);
+      hideCSSHoverOverlay(true);
+      return;
+    }
 
     // Never let bare URL hints aggressively override a spelling/grammar typo under the pointer!
     // Show URL Ctrl+Click hint only when Ctrl/Cmd is held OR when no proofing issue sits at the cursor.
@@ -4391,6 +4818,19 @@ function bindEditorEvents() {
 
   input.addEventListener('mousedown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return;
+    const jsonFileHit = hitTestJSONFileLink(e.clientX, e.clientY);
+    if (jsonFileHit && jsonFileHit.file) {
+      e.preventDefault();
+      hideEditorURLHint();
+      const resolved = resolveJSONProjectFilePath(jsonFileHit.file);
+      if (resolved) {
+        openFile(resolved);
+        toast(`📄 Opened ${resolved}`);
+      } else {
+        toast(`File not found in project: ${jsonFileHit.file}`);
+      }
+      return;
+    }
     const urlHit = hitTestEditorURL(e.clientX, e.clientY);
     if (urlHit && urlHit.url) {
       e.preventDefault();
@@ -4409,6 +4849,379 @@ function bindEditorEvents() {
       toast(`Jumped to ${hit.kind === 'id' ? '#' : '.'}${hit.name} (${defs[0].file}:${defs[0].line})`);
     }
   });
+}
+
+// --- JSON Predictive Autocomplete & File Link Resolver ---
+let _activeJSONSuggestPop = null;
+const _chapterTitleCache = new Map();
+
+function closeJSONSuggestPopup() {
+  if (_activeJSONSuggestPop) {
+    _activeJSONSuggestPop.remove();
+    _activeJSONSuggestPop = null;
+  }
+}
+
+document.addEventListener('mousedown', (e) => {
+  if (_activeJSONSuggestPop && !_activeJSONSuggestPop.contains(e.target)) {
+    closeJSONSuggestPopup();
+  }
+});
+
+function collectAllProjectFilesFlat(nodes, out = []) {
+  for (const n of nodes || []) {
+    if (n.isDir) {
+      if (n.children) collectAllProjectFilesFlat(n.children, out);
+    } else if (n.path) {
+      out.push(n.path);
+    }
+  }
+  return out;
+}
+
+function resolveJSONProjectFilePath(rawVal) {
+  const clean = String(rawVal || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!clean) return '';
+  const allFiles = collectAllProjectFilesFlat(state.project?.tree);
+  if (!allFiles.length) return clean;
+  const container = (state.project?.metadata?.containerFolder || 'OEBPS').replace(/^\/+|\/+$/g, '');
+  const candidates = [
+    clean,
+    `${container}/${clean}`,
+    `OEBPS/${clean}`,
+    `${container}/images/${clean}`,
+    `OEBPS/images/${clean}`,
+  ];
+  const lowerMap = new Map(allFiles.map((f) => [f.toLowerCase(), f]));
+  for (const c of candidates) {
+    const hit = lowerMap.get(c.toLowerCase());
+    if (hit) return hit;
+  }
+  const base = clean.split('/').pop().toLowerCase();
+  return allFiles.find((f) => f.split('/').pop().toLowerCase() === base) || '';
+}
+
+function titleCaseChapterFromFilename(fn) {
+  const base = String(fn || '').split('/').pop().replace(/\.[a-z0-9]+$/i, '');
+  return base
+    .replace(/[-_]+/g, ' ')
+    .replace(/([a-z])(\d)/gi, '$1 $2')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+}
+
+function extractTitleFromXHTML(html) {
+  const h1 = String(html || '').match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+  if (h1) {
+    const txt = h1[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    if (txt) return txt;
+  }
+  const t = String(html || '').match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+  if (t) {
+    const txt = t[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    if (txt) return txt;
+  }
+  return '';
+}
+
+function getJSONCursorContext(text, pos) {
+  // Find enclosing string bounds if cursor is inside a quoted literal
+  let quoteStart = -1;
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < pos; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) { esc = false; continue; }
+      if (ch === '\\') { esc = true; continue; }
+      if (ch === '"') { inStr = false; quoteStart = -1; }
+    } else if (ch === '"') {
+      inStr = true;
+      quoteStart = i;
+    }
+  }
+  let quoteEnd = pos;
+  if (inStr) {
+    let e2 = false;
+    for (let i = pos; i < text.length; i++) {
+      const ch = text[i];
+      if (e2) { e2 = false; continue; }
+      if (ch === '\\') { e2 = true; continue; }
+      if (ch === '"') { quoteEnd = i; break; }
+      if (ch === '\n') { quoteEnd = i; break; }
+    }
+  }
+  const prefix = inStr ? text.slice(quoteStart + 1, pos) : '';
+  const beforeQuote = inStr ? text.slice(0, quoteStart) : text.slice(0, pos);
+  const valMatch = beforeQuote.match(/"([^"]+)"\s*:\s*$/);
+  // Check enclosing object/array depth
+  const stack = [];
+  let s2 = false, esc2 = false, lastKey = '';
+  for (let i = 0; i < (inStr ? quoteStart : pos); i++) {
+    const ch = text[i];
+    if (s2) {
+      if (esc2) { esc2 = false; continue; }
+      if (ch === '\\') { esc2 = true; continue; }
+      if (ch === '"') s2 = false;
+      continue;
+    }
+    if (ch === '"') {
+      const start = i;
+      s2 = true;
+      let j = i + 1, e3 = false;
+      while (j < text.length) {
+        if (e3) { e3 = false; j++; continue; }
+        if (text[j] === '\\') { e3 = true; j++; continue; }
+        if (text[j] === '"') break;
+        j++;
+      }
+      const after = text.slice(j + 1).match(/^\s*:/);
+      if (after) lastKey = text.slice(start + 1, j);
+      continue;
+    }
+    if (ch === '{') { stack.push({ type: '{', key: lastKey, start: i }); lastKey = ''; }
+    else if (ch === '[') { stack.push({ type: '[', key: lastKey, start: i }); lastKey = ''; }
+    else if (ch === '}' || ch === ']') { stack.pop(); }
+  }
+  const top = stack[stack.length - 1] || null;
+  const parent = stack[stack.length - 2] || null;
+  // Extract current object text snippet so we can inspect sibling keys (e.g. sibling fileName!)
+  let curObjText = '';
+  if (top && top.type === '{') {
+    let depth = 0, s3 = false, e4 = false, endIdx = text.length;
+    for (let i = top.start; i < text.length; i++) {
+      const ch = text[i];
+      if (s3) {
+        if (e4) { e4 = false; continue; }
+        if (ch === '\\') { e4 = true; continue; }
+        if (ch === '"') s3 = false;
+        continue;
+      }
+      if (ch === '"') { s3 = true; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') { depth--; if (depth === 0) { endIdx = i + 1; break; } }
+    }
+    curObjText = text.slice(top.start, endIdx);
+  }
+  return {
+    inStr,
+    quoteStart,
+    quoteEnd,
+    prefix,
+    isValue: Boolean(valMatch),
+    valueKey: valMatch ? valMatch[1] : '',
+    inArrayObject: Boolean(top?.type === '{' && parent?.type === '['),
+    arrayKey: parent?.key || '',
+    isRootObject: stack.length === 1 && top?.type === '{',
+    curObjText,
+  };
+}
+
+function showJSONSuggestPopup(input, tab, explicit = false) {
+  closeJSONSuggestPopup();
+  const text = input.value || '';
+  const pos = input.selectionStart || 0;
+  const ctx = getJSONCursorContext(text, pos);
+  if (!ctx.inStr && !explicit) return;
+
+  const container = (state.project?.metadata?.containerFolder || 'OEBPS').replace(/^\/+|\/+$/g, '');
+  const stripContainer = (p) => {
+    const low = p.toLowerCase();
+    const pref = (container + '/').toLowerCase();
+    if (low.startsWith(pref)) return p.slice(pref.length);
+    if (low.startsWith('oebps/')) return p.slice(6);
+    return p;
+  };
+  const allFiles = collectAllProjectFilesFlat(state.project?.tree);
+  let header = 'JSON Autocomplete';
+  let suggestions = [];
+
+  if (ctx.isValue) {
+    const vk = ctx.valueKey;
+    if (['fileName', 'tocFile', 'startReadingfile', 'frontCoverfile'].includes(vk)) {
+      header = `Project Files → "${vk}"`;
+      const htmls = allFiles.filter((f) => /\.(xhtml|html|htm)$/i.test(f));
+      suggestions = htmls.map((f) => {
+        const rel = stripContainer(f);
+        return { label: rel, insert: rel, meta: f, isKey: false };
+      });
+    } else if (['epubCover', 'mobiCover', 'coverImage'].includes(vk)) {
+      header = `Project Images → "${vk}"`;
+      const imgs = allFiles.filter((f) => /\.(jpe?g|png|webp|gif|svg)$/i.test(f));
+      suggestions = imgs.map((f) => {
+        const rel = stripContainer(f);
+        return { label: rel, insert: rel, meta: f, isKey: false };
+      });
+    } else if (vk === 'pageName') {
+      header = 'Predicted Chapter Name';
+      const fnMatch = ctx.curObjText.match(/"fileName"\s*:\s*"([^"]+)"/);
+      if (fnMatch) {
+        const fn = fnMatch[1];
+        const resolved = resolveJSONProjectFilePath(fn);
+        const openSibling = state.openTabs.find((t) => normalizeRelPath(t.path) === normalizeRelPath(resolved));
+        let heading = openSibling ? extractTitleFromXHTML(openSibling.content) : (_chapterTitleCache.get(resolved) || '');
+        if (!heading && resolved && !_chapterTitleCache.has(resolved)) {
+          _chapterTitleCache.set(resolved, '');
+          api.readFile(resolved).then((fc) => {
+            const h = extractTitleFromXHTML(fc?.content || '');
+            if (h) {
+              _chapterTitleCache.set(resolved, h);
+              if (_activeJSONSuggestPop) showJSONSuggestPopup(input, tab, explicit);
+            }
+          }).catch(() => {});
+        }
+        if (heading) suggestions.push({ label: heading, insert: heading, meta: `from ${fn} <h1>/<title>`, isKey: false });
+        const tc = titleCaseChapterFromFilename(fn);
+        if (tc && tc !== heading) suggestions.push({ label: tc, insert: tc, meta: `from filename ${fn}`, isKey: false });
+      }
+      for (const preset of ['Cover', 'Title Page', 'Copyright', 'Table of Contents', 'Dedication', 'Preface', 'Introduction', 'Prologue', 'Chapter 1', 'Epilogue', 'Appendix', 'Colophon']) {
+        if (!suggestions.some((s) => s.label === preset)) {
+          suggestions.push({ label: preset, insert: preset, meta: 'Book section', isKey: false });
+        }
+      }
+    } else if (vk === 'type') {
+      header = 'EPUB Landmark Type';
+      suggestions = ['cover', 'toc', 'bodymatter', 'frontmatter', 'backmatter', 'titlepage', 'copyright-page', 'dedication', 'epigraph', 'foreword', 'preface', 'introduction', 'prologue', 'epilogue', 'appendix', 'glossary', 'bibliography', 'index', 'colophon']
+        .map((t) => ({ label: t, insert: t, meta: 'epub:type', isKey: false }));
+    } else if (vk === 'epubVersion') {
+      header = 'EPUB Version';
+      suggestions = ['3.3', '3.2', '3.0.1', '2.0.1'].map((v) => ({ label: v, insert: v, meta: 'W3C Spec', isKey: false }));
+    } else if (vk === 'language') {
+      header = 'BCP-47 Language';
+      suggestions = [['en-GB', 'British English'], ['en-US', 'American English'], ['eo', 'Esperanto'], ['fr', 'French'], ['es', 'Spanish'], ['de', 'German'], ['it', 'Italian'], ['pt-PT', 'European Portuguese'], ['pt-BR', 'Brazilian Portuguese'], ['ar', 'Arabic (RTL)'], ['he', 'Hebrew (RTL)'], ['mi', 'Māori'], ['mt', 'Maltese'], ['el', 'Greek'], ['grc', 'Ancient/Koine Greek'], ['la', 'Latin']]
+        .map(([code, desc]) => ({ label: code, insert: code, meta: desc, isKey: false }));
+    }
+  } else if (ctx.inArrayObject) {
+    const arrK = ctx.arrayKey;
+    header = arrK ? `Keys inside "${arrK}"[]` : 'Array Object Keys';
+    const existingKeys = new Set(Array.from(ctx.curObjText.matchAll(/"([^"]+)"\s*:/g)).map((m) => m[1]));
+    const defs = [
+      { key: 'pageName', meta: 'Chapter / TOC label', tpl: 'pageName": ""', caretBack: 1 },
+      { key: 'fileName', meta: 'XHTML file in container', tpl: 'fileName": ""', caretBack: 1 },
+      { key: 'type', meta: 'EPUB landmark (bodymatter, toc…)', tpl: 'type": ""', caretBack: 1 },
+      { key: 'subheadings', meta: 'Nested TOC subheadings[]', tpl: 'subheadings": []', caretBack: 1 },
+      { key: 'linear', meta: 'Spine linear ("yes" / "no")', tpl: 'linear": "yes"', caretBack: 1 },
+      { key: 'properties', meta: 'EPUB item properties (svg, mathml)', tpl: 'properties": ""', caretBack: 1 },
+    ];
+    suggestions = defs
+      .filter((d) => !existingKeys.has(d.key))
+      .map((d) => ({ label: d.key, insert: d.tpl, caretBack: d.caretBack, meta: d.meta, isKey: true }));
+  } else if (ctx.isRootObject) {
+    header = 'metadata.json Keys';
+    const existingKeys = new Set(Array.from(ctx.curObjText.matchAll(/"([^"]+)"\s*:/g)).map((m) => m[1]));
+    const rootDefs = [
+      ['title', 'Book title', '""'],
+      ['subtitle', 'Book subtitle', '""'],
+      ['author', 'Author name(s)', '""'],
+      ['publisher', 'Publisher imprint', '""'],
+      ['language', 'BCP-47 language (en-GB)', '"en-GB"'],
+      ['identifier', 'ISBN / URN UUID', '""'],
+      ['epubVersion', 'EPUB version (3.3 / 2.0.1)', '"3.3"'],
+      ['containerFolder', 'Content folder (OEBPS)', '"OEBPS"'],
+      ['epubCover', 'Cover image path', '""'],
+      ['tocFile', 'Table of contents XHTML', '"toc.xhtml"'],
+      ['startReadingfile', 'First reading chapter', '""'],
+      ['frontCoverfile', 'Front cover XHTML', '"cover.xhtml"'],
+      ['pages', 'Spine & TOC chapter array', '[\n\t\t{\n\t\t\t"pageName": "",\n\t\t\t"fileName": ""\n\t\t}\n\t]'],
+      ['description', 'Blurb / synopsis', '""'],
+      ['rights', 'Copyright / licence notice', '""'],
+      ['subject', 'BISAC / Thema subjects', '""'],
+      ['date', 'Publication date (YYYY-MM-DD)', '""'],
+    ];
+    suggestions = rootDefs
+      .filter(([k]) => !existingKeys.has(k))
+      .map(([k, m, v]) => ({ label: k, insert: `${k}": ${v}`, caretBack: v === '""' ? 1 : 0, meta: m, isKey: true }));
+  }
+
+  const q = ctx.prefix.toLowerCase();
+  const filtered = q
+    ? suggestions.filter((s) => s.label.toLowerCase().includes(q) || (s.meta || '').toLowerCase().includes(q))
+    : suggestions;
+  if (!filtered.length) return;
+
+  const pop = document.createElement('div');
+  pop.className = 'json-suggest-pop';
+  let activeIdx = 0;
+
+  const applyChoice = (item) => {
+    closeJSONSuggestPopup();
+    const curVal = input.value;
+    if (ctx.inStr) {
+      const replaceStart = ctx.quoteStart + 1;
+      // If inserting a key snippet that includes the closing quote + `: ""`, replace through closing quote if present
+      const hasClosingQ = curVal[ctx.quoteEnd] === '"';
+      const replaceEnd = item.isKey && hasClosingQ ? ctx.quoteEnd + 1 : ctx.quoteEnd;
+      const nextText = curVal.slice(0, replaceStart) + item.insert + curVal.slice(replaceEnd);
+      const nextCaret = replaceStart + item.insert.length - (item.caretBack || 0);
+      input.value = nextText;
+      input.focus();
+      input.setSelectionRange(nextCaret, nextCaret);
+    } else {
+      const snippet = item.isKey ? `"${item.insert}` : `"${item.insert}"`;
+      const nextText = curVal.slice(0, pos) + snippet + curVal.slice(pos);
+      const nextCaret = pos + snippet.length - (item.caretBack || 0);
+      input.value = nextText;
+      input.focus();
+      input.setSelectionRange(nextCaret, nextCaret);
+    }
+    input.dispatchEvent(new Event('input'));
+  };
+
+  const renderPop = () => {
+    pop.innerHTML = `<div class="json-suggest-head">${escapeHTML(header)} · ↑↓ / Enter / Tab</div>` +
+      filtered.slice(0, 14).map((item, idx) => `
+        <div class="json-suggest-row ${idx === activeIdx ? 'active' : ''}" data-jsug-idx="${idx}">
+          <code>${escapeHTML(item.label)}</code>
+          <span class="json-suggest-meta">${escapeHTML(item.meta || '')}</span>
+        </div>
+      `).join('');
+    pop.querySelectorAll('[data-jsug-idx]').forEach((row) => {
+      row.addEventListener('mousedown', (ev) => {
+        ev.preventDefault();
+        applyChoice(filtered[Number(row.dataset.jsugIdx)]);
+      });
+    });
+  };
+  renderPop();
+
+  const onKey = (ev) => {
+    if (!_activeJSONSuggestPop) {
+      input.removeEventListener('keydown', onKey, true);
+      return;
+    }
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      activeIdx = (activeIdx + 1) % Math.min(14, filtered.length);
+      renderPop();
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const maxN = Math.min(14, filtered.length);
+      activeIdx = (activeIdx - 1 + maxN) % maxN;
+      renderPop();
+    } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      input.removeEventListener('keydown', onKey, true);
+      applyChoice(filtered[activeIdx]);
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      input.removeEventListener('keydown', onKey, true);
+      closeJSONSuggestPopup();
+    }
+  };
+  input.addEventListener('keydown', onKey, true);
+
+  document.body.appendChild(pop);
+  _activeJSONSuggestPop = pop;
+  const r = input.getBoundingClientRect();
+  const { lineHeight, padTop } = getEditorMetrics();
+  const beforeLines = text.slice(0, pos).split('\n');
+  const approxTop = r.top + padTop + (beforeLines.length * lineHeight) - input.scrollTop + 4;
+  const approxLeft = r.left + Math.min(r.width - 260, 24 + Math.min(50, beforeLines[beforeLines.length - 1].length) * 8);
+  pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 320, approxLeft))}px`;
+  pop.style.top = `${Math.max(40, Math.min(window.innerHeight - 250, approxTop))}px`;
 }
 
 function updateCursorPosition() {
@@ -4699,11 +5512,20 @@ async function renderLivePreview() {
 
       const paperMap = {
         light: 'background: #FFFFFF !important; color: #1A1A1A !important;',
-        paperwhite: 'background: #EAE8E1 !important; color: #141414 !important; filter: grayscale(100%) contrast(1.12);',
+        paperwhite: 'background: #E8E6DF !important; color: #141414 !important; filter: grayscale(100%) contrast(1.14) !important;',
         sepia: 'background: #EFE3C8 !important; color: #5B4636 !important;',
         dark: 'background: #1B1C1E !important; color: #DCDCDC !important;',
       };
-      const paperExtraCSS = paper === 'sepia'
+      const paperExtraCSS = paper === 'paperwhite'
+        ? `
+        html { filter: grayscale(100%) contrast(1.14) !important; background: #E8E6DF !important; }
+        body, body p, body li, body div, body span, body blockquote, body dd, body dt, body td, body th, body caption, body figcaption { color: #141414 !important; }
+        body h1, body h2, body h3, body h4, body h5, body h6 { color: #0B0B0B !important; }
+        body a { color: #141414 !important; text-decoration: underline !important; }
+        img, svg, figure { filter: grayscale(100%) contrast(1.1) !important; }
+        body blockquote, body pre, body code { background: #DFDDD5 !important; border-color: #B8B5AC !important; }
+        `
+        : paper === 'sepia'
         ? `
         html, body { background: #EFE3C8 !important; color: #5B4636 !important; }
         body p, body li, body div, body span, body blockquote, body dd, body dt, body td, body th, body caption, body figcaption { color: #5B4636 !important; }
@@ -6746,6 +7568,46 @@ function renderSearchView(body) {
     renderSearchResults();
   });
 
+  // Up/Down arrow history navigation for Project Search & Replace inputs
+  let srFindHistIdx = -1;
+  let srReplHistIdx = -1;
+  $('search-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const hist = loadFindHistory('find');
+      if (!hist.length) return;
+      e.preventDefault();
+      if (e.key === 'ArrowUp') {
+        srFindHistIdx = Math.min(hist.length - 1, srFindHistIdx + 1);
+        $('search-input').value = hist[srFindHistIdx];
+      } else {
+        srFindHistIdx = Math.max(-1, srFindHistIdx - 1);
+        $('search-input').value = srFindHistIdx >= 0 ? hist[srFindHistIdx] : '';
+      }
+      state.searchQuery = $('search-input').value;
+      $('search-input').setSelectionRange($('search-input').value.length, $('search-input').value.length);
+    } else if (e.key === 'Enter') {
+      srFindHistIdx = -1;
+      runSearch();
+    }
+  });
+  $('search-replace')?.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const hist = loadFindHistory('replace');
+      if (!hist.length) return;
+      e.preventDefault();
+      if (e.key === 'ArrowUp') {
+        srReplHistIdx = Math.min(hist.length - 1, srReplHistIdx + 1);
+        $('search-replace').value = hist[srReplHistIdx];
+      } else {
+        srReplHistIdx = Math.max(-1, srReplHistIdx - 1);
+        $('search-replace').value = srReplHistIdx >= 0 ? hist[srReplHistIdx] : '';
+      }
+      state.searchReplace = $('search-replace').value;
+      $('search-replace').setSelectionRange($('search-replace').value.length, $('search-replace').value.length);
+      renderSearchResults();
+    }
+  });
+
   $('btn-run-search').addEventListener('click', runSearch);
   $('btn-open-regex-lab').addEventListener('click', openRegexLabTab);
   $('btn-replace-open-tabs')?.addEventListener('click', async () => {
@@ -7935,6 +8797,13 @@ function renderSettingsView(body) {
         </div>
       </div>
       <div class="field">
+        <label>Wrapped Line / Tab Indent Mode</label>
+        <select id="set-wrap-indent">
+          <option value="standard" ${state.wrapIndent !== 'hanging' ? 'selected' : ''}>Standard Indent (Flush-Left Wrapped Lines)</option>
+          <option value="hanging" ${state.wrapIndent === 'hanging' ? 'selected' : ''}>Hanging Indent (Indented Continuation Lines)</option>
+        </select>
+      </div>
+      <div class="field">
         <label>Render Whitespace</label>
         <select id="set-render-ws">
           <option value="all" ${state.renderWhitespace === 'all' ? 'selected' : ''}>All (grey arrows → &amp; dots ·)</option>
@@ -7954,6 +8823,8 @@ function renderSettingsView(body) {
       </div>
       <div style="height:6px"></div>
       <button class="btn btn-primary btn-block" id="btn-open-font-studio">Open Editor Font Studio Tab…</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-block" id="btn-register-openwith" title="Registers Ebookbuild Studio in Windows 'Open with' for .txt, .xhtml, .epub, .md, .json &amp; .css (no Admin required)">📄 Register Windows “Open With” (.txt / .epub / .xhtml)</button>
     </div>
     <div class="side-section">
       <h4>Spelling &amp; Grammar Proofing (MS Word Wavy)</h4>
@@ -8137,8 +9008,20 @@ function renderSettingsView(body) {
     });
   });
   $('btn-open-font-studio')?.addEventListener('click', openFontStudioTab);
+  $('btn-register-openwith')?.addEventListener('click', async () => {
+    try {
+      const msg = await api.registerWindowsOpenWith();
+      toast(msg || 'Registered Ebookbuild Studio for .txt / .epub / .xhtml!');
+    } catch (err) {
+      toast(`Open-With registration failed: ${err}`);
+    }
+  });
   $('set-indent-style')?.addEventListener('change', (e) => applyIndentSettings(e.target.value, state.indentSize, state.renderWhitespace, true));
   $('set-indent-size')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, Number(e.target.value), state.renderWhitespace, true));
+  $('set-wrap-indent')?.addEventListener('change', (e) => {
+    applyWrapIndentMode(e.target.value, true);
+    toast(`Editor wrap indent set to ${e.target.value === 'hanging' ? 'Hanging Indent' : 'Standard Indent'}`);
+  });
   $('set-render-ws')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, e.target.value, true));
   $('set-indent-guides')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, e.target.checked, state.showWhitespaceInTags));
   $('set-ws-in-tags')?.addEventListener('change', (e) => applyIndentSettings(state.indentStyle, state.indentSize, state.renderWhitespace, true, state.showIndentGuides, e.target.checked));
@@ -8208,7 +9091,7 @@ function isPreflightableTab(tab) {
   if (!tab || tab.isBinary || (tab.kind && tab.kind !== 'file')) return false;
   const ext = (tab.ext || '').toLowerCase();
   const base = (tab.name || '').toLowerCase();
-  return ['.xhtml', '.html', '.htm', '.xml', '.opf', '.ncx', '.svg', '.css'].includes(ext) || base === 'metadata.json';
+  return ['.xhtml', '.html', '.htm', '.xml', '.opf', '.ncx', '.svg', '.css', '.json', '.jsonc'].includes(ext) || base === 'metadata.json';
 }
 
 function normalizeRelPath(p) {
@@ -8234,13 +9117,41 @@ function scheduleLivePreflight(tab, delay = 380) {
 async function runLivePreflightForTab(tab) {
   if (!tab || !isPreflightableTab(tab)) return;
   try {
-    const fresh = await api.preflightBuffer(tab.path, tab.content || '');
+    const ext = (tab.ext || '').toLowerCase();
     const norm = normalizeRelPath(tab.path);
+    const jsonDiags = [];
+    if (ext === '.json' || ext === '.jsonc') {
+      const lines = String(tab.content || '').replace(/\r\n/g, '\n').split('\n');
+      const errs = lintJSONWithLines(tab.content || '', ext === '.jsonc');
+      for (const e of errs) {
+        jsonDiags.push({
+          file: tab.path,
+          line: e.line,
+          column: e.col,
+          endColumn: e.col + 1,
+          severity: 'error',
+          code: 'JSON-SYNTAX',
+          message: e.message,
+          snippet: lines[Math.max(0, e.line - 1)] || '',
+          hint: 'Check for a missing comma between key/value pairs or between "}" and "{" in arrays.',
+          source: 'preflight',
+        });
+      }
+    }
+    const backendFresh = (ext === '.json' && (tab.name || '').toLowerCase() !== 'metadata.json') || ext === '.jsonc'
+      ? []
+      : (await api.preflightBuffer(tab.path, tab.content || '').catch(() => [])) || [];
+    // Deduplicate when both client structural JSON linter and Go metadata parser report the same line
+    const fresh = [...jsonDiags];
+    for (const d of backendFresh) {
+      if (jsonDiags.length && d.code === 'META-001') continue;
+      fresh.push(d);
+    }
     const others = (state.diagnostics || []).filter((d) => !(normalizeRelPath(d.file) === norm && (d.source === 'preflight' || !d.source)));
-    state.diagnostics = [...(fresh || []), ...others];
+    state.diagnostics = [...fresh, ...others];
     renderProblems();
     renderPreflightStrip();
-  if (state.mapVisible) refreshMapPanelFromEditor(false);
+    if (state.mapVisible) refreshMapPanelFromEditor(false);
     updateActiveLineAndGutter();
   } catch (_) {}
 }
@@ -8929,6 +9840,34 @@ function showNewFolderModal() {
   });
 }
 
+function patchTreePathInPlace(nodes, oldRel, nextRel, isDir) {
+  if (!Array.isArray(nodes)) return false;
+  const oldPrefix = oldRel + '/';
+  const nextName = nextRel.split('/').pop();
+  const nextExt = isDir ? '' : ((nextName.match(/(\.[a-z0-9]+)$/i) || ['', ''])[1].toLowerCase());
+  const updateDescendantPaths = (children) => {
+    for (const c of children || []) {
+      if (c.path && c.path.startsWith(oldPrefix)) {
+        c.path = nextRel + '/' + c.path.slice(oldPrefix.length);
+      }
+      if (c.children) updateDescendantPaths(c.children);
+    }
+  };
+  for (const n of nodes) {
+    if (n.path === oldRel) {
+      n.path = nextRel;
+      n.name = nextName;
+      if (!isDir) n.ext = nextExt;
+      if (isDir && n.children) updateDescendantPaths(n.children);
+      return true;
+    }
+    if (n.children && patchTreePathInPlace(n.children, oldRel, nextRel, isDir)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function showRenamePathModal(oldRel, isDir) {
   openModal(`
     <h2>Rename ${isDir ? 'Folder' : 'File'}</h2>
@@ -8942,8 +9881,38 @@ function showRenamePathModal(oldRel, isDir) {
     </form>
   `);
   $('modal-cancel').addEventListener('click', closeModal);
-  $('rn-path').focus();
-  $('rn-path').select();
+  const rnInput = $('rn-path');
+  rnInput.focus();
+  // Place cursor right AFTER the filename stem (just before .ext) for fast editing!
+  const slashIdx = oldRel.lastIndexOf('/');
+  const dotIdx = isDir ? -1 : oldRel.lastIndexOf('.');
+  const caretPos = dotIdx > slashIdx ? dotIdx : oldRel.length;
+  rnInput.setSelectionRange(caretPos, caretPos);
+
+  // Auto-slugify pasted text between folder prefix and file extension:
+  // lowercase, spaces removed, and filesystem-illegal characters (: ? / \ * " < > |) stripped!
+  rnInput.addEventListener('paste', (ev) => {
+    const raw = ev.clipboardData?.getData('text/plain') || '';
+    if (!raw) return;
+    const val = rnInput.value || '';
+    const selStart = rnInput.selectionStart ?? val.length;
+    const selEnd = rnInput.selectionEnd ?? val.length;
+    const curSlash = val.lastIndexOf('/');
+    const curDot = isDir ? -1 : val.lastIndexOf('.');
+    const extBoundary = curDot > curSlash ? curDot : val.length;
+    // Apply smart slugify when pasting inside the filename stem (between folder/ and .ext)
+    if (selStart > curSlash && selEnd <= extBoundary) {
+      ev.preventDefault();
+      const cleaned = raw
+        .toLowerCase()
+        .replace(/[\s]+/g, '')
+        .replace(/[:?\/\\*"<>|',;!`~@#$%^&()+=[\]{}]/g, '');
+      const nextVal = val.slice(0, selStart) + cleaned + val.slice(selEnd);
+      rnInput.value = nextVal;
+      const nextPos = selStart + cleaned.length;
+      rnInput.setSelectionRange(nextPos, nextPos);
+    }
+  });
   $('rename-path-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const nextRel = String(new FormData(e.target).get('newPath') || '').trim();
@@ -8954,12 +9923,14 @@ function showRenamePathModal(oldRel, isDir) {
     try {
       await api.renamePath(oldRel, nextRel);
       closeModal();
-      // Update any open tab references
+      // Immediately patch open tabs, selected path & Explorer tree in 0ms so rename reflects instantly without clicking off!
       const oldPrefix = oldRel + '/';
       for (const tab of state.openTabs) {
         if (tab.path === oldRel) {
           tab.path = nextRel;
           tab.name = nextRel.split('/').pop();
+          const m = tab.name.match(/(\.[a-z0-9]+)$/i);
+          if (m) tab.ext = m[1].toLowerCase();
           if (state.activeTabPath === oldRel) state.activeTabPath = nextRel;
         } else if (isDir && tab.path.startsWith(oldPrefix)) {
           const updated = nextRel + '/' + tab.path.slice(oldPrefix.length);
@@ -8967,14 +9938,21 @@ function showRenamePathModal(oldRel, isDir) {
           tab.path = updated;
         }
       }
-      const ps = await api.refreshProject();
-      state.project.tree = ps.tree;
-      state.project.stats = ps.stats;
+      if (state.explorerSelectedPath === oldRel) state.explorerSelectedPath = nextRel;
+      if (state.project?.tree) patchTreePathInPlace(state.project.tree, oldRel, nextRel, isDir);
       renderTabs();
       renderActiveEditor();
       renderSidebar();
       updateStatusBar();
-      toast(`Renamed to ${nextRel}`);
+      toast(`✎ Renamed → ${nextRel}`);
+      // Sync authoritative tree & word stats in background
+      api.refreshProject().then((ps) => {
+        if (!state.project || !ps) return;
+        state.project.tree = ps.tree;
+        state.project.stats = ps.stats;
+        renderSidebar();
+        updateStatusBar();
+      }).catch(() => {});
     } catch (err) {
       toast(`Rename failed: ${err}`);
     }
@@ -9959,6 +10937,7 @@ function bindTopBar() {
     onRenumberReferences: () => renumberActiveFileReferences(),
     onApplyDropCapLeadIn: () => applyDropCapSmallCapsLeadIn(),
     onOpenTablePicker: (cx, cy) => triggerTableGridPicker(cx, cy),
+    onPreviewHighlightedImage: (imgRef, cx, cy) => showEditorImagePreviewPopup(imgRef, cx, cy),
     onSaveAsTemplate: () => saveActiveFileAsTemplate(),
     onFindText: (txt) => {
       openFindWidget(false, txt);
@@ -10568,7 +11547,7 @@ function bindKeyboardShortcuts() {
       return;
     }
     const active = getActiveTab();
-    if (active && (active.kind === 'epub-reader' || active.kind === 'pdf-reader' || active.kind === 'md-reader') && active._onKey) {
+    if (active && (active.kind === 'epub-reader' || active.kind === 'pdf-reader' || active.kind === 'md-reader' || active.kind === 'image-preview' || active.kind === 'cbz-reader' || active.kind === 'xps-reader') && active._onKey) {
       if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Escape'].includes(e.key)) {
         active._onKey(e);
         return;
@@ -11096,10 +12075,83 @@ async function openLiveEPUBSimulatorTab() {
     }
     renderTabs();
     renderActiveEditor();
+    try { document.activeElement?.blur?.(); } catch (_) {}
     toast(`Opened Live EPUB Simulator (${book.chapters.length} chapters — zero compile!)`);
   } catch (err) {
     toast(`EPUB Simulator failed: ${err}`);
   }
+}
+
+// --- Floating Image Thumbnail Preview when Highlighting an Image Filename in the Editor ---
+let _editorImgPop = null;
+function closeEditorImagePreviewPopup() {
+  if (_editorImgPop) {
+    _editorImgPop.remove();
+    _editorImgPop = null;
+  }
+}
+document.addEventListener('mousedown', (e) => {
+  if (_editorImgPop && !_editorImgPop.contains(e.target)) closeEditorImagePreviewPopup();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && _editorImgPop) closeEditorImagePreviewPopup();
+});
+
+async function showEditorImagePreviewPopup(imgRef, clientX, clientY) {
+  closeEditorImagePreviewPopup();
+  const clean = String(imgRef || '').trim();
+  if (!clean) return;
+  const resolved = resolveJSONProjectFilePath(clean);
+  if (!resolved) return;
+
+  let imgUrl = '';
+  let metaLine = resolved;
+  try {
+    if (/\.svg$/i.test(resolved)) {
+      const fc = await api.readFile(resolved);
+      if (fc?.content) {
+        imgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(fc.content)}`;
+        metaLine = `SVG · ${formatFileSize(fc.sizeBytes || fc.content.length)}`;
+      }
+    } else {
+      const ii = await api.inspectImageFile(resolved);
+      if (ii?.url) {
+        imgUrl = ii.url;
+        metaLine = `${ii.format || 'IMG'} · ${ii.width || '?'}×${ii.height || '?'} px · ${formatFileSize(ii.sizeBytes || 0)}`;
+      }
+    }
+  } catch (_) {
+    return;
+  }
+  if (!imgUrl) return;
+
+  const pop = document.createElement('div');
+  pop.className = 'editor-img-preview-pop';
+  pop.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+      <strong style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHTML(resolved)}">🖼 ${escapeHTML(resolved.split('/').pop())}</strong>
+      <button type="button" class="icon-mini" id="eip-close" title="Close (Esc)">×</button>
+    </div>
+    <div class="editor-img-preview-stage">
+      <img src="${imgUrl}" alt="${escapeHTML(resolved)}" />
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+      <span class="mini-card-sub" style="font-size:10.5px">${escapeHTML(metaLine)}</span>
+      <button type="button" class="small-btn" id="eip-open">Open Studio ↗</button>
+    </div>
+  `;
+  document.body.appendChild(pop);
+  _editorImgPop = pop;
+  const r = pop.getBoundingClientRect();
+  const pad = 10;
+  pop.style.left = `${Math.max(pad, Math.min(window.innerWidth - r.width - pad, clientX + 12))}px`;
+  pop.style.top = `${Math.max(pad, Math.min(window.innerHeight - r.height - pad, clientY + 16))}px`;
+
+  pop.querySelector('#eip-close')?.addEventListener('click', closeEditorImagePreviewPopup);
+  pop.querySelector('#eip-open')?.addEventListener('click', () => {
+    closeEditorImagePreviewPopup();
+    openFile(resolved);
+  });
 }
 
 // Apply Motley Press / Fine-Book Drop Cap (<span class="initial">) + 4-Word Small-Caps (<span class="sc">) Lead-In!

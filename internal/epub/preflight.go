@@ -271,7 +271,8 @@ func preflightMetadataBuffer(relPath, content string, cfg PreflightRuleConfig, d
 		if se, ok := err.(*json.SyntaxError); ok {
 			ln, col = lineColAtByteOffset(content, int(se.Offset))
 		}
-		addPreflightDiagPos(diags, cfg, "PRE-META-001", relPath, content, ln, col, fmt.Sprintf("Invalid metadata.json JSON syntax: %v", err))
+		formatted := formatJSONParseError(filepath.Base(relPath), []byte(content), err)
+		addPreflightDiagPos(diags, cfg, "PRE-META-001", relPath, content, ln, col, formatted.Error())
 		return
 	}
 	preflightMetadataStruct(relPath, &meta, cfg, diags)

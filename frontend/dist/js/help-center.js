@@ -12,6 +12,7 @@ import { escapeHTML } from './editor.js';
 import { openImageZoomLightbox, showDictionaryPopup, closeReaderPopovers, inspectRegexToken } from './reader-overlays.js';
 import { renderExtraNicheSection } from './help-niches.js';
 import { renderLanguageSection } from './help-languages.js';
+import { renderNordicAndEuroLanguageSection } from './help-languages-nordic-eu.js';
 import { renderBibleGuideSection } from './help-bible.js';
 import { renderEPUBTagReferenceSection } from './help-tags.js';
 import { renderDRMAndOwnershipSection } from './help-drm.js';
@@ -30,36 +31,51 @@ export const HELP_SECTIONS = [
   { id: 'epub-tags',           group: 'Authoring, Pre-Flight & Readers', num: '05', readMin: 10, icon: '🏷', title: 'EPUB 2.0.1 & 3+ Tag Reference & Formats', sub: 'HTML vs XHTML, CSS/JS/SVG/WOFF2, every supported tag (W3C × W3Schools)' },
   { id: 'preflight',           group: 'Authoring, Pre-Flight & Readers', num: '06', readMin: 5, icon: '⚡', title: 'Early Pre-Flight & EPUBCheck',       sub: '27-rule list, Ln/Col flags, F8 jump & preflight-rules.json' },
   { id: 'readers',             group: 'Authoring, Pre-Flight & Readers', num: '07', readMin: 4, icon: '📖', title: 'Readers, E-Ink & Accessibility',     sub: 'Paperwhite mono, crisp 300% zoom, 5×8″ & NVDA audit' },
-  // Group 3: Editorial Craft, Languages & Companion Apps
-  { id: 'lang-atlas',          group: 'Languages & Writing Systems',    num: '07', readMin: 8,  icon: '🌐', title: 'Language Profiles & Writing Atlas',  sub: 'Speakers, KDP/POD status, scripts, Esperanto Cyrillic polyglot & further reading' },
-  { id: 'lang-chinese',        group: 'Languages & Writing Systems',    num: '07b', readMin: 10, icon: '🇨🇳', title: 'Chinese 101 (zh · Simplified, Trad & Mahjong)', sub: '~1.3B speakers, 60 core Hanzi (Simp/Trad), Mahjong Hanzi, Pinyin/Zhuyin & Li Bai' },
-  { id: 'lang-japanese',       group: 'Languages & Writing Systems',    num: '08', readMin: 8,  icon: '🇯🇵', title: 'Japanese 101 (Kanji, Kana & EPUB)',  sub: '~124M speakers, KDP ✓, Kanji/Hiragana/Katakana, Hepburn, vertical-rl & ruby' },
-  { id: 'lang-korean',         group: 'Languages & Writing Systems',    num: '09', readMin: 7,  icon: '🇰🇷', title: 'Korean 101 (Hangeul, Hanja & Jikji)', sub: '~81M speakers, KDP caveat, featural Hangeul blocks, Hanja & Korean storefronts' },
-  { id: 'lang-dutch-afrikaans', group: 'Languages & Writing Systems',   num: '10', readMin: 7,  icon: '🇳🇱', title: 'Dutch & Afrikaans 101 (nl & af)',     sub: '~25M Dutch & ~7–17M Afrikaans, KDP ✓, Kobo Plus, IJ/’n & DBNL PD goldmine' },
-  { id: 'lang-maori',          group: 'Languages & Writing Systems',    num: '10b', readMin: 7, icon: '🇳🇿', title: 'Te Reo Māori 101 (mi · Aotearoa)',    sub: 'Macrons (tohutō), 1837/1868 Te Paipera Tapu, compounding & Ralph Williams NZ books' },
-  { id: 'lang-arabic',         group: 'Languages & Writing Systems',    num: '10c', readMin: 10, icon: '🕌', title: 'Arabic & Persian 101 (ar & fa · RTL)', sub: '4 positional forms, triliteral roots, Kashida, ﷺ glyphs, Swissra & dialects' },
-  { id: 'lang-hebrew',         group: 'Languages & Writing Systems',    num: '10d', readMin: 9, icon: '✡️', title: 'Hebrew & Yiddish 101 (he & yi · RTL)', sub: '22 letters + 5 sofit, Niqqud, YIVO Yiddish, EPUB 2.0.1 vs. EPUB 3 RTL & Yiddish Book Center' },
-  { id: 'lang-turkish',        group: 'Languages & Writing Systems',    num: '10e', readMin: 8, icon: '🇹🇷', title: 'Turkish 101 (tr · Türkçe & Agglutination)', sub: '~88M speakers, 1928 reform, İ/ı trap, vowel harmony, agglutination & Yunus Emre' },
-  { id: 'lang-greek',          group: 'Languages & Writing Systems',    num: '10f', readMin: 12, icon: '🇬🇷', title: 'Greek 101 (el & grc · Polytonic, Koine & Coptic)', sub: '24 letters + final ς, Polytonic Marks, Minoan/Linear B, Koine/Coptic lexicons, Homer & John 1:1' },
-  { id: 'lang-romanisation',   group: 'Languages & Writing Systems',    num: '11', readMin: 8,  icon: '🔤', title: 'Romanisation Standards (or Lack Of)', sub: 'Pinyin vs Wade–Giles, Hepburn vs Kunrei, RR vs M–R, Arabic/Hebrew/Cyrillic & rules' },
-  { id: 'greek-scripts',       group: 'Languages & Writing Systems',    num: '12', readMin: 8,  icon: '🏛', title: 'Cyrillic & World Scripts Atlas (Unicode)', sub: 'Bulgarian/Serbian/Russian/Mongolian Cyrillic, RTL overview & CJKV cross-script hanzi' },
+  // Group 3: Languages & Writing Systems (Split Cleanly by Region)
+  { id: 'lang-atlas',          group: 'Languages: Overview & Scripts',      num: '07',  readMin: 8,  icon: '🌐', title: 'Language Profiles & Writing Atlas',  sub: 'Speakers, KDP/POD status, scripts, Esperanto Cyrillic polyglot & further reading' },
+  { id: 'lang-romanisation',   group: 'Languages: Overview & Scripts',      num: '07b', readMin: 8,  icon: '🔤', title: 'Romanisation Standards (or Lack Of)', sub: 'Pinyin vs Wade–Giles, Hepburn vs Kunrei, RR vs M–R, Arabic/Hebrew/Cyrillic & rules' },
+  { id: 'greek-scripts',       group: 'Languages: Overview & Scripts',      num: '07c', readMin: 8,  icon: '🏛', title: 'Cyrillic & World Scripts Atlas (Unicode)', sub: 'Bulgarian/Serbian/Russian/Mongolian Cyrillic, RTL overview & CJKV cross-script hanzi' },
+
+  // Nordic & Arctic Languages
+  { id: 'niche-norwegian',     group: 'Languages: Nordic & Arctic',         num: '08',  readMin: 10, icon: '🇳🇴', title: 'Norwegian (Bokmål & Nynorsk · nb/nn)', sub: '29-letter alphabet, Bjørnson poem, Nynorsk canon, 1889–2024 Bibles & Samlaget' },
+  { id: 'lang-swedish',        group: 'Languages: Nordic & Arctic',         num: '08b', readMin: 8,  icon: '🇸🇪', title: 'Swedish 101 (Svenska · sv)',         sub: 'Å/Ä/Ö, Gustav Vasa Bible (1541), Strindberg, Lagerlöf, Karin Boye & Projekt Runeberg' },
+  { id: 'lang-danish',         group: 'Languages: Nordic & Arctic',         num: '08c', readMin: 8,  icon: '🇩🇰', title: 'Danish 101 (Dansk · da)',            sub: 'Æ/Ø/Å, 1948 reform, Christian III Bible (1550), H. C. Andersen & Kierkegaard' },
+  { id: 'lang-finnish',        group: 'Languages: Nordic & Arctic',         num: '08d', readMin: 8,  icon: '🇫🇮', title: 'Finnish 101 (Suomi · fi · Uralic)',  sub: '15 cases, vowel harmony, Agricola 1548 / 1642 Biblia, Kalevala & Aleksis Kivi' },
+  { id: 'lang-icelandic',      group: 'Languages: Nordic & Arctic',         num: '08e', readMin: 8,  icon: '🇮🇸', title: 'Icelandic 101 (Íslenska · is)',      sub: 'Þ/þ & Ð/ð, 1584 Guðbrandsbiblía, Eddas, Icelandic Sagas & Jólabókaflóð' },
+  { id: 'lang-greenlandic',    group: 'Languages: Nordic & Arctic',         num: '08f', readMin: 8,  icon: '🇬🇱', title: 'Greenlandic / Kalaallisut 101 (kl)', sub: 'Polysynthesis, ĸ vs 1973 reform, 1766 Egede NT / Biibili, Atuagagdliutit & Storch' },
+
+  // European, Slavic, Uralic & Celtic Languages
+  { id: 'lang-dutch-afrikaans', group: 'Languages: European, Slavic & Uralic', num: '09',  readMin: 7,  icon: '🇳🇱', title: 'Dutch & Afrikaans 101 (nl & af)',     sub: '~25M Dutch & ~7–17M Afrikaans, KDP ✓, Kobo Plus, IJ/’n & DBNL PD goldmine' },
+  { id: 'lang-greek',          group: 'Languages: European, Slavic & Uralic', num: '09b', readMin: 12, icon: '🇬🇷', title: 'Greek 101 (el & grc · Polytonic, Koine & Coptic)', sub: '24 letters + final ς, Polytonic Marks, Minoan/Linear B, Koine/Coptic lexicons, Homer & John 1:1' },
+  { id: 'niche-slavic',        group: 'Languages: European, Slavic & Uralic', num: '09c', readMin: 9,  icon: '🜲', title: 'Slavic Languages & Interslavic (isv)', sub: 'Catholic Latin vs Orthodox Cyrillic split, Polish/Czech/Slovak & Medžuslovjansky' },
+  { id: 'lang-russian',        group: 'Languages: European, Slavic & Uralic', num: '09d', readMin: 9,  icon: '🇷🇺', title: 'Russian 101 (Русский · ru · Cyrillic)', sub: '33 letters, 1918 reform, 1876 Synodal Bible, Pushkin, Tolstoy, Dostoevsky & Chekhov' },
+  { id: 'lang-hungarian',      group: 'Languages: European, Slavic & Uralic', num: '09e', readMin: 8,  icon: '🇭🇺', title: 'Hungarian 101 (Magyar · hu · Uralic)', sub: 'Double-acute Ő/Ű, 1590 Vizsoly Bible (Károli), Petőfi, Arany, Madách & MEK archive' },
+  { id: 'niche-maltese',       group: 'Languages: European, Slavic & Uralic', num: '09f', readMin: 10, icon: '🇲🇹', title: 'Maltese (Semitic EU Language · mt)',  sub: '30-letter alphabet, triliteral roots, Il-Kantilena, Malta flags, Bibles & Merlin' },
+  { id: 'niche-brythonic',     group: 'Languages: European, Slavic & Uralic', num: '09g', readMin: 10, icon: '🐉', title: 'Brythonic (Welsh, Cornish & Breton)', sub: 'Cymraeg, Kernewek & Brezhoneg: PD/copyright, Bibles, Eisteddfod & Diwan' },
+  { id: 'niche-gaelic',        group: 'Languages: European, Slavic & Uralic', num: '09h', readMin: 10, icon: '☘',  title: 'Goidelic / Gaelic (Irish, Scots & Manx)', sub: 'Gaeilge, Gàidhlig & Gaelg: PD/copyright, Bibles, Gaeltacht, Acair & Culture Vannin' },
+
+  // East Asian & Pacific Languages
+  { id: 'lang-chinese',        group: 'Languages: East Asian & Pacific',    num: '10',  readMin: 10, icon: '🇨🇳', title: 'Chinese 101 (zh · Simplified, Trad & Mahjong)', sub: '~1.3B speakers, 60 core Hanzi (Simp/Trad), Mahjong Hanzi, Pinyin/Zhuyin & Li Bai' },
+  { id: 'lang-japanese',       group: 'Languages: East Asian & Pacific',    num: '10b', readMin: 8,  icon: '🇯🇵', title: 'Japanese 101 (Kanji, Kana & EPUB)',  sub: '~124M speakers, KDP ✓, Kanji/Hiragana/Katakana, Hepburn, vertical-rl & ruby' },
+  { id: 'lang-korean',         group: 'Languages: East Asian & Pacific',    num: '10c', readMin: 7,  icon: '🇰🇷', title: 'Korean 101 (Hangeul, Hanja & Jikji)', sub: '~81M speakers, KDP caveat, featural Hangeul blocks, Hanja & Korean storefronts' },
+  { id: 'lang-maori',          group: 'Languages: East Asian & Pacific',    num: '10d', readMin: 7,  icon: '🇳🇿', title: 'Te Reo Māori 101 (mi · Aotearoa)',    sub: 'Macrons (tohutō), 1837/1868 Te Paipera Tapu, compounding & Ralph Williams NZ books' },
+
+  // Middle Eastern, Turkic & Constructed Languages
+  { id: 'lang-arabic',         group: 'Languages: Middle Eastern, Turkic & Auxiliary', num: '11',  readMin: 10, icon: '🕌', title: 'Arabic & Persian 101 (ar & fa · RTL)', sub: '4 positional forms, triliteral roots, Kashida, ﷺ glyphs, Swissra & dialects' },
+  { id: 'lang-hebrew',         group: 'Languages: Middle Eastern, Turkic & Auxiliary', num: '11b', readMin: 9,  icon: '✡️', title: 'Hebrew & Yiddish 101 (he & yi · RTL)', sub: '22 letters + 5 sofit, Niqqud, YIVO Yiddish, EPUB 2.0.1 vs. EPUB 3 RTL & Yiddish Book Center' },
+  { id: 'lang-turkish',        group: 'Languages: Middle Eastern, Turkic & Auxiliary', num: '11c', readMin: 8,  icon: '🇹🇷', title: 'Turkish 101 (tr · Türkçe & Agglutination)', sub: '~88M speakers, 1928 reform, İ/ı trap, vowel harmony, agglutination & Yunus Emre' },
+  { id: 'esperanto',           group: 'Languages: Middle Eastern, Turkic & Auxiliary', num: '11d', readMin: 16, icon: '★',  title: 'Esperanto (La Espero & Preservation · eo)', sub: 'Zamenhof 1908, agglutination, La Espero, Duolingo/lernu, house clearances & publishers' },
+
   { id: 'archival',            group: 'Editorial Craft & Companion Apps', num: '12', readMin: 5, icon: '🗄', title: 'Link Rot & Web Archival',            sub: 'archive.org, archive.today mirrors, Perma.cc & PRE-LINK-004' },
   { id: 'images',              group: 'Editorial Craft & Companion Apps', num: '13', readMin: 6, icon: '🖼', title: 'Stock Images & Wikimedia Commons',   sub: 'CC0/PD/CC BY TASL credits, Museums, RGB & Quick Edit' },
   { id: 'external-apps',       group: 'Editorial Craft & Companion Apps', num: '14', readMin: 7, icon: '🧩', title: 'External Apps, Bibis-Go & LaTeX',    sub: 'Bibis-Go (Hal Motley), WordStar, Scrivener, Snowflake, Word, Overleaf & Affinity' },
   { id: 'arts-and-crafts',     group: 'Editorial Craft & Companion Apps', num: '15', readMin: 10, icon: '✒', title: 'Arts & Crafts, Fine Press & Typography', sub: 'Kelmscott, Doves, Ashendene, Golden Cockerel, Morris, Gill, Morison & bespoke type' },
-  { id: 'book-design-101',     group: 'Editorial Craft & Companion Apps', num: '16', readMin: 9,  icon: '📐', title: 'Book Design 101, Bleed, Typography & 2015', sub: 'Recto/verso, trim/bleed, serif/sans/mono anatomy, The Mentor & 2015 stack' },
+  { id: 'book-design-101',     group: 'Editorial Craft & Companion Apps', num: '16', readMin: 10, icon: '📐', title: 'Book Design 101, Bleed, Typography & Reading Refs', sub: 'Recto/verso, trim/bleed, serif/sans/mono, Univ. of Reading SC9, The Mentor & 2015 stack' },
   // Group 4: Religion & Scripture Publishing
   { id: 'niche-christianity',      group: 'Religion & Scripture Publishing', num: '17', readMin: 10, icon: '✝',  title: 'Niche: Christianity',                     sub: 'Top 8 Bibles, WEB Scripture Cake, KJV Crown Copyright, Oslo Museum & CFP/SLG' },
   { id: 'bible-guide',             group: 'Religion & Scripture Publishing', num: '18', readMin: 14, icon: '📜', title: 'Bible Origins, Tanakh vs. OT & 66-Book Synopsis', sub: 'Manuscripts, Tanakh vs OT order, why WEB, translation origins & every book' },
   { id: 'niche-judaism',           group: 'Religion & Scripture Publishing', num: '19', readMin: 9,  icon: '✡',  title: 'Niche: Judaism',                          sub: 'Tanakh/Talmud, LXX vs Masoretic, tannîn diffs, Hebrew/Yiddish & publishers' },
   { id: 'niche-islam',             group: 'Religion & Scripture Publishing', num: '20', readMin: 9,  icon: '☪',  title: 'Niche: Islam',                            sub: 'Uthmanic order, Naskh abrogation, Sahih vs Clear, Hadith, Arabic & publishers' },
-  // Group 5: Language Publishing Niches
-  { id: 'esperanto',               group: 'Language Publishing Niches',      num: '21', readMin: 16, icon: '★',  title: 'Niche: Esperanto (La Espero & Preservation)', sub: 'Zamenhof 1908, agglutination, La Espero, Duolingo/lernu, house clearances & publishers' },
-  { id: 'niche-norwegian',         group: 'Language Publishing Niches',      num: '22', readMin: 10, icon: '🇳🇴', title: 'Niche: Norwegian (Bokmål & Nynorsk)',     sub: '29-letter alphabet, Bjørnson poem, Nynorsk canon, 1889–2024 Bibles & Samlaget' },
-  { id: 'niche-maltese',           group: 'Language Publishing Niches',      num: '23', readMin: 10, icon: '🇲🇹', title: 'Niche: Maltese (Semitic EU Language)',    sub: '30-letter alphabet, triliteral roots, Il-Kantilena, Malta flags, Bibles & Merlin' },
-  { id: 'niche-brythonic',         group: 'Language Publishing Niches',      num: '24', readMin: 10, icon: '🐉', title: 'Niche: Brythonic (Welsh, Cornish & Breton)', sub: 'Cymraeg, Kernewek & Brezhoneg: PD/copyright, Bibles, Eisteddfod & Diwan' },
-  { id: 'niche-gaelic',            group: 'Language Publishing Niches',      num: '25', readMin: 10, icon: '☘',  title: 'Niche: Goidelic / Gaelic (Irish, Scots & Manx)', sub: 'Gaeilge, Gàidhlig & Gaelg: PD/copyright, Bibles, Gaeltacht, Acair & Culture Vannin' },
-  { id: 'niche-slavic',            group: 'Language Publishing Niches',      num: '26', readMin: 9,  icon: '🜲', title: 'Niche: Slavic Languages & Interslavic',          sub: 'Catholic Latin vs Orthodox Cyrillic split, Polish/Czech/Slovak & Medžuslovjansky (isv)' },
   // Group 6: Publishing Niches & Imprint Specialisms
   { id: 'publishing-niches',       group: 'Publishing Niches & Specialisms', num: '27', readMin: 4,  icon: '🎯', title: 'Publishing Niches Hub & Directory',      sub: 'Overview of all 16 dedicated imprint niches & craft moats' },
   { id: 'niche-classics',          group: 'Publishing Niches & Specialisms', num: '28', readMin: 6,  icon: '📜', title: 'Niche: Literary Classics & Archival',     sub: 'Motley Press core, bilingual restorations, PD rules & NYRB/Fitzcarraldo' },
@@ -1040,6 +1056,10 @@ function renderSectionBody(secId) {
                 <li><strong>Baldur Ragnarsson</strong> — Acclaimed Icelandic Esperanto poet (<em>Ŝtupoj sen nomo</em>, <em>Esploroj</em>), nominated for the Nobel Prize in Literature</li>
                 <li><strong>Heinrich August Luyken</strong> — <em>Paŭlo Debenham</em> &amp; <em>Stranga Heredaĵo</em> (pioneering early 20th-century Esperanto novelist)</li>
                 <li><strong>Edith Alleyne Sinnotte</strong> — <em>Lilio</em> (1918, BEA London) — the first original Esperanto novel written by a woman and the first Australian Esperanto novel!</li>
+                <li><strong>Henri Vallienne</strong> — <em>Kastelo de Prelongo</em> (1907 — the very first full-length original Esperanto novel!) &amp; <em>Ĉu li?</em> (1908 — gripping courtroom thriller, PD)</li>
+                <li><strong>Sándor Szathmári</strong> — <em>Vojaĝo al Kazohinio</em> (1958 — brilliant Swiftian dystopian satire contrasting hyper-rational Hins with chaotic Behins)</li>
+                <li><strong>Anna Löwenstein</strong> — <em>La Ŝtona Urbo</em> (1999 — acclaimed historical epic following a Celtic woman enslaved in 1st-century Roman Britain and Rome)</li>
+                <li><strong>Jean Forge</strong> (<em>Abismoj</em>, <em>Saltego trans jarmiloj</em>) · <strong>Tibor Sekelj</strong> (<em>Kumeŭaŭa, la filo de la ĝangalo</em>) · <strong>Stellan Engholm</strong> (<em>Al Torento</em>)</li>
                 <li><strong>Spomenka Štimec</strong> (<em>Ombro sur interna pejzaĝo</em>) &amp; <strong>Trevor Steele</strong> (<em>Sed nur fragmento</em>)</li>
               </ul>
             </div>
@@ -1056,6 +1076,13 @@ function renderSectionBody(secId) {
               </ul>
             </div>
           </div>
+          <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--accent)">L. L. Zamenhof’s Own Works — <em>Proverbaro Esperanta</em> (1910), <em>Homaranismo</em> &amp; Original Poems</h4>
+          <p class="help-p">Beyond inventing the language, Zamenhof himself was Esperanto’s first great prose stylist, poet, proverb-maker, and moral philosopher — all of his original writings are <strong>100% Public Domain</strong>:</p>
+          ${kvList([
+            { title: '<em>Proverbaro Esperanta</em> (1910) — 2,630 Esperanto Proverbs', badge: 'Public Domain Classic', badgeClass: 'clean', body: 'Compiled by L. L. Zamenhof from his father Markus Zamenhof’s four-language proverb collection (<em>Frazeologio rusa-pola-franca-germana</em>), giving Esperanto immediate idiomatic richness and rhythm:<br/>• <em>“Guto malgranda, konstante frapante, traboras la monton granitan.”</em> — “A tiny drop, steadily striking, bores through a mountain of granite.”<br/>• <em>“Al ĉiu birdo plaĉas ĝia nesto.”</em> — “Every bird is pleased with its own nest.”<br/>• <em>“Pli bona estas ovo hodiaŭ, ol kokino morgaŭ.”</em> — “Better an egg today than a hen tomorrow.”<br/>• <em>“Ne ŝovu la nazon en fremdan vazon.”</em> — “Don’t poke your nose into a stranger’s pot.”<br/>• <em>“Unu hirundo printempon ne alportas.”</em> — “One swallow does not bring spring.”<br/>• <em>“Kio pasis, ne revenos.”</em> — “What has passed will not return.”' },
+            { title: '<em>Homaranismo</em> (“Humanitism”, 1906 / 1913) — Zamenhof’s Universal Ethics', badge: 'Internal Idea (Interna Ideo)', badgeClass: 'clean', body: 'Developed out of his earlier <em>Hilelismo</em> (named after Rabbi Hillel’s Golden Rule), <strong><em>Homaranismo</em></strong> was Zamenhof’s ethical vision of a peaceful, border-transcending human brotherhood where ethnicity, religion, and language never justify hatred. From his 1913 <em>Deklaracio pri Homaranismo</em>:<br/>• <em>“Mi estas homo, kaj la tutan homaron mi rigardas kiel unu familion.”</em> — “I am a human being, and I regard all of humanity as one family.”<br/>• <em>“Ĉiu lando apartenas ne al tiu aŭ alia gento, sed plene egalrajte al ĉiuj ĝiaj loĝantoj.”</em> — “Every country belongs not to this or that tribe, but with fully equal rights to all its inhabitants.”<br/>• From his historic 1905 Boulogne-sur-Mer Congress Speech: <em>“Hodiaŭ inter la gastamaj muroj de Bulonjo-sur-Maro kunvenis ne francoj kun angloj, ne rusoj kun poloj, sed homoj kun homoj.”</em> — “Today within the hospitable walls of Boulogne-sur-Mer there have gathered not French with English, not Russians with Poles, but human beings with human beings.”' },
+            { title: 'Zamenhof’s Original Poems (<em>Originala Verkaro</em>, 1887–1917)', badge: 'Mia Penso · Ho, mia kor’', body: '• <strong><em>Mia Penso</em> (1887, in the <em>Unua Libro</em>):</strong> <em>“Sur la kampo for de l’ mondo, antaŭ nokto de somero…”</em> — poignant reflection on the lonely years he spent secretly perfecting Esperanto.<br/>• <strong><em>Ho, mia kor’</em> (1887):</strong> <em>“Ho, mia kor’, ne batu maltrankvile, el mia brusto nun ne saltu for!”</em> (“Oh, my heart, do not beat restlessly, do not leap out of my chest now!”) — written on the eve of publishing Esperanto.<br/>• <strong><em>Preĝo sub la verda standardo</em> (1905):</strong> <em>“Al Vi, ho potenca senkorpa mistero, forto, la mondon reganta…”</em> (“To You, O mighty bodiless mystery, force governing the world…”).' },
+          ])}
         </div>
 
         <div class="mini-card help-card">
@@ -1081,10 +1108,66 @@ function renderSectionBody(secId) {
 
         <div class="mini-card help-card">
           <div class="mini-card-head">
-            <h3 style="margin:0">🎵 <em>La Espero</em> (1891) by L. L. Zamenhof — Esperanto Anthem &amp; Sample Poem</h3>
-            <span class="lib-val-pill clean">Public Domain · Side-by-Side Specimen</span>
+            <h3 style="margin:0">🎵 <em>La Espero</em> (1891 / 1909) — Lyrics, Public-Domain Musical Score &amp; Audio Player</h3>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="small-btn btn-primary" id="btn-play-la-espero" title="Play Félicien Menu de Ménil's 1909 march melody offline via Web Audio">▶ Play La Espero Melody</button>
+              <button type="button" class="small-btn" data-help-url="https://commons.wikimedia.org/wiki/Category:La_Espero" title="Open Wikimedia Commons full sheet music & choral recordings">Commons Score &amp; OGG ↗</button>
+            </div>
           </div>
-          <p class="help-p">Written by <strong>Dr. L. L. Zamenhof</strong> and set to music by Félicien Menu de Ménil (1909), <strong><em>La Espero</em></strong> (“The Hope”) is the traditional anthem of <em>Esperantujo</em> — a crisp showcase of Esperanto’s clear vowel cadence, agglutinative word-building (<em>pacbatalantoj</em>, <em>frateco</em>, <em>malamikeco</em>), and poetic clarity:</p>
+          <p class="help-p">Written by <strong>Dr. L. L. Zamenhof</strong> and set to a stirring march melody by French composer <strong>Félicien Menu de Ménil (1909, Public Domain)</strong>, <strong><em>La Espero</em></strong> (“The Hope”) is the traditional anthem of <em>Esperantujo</em>. Click <strong>▶ Play La Espero Melody</strong> above to hear the opening march theme synthesised 100% offline:</p>
+          <div style="background:#FAF8F2;color:#1A1A1A;border:1px solid var(--border-strong);border-radius:6px;padding:10px 14px;margin:8px 0 12px;overflow-x:auto">
+            <div style="font-size:11px;font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between">
+              <span>La Espero — Opening Vocal Melody (F. Menu de Ménil, 1909 · C Major · Tempo di Marcia)</span>
+              <span style="opacity:0.7">Public Domain</span>
+            </div>
+            <svg viewBox="0 0 760 112" width="100%" style="max-width:740px;display:block;margin:0 auto" aria-label="Sheet music notation for opening bars of La Espero">
+              <g stroke="#444" stroke-width="1">
+                <line x1="14" y1="22" x2="746" y2="22"/><line x1="14" y1="32" x2="746" y2="32"/>
+                <line x1="14" y1="42" x2="746" y2="42"/><line x1="14" y1="52" x2="746" y2="52"/>
+                <line x1="14" y1="62" x2="746" y2="62"/>
+                <line x1="14" y1="22" x2="14" y2="62" stroke-width="2"/>
+                <line x1="210" y1="22" x2="210" y2="62"/>
+                <line x1="392" y1="22" x2="392" y2="62"/>
+                <line x1="572" y1="22" x2="572" y2="62"/>
+                <line x1="742" y1="22" x2="742" y2="62"/><line x1="746" y1="22" x2="746" y2="62" stroke-width="2.5"/>
+              </g>
+              <text x="20" y="56" font-size="38" font-family="serif" fill="#111">𝄞</text>
+              <text x="50" y="40" font-size="16" font-weight="bold" font-family="serif" fill="#111">4</text>
+              <text x="50" y="58" font-size="16" font-weight="bold" font-family="serif" fill="#111">4</text>
+              <!-- Bar 1: G4 C5 E5 G5 ("En la mon-don") -->
+              <g fill="#111" stroke="#111" stroke-width="1.4">
+                <ellipse cx="86" cy="52" rx="5.5" ry="4" transform="rotate(-18 86 52)"/><line x1="91" y1="52" x2="91" y2="20"/>
+                <ellipse cx="122" cy="37" rx="5.5" ry="4" transform="rotate(-18 122 37)"/><line x1="117" y1="37" x2="117" y2="68"/>
+                <ellipse cx="156" cy="27" rx="5.5" ry="4" transform="rotate(-18 156 27)"/><line x1="151" y1="27" x2="151" y2="58"/>
+                <ellipse cx="188" cy="17" rx="5.5" ry="4" transform="rotate(-18 188 17)"/><line x1="183" y1="17" x2="183" y2="48"/>
+              </g>
+              <!-- Bar 2: F5 E5 D5 C5 ("ve-nis no-va") -->
+              <g fill="#111" stroke="#111" stroke-width="1.4">
+                <ellipse cx="234" cy="22" rx="5.5" ry="4" transform="rotate(-18 234 22)"/><line x1="229" y1="22" x2="229" y2="54"/>
+                <ellipse cx="274" cy="27" rx="5.5" ry="4" transform="rotate(-18 274 27)"/><line x1="269" y1="27" x2="269" y2="58"/>
+                <ellipse cx="314" cy="32" rx="5.5" ry="4" transform="rotate(-18 314 32)"/><line x1="309" y1="32" x2="309" y2="63"/>
+                <ellipse cx="354" cy="37" rx="5.5" ry="4" transform="rotate(-18 354 37)"/><line x1="349" y1="37" x2="349" y2="68"/>
+              </g>
+              <!-- Bar 3: D5 (half) G4 (half) ("sen-to,") -->
+              <g fill="none" stroke="#111" stroke-width="1.6">
+                <ellipse cx="424" cy="32" rx="5.8" ry="4.2" transform="rotate(-18 424 32)"/><line x1="418" y1="32" x2="418" y2="64"/>
+                <ellipse cx="504" cy="52" rx="5.8" ry="4.2" transform="rotate(-18 504 52)"/><line x1="510" y1="52" x2="510" y2="20"/>
+              </g>
+              <!-- Bar 4: A4 B4 C5 D5 ("tra la mon-do") -->
+              <g fill="#111" stroke="#111" stroke-width="1.4">
+                <ellipse cx="596" cy="47" rx="5.5" ry="4" transform="rotate(-18 596 47)"/><line x1="601" y1="47" x2="601" y2="16"/>
+                <ellipse cx="634" cy="42" rx="5.5" ry="4" transform="rotate(-18 634 42)"/><line x1="629" y1="42" x2="629" y2="70"/>
+                <ellipse cx="672" cy="37" rx="5.5" ry="4" transform="rotate(-18 672 37)"/><line x1="667" y1="37" x2="667" y2="68"/>
+                <ellipse cx="710" cy="32" rx="5.5" ry="4" transform="rotate(-18 710 32)"/><line x1="705" y1="32" x2="705" y2="63"/>
+              </g>
+              <g font-size="12" font-family="Georgia, serif" fill="#222" text-anchor="middle">
+                <text x="86" y="92">En</text><text x="122" y="92">la</text><text x="156" y="92">mon-</text><text x="188" y="92">don</text>
+                <text x="234" y="92">ve-</text><text x="274" y="92">nis</text><text x="314" y="92">no-</text><text x="354" y="92">va</text>
+                <text x="424" y="92">sen-</text><text x="504" y="92">to,</text>
+                <text x="596" y="92">tra</text><text x="634" y="92">la</text><text x="672" y="92">mon-</text><text x="710" y="92">do…</text>
+              </g>
+            </svg>
+          </div>
           <div class="poem-parallel">
             <div class="poem-col">
               <div class="poem-col-head">Esperanto Original (L. L. Zamenhof)</div>
@@ -1150,6 +1233,7 @@ function renderSectionBody(secId) {
             <span class="lib-val-pill warn">Cultural Heritage at Risk</span>
           </div>
           <p class="help-p">Esperanto has survived banning by both Hitler and Stalin, two World Wars, and a century of indifference from major commercial publishers — yet in the 21<sup>st</sup> century it faces a quieter, deeply urgent crisis that every independent Esperanto publisher and archivist needs to confront:</p>
+          ${callout('warn', 'Historical Documentation — Totalitarian Persecution of Esperanto (Nazi Germany &amp; Stalinist USSR)', 'Esperanto’s ideal of international human brotherhood made it a target of both 20th-century totalitarian regimes — documented extensively in Ulrich Lins’s landmark history <strong><em>La Danĝera Lingvo</em></strong> (<em>The Dangerous Language</em>):<br/><br/>• <strong>Nazi Germany &amp; <em>Mein Kampf</em> (1925):</strong> Because L. L. Zamenhof was Jewish, Adolf Hitler explicitly singled out Esperanto in <em>Mein Kampf</em> (Vol. I, Ch. XI, 1925, historical documentary quote): <em>“As long as the Jew has not become the master of the other peoples, he must speak their languages whether he likes it or not; but as soon as they became his slaves, they would all have to learn a universal language (Esperanto, for instance!), so that by this additional means the Jews could more easily dominate them.”</em> After seizing power, the Third Reich banned Esperanto in schools (1935), dissolved the German Esperanto Association (1936), and murdered all three of L. L. Zamenhof’s children — <strong>Adam</strong> (shot in Palmiry, 1940), <strong>Zofia</strong>, and <strong>Lidia</strong> (both murdered at Treblinka, 1942) — in the Holocaust.<br/>• <strong>Stalin’s Great Purge (1937–1938):</strong> Initially promoted in the early Soviet Union, Esperanto was denounced under Stalin as “the language of spies” because Esperantists corresponded directly with foreigners — thousands of Soviet Esperantists, including leaders of the Soviet Esperanto Union (SEU), were arrested, sent to the Gulag, or executed.')}
           ${kvList([
             { title: 'Aging Traditional Membership &amp; Shrinking Local Clubs', badge: 'Demographic Shift', badgeClass: 'warn', body: 'While hundreds of thousands of younger learners discover Esperanto online via <em>lernu!</em>, Duolingo, Telegram, and Discord, the historic backbone of physical Esperanto publishing — local town clubs, national association memberships, and physical <em>Libroservo</em> subscribers — skews heavily elderly. As long-time members pass away, club libraries close and print runs shrink further.' },
             { title: 'House Clearances — The Silent Loss of Irreplaceable Libraries', badge: 'Critical Threat', badgeClass: 'warn', body: 'One of the single greatest unrecorded losses in Esperanto history happens quietly every week during <strong>house clearances</strong>. When a lifelong Esperantist passes away, grieving relatives or probate clearance firms who do not recognise the language frequently assume shelves of yellowing booklets, small-run 1920s–1980s novels, club gazettes, Congress programmes, and handwritten correspondence are worthless foreign paperbacks — and send entire lifetime collections straight to landfill or pulp. Once a 300-copy print run vanishes into a skip, it is gone forever.' },
@@ -2329,7 +2413,7 @@ Legend: [===] Critical Path (0 float) · ◆ Zero-duration Milestone Gate`)}
       `;
 
     default:
-      return renderBibleGuideSection(secId, { kvList, callout, docFigure }) || renderInfraSection(secId, { kvList, callout, codeBlock, quoteBlock, docFigure }) || renderLanguageSection(secId, { kvList, callout, codeBlock, docFigure }) || renderExtraNicheSection(secId, { kvList, callout, docFigure }) || '';
+      return renderBibleGuideSection(secId, { kvList, callout, docFigure }) || renderInfraSection(secId, { kvList, callout, codeBlock, quoteBlock, docFigure }) || renderNordicAndEuroLanguageSection(secId, { kvList, callout, codeBlock }) || renderLanguageSection(secId, { kvList, callout, codeBlock, docFigure }) || renderExtraNicheSection(secId, { kvList, callout, docFigure }) || '';
   }
 }
 
@@ -2861,6 +2945,57 @@ export function renderHelpCenterTab(container, tab, hooks) {
 
   // Enable highlight-to-copy AND offline Dictionary / Reference Card popups right inside Handbook pages!
   if (helpScroll) {
+    // Offline Web Audio Synthesizer for "La Espero" (F. Menu de Ménil, 1909 march theme)
+    let esperanzaAudioCtx = null;
+    helpScroll.addEventListener('click', (e) => {
+      const playBtn = e.target.closest?.('#btn-play-la-espero');
+      if (!playBtn) return;
+      if (esperanzaAudioCtx) {
+        try { esperanzaAudioCtx.close(); } catch (_) {}
+        esperanzaAudioCtx = null;
+        playBtn.textContent = '▶ Play La Espero Melody';
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { hooks?.toast?.('Web Audio not available in this WebView'); return; }
+      const ctx = new AC();
+      esperanzaAudioCtx = ctx;
+      playBtn.textContent = '⏹ Stop Melody';
+      // Opening 8-bar melody of "La Espero" (C major march tempo, Hz & beat durations)
+      const notes = [
+        [392.00, 0.5], [523.25, 0.5], [659.25, 0.5], [783.99, 0.5],
+        [698.46, 0.5], [659.25, 0.5], [587.33, 0.5], [523.25, 0.5],
+        [587.33, 1.0], [392.00, 1.0],
+        [440.00, 0.5], [493.88, 0.5], [523.25, 0.5], [587.33, 0.5],
+        [659.25, 0.5], [587.33, 0.5], [523.25, 0.5], [493.88, 0.5],
+        [523.25, 1.5],
+      ];
+      let t = ctx.currentTime + 0.05;
+      for (const [freq, dur] of notes) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.44);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur * 0.46);
+        t += dur * 0.46;
+      }
+      const totalMs = Math.round((t - ctx.currentTime) * 1000) + 120;
+      setTimeout(() => {
+        if (esperanzaAudioCtx === ctx) {
+          try { ctx.close(); } catch (_) {}
+          esperanzaAudioCtx = null;
+          const b = helpScroll.querySelector('#btn-play-la-espero');
+          if (b) b.textContent = '▶ Play La Espero Melody';
+        }
+      }, totalMs);
+    });
+
     let docSelTimer = null;
     helpScroll.addEventListener('mousedown', (e) => {
       if (!e.target.closest?.('.studio-popover')) closeReaderPopovers();

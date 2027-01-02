@@ -255,7 +255,12 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     const before = text.slice(Math.max(0, pos - 400), pos);
     const lastLt = before.lastIndexOf('<');
     const lastGt = before.lastIndexOf('>');
-    return lastLt > lastGt;
+    if (lastLt <= lastGt) return false;
+    // Allow Dictionary Overlay inside prose HTML attributes — especially img alt="...", title="...", aria-label="..."!
+    const tagPrefix = before.slice(lastLt);
+    const attrM = tagPrefix.match(/\b(alt|title|aria-label|aria-description|placeholder|summary|label|data-caption|data-note)\s*=\s*(["'])[^"']*$/i);
+    if (attrM) return false;
+    return true;
   };
   const triggerEditorDictOverlay = (e) => {
     if (!hooks.isEditorDictOverlayEnabled?.()) return;
@@ -303,6 +308,17 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
           clientY: e.clientY || (window.innerHeight / 2),
           toast: hooks.toast,
         });
+        return;
+      }
+      // If user highlighted an image filename with extension (e.g. cover.jpg, images/fig1.png, map.svg), show a compact popup image preview!
+      const cleanImgRef = rawSel.replace(/^["'`(<[]+|[>"'`)\],;]+$/g, '').trim();
+      if (cleanImgRef && /\.(png|apng|jpe?g|gif|webp|avif|bmp|ico|svg)$/i.test(cleanImgRef) && !/\s/.test(cleanImgRef)) {
+        lastSelKey = key;
+        hooks.onPreviewHighlightedImage?.(
+          cleanImgRef,
+          e.clientX || (window.innerWidth / 2),
+          e.clientY || (window.innerHeight / 2),
+        );
         return;
       }
       // Strip surrounding quote marks & outer punctuation when highlighting a word/phrase for lookup!
@@ -580,6 +596,28 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
     items.push({ label: '💡 Intention Actions / Quick Fixes', kbd: 'Alt+Enter', act: () => hooks.onIntentionActions?.() });
     if (hasSel) {
       if (isXHTML) {
+        items.push({
+          label: '¶ Wrap Selected Paragraphs in \\t\\t<p>…</p>',
+          bold: true,
+          act: () => {
+            const rawBlock = text.slice(selStart, selEnd);
+            const lines = rawBlock.split('\n');
+            let wrappedCount = 0;
+            const out = lines.map((ln) => {
+              const trimmed = ln.trim();
+              if (!trimmed) return '';
+              // Skip if already wrapped in <p ...>...</p>
+              if (/^<p\b[^>]*>[\s\S]*<\/p>$/i.test(trimmed)) {
+                wrappedCount++;
+                return `\t\t${trimmed}`;
+              }
+              wrappedCount++;
+              return `\t\t<p>${trimmed}</p>`;
+            }).join('\n');
+            hooks.onReplaceRange?.(selStart, selEnd, out);
+            hooks.toast?.(`Wrapped ${wrappedCount} paragraph${wrappedCount === 1 ? '' : 's'} in \\t\\t<p>…</p> (Ctrl+Z to undo)`);
+          },
+        });
         items.push({ label: 'Wrap in <em>…</em> (Italic)', kbd: 'Ctrl+I', act: () => hooks.onWrap?.('<em>', '</em>', 'text') });
         items.push({ label: 'Wrap in <strong>…</strong> (Bold)', kbd: 'Ctrl+B', act: () => hooks.onWrap?.('<strong>', '</strong>', 'text') });
       } else {
@@ -604,6 +642,7 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
         if (!hasSel) return;
         navigator.clipboard?.writeText(text.slice(selStart, selEnd)).catch(() => {});
         hooks.onReplaceRange?.(selStart, selEnd, '');
+        hooks.toast?.('✂ Cut selection');
       },
     });
     items.push({
@@ -611,6 +650,7 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       act: () => {
         if (!hasSel) return;
         navigator.clipboard?.writeText(text.slice(selStart, selEnd)).catch(() => {});
+        hooks.toast?.('📋 Copied selection');
       },
     });
     items.push({
@@ -618,7 +658,10 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
       act: async () => {
         try {
           const clip = await navigator.clipboard.readText();
-          if (clip) hooks.onInsertText?.(clip);
+          if (clip) {
+            hooks.onInsertText?.(clip);
+            hooks.toast?.('📋 Pasted from clipboard');
+          }
         } catch (_) {
           document.execCommand('paste');
         }

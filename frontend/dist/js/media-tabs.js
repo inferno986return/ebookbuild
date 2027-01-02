@@ -801,6 +801,7 @@ export function renderImagePreviewTab(container, tab, hooks) {
       cropY: 0,
       cropW: ii.width || 0,
       cropH: ii.height || 0,
+      cropRatio: 'free', // 'free' | '1:1' | '5:8' | '6:9' | '2:3' | '16:9'
       resizeW: ii.width || 0,
       resizeH: ii.height || 0,
       lockAspect: true,
@@ -881,8 +882,18 @@ export function renderImagePreviewTab(container, tab, hooks) {
         ${st.editOpen && canRasterEdit ? `
           <div class="mini-card" style="margin-bottom:10px;border-left:3px solid var(--accent)">
             <div class="mini-card-head">
-              <span>Quick Resize &amp; Crop</span>
-              ${st.tempResult ? `<span class="lib-val-pill clean">${st.tempResult.width}×${st.tempResult.height} · ${fmtBytes(st.tempResult.sizeBytes)}</span>` : ''}
+              <span>✂ Interactive Crop &amp; Resize</span>
+              ${st.tempResult ? `<span class="lib-val-pill clean">${st.tempResult.width}×${st.tempResult.height} · ${fmtBytes(st.tempResult.sizeBytes)}</span>` : `<span class="lib-val-pill muted">Drag corner squares</span>`}
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:7px" title="Crop Box Aspect Ratio Lock">
+              ${[
+                ['free', 'Free'],
+                ['1:1', '1:1'],
+                ['5:8', '5:8 Cover'],
+                ['6:9', '6:9'],
+                ['2:3', '2:3'],
+                ['16:9', '16:9'],
+              ].map(([id, lbl]) => `<button type="button" class="small-btn ${(st.cropRatio || 'free') === id ? 'active-btn' : ''}" data-crop-ratio="${id}">${lbl}</button>`).join('')}
             </div>
             <div class="field-row">
               <div class="field"><label>Crop X</label><input type="number" id="ipe-cx" min="0" value="${st.cropX}"/></div>
@@ -948,6 +959,155 @@ export function renderImagePreviewTab(container, tab, hooks) {
   let frozenCanvas = null;
   const target = () => frozenCanvas || img;
 
+  // Interactive 8-Handle Corner-Square Crop Overlay (shown when Crop/Resize panel is open on original image)
+  let cropOverlayEl = null;
+  let cropBoxEl = null;
+  let cropBadgeEl = null;
+  const getCropRatioNum = () => {
+    const r = st.cropRatio || 'free';
+    if (r === '1:1') return 1;
+    if (r === '5:8') return 5 / 8;
+    if (r === '6:9') return 6 / 9;
+    if (r === '2:3') return 2 / 3;
+    if (r === '16:9') return 16 / 9;
+    return 0;
+  };
+  const syncCropOverlayPosition = () => {
+    if (!cropOverlayEl || !cropBoxEl) return;
+    const natW = ii.width || img.naturalWidth || 1;
+    const natH = ii.height || img.naturalHeight || 1;
+    const dispW = parseFloat(target().style.width) || img.clientWidth || natW;
+    const dispH = parseFloat(target().style.height) || img.clientHeight || natH;
+    cropOverlayEl.style.width = `${dispW}px`;
+    cropOverlayEl.style.height = `${dispH}px`;
+    const sx = dispW / natW;
+    const sy = dispH / natH;
+    const cx = Math.max(0, Math.min(natW - 1, st.cropX || 0));
+    const cy = Math.max(0, Math.min(natH - 1, st.cropY || 0));
+    const cw = Math.max(1, Math.min(natW - cx, st.cropW || natW));
+    const ch = Math.max(1, Math.min(natH - cy, st.cropH || natH));
+    cropBoxEl.style.left = `${(cx * sx).toFixed(1)}px`;
+    cropBoxEl.style.top = `${(cy * sy).toFixed(1)}px`;
+    cropBoxEl.style.width = `${Math.max(12, cw * sx).toFixed(1)}px`;
+    cropBoxEl.style.height = `${Math.max(12, ch * sy).toFixed(1)}px`;
+    if (cropBadgeEl) cropBadgeEl.textContent = `${Math.round(cw)} × ${Math.round(ch)} px`;
+  };
+
+  if (st.editOpen && canRasterEdit && !st.tempResult) {
+    host.style.position = 'relative';
+    cropOverlayEl = document.createElement('div');
+    cropOverlayEl.className = 'ip-crop-overlay';
+    cropOverlayEl.innerHTML = `
+      <div class="ip-crop-box" id="ip-crop-box">
+        <div class="ip-crop-grid"></div>
+        <div class="ip-crop-badge" id="ip-crop-badge"></div>
+        <div class="ip-crop-handle ip-h-nw" data-ch="nw" title="Drag top-left corner"></div>
+        <div class="ip-crop-handle ip-h-ne" data-ch="ne" title="Drag top-right corner"></div>
+        <div class="ip-crop-handle ip-h-sw" data-ch="sw" title="Drag bottom-left corner"></div>
+        <div class="ip-crop-handle ip-h-se" data-ch="se" title="Drag bottom-right corner"></div>
+        <div class="ip-crop-handle ip-h-n"  data-ch="n"  title="Drag top edge"></div>
+        <div class="ip-crop-handle ip-h-s"  data-ch="s"  title="Drag bottom edge"></div>
+        <div class="ip-crop-handle ip-h-w"  data-ch="w"  title="Drag left edge"></div>
+        <div class="ip-crop-handle ip-h-e"  data-ch="e"  title="Drag right edge"></div>
+      </div>
+    `;
+    host.appendChild(cropOverlayEl);
+    cropBoxEl = cropOverlayEl.querySelector('#ip-crop-box');
+    cropBadgeEl = cropOverlayEl.querySelector('#ip-crop-badge');
+
+    const updateCropInputs = () => {
+      const setV = (id, v) => { const el = container.querySelector(id); if (el) el.value = String(Math.round(v)); };
+      setV('#ipe-cx', st.cropX);
+      setV('#ipe-cy', st.cropY);
+      setV('#ipe-cw', st.cropW);
+      setV('#ipe-ch', st.cropH);
+      st.resizeW = Math.round(st.cropW);
+      st.resizeH = Math.round(st.cropH);
+      setV('#ipe-rw', st.resizeW);
+      setV('#ipe-rh', st.resizeH);
+      syncCropOverlayPosition();
+    };
+
+    const startCropDrag = (e, mode) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const natW = ii.width || img.naturalWidth || 1;
+      const natH = ii.height || img.naturalHeight || 1;
+      const dispW = parseFloat(target().style.width) || img.clientWidth || natW;
+      const dispH = parseFloat(target().style.height) || img.clientHeight || natH;
+      const pxPerDispX = natW / Math.max(1, dispW);
+      const pxPerDispY = natH / Math.max(1, dispH);
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const orig = { x: st.cropX, y: st.cropY, w: st.cropW, h: st.cropH };
+      const ratio = getCropRatioNum();
+      const minSize = 16;
+
+      const onMove = (ev) => {
+        const dx = (ev.clientX - startX) * pxPerDispX;
+        const dy = (ev.clientY - startY) * pxPerDispY;
+        let x = orig.x, y = orig.y, w = orig.w, h = orig.h;
+        if (mode === 'move') {
+          x = Math.max(0, Math.min(natW - orig.w, orig.x + dx));
+          y = Math.max(0, Math.min(natH - orig.h, orig.y + dy));
+        } else {
+          if (mode.includes('w')) {
+            const maxX = orig.x + orig.w - minSize;
+            x = Math.max(0, Math.min(maxX, orig.x + dx));
+            w = orig.x + orig.w - x;
+          } else if (mode.includes('e')) {
+            w = Math.max(minSize, Math.min(natW - orig.x, orig.w + dx));
+          }
+          if (mode.includes('n')) {
+            const maxY = orig.y + orig.h - minSize;
+            y = Math.max(0, Math.min(maxY, orig.y + dy));
+            h = orig.y + orig.h - y;
+          } else if (mode.includes('s')) {
+            h = Math.max(minSize, Math.min(natH - orig.y, orig.h + dy));
+          }
+          if (ratio > 0) {
+            if (mode === 'n' || mode === 's') {
+              w = Math.max(minSize, Math.min(natW - x, h * ratio));
+              h = w / ratio;
+            } else {
+              h = Math.max(minSize, w / ratio);
+              if (mode.includes('n')) {
+                y = orig.y + orig.h - h;
+                if (y < 0) { y = 0; h = orig.y + orig.h; w = h * ratio; }
+              } else if (y + h > natH) {
+                h = natH - y;
+                w = h * ratio;
+              }
+              if (mode.includes('w')) {
+                x = orig.x + orig.w - w;
+                if (x < 0) { x = 0; w = orig.x + orig.w; h = w / ratio; }
+              } else if (x + w > natW) {
+                w = natW - x;
+                h = w / ratio;
+              }
+            }
+          }
+        }
+        st.cropX = Math.max(0, Math.round(x));
+        st.cropY = Math.max(0, Math.round(y));
+        st.cropW = Math.max(minSize, Math.min(natW - st.cropX, Math.round(w)));
+        st.cropH = Math.max(minSize, Math.min(natH - st.cropY, Math.round(h)));
+        updateCropInputs();
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    };
+
+    cropBoxEl.addEventListener('mousedown', (e) => {
+      const h = e.target.closest?.('[data-ch]');
+      startCropDrag(e, h ? h.dataset.ch : 'move');
+    });
+  }
+
   function applyZoom() {
     const w = ii.width || img.naturalWidth || 1;
     const h = ii.height || img.naturalHeight || 1;
@@ -963,6 +1123,7 @@ export function renderImagePreviewTab(container, tab, hooks) {
     el.style.height = `${Math.max(1, Math.round(h * scale))}px`;
     const label = container.querySelector('#ip-zoom-label');
     if (label) label.textContent = st.zoom === 'fit' ? `Fit ${Math.round(scale * 100)}%` : `${st.zoom}%`;
+    syncCropOverlayPosition();
   }
 
   img.onload = () => applyZoom();
@@ -997,6 +1158,33 @@ export function renderImagePreviewTab(container, tab, hooks) {
     };
     const rwInp = container.querySelector('#ipe-rw');
     const rhInp = container.querySelector('#ipe-rh');
+    for (const cid of ['#ipe-cx', '#ipe-cy', '#ipe-cw', '#ipe-ch']) {
+      container.querySelector(cid)?.addEventListener('input', () => {
+        syncEditFields();
+        syncCropOverlayPosition();
+      });
+    }
+    container.querySelectorAll('[data-crop-ratio]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        st.cropRatio = btn.dataset.cropRatio || 'free';
+        const natW = ii.width || img.naturalWidth || 1;
+        const natH = ii.height || img.naturalHeight || 1;
+        const ratio = getCropRatioNum();
+        if (ratio > 0) {
+          let nw = st.cropW || natW;
+          let nh = Math.round(nw / ratio);
+          if (nh > natH) { nh = natH; nw = Math.round(nh * ratio); }
+          if (nw > natW) { nw = natW; nh = Math.round(nw / ratio); }
+          st.cropW = Math.max(16, nw);
+          st.cropH = Math.max(16, nh);
+          st.cropX = Math.max(0, Math.min(natW - st.cropW, Math.round((natW - st.cropW) / 2)));
+          st.cropY = Math.max(0, Math.min(natH - st.cropH, Math.round((natH - st.cropH) / 2)));
+          st.resizeW = st.cropW;
+          st.resizeH = st.cropH;
+        }
+        renderImagePreviewTab(container, tab, hooks);
+      });
+    });
     rwInp?.addEventListener('input', () => {
       syncEditFields();
       if (st.lockAspect && st.cropW > 0 && st.cropH > 0) {
@@ -1116,9 +1304,13 @@ export function renderImagePreviewTab(container, tab, hooks) {
     setZoom(Math.min(1600, Math.max(5, Math.round(curPct() * (e.deltaY < 0 ? 1.12 : 1 / 1.12)))));
   }, { passive: false });
 
-  // Drag-to-pan when zoomed in beyond the stage
+  // Drag-to-pan when zoomed in beyond the stage (never hijack drags on the interactive crop box!)
   let drag = null;
-  stage.addEventListener('mousedown', (e) => { drag = { x: e.clientX, y: e.clientY, sl: stage.scrollLeft, st: stage.scrollTop }; stage.classList.add('panning'); });
+  stage.addEventListener('mousedown', (e) => {
+    if (e.target && e.target.closest?.('.ip-crop-box')) return;
+    drag = { x: e.clientX, y: e.clientY, sl: stage.scrollLeft, st: stage.scrollTop };
+    stage.classList.add('panning');
+  });
   window.addEventListener('mouseup', () => { drag = null; stage.classList.remove('panning'); });
   stage.addEventListener('mousemove', (e) => {
     if (!drag) return;
@@ -1252,10 +1444,13 @@ export function renderImagePreviewTab(container, tab, hooks) {
     updateSiblingPosUI();
   }
 
-  if (tab._ipKeyHandler) window.removeEventListener('keydown', tab._ipKeyHandler);
-  tab._ipKeyHandler = (ev) => {
-    // Only navigate when this Image Previewer is actively visible and user isn't typing in an input/textarea
-    if (!container.isConnected || container.classList.contains('hidden')) return;
+  // Register keyboard handler strictly on the tab object (dispatched ONLY when this tab is active in app.js!)
+  // Prevents leaked window listeners from hijacking ArrowRight in EPUB Reader / Live Simulator!
+  if (tab._ipKeyHandler) {
+    window.removeEventListener('keydown', tab._ipKeyHandler);
+    delete tab._ipKeyHandler;
+  }
+  tab._onKey = (ev) => {
     const tag = (ev.target?.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
     if (ev.key === 'ArrowLeft') {
@@ -1266,7 +1461,6 @@ export function renderImagePreviewTab(container, tab, hooks) {
       navigateSiblingImage(1);
     }
   };
-  window.addEventListener('keydown', tab._ipKeyHandler);
 
   // Pause/Play for animated GIF / APNG / WebP: freeze the current frame onto a canvas.
   container.querySelector('#ip-pause')?.addEventListener('click', (e) => {

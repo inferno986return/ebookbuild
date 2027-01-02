@@ -62,8 +62,51 @@ export function openTabContextMenu(e, tab, hooks) {
   const menu = document.createElement('div');
   menu.className = 'editor-ctx-menu tab-ctx-menu';
   const items = [];
+  const groups = hooks.getTabGroups?.() || [];
+  const isPinned = Boolean(tab.pinned);
 
   items.push({ header: `Tab · ${tab.name.slice(0, 34)}` });
+  items.push({
+    label: isPinned ? '📌 Unpin Tab' : '📌 Pin Tab',
+    bold: true,
+    act: () => hooks.togglePinTab?.(tab.path),
+  });
+  items.push({
+    label: '← Move Tab Left',
+    disabled: idx <= 0,
+    act: () => hooks.moveTabBy?.(tab.path, -1),
+  });
+  items.push({
+    label: 'Move Tab Right →',
+    disabled: idx >= tabs.length - 1,
+    act: () => hooks.moveTabBy?.(tab.path, 1),
+  });
+
+  items.push({ sep: true });
+  items.push({ header: 'Tab Groups (Chrome-Style)' });
+  items.push({
+    label: '🎨 Add Tab to New Group…',
+    bold: true,
+    act: () => hooks.createGroupForTab?.(tab.path),
+  });
+  if (groups.length) {
+    for (const g of groups) {
+      const inThis = tab.groupId === g.id;
+      items.push({
+        label: `${inThis ? '✓ ' : '● '}Group: ${g.name}`,
+        disabled: inThis,
+        act: () => hooks.addTabToGroup?.(tab.path, g.id),
+      });
+    }
+  }
+  if (tab.groupId) {
+    items.push({
+      label: '✕ Remove Tab from Group',
+      act: () => hooks.removeTabFromGroup?.(tab.path),
+    });
+  }
+
+  items.push({ sep: true });
   items.push({ label: 'Close Tab', kbd: 'Ctrl+W', act: () => hooks.closeTab(tab.path) });
   items.push({ label: `Close Others (${othersCount})`, disabled: othersCount <= 0, act: () => hooks.closeOtherTabs(tab.path) });
   items.push({ label: `Close Tabs to the Left (${leftCount})`, disabled: leftCount <= 0, act: () => hooks.closeTabsLeft(tab.path) });
