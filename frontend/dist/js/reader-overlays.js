@@ -4,6 +4,7 @@
 
 import { api } from './api.js';
 import { escapeHTML } from './editor.js';
+import { lookupEPUBCodeReference, renderEPUBCodeRefCardHTML } from './help-tags.js';
 
 export const ANNOTATION_HIGHLIGHT_CSS = `
 mark.studio-hl {
@@ -2337,8 +2338,178 @@ export function bindPDFFootnoteOverlay(textLayer, pageTextObj) {
   }
 }
 
+// =============================================================================
+// LIVE NETWORKING INSPECTOR POPUP: IPv4/CIDR SUBNET CALCULATOR, IPv6 & OSI L1-L8
+// =============================================================================
+const OSI_LAYERS_INFO = {
+  1: { name: 'Physical Layer', pdu: 'Bits (0s / 1s)', protos: 'Ethernet PHY, 1000BASE-T, Wi-Fi RF, SONET, Bluetooth, DSL', hw: 'UTP/Cat6 cables, Single-Mode / Multi-Mode Fibre, Hubs, Repeaters, NICs, SFP Optics', desc: 'Transmits raw electrical, optical, or radio signals across physical media between directly linked nodes.' },
+  2: { name: 'Data Link Layer', pdu: 'Frames', protos: 'Ethernet (802.3), Wi-Fi (802.11), VLAN (802.1Q), STP/RSTP, ARP, PPP, LACP, CDP/LLDP', hw: 'Network Switches (Managed/Unmanaged), Bridges, Wireless Access Points (WAPs)', desc: 'Provides node-to-node framing, 48-bit MAC addressing, VLAN tagging, loop prevention, and frame error detection (CRC/FCS).' },
+  3: { name: 'Network Layer', pdu: 'Packets', protos: 'IPv4, IPv6, CIDR, ICMP (ping/traceroute), OSPF, BGP, EIGRP, IPsec, NAT', hw: 'Routers, Layer 3 Multilayer Switches, Next-Gen Firewalls', desc: 'Handles logical IP addressing, subnetting, and end-to-end packet routing across interconnected networks.' },
+  4: { name: 'Transport Layer', pdu: 'Segments (TCP) / Datagrams (UDP)', protos: 'TCP, UDP, QUIC, SCTP · Port numbers 0–65535', hw: 'Load Balancers, Stateful Firewalls (Host OS TCP/IP stack)', desc: 'Delivers process-to-process transport with port multiplexing, TCP three-way handshakes, sequencing, and flow/congestion control.' },
+  5: { name: 'Session Layer', pdu: 'Data / Sessions', protos: 'NetBIOS, RPC, SIP, PPTP, SMB Sessions', hw: 'Session Gateways / OS Network Stack', desc: 'Establishes, synchronises, checkpoints, and cleanly tears down ongoing dialogues between applications.' },
+  6: { name: 'Presentation Layer', pdu: 'Data', protos: 'TLS/SSL Encryption, UTF-8 / ASCII, JSON, XML, MIME, Gzip, JPEG/PNG', hw: 'SSL Offloaders / Application Libraries', desc: 'Translates, encodes, compresses, and encrypts payloads so different systems interpret data identically.' },
+  7: { name: 'Application Layer', pdu: 'Data / Messages', protos: 'HTTP/HTTPS, DNS, DHCP, SMTP, IMAP, SSH, FTP/SFTP, SNMP, NTP, RDP', hw: 'WAFs, Reverse Proxies, Application Servers, End-User Browsers', desc: 'Closest layer to the user — exposes high-level network services directly to software applications.' },
+  8: { name: 'User / Human Layer (Informal Sysadmin Joke!)', pdu: 'Coffee & Tickets', protos: 'PEBKAC, PICNIC, RTFM, Social Engineering, Organisational Politics', hw: 'Chair ↔ Keyboard Interface (Human User / Budget Committee)', desc: 'Classic networking humour extending the 7-layer OSI model: when L1–L7 all check out, the root cause is usually Layer 8 (human error, unclear requirements, or policy)!' },
+};
+
+function ipToUint32(parts) {
+  return (((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]) >>> 0;
+}
+
+function uint32ToIp(n) {
+  return `${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`;
+}
+
+function classifyIPv4(a, b, c, d) {
+  if (a === 10) return { scope: 'Private LAN (RFC 1918 · Class A)', cls: 'clean', desc: 'Non-internet-routable enterprise/home private IPv4 block (`10.0.0.0/8`, 16,777,216 addresses).' };
+  if (a === 172 && b >= 16 && b <= 31) return { scope: 'Private LAN (RFC 1918 · Class B)', cls: 'clean', desc: 'Non-internet-routable private IPv4 block (`172.16.0.0/12`, commonly used in corporate VLANs & Docker!).' };
+  if (a === 192 && b === 168) return { scope: 'Private LAN (RFC 1918 · Class C)', cls: 'clean', desc: 'Most ubiquitous home & small-office private IPv4 range (`192.168.0.0/16`, e.g. router gateway `.1.1` / `.0.1`).' };
+  if (a === 127) return { scope: 'Loopback / localhost (RFC 1122)', cls: 'muted', desc: 'Internal host loopback (`127.0.0.0/8`) — packets never leave the local machine.' };
+  if (a === 169 && b === 254) return { scope: 'APIPA / Link-Local (RFC 3927)', cls: 'warn', desc: 'Auto-assigned fallback IP (`169.254.0.0/16`) when DHCP fails — or AWS/Azure/GCP cloud metadata (`169.254.169.254`).' };
+  if (a === 100 && b >= 64 && b <= 127) return { scope: 'CGNAT Shared Address Space (RFC 6598)', cls: 'warn', desc: 'Carrier-Grade NAT block (`100.64.0.0/10`) used by ISPs & Tailscale (`100.x.y.z`) between CPE routers and carrier NAT gateways.' };
+  if (a === 0) return { scope: 'Unspecified / Default Route (RFC 1122)', cls: 'muted', desc: 'Represents “all interfaces” (`0.0.0.0`) or default gateway route (`0.0.0.0/0`).' };
+  if (a === 255 && b === 255 && c === 255 && d === 255) return { scope: 'Limited Broadcast (Layer 3)', cls: 'warn', desc: 'Targets every host on the current local subnet (used in DHCP Discover before an IP is leased).' };
+  if (a >= 224 && a <= 239) return { scope: 'Multicast (Class D · 224.0.0.0/4)', cls: 'muted', desc: 'One-to-many IPv4 multicast group address (e.g. OSPF `224.0.0.5`, mDNS `224.0.0.251`, IPTV streams).' };
+  if ((a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113)) {
+    return { scope: 'Documentation / Example Range (RFC 5737)', cls: 'muted', desc: 'Reserved TEST-NET range safe for books, tutorials, and documentation!' };
+  }
+  if (a >= 240) return { scope: 'Reserved / Experimental (Class E)', cls: 'warn', desc: 'Historically reserved (`240.0.0.0/4`) for future/experimental use.' };
+  return { scope: 'Public Internet Routable IPv4', cls: 'clean', desc: 'Globally unique public IPv4 address routable across the open Internet via BGP.' };
+}
+
+export function inspectNetworkingToken(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s.length > 64) return null;
+
+  // 1. OSI Layer 1–8 ("Layer 1", "Layer 8", "L1".."L8", "OSI Layer 3")
+  const lm = s.match(/^(?:osi\s+)?(?:layer\s*|l)([1-8])$/i);
+  if (lm) {
+    const num = parseInt(lm[1], 10);
+    const info = OSI_LAYERS_INFO[num];
+    if (info) return { kind: 'osi', num, ...info };
+  }
+
+  // 2. IPv4 or IPv4/CIDR (e.g. 192.168.1.1 or 10.0.0.0/24)
+  const ipm = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/);
+  if (ipm) {
+    const octs = [1, 2, 3, 4].map((i) => parseInt(ipm[i], 10));
+    const prefix = ipm[5] !== undefined ? parseInt(ipm[5], 10) : null;
+    if (octs.every((o) => o >= 0 && o <= 255) && (prefix === null || (prefix >= 0 && prefix <= 32))) {
+      const clsInfo = classifyIPv4(octs[0], octs[1], octs[2], octs[3]);
+      let cidrInfo = null;
+      if (prefix !== null) {
+        const mask = prefix === 0 ? 0 : ((0xFFFFFFFF << (32 - prefix)) >>> 0);
+        const wild = (~mask) >>> 0;
+        const ipNum = ipToUint32(octs);
+        const net = (ipNum & mask) >>> 0;
+        const bcast = (net | wild) >>> 0;
+        const total = Math.pow(2, 32 - prefix);
+        const usable = prefix <= 30 ? Math.max(0, total - 2) : (prefix === 31 ? 2 : 1);
+        const firstHost = prefix <= 30 ? uint32ToIp((net + 1) >>> 0) : uint32ToIp(net);
+        const lastHost = prefix <= 30 ? uint32ToIp((bcast - 1) >>> 0) : uint32ToIp(bcast);
+        cidrInfo = {
+          prefix,
+          mask: uint32ToIp(mask),
+          wildcard: uint32ToIp(wild),
+          network: uint32ToIp(net),
+          broadcast: uint32ToIp(bcast),
+          firstHost,
+          lastHost,
+          total: total.toLocaleString(),
+          usable: usable.toLocaleString(),
+        };
+      }
+      return { kind: 'ipv4', raw: s, ip: octs.join('.'), ...clsInfo, cidr: cidrInfo };
+    }
+  }
+
+  // 3. IPv6 address or prefix (must contain at least two colons or `::`)
+  if (/^[0-9a-f:]+(?:\/\d{1,3})?$/i.test(s) && s.includes(':') && (s.includes('::') || s.split(':').length >= 3)) {
+    const [addrPart, prefPart] = s.split('/');
+    const low = addrPart.toLowerCase();
+    let scope = 'Global Unicast IPv6 (2000::/3)';
+    let cls = 'clean';
+    let desc = 'Globally routable 128-bit IPv6 address (eliminates NAT!).';
+    if (low === '::1') {
+      scope = 'IPv6 Loopback (::1/128)'; cls = 'muted'; desc = 'IPv6 equivalent of `127.0.0.1` (`localhost`).';
+    } else if (low === '::') {
+      scope = 'IPv6 Unspecified / Default Route (::/0)'; cls = 'muted'; desc = 'IPv6 equivalent of `0.0.0.0` (all interfaces / default route).';
+    } else if (low.startsWith('fe80:')) {
+      scope = 'IPv6 Link-Local (fe80::/10)'; cls = 'clean'; desc = 'Automatically generated on every IPv6 interface for local LAN neighbour discovery (NDP) and default gateways — never routed past the local VLAN.';
+    } else if (low.startsWith('fc') || low.startsWith('fd')) {
+      scope = 'IPv6 Unique Local — ULA (fc00::/7)'; cls = 'clean'; desc = 'Private internal IPv6 space (the IPv6 counterpart to RFC 1918 private addresses).';
+    } else if (low.startsWith('ff')) {
+      scope = 'IPv6 Multicast (ff00::/8)'; cls = 'muted'; desc = 'IPv6 multicast group address (e.g. `ff02::1` all local nodes, `ff02::2` all local routers — replaces IPv4 broadcast!).';
+    } else if (low.startsWith('2001:db8:') || low.startsWith('2001:0db8:')) {
+      scope = 'IPv6 Documentation Prefix (2001:db8::/32)'; cls = 'muted'; desc = 'RFC 3849 address space reserved strictly for books, manuals, and examples.';
+    }
+    return { kind: 'ipv6', raw: s, addr: addrPart, prefix: prefPart || null, scope, cls, desc };
+  }
+
+  return null;
+}
+
+function renderNetworkingCardHTML(info) {
+  if (info.kind === 'osi') {
+    return `
+      <div class="pop-header">
+        <span class="pop-badge">🌐 OSI Model · Layer ${info.num}</span>
+        <button type="button" class="pop-close" title="Close">×</button>
+      </div>
+      <div class="pop-dict">
+        <div class="pop-dict-head" style="flex-wrap:wrap;gap:6px">
+          <strong>Layer ${info.num} — ${escapeHTML(info.name)}</strong>
+          <span class="lib-val-pill ${info.num === 8 ? 'warn' : 'clean'}" style="font-size:10px">PDU: ${escapeHTML(info.pdu)}</span>
+        </div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(info.desc)}</div>
+        <div class="mini-card-sub" style="margin-top:6px"><strong>Protocols / Concepts:</strong> ${escapeHTML(info.protos)}</div>
+        <div class="mini-card-sub" style="margin-top:4px"><strong>Hardware / Layer Scope:</strong> ${escapeHTML(info.hw)}</div>
+        <div class="mini-card-sub" style="margin-top:6px;opacity:0.85"><em>Mnemonic (L1→L7): Please Do Not Throw Sausage Pizza Away</em></div>
+      </div>
+    `;
+  }
+  if (info.kind === 'ipv4') {
+    const c = info.cidr;
+    return `
+      <div class="pop-header">
+        <span class="pop-badge">🌐 IPv4 ${c ? 'CIDR Subnet' : 'Address'} Inspector</span>
+        <button type="button" class="pop-close" title="Close">×</button>
+      </div>
+      <div class="pop-dict">
+        <div class="pop-dict-head" style="flex-wrap:wrap;gap:6px">
+          <code style="font-size:14px;color:var(--accent);font-weight:700">${escapeHTML(info.raw)}</code>
+          <span class="lib-val-pill ${info.cls}" style="font-size:10px">${escapeHTML(info.scope)}</span>
+        </div>
+        <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(info.desc)}</div>
+        ${c ? `
+          <div style="margin-top:8px;padding:7px 9px;border-radius:5px;background:var(--bg-workbench);border:1px solid var(--border);font-size:11.5px;line-height:1.6">
+            <div><strong>Subnet Mask:</strong> <code>${escapeHTML(c.mask)}</code> &nbsp;·&nbsp; <strong>Wildcard:</strong> <code>${escapeHTML(c.wildcard)}</code></div>
+            <div><strong>Network:</strong> <code>${escapeHTML(c.network)}/${c.prefix}</code> &nbsp;·&nbsp; <strong>Broadcast:</strong> <code>${escapeHTML(c.broadcast)}</code></div>
+            <div><strong>Usable Range:</strong> <code>${escapeHTML(c.firstHost)}</code> – <code>${escapeHTML(c.lastHost)}</code></div>
+            <div><strong>Usable Hosts:</strong> <code>${escapeHTML(c.usable)}</code> <span style="opacity:0.75">(Total IPs: ${escapeHTML(c.total)})</span></div>
+          </div>
+        ` : `<div class="mini-card-sub" style="margin-top:6px">Tip: Highlight a CIDR prefix like <code>${escapeHTML(info.ip)}/24</code> to calculate subnet mask, network, broadcast &amp; host range live!</div>`}
+      </div>
+    `;
+  }
+  return `
+    <div class="pop-header">
+      <span class="pop-badge">🌐 IPv6 Inspector</span>
+      <button type="button" class="pop-close" title="Close">×</button>
+    </div>
+    <div class="pop-dict">
+      <div class="pop-dict-head" style="flex-wrap:wrap;gap:6px">
+        <code style="font-size:13.5px;color:var(--accent);font-weight:700">${escapeHTML(info.raw)}</code>
+        <span class="lib-val-pill ${info.cls}" style="font-size:10px">${escapeHTML(info.scope)}</span>
+      </div>
+      <div class="pop-dict-def" style="margin-top:6px;line-height:1.5">${escapeHTML(info.desc)}</div>
+      ${info.prefix ? `<div class="mini-card-sub" style="margin-top:6px"><strong>Prefix Length:</strong> <code>/${escapeHTML(info.prefix)}</code> (${info.prefix === '64' ? 'Standard single IPv6 LAN subnet — 18.4 quintillion addresses!' : `${128 - parseInt(info.prefix, 10)} host bits`})</div>` : ''}
+    </div>
+  `;
+}
+
 // Standalone floating Dictionary & XML Entity Lookup Card (used by Code Editor overlay & Right-Click Context Menu)
-export async function showDictionaryPopup({ word, lang = '', clientX, clientY, toast = null, onAddProjectWord = null, onTagLang = null, nested = false }) {
+export async function showDictionaryPopup({ word, lang = '', clientX, clientY, toast = null, onAddProjectWord = null, onTagLang = null, nested = false, codeContext = 'auto' }) {
   const clean = String(word || '').trim();
   if (!clean) return;
   if (document.querySelector('.lang-picker-pop, .editor-ctx-menu')) return;
@@ -2355,6 +2526,38 @@ export async function showDictionaryPopup({ word, lang = '', clientX, clientY, t
     pop.className = `studio-popover${nestedDepth > 0 ? ' studio-popover-nested' : ''}`;
     pop.innerHTML = renderEntityCardHTML(ent);
     pop.querySelector('.pop-close')?.addEventListener('click', () => closePopoverFromStack(pop));
+    positionPopover(pop, clientX, clientY, nestedDepth);
+    return;
+  }
+
+  // Networking Live Inspector: IPv4 / CIDR subnet calculator, IPv6 classifier & OSI Layer 1–8 card!
+  const netInfo = inspectNetworkingToken(clean);
+  if (netInfo) {
+    if (!nested) document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
+    const pop = document.createElement('div');
+    pop.className = `studio-popover${nestedDepth > 0 ? ' studio-popover-nested' : ''}`;
+    pop.innerHTML = renderNetworkingCardHTML(netInfo);
+    pop.querySelector('.pop-close')?.addEventListener('click', () => closePopoverFromStack(pop));
+    positionPopover(pop, clientX, clientY, nestedDepth);
+    return;
+  }
+
+  // XHTML/HTML Tag, Attribute, CSS Property & EPUB JavaScript Reference Card!
+  const codeHit = lookupEPUBCodeReference(clean, codeContext);
+  if (codeHit) {
+    if (!nested) document.querySelectorAll('.studio-popover').forEach((el) => el.remove());
+    const pop = document.createElement('div');
+    pop.className = `studio-popover${nestedDepth > 0 ? ' studio-popover-nested' : ''}`;
+    pop.style.maxWidth = '430px';
+    pop.innerHTML = renderEPUBCodeRefCardHTML(codeHit);
+    pop.querySelector('.pop-close')?.addEventListener('click', () => closePopoverFromStack(pop));
+    pop.querySelector('#pop-coderef-copy')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(codeHit.example || '').catch(() => {});
+      toast?.(`Copied ${codeHit.title} snippet`);
+    });
+    pop.querySelectorAll('[data-coderef-url]').forEach((btn) => {
+      btn.addEventListener('click', () => api.openExternalURL(btn.dataset.coderefUrl).catch(() => {}));
+    });
     positionPopover(pop, clientX, clientY, nestedDepth);
     return;
   }

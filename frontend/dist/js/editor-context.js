@@ -6,7 +6,8 @@
 import { api } from './api.js';
 import { escapeHTML } from './editor.js';
 import { sortIssuesByPriority, isProofingPopupOpen, isProofingPopupPinned } from './proofing-ui.js';
-import { showDictionaryPopup, closeReaderPopovers, inspectXMLEntity, inspectRegexToken } from './reader-overlays.js';
+import { showDictionaryPopup, closeReaderPopovers, inspectXMLEntity, inspectRegexToken, inspectNetworkingToken } from './reader-overlays.js';
+import { lookupEPUBCodeReference } from './help-tags.js';
 import { openLanguagePickerDropdown, isLanguagePickerOpen } from './lang-picker.js';
 
 // Outer quote marks, brackets, dashes & surrounding symbols to keep OUTSIDE <span xml:lang="...">
@@ -304,6 +305,80 @@ export function initEditorContextAndDictOverlay(editor, hooks) {
         showDictionaryPopup({
           word: rawSel,
           lang: '',
+          clientX: e.clientX || (window.innerWidth / 2),
+          clientY: e.clientY || (window.innerHeight / 2),
+          toast: hooks.toast,
+        });
+        return;
+      }
+      // If user highlighted a Networking IPv4/CIDR, IPv6, or OSI Layer (L1–L8), show live Networking Inspector!
+      if (inspectNetworkingToken(rawSel)) {
+        lastSelKey = key;
+        showDictionaryPopup({
+          word: rawSel,
+          lang: '',
+          clientX: e.clientX || (window.innerWidth / 2),
+          clientY: e.clientY || (window.innerHeight / 2),
+          toast: hooks.toast,
+        });
+        return;
+      }
+      // If user highlighted an XHTML/HTML tag, HTML/EPUB attribute, CSS property/@at-rule, or EPUB JS API, show its EPUB 2.0.1 vs 3+ Reference Card!
+      const fileExt = String(tabNow?.ext || tabNow?.name || '').toLowerCase();
+      const isCSSNow = /\.css$/i.test(fileExt);
+      const isJSNow = /\.(?:js|mjs)$/i.test(fileExt);
+      let detectedCodeCtx = null;
+      if (isCSSNow) {
+        detectedCodeCtx = 'css';
+      } else if (isJSNow) {
+        detectedCodeCtx = 'js';
+      } else if (isXHTMLNow) {
+        const beforePos = text.slice(Math.max(0, s - 400), s);
+        const lastLt = beforePos.lastIndexOf('<');
+        const lastGt = beforePos.lastIndexOf('>');
+        if (lastLt > lastGt) {
+          const tagPrefix = beforePos.slice(lastLt);
+          // Inside style="..." inline CSS attribute -> CSS reference!
+          if (/\bstyle\s*=\s*(["'])[^"']*$/i.test(tagPrefix)) {
+            detectedCodeCtx = 'css';
+          } else if (/\b(alt|title|aria-label|aria-description|placeholder|summary|label|data-caption|data-note)\s*=\s*(["'])[^"']*$/i.test(tagPrefix)) {
+            // Prose attribute value -> let normal Dictionary handle it!
+            detectedCodeCtx = null;
+          } else if (/^<\/?\s*$/.test(tagPrefix) || /^<\/?\s*[a-zA-Z0-9]*$/.test(tagPrefix)) {
+            detectedCodeCtx = 'tag';
+          } else if (!/=\s*["'][^"']*$/.test(tagPrefix)) {
+            detectedCodeCtx = 'attr';
+          }
+        } else if (/^<\/?\s*[a-z][a-z0-9]*\s*\/?>$/i.test(rawSel)) {
+          detectedCodeCtx = 'tag';
+        } else {
+          const styleOpen = text.lastIndexOf('<style', s);
+          const styleClose = text.lastIndexOf('</style', s);
+          const scriptOpen = text.lastIndexOf('<script', s);
+          const scriptClose = text.lastIndexOf('</script', s);
+          if (styleOpen > styleClose) detectedCodeCtx = 'css';
+          else if (scriptOpen > scriptClose) detectedCodeCtx = 'js';
+        }
+      }
+      if (detectedCodeCtx && lookupEPUBCodeReference(rawSel, detectedCodeCtx)) {
+        lastSelKey = key;
+        showDictionaryPopup({
+          word: rawSel,
+          lang: '',
+          codeContext: detectedCodeCtx,
+          clientX: e.clientX || (window.innerWidth / 2),
+          clientY: e.clientY || (window.innerHeight / 2),
+          toast: hooks.toast,
+        });
+        return;
+      }
+      // Also allow explicit namespaced attrs / bracketed tags / EPUB JS APIs in Markdown or notes!
+      if (lookupEPUBCodeReference(rawSel, 'auto')) {
+        lastSelKey = key;
+        showDictionaryPopup({
+          word: rawSel,
+          lang: '',
+          codeContext: 'auto',
           clientX: e.clientX || (window.innerWidth / 2),
           clientY: e.clientY || (window.innerHeight / 2),
           toast: hooks.toast,

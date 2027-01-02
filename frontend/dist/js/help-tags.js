@@ -3,6 +3,7 @@
 
 import { api } from './api.js';
 import { escapeHTML } from './editor.js';
+import { CSS_REFERENCE } from './css-reference.js';
 
 export const EPUB_TAG_REFERENCE = [
   // --- 1. DOCUMENT HEADER & BOILERPLATE ---
@@ -348,18 +349,101 @@ export const EPUB_TAG_REFERENCE = [
     example: '<math xmlns="http://www.w3.org/1998/Math/MathML"><msup><mi>E</mi><none/></msup></math>',
   },
 
-  // --- 8. DEPRECATED / FORBIDDEN IN EPUB 3+ ---
   {
-    cat: 'deprecated', tag: '<center>, <font>, <big>, <strike>, <tt>', name: 'Obsolete HTML4 Presentational Tags',
+    cat: 'structure', tag: '<main>', name: 'Main Landmark Content (HTML5)',
+    epub2: '✕ EPUB 3 Only', epub3: '★ Accessibility Core', e2Cls: 'warn', e3Cls: 'clean',
+    summary: 'Identifies the primary content region of an XHTML chapter (use at most once per file) so screen-reader “Skip to main content” shortcuts work cleanly.',
+    attrs: 'id, class, epub:type, role="main"',
+    example: '<main epub:type="bodymatter">\n\t<section epub:type="chapter">…</section>\n</main>',
+  },
+  {
+    cat: 'structure', tag: '<address>', name: 'Contact / Publisher Information',
+    epub2: 'Supported', epub3: 'Supported', e2Cls: 'clean', e3Cls: 'clean',
+    summary: 'Provides publisher, colophon, or author contact information (renders italic by default; style cleanly via CSS).',
+    attrs: 'class, id',
+    example: '<address class="colophon">Motley Press · London</address>',
+  },
+  {
+    cat: 'inline', tag: '<wbr/>', name: 'Word Break Opportunity',
+    epub2: '✕ EPUB 3 Only', epub3: 'Supported', e2Cls: 'warn', e3Cls: 'clean',
+    summary: 'Suggests an optional line-break point inside long URLs, file paths, or compound words without inserting a visible hyphen.',
+    attrs: 'None',
+    example: 'https://example.org/<wbr/>catalogue/<wbr/>2026',
+  },
+  {
+    cat: 'inline', tag: '<u> & <s>', name: 'Unarticulated Annotation & Stale Strikethrough',
+    epub2: '⚠ Deprecated (HTML4)', epub3: 'Supported (Semantic)', e2Cls: 'warn', e3Cls: 'clean',
+    summary: 'Redefined in HTML5/EPUB 3: <u> marks non-textual annotations (e.g. Chinese proper-name marks or deliberate misspellings — avoid for emphasis since underlines look like hyperlinks!), and <s> marks no-longer-accurate text (e.g. old prices).',
+    attrs: 'class, id',
+    example: '<p>Was <s>£12.99</s> — now £7.99.</p>',
+  },
+  {
+    cat: 'inline', tag: '<var>, <data> & <output>', name: 'Variable, Machine Value & Script Output',
+    epub2: '<var> only', epub3: 'All Supported', e2Cls: 'muted', e3Cls: 'clean',
+    summary: '<var> italicises mathematical/programming variables; <data value="…"> attaches machine-readable metadata to human text; <output> holds results of scripted EPUB 3 calculations.',
+    attrs: 'value (on <data>), for/name (on <output>)',
+    example: 'Solve for <var>x</var> where <data value="9780141439518">ISBN-13</data>.',
+  },
+  {
+    cat: 'media', tag: '<picture>, <source/> & <track/>', name: 'Responsive Media & Captions (EPUB 3)',
+    epub2: '✕ EPUB 3 Only', epub3: 'Supported (Reader-Dependent)', e2Cls: 'warn', e3Cls: 'muted',
+    summary: '<picture> wraps alternate image <source/> formats (e.g. WebP + JPEG fallback) around a mandatory <img/>; <track/> adds WebVTT subtitles/captions to <video>/<audio>. Test fallbacks on older Kindles!',
+    attrs: 'srcset, type, media, src, kind, srclang, label',
+    example: '<picture>\n\t<source srcset="images/map.webp" type="image/webp"/>\n\t<img src="images/map.jpg" alt="Map of Gibraltar"/>\n</picture>',
+  },
+  {
+    cat: 'media', tag: '<canvas>', name: 'Scriptable 2D/WebGL Drawing Surface',
+    epub2: '✕ EPUB 3 Only', epub3: 'Scripted EPUB 3 Only', e2Cls: 'warn', e3Cls: 'muted',
+    summary: 'Pixel canvas drawn via JavaScript (requires properties="scripted" in content.opf). Always place fallback text or an <img/> inside <canvas>…</canvas> because e-ink Kindles & non-scripted readers ignore it!',
+    attrs: 'width, height, role="img", aria-label',
+    example: '<canvas id="chart" width="400" height="220"><img src="images/chart-fallback.png" alt="Sales chart"/></canvas>',
+  },
+  {
+    cat: 'scripting', tag: '<script>', name: 'Embedded or External JavaScript',
+    epub2: '✕ Strictly Forbidden!', epub3: 'Optional (properties="scripted")', e2Cls: 'err', e3Cls: 'muted',
+    summary: 'Loads local JavaScript in EPUB 3 interactive textbooks, quizzes, or diagrams. MANDATORY: declare properties="scripted" on the chapter’s <item> in content.opf, keep scripts local (never external CDNs), and ensure full readability when JS is disabled (e.g. Kindle KFX!).',
+    attrs: 'src, type="text/javascript", defer',
+    example: '<script src="js/quiz.js" defer="defer"></script>',
+  },
+  {
+    cat: 'scripting', tag: '<noscript>', name: 'No-JavaScript Fallback Block',
+    epub2: '✕ Forbidden', epub3: '★ Essential for Scripted EPUBs!', e2Cls: 'err', e3Cls: 'clean',
+    summary: 'Displays graceful fallback prose, answers, or static images whenever a reading system disables JavaScript (Kindle, legacy RMSDK, accessibility modes). Every scripted EPUB 3 chapter should include <noscript>!',
+    attrs: 'None',
+    example: '<noscript><p>Interactive quiz requires JavaScript — see Appendix B for answers.</p></noscript>',
+  },
+  {
+    cat: 'scripting', tag: '<form>, <input/>, <button>, <select>, <textarea>, <label>', name: 'Interactive HTML Forms & Controls',
+    epub2: '✕ Not Supported', epub3: 'Scripted EPUB 3 (Partial)', e2Cls: 'err', e3Cls: 'muted',
+    summary: 'Valid in EPUB 3 XHTML for local interactive exercises/workbooks (e.g. Apple Books, Thorium, Kobo KEPUB), but form submission to external URLs is blocked and Kindle/RMSDK strip or flatten interactive controls. Never rely on forms for core book prose!',
+    attrs: 'type, name, value, id, for (on <label>), disabled, checked, placeholder',
+    example: '<label for="q1">Capital of Esperantujo?</label>\n<input id="q1" type="text" placeholder="Type answer…"/>',
+  },
+  {
+    cat: 'scripting', tag: '<progress>, <meter> & <dialog>', name: 'Progress Bar, Gauge & Modal Dialog',
+    epub2: '✕ EPUB 3 Only', epub3: 'Partial (Modern WebKit/Blink)', e2Cls: 'warn', e3Cls: 'muted',
+    summary: 'HTML5 semantic indicators and modal dialog boxes. Supported on Apple Books & Thorium; degrade gracefully by putting readable fallback text inside the element.',
+    attrs: 'value, max, min, low, high, open',
+    example: '<progress value="70" max="100">70%</progress>',
+  },
+  {
+    cat: 'deprecated', tag: '<iframe>, <object> & <embed>', name: 'External/Nested Frames & Plugins',
+    epub2: '⚠ <object> SVG/Fallback Only', epub3: '⚠ Restricted / Mostly Stripped!', e2Cls: 'warn', e3Cls: 'warn',
+    summary: '<iframe> is heavily sandboxed or blocked across reading systems (and breaks pagination/CFI!). <embed> and <object> plugins (Flash/PDF) are forbidden in EPUB 3 — use inline <svg>, <img/>, <audio>, or <video> instead!',
+    attrs: 'Avoid in reflowable books',
+    example: '<!-- Avoid <iframe>/<embed>; use native inline <svg> or <img/> instead -->',
+  },
+  {
+    cat: 'deprecated', tag: '<center>, <font>, <big>, <strike>, <tt>, <blink>', name: 'Obsolete HTML4 Presentational Tags',
     epub2: '⚠ Deprecated', epub3: '✕ Forbidden (EPUBCheck Error!)', e2Cls: 'warn', e3Cls: 'err',
-    summary: 'Strictly obsolete in HTML5 & EPUB 3 — EPUBCheck will reject your book if these appear! Replace <center> with class="center", <font> with CSS font-family/color, <big> with font-size, <strike> with <del> or text-decoration: line-through, and <tt> with <code> or class="mono".',
+    summary: 'Strictly obsolete in HTML5 & EPUB 3 — EPUBCheck will reject your book if these appear! Replace <center> with class="center", <font> with CSS font-family/color, <big> with font-size, <strike> with <del>/<s>, and <tt> with <code>.',
     attrs: 'Do not use',
     example: '<!-- Replace <center>Text</center> with: -->\n<p class="center">Text</p>',
   },
   {
-    cat: 'deprecated', tag: '<acronym>, <frameset>, <marquee>', name: 'Removed Legacy Elements',
-    epub2: '⚠ Obsolete', epub3: '✕ Forbidden', e2Cls: 'warn', e3Cls: 'err',
-    summary: 'Removed in HTML5 / EPUB 3. Replace <acronym> with <abbr title="…">; never use <frameset> or <marquee> in e-books.',
+    cat: 'deprecated', tag: '<acronym>, <applet>, <base/>, <frame>, <frameset>, <marquee>', name: 'Removed / Unsafe Legacy Elements',
+    epub2: '⚠ Obsolete / Forbidden', epub3: '✕ Forbidden (EPUBCheck Error!)', e2Cls: 'warn', e3Cls: 'err',
+    summary: 'Completely removed from HTML5 & EPUB 3 (<applet> Java plugins, <frameset>/<frame> layouts, <marquee> scrolling text, <acronym> -> use <abbr>). <base/> breaks relative OPF ZIP resolution across reading systems!',
     attrs: 'Do not use',
     example: '<abbr title="Digital Millennium Copyright Act">DMCA</abbr>',
   },
@@ -374,8 +458,105 @@ const TAG_CATS = [
   ['inline', '5. Inline & Ruby'],
   ['tables', '6. Tables'],
   ['media', '7. Media & SVG'],
+  ['scripting', '8. Scripting & Forms'],
   ['epub3only', '★ EPUB 3 Only'],
-  ['deprecated', '✕ Deprecated'],
+  ['deprecated', '✕ Unsupported / Deprecated'],
+];
+
+// Comprehensive HTML, XHTML, ARIA & EPUB Attributes Catalog (Supported + Deprecated)
+export const EPUB_ATTR_REFERENCE = [
+  { attr: 'xmlns', scope: '<html>, <svg>, <math>', epub2: 'Required', epub3: 'Required', e2Cls: 'clean', e3Cls: 'clean', summary: 'Declares the default XML namespace (`http://www.w3.org/1999/xhtml` on root `<html>`). Missing or misspelled `xmlns` fails EPUBCheck immediately!', example: '<html xmlns="http://www.w3.org/1999/xhtml">' },
+  { attr: 'xmlns:epub', scope: '<html>', epub2: '✕ EPUB 3 Only', epub3: 'Required when using epub:*', e2Cls: 'warn', e3Cls: 'clean', summary: 'Declares the EPUB structural semantics namespace (`http://www.idpf.org/2007/ops`) required before using `epub:type` or `epub:prefix`.', example: '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">' },
+  { attr: 'epub:type', scope: 'Any element (EPUB 3)', epub2: '✕ EPUB 3 Only', epub3: '★ Core Semantic Hook', e2Cls: 'warn', e3Cls: 'clean', summary: 'Assigns W3C EPUB Structural Semantics (`chapter`, `bodymatter`, `frontmatter`, `backmatter`, `toc`, `landmarks`, `noteref`, `footnote`, `endnote`, `epigraph`, `dedication`, `titlepage`, `glossary`). Powers Apple Books/Kobo/Studio popup footnotes!', example: '<a epub:type="noteref" role="doc-noteref" href="#fn1">1</a>' },
+  { attr: 'epub:prefix', scope: '<html> / <package>', epub2: '✕ EPUB 3 Only', epub3: 'Supported', e2Cls: 'warn', e3Cls: 'clean', summary: 'Registers custom vocabulary prefixes (e.g. `z3998`, `schema`, `rendition`) for extended `epub:type` or OPF metadata terms.', example: '<html epub:prefix="z3998: http://www.daisy.org/z3998/2012/vocab/structure/#">' },
+  { attr: 'xml:lang', scope: 'Global (Strict XML)', epub2: '★ Recommended', epub3: '★ Accessibility Core', e2Cls: 'clean', e3Cls: 'clean', summary: 'BCP-47 language tag (`en-GB`, `en-US`, `eo`, `fr`, `ja`, `ar`, `he`, `mi`) guiding hyphenation engines, dictionary popups, and screen-reader voices. Pair with `lang` in EPUB 3!', example: '<span xml:lang="eo" lang="eo">La Espero</span>' },
+  { attr: 'lang', scope: 'Global', epub2: 'Optional (pair xml:lang)', epub3: '★ Required with xml:lang', e2Cls: 'muted', e3Cls: 'clean', summary: 'HTML language tag matching `xml:lang` on `<html>` and foreign-language inline `<span>`/`<i>` elements for WCAG / EPUB Accessibility 1.1 compliance.', example: '<html xml:lang="en-GB" lang="en-GB">' },
+  { attr: 'dir', scope: 'Global', epub2: 'Supported', epub3: '★ Essential for RTL', e2Cls: 'clean', e3Cls: 'clean', summary: 'Sets text base direction (`ltr`, `rtl`, or `auto`). Mandatory on Arabic/Hebrew/Yiddish documents and `<bdi dir="rtl">` quotes!', example: '<bdi dir="rtl" xml:lang="he">שָׁלוֹם</bdi>' },
+  { attr: 'id', scope: 'Global', epub2: 'Supported', epub3: 'Supported', e2Cls: 'clean', e3Cls: 'clean', summary: 'Unique document-wide fragment identifier (must contain no spaces and be unique per XHTML file!) targeted by `#anchor` TOC links, footnote backlinks, and `aria-labelledby`.', example: '<h2 id="ch1-sec2">The Crossing</h2>' },
+  { attr: 'class', scope: 'Global', epub2: 'Supported', epub3: 'Supported', e2Cls: 'clean', e3Cls: 'clean', summary: 'Space-separated CSS styling class hooks (`class="noindent top"`). Prefer semantic CSS classes over inline `style="…"` for maintainable house style.', example: '<p class="noindent top">First paragraph…</p>' },
+  { attr: 'style', scope: 'Global', epub2: 'Supported', epub3: 'Supported (Use Sparingly)', e2Cls: 'muted', e3Cls: 'muted', summary: 'Inline CSS declaration on one element. Valid in EPUB 2 & 3, though external stylesheet `class="…"` rules keep ebooks cleaner and easier to theme.', example: '<col style="width: 35%;"/>' },
+  { attr: 'href', scope: '<a>, <link/>, <area/>', epub2: 'Required on links', epub3: 'Required on links', e2Cls: 'clean', e3Cls: 'clean', summary: 'Relative ZIP path (`styles/ebookbuild.css`, `chapter2.xhtml#fn1`) or external `https://…` URL. Case-sensitive inside EPUB containers — broken case passes on Windows but fails EPUBCheck & Kobo!', example: '<a href="biographies/thewolfqueen.xhtml#vol1">Vol. 1</a>' },
+  { attr: 'src', scope: '<img/>, <audio>, <video>, <script>', epub2: 'Required', epub3: 'Required', e2Cls: 'clean', e3Cls: 'clean', summary: 'Relative path to an embedded local resource inside the EPUB container (remote `https://` images/scripts are forbidden unless explicitly declared `properties="remote-resources"` and usually blocked offline!).', example: '<img src="../images/cover.jpg" alt="Front cover"/>' },
+  { attr: 'alt', scope: '<img/>', epub2: '★ Mandatory', epub3: '★ Mandatory (Accessibility)', e2Cls: 'clean', e3Cls: 'clean', summary: 'Alternative text read aloud by screen readers and shown if an image fails to load. ALWAYS required by EPUBCheck on every `<img/>` — use empty `alt=""` ONLY for purely decorative rules/ornaments!', example: '<img src="images/map.png" alt="Map of Skyrim’s nine holds"/>' },
+  { attr: 'role', scope: 'Global (DPUB-ARIA)', epub2: '✕ EPUB 3 Only', epub3: '★ Accessibility Core', e2Cls: 'warn', e3Cls: 'clean', summary: 'WAI-ARIA / DPUB-ARIA accessibility role (`doc-chapter`, `doc-noteref`, `doc-footnote`, `doc-toc`, `doc-epigraph`, `presentation`, `img`) bridging EPUB semantics directly to NVDA, JAWS, and VoiceOver.', example: '<section epub:type="chapter" role="doc-chapter">' },
+  { attr: 'aria-label / aria-labelledby / aria-hidden', scope: 'Global (ARIA)', epub2: '✕ EPUB 3 Only', epub3: '★ Accessibility Core', e2Cls: 'warn', e3Cls: 'clean', summary: 'Provides accessible names (`aria-label`, `aria-labelledby="h1-id"`) or hides decorative ornaments (`aria-hidden="true"`) from assistive technologies.', example: '<span class="fleuron" aria-hidden="true">❦</span>' },
+  { attr: 'title', scope: 'Global / <abbr>', epub2: 'Supported', epub3: 'Supported', e2Cls: 'clean', e3Cls: 'clean', summary: 'Advisory tooltip / full expansion text (most valuable on `<abbr title="International Standard Book Number">ISBN</abbr>`).', example: '<abbr title="World Wide Web Consortium">W3C</abbr>' },
+  { attr: 'rel & type', scope: '<link/>, <a>', epub2: 'Required on <link/>', epub3: 'Required on <link/>', e2Cls: 'clean', e3Cls: 'clean', summary: '`rel="stylesheet"` + `type="text/css"` attaches your EPUB CSS file cleanly across both EPUB 2.0.1 and EPUB 3+.', example: '<link href="styles/book.css" rel="stylesheet" type="text/css"/>' },
+  { attr: 'charset', scope: '<meta/>', epub2: 'Use http-equiv', epub3: '★ Recommended', e2Cls: 'muted', e3Cls: 'clean', summary: 'Declares UTF-8 character encoding inside `<head>` (`<meta charset="UTF-8"/>`).', example: '<meta charset="UTF-8"/>' },
+  { attr: 'colspan / rowspan / scope', scope: '<th>, <td>', epub2: 'Supported', epub3: '★ Table Accessibility', e2Cls: 'clean', e3Cls: 'clean', summary: '`colspan`/`rowspan` merge table cells across columns or rows; `scope="col"` or `scope="row"` on `<th>` tells screen readers which cells a header labels.', example: '<th scope="col" colspan="2">Totals</th>' },
+  { attr: 'start & reversed', scope: '<ol>', epub2: '⚠ Deprecated in XHTML 1.1', epub3: 'Supported', e2Cls: 'warn', e3Cls: 'clean', summary: 'Starts an ordered list at an arbitrary number (`start="5"`) or counts down (`reversed="reversed"` — XML requires explicit value!).', example: '<ol start="4"><li>Fourth item</li></ol>' },
+  { attr: 'hidden', scope: 'Global (HTML5)', epub2: '✕ EPUB 3 Only', epub3: 'Supported (e.g. Landmarks nav)', e2Cls: 'warn', e3Cls: 'clean', summary: 'Hides auxiliary navigation lists (such as `<nav epub:type="landmarks" hidden="">`) from visual TOC display while keeping them machine-readable to e-readers!', example: '<nav epub:type="landmarks" hidden="hidden">…</nav>' },
+  { attr: 'data-*', scope: 'Global (HTML5)', epub2: '✕ EPUB 3 Only', epub3: 'Supported', e2Cls: 'warn', e3Cls: 'clean', summary: 'Valid custom author/script data attributes (`data-answer="42"`, `data-verse="1"`) readable via JavaScript `el.dataset`.', example: '<div class="quiz" data-answer="b">…</div>' },
+  { attr: 'properties', scope: 'OPF <item> (content.opf)', epub2: '✕ EPUB 3 Only', epub3: '★ Mandatory Manifest Flags', e2Cls: 'warn', e3Cls: 'clean', summary: 'Space-separated EPUB 3 manifest flags in `content.opf`: `nav` (toc.xhtml), `cover-image`, `scripted` (JS chapters), `mathml`, `svg`, `remote-resources`, `switch`. Forgetting `scripted` or `mathml` causes an EPUBCheck error!', example: '<item id="ch4" href="ch4.xhtml" media-type="application/xhtml+xml" properties="scripted mathml"/>' },
+  { attr: 'align / bgcolor / border / cellpadding / cellspacing / valign', scope: 'Obsolete HTML4 Presentational Attrs', epub2: '⚠ Deprecated', epub3: '✕ Forbidden (EPUBCheck Error!)', e2Cls: 'warn', e3Cls: 'err', summary: 'Obsolete HTML4 layout attributes rejected by EPUBCheck 5 in EPUB 3! Move all alignment, borders, backgrounds, and cell spacing into CSS (`text-align`, `background-color`, `border`, `padding`, `vertical-align`).', example: '<!-- Use CSS class instead of <p align="center"> -->\n<p class="center">Centered</p>' },
+  { attr: 'onclick / onload / onmouseover', scope: 'Inline JS Event Handlers', epub2: '✕ Forbidden', epub3: '⚠ Avoid — Use addEventListener()', e2Cls: 'err', e3Cls: 'warn', summary: 'Inline JavaScript event attributes require `properties="scripted"` in `content.opf`, pollute XHTML markup, and are often stripped by strict reading-system CSP policies. Prefer unobtrusive `addEventListener()` in a deferred local `.js` file!', example: 'btn.addEventListener("click", () => { /* … */ });' },
+];
+
+// JavaScript in EPUB 3+ Reference Catalog (for both Handbook & In-Editor Dictionary Popups!)
+export const EPUB_JS_REFERENCE = [
+  { token: 'epubReadingSystem', name: 'navigator.epubReadingSystem', epub2: '✕ Forbidden', epub3: '★ Official EPUB 3 JS API', e2Cls: 'err', e3Cls: 'clean', summary: 'Standard read-only object injected by EPUB 3 reading systems onto `navigator` so scripts can inspect the reader’s `name`, `version`, `layoutStyle`, and test capabilities safely via `hasFeature()`. Always guard with `if (navigator.epubReadingSystem)`!', example: 'const rs = navigator.epubReadingSystem;\nif (rs && rs.hasFeature("dom-manipulation")) {\n\tconsole.log(rs.name, rs.version);\n}' },
+  { token: 'hasFeature', name: 'epubReadingSystem.hasFeature(feature, version?)', epub2: '✕ Forbidden', epub3: '★ Core Capability Check', e2Cls: 'err', e3Cls: 'clean', summary: 'Queries whether the host e-reader supports a scripted capability before running code. Standard W3C feature strings: `"dom-manipulation"`, `"layout-changes"`, `"touch-events"`, `"mouse-events"`, `"keyboard-events"`, and `"spine-scripting"`.', example: 'if (navigator.epubReadingSystem?.hasFeature("layout-changes")) {\n\t// Safe to resize/reflow elements dynamically\n}' },
+  { token: 'layoutStyle', name: 'epubReadingSystem.layoutStyle', epub2: '✕ Forbidden', epub3: 'EPUB 3 Standard', e2Cls: 'err', e3Cls: 'clean', summary: 'Reports whether the reader is currently displaying the chapter in `"paginated"` or `"scrolling"` mode so interactive widgets can adapt.', example: 'const mode = navigator.epubReadingSystem?.layoutStyle || "paginated";' },
+  { token: 'DOMContentLoaded', name: 'DOMContentLoaded Event', epub2: '✕ Forbidden', epub3: '★ Recommended Init Hook', e2Cls: 'err', e3Cls: 'clean', summary: 'Fires as soon as the XHTML DOM is parsed — the cleanest, safest moment to wire interactive buttons, quizzes, or progressive-enhancement toggles in an EPUB 3 chapter.', example: 'document.addEventListener("DOMContentLoaded", () => {\n\tinitQuiz();\n});' },
+  { token: 'addEventListener', name: 'EventTarget.addEventListener()', epub2: '✕ Forbidden', epub3: '★ Best Practice', e2Cls: 'err', e3Cls: 'clean', summary: 'Attaches unobtrusive click, pointer, or keyboard listeners without inline `onclick` attributes. Watch out: many e-readers reserve left/right tap zones and swipes for page turning, so call `ev.stopPropagation()` on interactive controls!', example: 'btn.addEventListener("click", (ev) => {\n\tev.stopPropagation();\n\tpanel.hidden = !panel.hidden;\n});' },
+  { token: 'querySelector', name: 'document.querySelector() / querySelectorAll()', epub2: '✕ Forbidden', epub3: 'Supported (Scripted)', e2Cls: 'err', e3Cls: 'clean', summary: 'Standard DOM selection methods for finding elements in scripted EPUB 3 chapters cleanly without external libraries like jQuery.', example: 'document.querySelectorAll(".flashcard").forEach((el) => { /* … */ });' },
+  { token: 'classList', name: 'Element.classList (.add / .remove / .toggle)', epub2: '✕ Forbidden', epub3: 'Supported (Scripted)', e2Cls: 'err', e3Cls: 'clean', summary: 'Toggles CSS classes cleanly for reveal-answer boxes, language switches, or dark-mode aware interactive diagrams without clobbering inline styles.', example: 'card.classList.toggle("revealed");' },
+  { token: 'localStorage', name: 'window.localStorage / sessionStorage', epub2: '✕ Forbidden', epub3: '⚠ Sandboxed / Unreliable!', e2Cls: 'err', e3Cls: 'warn', summary: 'Frequently throws `SecurityError` or gets wiped between reading sessions inside sandboxed EPUB WebViews (Apple Books, Readium, Kobo). ALWAYS wrap `localStorage` access in `try { … } catch (_) {}`!', example: 'try { localStorage.setItem("quizScore", "9"); } catch (_) {}' },
+  { token: 'document.write', name: 'document.write()', epub2: '✕ Forbidden', epub3: '✕ Broken in Strict XHTML!', e2Cls: 'err', e3Cls: 'err', summary: 'DOES NOT WORK in XML/XHTML (`application/xhtml+xml`) documents — throws `InvalidStateError` or silently fails! Always build DOM nodes with `document.createElement()` / `textContent`.', example: '// Never use document.write() in EPUB XHTML!\nconst p = document.createElement("p");\np.textContent = "Safe in strict XML!";' },
+  { token: 'innerHTML', name: 'Element.innerHTML', epub2: '✕ Forbidden', epub3: '⚠ Strict XML Parsing!', e2Cls: 'err', e3Cls: 'warn', summary: 'In strict XHTML (`application/xhtml+xml`), assigning malformed HTML to `innerHTML` throws a `SyntaxError`! Prefer `textContent` or `document.createElementNS("http://www.w3.org/1999/xhtml", …)` for rock-solid reliability.', example: 'statusEl.textContent = "Correct!";' },
+  { token: 'eval', name: 'eval() & new Function()', epub2: '✕ Forbidden', epub3: '✕ Blocked by Reader CSP!', e2Cls: 'err', e3Cls: 'err', summary: 'Dynamic code evaluation is blocked by Content Security Policies in Apple Books, Thorium, and Kobo — and flagged as a malware risk during store ingestion.', example: '// Avoid eval() — use JSON.parse() or plain functions instead.' },
+  { token: 'alert', name: 'window.alert() / confirm() / prompt()', epub2: '✕ Forbidden', epub3: '✕ Blocked / Poor UX!', e2Cls: 'err', e3Cls: 'err', summary: 'Native browser popup dialogs are suppressed or break pagination in virtually all e-book reading systems. Render inline feedback inside the chapter DOM instead!', example: 'feedbackEl.textContent = "Try again!";' },
+  { token: 'fetch', name: 'fetch() / XMLHttpRequest', epub2: '✕ Forbidden', epub3: '⚠ Offline-Only / CORS Sandboxed', e2Cls: 'err', e3Cls: 'warn', summary: 'E-books are offline archival packages: external network `fetch()` calls are blocked by most e-readers (and fail on airplane mode!). Embed small JSON datasets locally or inline as a JS module.', example: '// Keep all book data self-contained inside the EPUB ZIP!' },
+  { token: 'matchMedia', name: 'window.matchMedia()', epub2: '✕ Forbidden', epub3: 'Supported (Modern Readers)', e2Cls: 'err', e3Cls: 'clean', summary: 'Detects reader preferences such as `prefers-color-scheme: dark` or `prefers-reduced-motion: reduce` so scripted canvases and SVG charts adapt cleanly to Night Mode.', example: 'const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;' },
+  { token: 'scripted', name: 'properties="scripted" (OPF Manifest Flag)', epub2: '✕ EPUB 3 Only', epub3: '★ Mandatory for JS Chapters', e2Cls: 'err', e3Cls: 'clean', summary: 'Required OPF manifest attribute on EVERY XHTML file in `content.opf` that contains `<script>`, `<form>` scripts, or inline `on*` handlers — omitting it fails EPUBCheck!', example: '<item id="quiz" href="quiz.xhtml" media-type="application/xhtml+xml" properties="scripted"/>' },
+];
+
+// Supplemental CSS properties (merged with CSS_REFERENCE for universal in-editor CSS popups!)
+const EXTRA_CSS_PROPS = [
+  ['page-break-after', 'EPUB 2 & 3 Core', 'Controls page breaks immediately after an element — use `page-break-after: avoid;` on headings (`h1`–`h6`) so headings never sit orphaned at the bottom of a page!'],
+  ['page-break-inside', 'EPUB 2 & 3 Core', 'Prevents splitting an element across two pages (`page-break-inside: avoid;` on `<figure>`, short poems, and callout boxes; pair with `break-inside: avoid;`).'],
+  ['background', 'EPUB 2 & 3 Core', 'Shorthand for background colour/image. Night-Mode Rule: never set `background: #fff` on `body` or you will blind readers in Dark Mode!'],
+  ['background-color', 'EPUB 2 & 3 Core', 'Sets an element’s background fill colour (`rgba()` semi-transparent tints adapt gracefully across Light, Sepia & Dark reading themes).'],
+  ['border', 'EPUB 2 & 3 Core', 'Shorthand for `border-width`, `border-style`, and `border-color` (`border-left: 3px solid currentColor;` adapts automatically to Night Mode!).'],
+  ['border-top', 'EPUB 2 & 3 Core', 'Sets the top border rule (great for section dividers, epigraph rules, or chapter header ornaments).'],
+  ['border-bottom', 'EPUB 2 & 3 Core', 'Sets the bottom border rule (great for clean heading underlines and table header dividers).'],
+  ['border-left', 'EPUB 2 & 3 Core', 'Sets the left border rule — classic styling for `<blockquote>` pull-quotes and callouts.'],
+  ['border-right', 'EPUB 2 & 3 Core', 'Sets the right border rule (useful for RTL blockquotes!).'],
+  ['border-radius', 'EPUB 3 Core (Ignored on ADE 2)', 'Rounds box corners cleanly (`border-radius: 6px;`) — degrades harmlessly to crisp square corners on legacy EPUB 2 readers.'],
+  ['border-collapse', 'EPUB 2 & 3 Core', 'Merges adjacent `<table>` cell borders into single crisp 1px hairlines (`border-collapse: collapse;`).'],
+  ['width', 'EPUB 2 & 3 Core', 'Sets element width — prefer `%` or `em` rather than fixed `px` so layouts reflow across phones, 6″ Kindles, and tablets!'],
+  ['height', 'EPUB 2 & 3 Core', 'Sets element height — use `height: auto;` alongside `max-width: 100%;` on images to preserve exact aspect ratios!'],
+  ['max-height', 'EPUB 2 & 3 Core', 'Caps vertical height (`max-height: 92vh;` on full-page illustrations prevents image overflow onto blank trailing pages).'],
+  ['min-width', 'EPUB 2 & 3 Core', 'Sets minimum horizontal width (use cautiously on 6″ e-readers to avoid horizontal clipping).'],
+  ['margin-left', 'EPUB 2 & 3 Core', 'Left outer spacing (use `em` for blockquotes/hanging indents; `margin-left: auto; margin-right: auto;` centers fixed-width blocks).'],
+  ['margin-right', 'EPUB 2 & 3 Core', 'Right outer spacing (pairs with `margin-left` for balanced blockquotes and centered figures).'],
+  ['padding-top', 'EPUB 2 & 3 Core', 'Top inner spacing inside borders/backgrounds.'],
+  ['padding-bottom', 'EPUB 2 & 3 Core', 'Bottom inner spacing inside borders/backgrounds.'],
+  ['padding-left', 'EPUB 2 & 3 Core', 'Left inner spacing — essential for hanging-indent lists and poetry stanzas (`padding-left: 1.5em; text-indent: -1.5em;`).'],
+  ['padding-right', 'EPUB 2 & 3 Core', 'Right inner spacing inside a box.'],
+  ['text-decoration', 'EPUB 2 & 3 Core', 'Controls underline, overline, or line-through (`text-decoration: none;` on clean chapter links).'],
+  ['text-transform', 'EPUB 2 & 3 Core', 'Transforms letter casing visually (`uppercase`, `lowercase`, `capitalize`) while keeping underlying XHTML text natural for screen readers!'],
+  ['word-spacing', 'EPUB 2 & 3 Core', 'Adjusts spacing between words (normally leave `normal` for justified book prose).'],
+  ['white-space', 'EPUB 2 & 3 Core', 'Controls whitespace collapsing and line wrapping (`pre-wrap` on `<pre>` code blocks prevents right-edge clipping on narrow e-ink screens!).'],
+  ['overflow-wrap', 'EPUB 3 Core', 'Allows long unbreakable URLs or German/Esperanto compounds to wrap cleanly (`overflow-wrap: break-word;`).'],
+  ['word-break', 'EPUB 3 Core', 'Controls line-breaking rules inside words (`break-word` or CJK `keep-all`).'],
+  ['font-feature-settings', 'EPUB 3 Core', 'Enables OpenType features such as true small caps (`"smcp"`), oldstyle figures (`"onum"`), tabular numerals (`"tnum"`), and ligatures (`"liga"`).'],
+  ['list-style-type', 'EPUB 2 & 3 Core', 'Sets list marker style (`none` for EPUB 3 `<nav epub:type="toc"><ol>`, `lower-roman`, `upper-alpha`, `disc`).'],
+  ['list-style', 'EPUB 2 & 3 Core', 'Shorthand for `list-style-type`, `list-style-position`, and `list-style-image` (`list-style: none;` strips default bullets from TOC `<ol>` lists).'],
+  ['clear', 'EPUB 2 & 3 Core', 'Moves an element below preceding floated drop caps or side images (`clear: both;`).'],
+  ['position', '⚠ Restricted in Reflowable EPUB!', 'Controls element positioning (`static`, `relative`, `absolute`, `fixed`). Avoid `position: fixed` / `absolute` in reflowable prose — it breaks pagination on Kindle/Kobo (use only in Fixed-Layout EPUB 3!).'],
+  ['z-index', 'EPUB 3 (Fixed-Layout Only)', 'Controls stacking order of positioned layers (relevant mainly to Fixed-Layout EPUB 3 spreads).'],
+  ['opacity', 'EPUB 3 Core', 'Sets element transparency (`0.0` to `1.0`) — great for subtle decorative dividers (`opacity: 0.55;`).'],
+  ['box-sizing', 'EPUB 3 Core', 'Controls width/padding box calculation (`box-sizing: border-box;` keeps padded callout boxes from overflowing 100% width).'],
+  ['direction', 'EPUB 2 (Partial) & EPUB 3 Core', 'Sets inline/block text direction (`rtl` / `ltr`) — always pair with HTML `dir="rtl"` for Arabic, Hebrew, and Yiddish!'],
+  ['unicode-bidi', 'EPUB 2 & 3 Core', 'Controls the Unicode Bidirectional Algorithm (`embed`, `isolate`, `bidi-override`) when mixing RTL and LTR scripts.'],
+  ['text-orientation', 'EPUB 3 (Vertical CJK)', 'Controls character rotation inside `writing-mode: vertical-rl` Japanese/Chinese books (`mixed`, `upright`).'],
+  ['text-combine-upright', 'EPUB 3 (Vertical CJK)', 'Sets 2-digit numbers upright horizontally (*tate-chū-yoko*) inside vertical Japanese text (`text-combine-upright: digits 2;`).'],
+  ['flex', '⚠ EPUB 3 Only (Breaks on ADE/Legacy Kindle)', 'Flexbox layout shorthand — works in Apple Books, Thorium & Kobo KEPUB, but fails on legacy Adobe RMSDK and older e-ink Kindles!'],
+  ['grid', '⚠ EPUB 3 Only (Breaks on Legacy Readers)', 'CSS Grid layout — supported on modern WebKit/Chromium readers, unsupported on ADE / older Kindles. Provide graceful block fallbacks!'],
+  ['content', 'EPUB 2 (Partial) & EPUB 3 Core', 'Inserts generated CSS content via `::before` / `::after` (e.g. scene-break fleurons — note screen readers may read or skip generated text variably).'],
+  ['visibility', 'EPUB 2 & 3 Core', 'Hides an element visually while keeping its layout space (`hidden` vs `display: none`).'],
+  ['text-align-last', 'EPUB 3 Core', 'Controls alignment of the final line of a justified paragraph (`left`, `center`, `right`).'],
 ];
 
 // Mandatory vs. Optional Attribute map derived from official W3C EPUB 3.3 & IDPF EPUB 2.0.1 specs
@@ -580,6 +761,69 @@ export function renderEPUBTagReferenceSection({ kvList, callout, docFigure }, fi
         { title: 'RTL &amp; Vertical Writing Modes (Arabic, Hebrew, CJK)', badge: 'EPUB 2 Partial · EPUB 3 Full ✓', badgeClass: 'clean', body: '• <strong>RTL (Both):</strong> <code>direction: rtl</code>, <code>unicode-bidi: embed | bidi-override</code> (always pair with HTML <code>dir="rtl"</code>!).<br/>• <strong>EPUB 3 Vertical CJK:</strong> <code>writing-mode: vertical-rl</code> (+ <code>-epub-writing-mode</code>), <code>text-orientation: upright | mixed</code>, <code>text-combine-upright: digits 2</code> (<em>tate-chū-yoko</em>).' },
         { title: 'Modern CSS Caveats (Flexbox, Grid, Variables &amp; Media Queries)', badge: 'EPUB 3 Only · Test on Kindle!', badgeClass: 'warn', body: '• <strong><code>@media</code> Queries:</strong> Supported in EPUB 3 (<code>@media amzn-kf8</code>, <code>@media (prefers-color-scheme: dark)</code>, <code>@media print</code>).<br/>• <strong>Flexbox &amp; CSS Grid:</strong> Work on Apple Books, Kobo KEPUB, Thorium, and Studio, but <strong>break on legacy Adobe RMSDK / older Kindles</strong> — keep prose layout grounded in rock-solid CSS 2.1 flow!<br/>• <strong>CSS Custom Properties (<code>--var</code>):</strong> Supported on modern Chromium/WebKit readers, stripped on older KFX/ADE — always provide a fallback value before <code>var()</code>.' },
       ])}
+    <div class="mini-card help-card">
+      <div class="mini-card-head">
+        <h3 style="margin:0">🔖 Complete HTML, ARIA &amp; EPUB Attributes Reference (EPUB 2.0.1 vs. 3+)</h3>
+        <span class="lib-val-pill clean">${EPUB_ATTR_REFERENCE.length} Core &amp; Deprecated Attributes · In-Editor Popup Enabled</span>
+      </div>
+      <p class="help-p">Highlight any attribute name (such as <code>epub:type</code>, <code>xml:lang</code>, <code>alt</code>, <code>role</code>, <code>colspan</code>, or obsolete <code>align</code>) right inside Studio’s code editor to open its instant compatibility card!</p>
+      <div class="help-kv-list" style="margin-top:8px">
+        ${EPUB_ATTR_REFERENCE.map((a) => `
+          <div class="help-kv-item">
+            <div class="help-kv-head" style="flex-wrap:wrap;gap:6px">
+              <code style="font-size:12.5px;color:var(--accent);font-weight:700">${escapeHTML(a.attr)}</code>
+              <span class="mini-card-sub">on ${escapeHTML(a.scope)}</span>
+              <span class="lib-val-pill ${a.e2Cls}" style="font-size:10px">EPUB 2.0.1: ${escapeHTML(a.epub2)}</span>
+              <span class="lib-val-pill ${a.e3Cls}" style="font-size:10px">EPUB 3+: ${escapeHTML(a.epub3)}</span>
+            </div>
+            <div class="help-kv-body" style="margin-top:4px">
+              <div>${escapeHTML(a.summary)}</div>
+              <pre class="help-code" style="margin:6px 0 0"><code>${escapeHTML(a.example)}</code></pre>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="mini-card help-card">
+      <div class="mini-card-head">
+        <h3 style="margin:0">⚡ JavaScript in EPUB — Official EPUB 3 Scripting Guide &amp; Reader Matrix</h3>
+        <span class="lib-val-pill warn">EPUB 2.0.1: ✕ Forbidden · EPUB 3+: Optional (properties="scripted")</span>
+      </div>
+      <p class="help-p">EPUB 2.0.1 forbids JavaScript completely. <strong>EPUB 3.0–3.3</strong> allows optional, sandboxed local JavaScript for interactive textbooks, language-learning flashcards, quizzes, interactive maps, and animated SVG/Canvas diagrams — provided you follow the W3C EPUB 3 Scripting Contract and design for graceful fallback when scripts are disabled.</p>
+      ${callout('best', 'The 5 Golden Rules of EPUB 3 JavaScript', '<strong>1. Declare <code>properties="scripted"</code> in <code>content.opf</code>:</strong> Every XHTML chapter containing <code>&lt;script&gt;</code> or inline event handlers MUST carry <code>properties="scripted"</code> on its manifest <code>&lt;item&gt;</code>, or EPUBCheck will reject it.<br/><strong>2. Probe <code>navigator.epubReadingSystem</code> First:</strong> Use <code>rs.hasFeature("dom-manipulation")</code>, <code>"layout-changes"</code>, <code>"touch-events"</code>, <code>"mouse-events"</code>, and <code>"keyboard-events"</code> before mutating layout.<br/><strong>3. Progressive Enhancement &amp; <code>&lt;noscript&gt;</code>:</strong> Treat JS as a bonus layer — every book must remain 100% readable without JS (especially on Amazon Kindle!).<br/><strong>4. Strict XML DOM Only:</strong> Never call <code>document.write()</code> (throws in <code>application/xhtml+xml</code>!), <code>eval()</code>, or <code>alert()</code>/<code>confirm()</code>; prefer <code>createElement()</code>, <code>textContent</code>, and <code>addEventListener()</code>.<br/><strong>5. 100% Offline &amp; Local:</strong> Bundle scripts inside your EPUB ZIP — never load remote CDN scripts, and wrap <code>localStorage</code> inside <code>try / catch</code>.')}
+      <div class="help-code-wrap" style="margin:10px 0">
+        <div class="help-code-head">
+          <span>W3C EPUB 3.3 Safe Script Bootstrap (navigator.epubReadingSystem)</span>
+          <button type="button" class="small-btn help-copy-btn" data-copy-code="${escapeHTML('document.addEventListener("DOMContentLoaded", () => {\n  const rs = navigator.epubReadingSystem;\n  if (rs && !rs.hasFeature("dom-manipulation")) return;\n  document.querySelectorAll(".reveal-btn").forEach((btn) => {\n    btn.addEventListener("click", (ev) => {\n      ev.stopPropagation(); // Don’t trigger e-reader page-turn tap!\n      const ans = document.getElementById(btn.dataset.target);\n      if (ans) ans.hidden = !ans.hidden;\n    });\n  });\n});')}">Copy</button>
+        </div>
+        <pre class="help-code" style="margin:0"><code>${escapeHTML('document.addEventListener("DOMContentLoaded", () => {\n  const rs = navigator.epubReadingSystem;\n  if (rs && !rs.hasFeature("dom-manipulation")) return;\n  document.querySelectorAll(".reveal-btn").forEach((btn) => {\n    btn.addEventListener("click", (ev) => {\n      ev.stopPropagation(); // Don’t trigger e-reader page-turn tap!\n      const ans = document.getElementById(btn.dataset.target);\n      if (ans) ans.hidden = !ans.hidden;\n    });\n  });\n});')}</code></pre>
+      </div>
+      <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Real-World JavaScript Support Across E-Book Readers</h4>
+      ${kvList([
+        { title: 'Apple Books (macOS / iOS / iPadOS)', badge: '✓ Strongest JS Support', badgeClass: 'clean', body: 'Full WebKit JavaScript execution for both reflowable and Fixed-Layout EPUB 3 with <code>navigator.epubReadingSystem</code> support (ideal for interactive textbooks &amp; children’s read-aloud books).' },
+        { title: 'Thorium Reader / Readium / Calibre Viewer / Ebookbuild Studio', badge: '✓ Full EPUB 3 Scripting', badgeClass: 'clean', body: 'Chromium-based EPUB 3 engines support <code>properties="scripted"</code>, SVG/Canvas interactivity, and <code>navigator.epubReadingSystem</code> (sandboxed safely from local OS files).' },
+        { title: 'Kobo (KEPUB vs. Sideloaded EPUB)', badge: '⚠ KEPUB ✓ · RMSDK ✕', badgeClass: 'warn', body: 'Kobo’s store-delivered WebKit KEPUB engine executes clean local JS, while sideloaded plain <code>.epub</code> files routed through legacy Adobe RMSDK ignore scripts entirely.' },
+        { title: 'Amazon Kindle (KDP / KFX / Paperwhite)', badge: '✕ Stripped / Unsupported', badgeClass: 'err', body: 'Amazon KDP strips JavaScript during KFX conversion — <strong>never</strong> ship a KDP book whose core text, footnotes, or puzzles depend on JS! Always provide static XHTML + <code>&lt;noscript&gt;</code> content.' },
+        { title: 'Google Play Books &amp; Adobe Digital Editions (ADE)', badge: '✕ Disabled / Sandboxed', badgeClass: 'err', body: 'Play Books strips scripting for security across web/mobile apps, and ADE 2/3/4.5 has minimal-to-zero JS execution.' },
+      ])}
+      <h4 style="margin:12px 0 6px;font-size:12.5px;color:var(--accent)">Key EPUB 3 JavaScript APIs &amp; Gotchas (Also Available via Editor Dictionary Popup!)</h4>
+      <div class="help-kv-list" style="margin-top:6px">
+        ${EPUB_JS_REFERENCE.map((j) => `
+          <div class="help-kv-item">
+            <div class="help-kv-head" style="flex-wrap:wrap;gap:6px">
+              <code style="font-size:12.5px;color:var(--accent);font-weight:700">${escapeHTML(j.name)}</code>
+              <span class="lib-val-pill ${j.e2Cls}" style="font-size:10px">EPUB 2.0.1: ${escapeHTML(j.epub2)}</span>
+              <span class="lib-val-pill ${j.e3Cls}" style="font-size:10px">EPUB 3+: ${escapeHTML(j.epub3)}</span>
+            </div>
+            <div class="help-kv-body" style="margin-top:4px">${escapeHTML(j.summary)}</div>
+          </div>
+        `).join('')}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">
+        <button type="button" class="small-btn btn-primary" data-help-url="https://www.w3.org/TR/epub-33/#sec-scripted-content">🏛 W3C EPUB 3.3 § Scripted Content ↗</button>
+        <button type="button" class="small-btn" data-help-url="https://www.w3.org/TR/epub-rs-33/#sec-epub-reading-system-object">📘 epubReadingSystem Spec ↗</button>
+      </div>
     </div>
   `;
 }
@@ -702,4 +946,205 @@ export function showXHTMLTagDocCard(tagName, entry, anchorRect = { left: 260, to
   card.style.left = `${left}px`;
   card.style.top = `${top}px`;
   activeTagDocCard = card;
+}
+
+// =============================================================================
+// UNIFIED IN-EDITOR DICTIONARY POPUP LOOKUP: XHTML/HTML TAGS, ATTRIBUTES, CSS & EPUB JS
+// =============================================================================
+const ATTR_BY_NAME = new Map();
+for (const a of EPUB_ATTR_REFERENCE) {
+  for (const part of a.attr.split(/\s*[/&]\s*/)) {
+    const clean = part.trim().toLowerCase();
+    if (clean && !ATTR_BY_NAME.has(clean)) ATTR_BY_NAME.set(clean, a);
+  }
+}
+
+const JS_BY_NAME = new Map();
+for (const j of EPUB_JS_REFERENCE) {
+  JS_BY_NAME.set(j.token.toLowerCase(), j);
+  if (j.token.includes('.')) JS_BY_NAME.set(j.token.split('.').pop().toLowerCase(), j);
+}
+JS_BY_NAME.set('navigator.epubreadingsystem', EPUB_JS_REFERENCE[0]);
+JS_BY_NAME.set('queryselectorall', JS_BY_NAME.get('queryselector'));
+JS_BY_NAME.set('sessionstorage', JS_BY_NAME.get('localstorage'));
+JS_BY_NAME.set('confirm', JS_BY_NAME.get('alert'));
+JS_BY_NAME.set('prompt', JS_BY_NAME.get('alert'));
+JS_BY_NAME.set('xmlhttprequest', JS_BY_NAME.get('fetch'));
+
+const CSS_BY_NAME = new Map();
+for (const c of CSS_REFERENCE) {
+  CSS_BY_NAME.set(c.prop.toLowerCase(), {
+    kind: 'css',
+    title: c.prop,
+    category: c.category || 'CSS Property',
+    epub2: /EPUB 2/i.test(c.epubStatus || '') ? 'Supported' : (/EPUB 3/i.test(c.epubStatus || '') ? '✕ EPUB 3 Only' : 'Supported'),
+    epub3: c.epubStatus || 'EPUB 3 Core',
+    e2Cls: /EPUB 2/i.test(c.epubStatus || '') ? 'clean' : 'warn',
+    e3Cls: 'clean',
+    summary: `${c.desc}${c.tip ? ` Tip: ${c.tip}` : ''}`,
+    extra: c.syntax ? `Syntax: ${c.syntax}` : '',
+    example: c.snippet || `${c.prop}: …;`,
+    mdn: c.mdn || `https://developer.mozilla.org/en-US/docs/Web/CSS/${encodeURIComponent(c.prop)}`,
+    w3s: `https://www.w3schools.com/cssref/pr_${encodeURIComponent(c.prop.replace(/^@/, ''))}.php`,
+    w3c: c.epubUrl || 'https://www.w3.org/TR/epub-33/#sec-css',
+  });
+}
+for (const [prop, status, desc] of EXTRA_CSS_PROPS) {
+  if (!CSS_BY_NAME.has(prop)) {
+    const hasE2 = /EPUB 2/i.test(status);
+    const isWarn = /⚠|Restricted|Breaks/i.test(status);
+    CSS_BY_NAME.set(prop, {
+      kind: 'css',
+      title: prop,
+      category: 'EPUB CSS Property',
+      epub2: hasE2 ? (isWarn ? '⚠ Partial / Restricted' : 'Supported') : '✕ EPUB 3 Only',
+      epub3: status,
+      e2Cls: hasE2 ? (isWarn ? 'warn' : 'clean') : 'warn',
+      e3Cls: isWarn ? 'warn' : 'clean',
+      summary: desc,
+      extra: '',
+      example: `${prop}: …;`,
+      mdn: `https://developer.mozilla.org/en-US/docs/Web/CSS/${encodeURIComponent(prop)}`,
+      w3s: `https://www.w3schools.com/cssref/`,
+      w3c: 'https://www.w3.org/TR/epub-33/#sec-css',
+    });
+  }
+}
+
+export function lookupEPUBCodeReference(rawToken, context = 'auto') {
+  const raw = String(rawToken || '').trim();
+  if (!raw) return null;
+  const low = raw.toLowerCase();
+
+  // 1. Explicit <tag> or tag-context lookup
+  const looksBracketedTag = /^<\/?\s*[a-z][a-z0-9]*\s*\/?>$/i.test(raw);
+  if (context === 'tag' || looksBracketedTag) {
+    const tagHit = lookupEPUBTag(raw);
+    if (tagHit) {
+      const cleanTag = raw.replace(/^[</!\s?]+|[/>\s]+$/g, '').toLowerCase();
+      return {
+        kind: 'tag',
+        badge: '🏷 XHTML / EPUB Tag Reference',
+        title: `<${cleanTag}>`,
+        subtitle: tagHit.name,
+        epub2: tagHit.epub2,
+        epub3: tagHit.epub3,
+        e2Cls: tagHit.e2Cls,
+        e3Cls: tagHit.e3Cls,
+        summary: tagHit.summary,
+        extraHTML: formatTagReqOptAttrs(tagHit),
+        example: tagHit.example,
+        mdn: `https://developer.mozilla.org/en-US/docs/Web/HTML/Element/${encodeURIComponent(cleanTag)}`,
+        w3s: `https://www.w3schools.com/tags/tag_${encodeURIComponent(cleanTag)}.asp`,
+        w3c: 'https://www.w3.org/TR/epub-33/#sec-xhtml',
+      };
+    }
+  }
+
+  // 2. HTML / ARIA / EPUB Attribute lookup (explicit context OR namespaced like epub:type, xml:lang, xmlns:epub, aria-*, data-*)
+  const cleanAttr = low.replace(/=.*$/, '').replace(/^[^a-z]+|[^a-z0-9:_-]+$/g, '');
+  const looksNamespacedAttr = /^(?:epub:|xml:|xmlns(?::[a-z]+)?$|aria-|data-)/i.test(cleanAttr);
+  if (context === 'attr' || looksNamespacedAttr) {
+    let attrHit = ATTR_BY_NAME.get(cleanAttr);
+    if (!attrHit && cleanAttr.startsWith('aria-')) attrHit = ATTR_BY_NAME.get('aria-label');
+    if (!attrHit && cleanAttr.startsWith('data-')) attrHit = ATTR_BY_NAME.get('data-*');
+    if (attrHit) {
+      return {
+        kind: 'attr',
+        badge: '🔖 HTML / EPUB Attribute Reference',
+        title: cleanAttr,
+        subtitle: `Applies to: ${attrHit.scope}`,
+        epub2: attrHit.epub2,
+        epub3: attrHit.epub3,
+        e2Cls: attrHit.e2Cls,
+        e3Cls: attrHit.e3Cls,
+        summary: attrHit.summary,
+        extraHTML: '',
+        example: attrHit.example,
+        mdn: `https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes`,
+        w3s: `https://www.w3schools.com/tags/ref_attributes.asp`,
+        w3c: 'https://www.w3.org/TR/epub-33/#sec-xhtml',
+      };
+    }
+  }
+
+  // 3. CSS Property or @at-rule lookup
+  const cleanCSS = low.replace(/:.*$/, '').replace(/[;{}\s]+/g, '');
+  const looksAtRuleOrHyphenCSS = cleanCSS.startsWith('@') || (cleanCSS.includes('-') && CSS_BY_NAME.has(cleanCSS));
+  if (context === 'css' || looksAtRuleOrHyphenCSS) {
+    const cssHit = CSS_BY_NAME.get(cleanCSS);
+    if (cssHit) {
+      return {
+        kind: 'css',
+        badge: '🎨 EPUB CSS Property Reference',
+        title: cssHit.title,
+        subtitle: cssHit.category,
+        epub2: cssHit.epub2,
+        epub3: cssHit.epub3,
+        e2Cls: cssHit.e2Cls,
+        e3Cls: cssHit.e3Cls,
+        summary: cssHit.summary,
+        extraHTML: cssHit.extra ? `<strong>${escapeHTML(cssHit.extra)}</strong>` : '',
+        example: cssHit.example,
+        mdn: cssHit.mdn,
+        w3s: cssHit.w3s,
+        w3c: cssHit.w3c,
+      };
+    }
+  }
+
+  // 4. JavaScript in EPUB API / keyword lookup
+  const cleanJS = low.replace(/\(\)$/, '').trim();
+  const looksExplicitEPUBJS = cleanJS === 'epubreadingsystem' || cleanJS === 'navigator.epubreadingsystem' || cleanJS === 'domcontentloaded' || cleanJS === 'addeventlistener' || cleanJS === 'queryselector' || cleanJS === 'queryselectorall' || cleanJS === 'localstorage' || cleanJS === 'document.write' || cleanJS === 'hasfeature' || cleanJS === 'layoutstyle';
+  if (context === 'js' || looksExplicitEPUBJS) {
+    const jsHit = JS_BY_NAME.get(cleanJS);
+    if (jsHit) {
+      return {
+        kind: 'js',
+        badge: '⚡ JavaScript in EPUB Reference',
+        title: jsHit.name,
+        subtitle: 'EPUB 3 Scripted Content API',
+        epub2: jsHit.epub2,
+        epub3: jsHit.epub3,
+        e2Cls: jsHit.e2Cls,
+        e3Cls: jsHit.e3Cls,
+        summary: jsHit.summary,
+        extraHTML: '<strong>Remember:</strong> Declare <code>properties="scripted"</code> in <code>content.opf</code> &amp; keep books readable without JS!',
+        example: jsHit.example,
+        mdn: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript',
+        w3s: 'https://www.w3schools.com/js/',
+        w3c: 'https://www.w3.org/TR/epub-33/#sec-scripted-content',
+      };
+    }
+  }
+
+  return null;
+}
+
+export function renderEPUBCodeRefCardHTML(hit) {
+  return `
+    <div class="pop-header">
+      <span class="pop-badge">${escapeHTML(hit.badge)}</span>
+      <button type="button" class="pop-close" title="Close">×</button>
+    </div>
+    <div class="pop-dict">
+      <div class="pop-dict-head" style="flex-wrap:wrap;gap:6px;align-items:center">
+        <code style="font-size:13.5px;color:var(--accent);font-weight:700">${escapeHTML(hit.title)}</code>
+        <span class="pop-dict-pos">${escapeHTML(hit.subtitle || '')}</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;margin:6px 0">
+        <span class="lib-val-pill ${hit.e2Cls}" style="font-size:10px">EPUB 2.0.1: ${escapeHTML(hit.epub2)}</span>
+        <span class="lib-val-pill ${hit.e3Cls}" style="font-size:10px">EPUB 3+: ${escapeHTML(hit.epub3)}</span>
+      </div>
+      <div class="pop-dict-def" style="line-height:1.5">${escapeHTML(hit.summary)}</div>
+      ${hit.extraHTML ? `<div class="mini-card-sub" style="margin-top:6px">${hit.extraHTML}</div>` : ''}
+      ${hit.example ? `<pre class="tp-preview" style="margin:7px 0 4px;color:var(--fg);white-space:pre-wrap">${escapeHTML(hit.example)}</pre>` : ''}
+    </div>
+    <div class="pop-footer" style="flex-wrap:wrap;gap:5px">
+      ${hit.example ? `<button type="button" class="small-btn" id="pop-coderef-copy">📋 Copy Example</button>` : ''}
+      <button type="button" class="small-btn" data-coderef-url="${escapeHTML(hit.mdn)}">MDN ↗</button>
+      <button type="button" class="small-btn" data-coderef-url="${escapeHTML(hit.w3s)}">W3Schools ↗</button>
+      <button type="button" class="small-btn" data-coderef-url="${escapeHTML(hit.w3c)}">W3C EPUB 3.3 ↗</button>
+    </div>
+  `;
 }
